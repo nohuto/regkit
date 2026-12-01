@@ -422,6 +422,7 @@ Using `reg` here is optional, means both `regkit reg query` & `regkit query` wor
 | `compare <key1> <key2> [/v name \| /ve] [/oa \| /od \| /os \| /on] [/s]` | `/oa` all lines, `/od` differences (default), `/os` matches, `/on` none, exit code `0` = identical, `2` = different |
 | `flags <HKLM\Software\key> [QUERY \| SET [DONT_VIRTUALIZE] [DONT_SILENT_FAIL] [RECURSE_FLAG]] [/s]` | UAC virtualization flags, `SET` clears every flag it doesn't name, `/s` applies to subkeys |
 | `/reg:32` `/reg:64` | Selects the 32/64 bit registry view |
+| `--system` `--ti` `--backup-restore` | Runs it as SYSTEM, as TrustedInstaller or with the backup & restore privileges (like `Use Backup/Restore Privileges`), can be combined, needs an elevated terminal |
 | `\\machine\HKLM\...` | Remote registry (HKLM & HKU), `compare <key> \\machine` compares the same path on that machine, `save`/`restore`/`load`/`unload`/`flags` are local only (like reg.exe) |
 
 ### regkit (additions)

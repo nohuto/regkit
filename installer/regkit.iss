@@ -40,6 +40,7 @@ WizardImageFileDynamicDark=images\large-100.png,images\large-125.png,images\larg
 Compression=lzma2
 SolidCompression=yes
 ChangesAssociations=yes
+ChangesEnvironment=yes
 #if Arch == "x64"
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
@@ -96,6 +97,7 @@ Name: "startmenu"; Description: "Start Menu shortcut"; GroupDescription: "Shortc
 Name: "desktopicon"; Description: "Desktop shortcut"; GroupDescription: "Shortcuts:"
 Name: "replace_regedit"; Description: "Replace RegEdit"; GroupDescription: "Integration:"; Check: IsAdminInstallMode
 Name: "edit_context_menu"; Description: "Add ""Edit"" Context Menu"; GroupDescription: "Integration:"; Flags: checkedonce
+Name: "add_path"; Description: "Add to PATH"; GroupDescription: "Integration:"; Flags: unchecked
 Name: "auto_updates"; Description: "Check for updates automatically"; GroupDescription: "Options:"; Check: not IsUpgrade
 Name: "simple_mode"; Description: "Enable simple mode (RegEdit layout)"; GroupDescription: "Options:"; Flags: unchecked; Check: not IsUpgrade
 
@@ -211,6 +213,43 @@ begin
   end;
 end;
 
+function EnvironmentKey: String;
+begin
+  if IsAdminInstallMode then
+    Result := 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+  else
+    Result := 'Environment';
+end;
+
+procedure AddToPath;
+var
+  Paths, App: String;
+begin
+  if not WizardIsTaskSelected('add_path') then
+    exit;
+  App := ExpandConstant('{app}');
+  if not RegQueryStringValue(HKA, EnvironmentKey, 'Path', Paths) then
+    Paths := '';
+  if (Pos(';' + Uppercase(App) + ';', ';' + Uppercase(Paths) + ';') > 0) or (Pos(';' + Uppercase(App) + '\;', ';' + Uppercase(Paths) + ';') > 0) then
+    exit;
+  if (Paths <> '') and (Copy(Paths, Length(Paths), 1) <> ';') then
+    Paths := Paths + ';';
+  if not RegWriteExpandStringValue(HKA, EnvironmentKey, 'Path', Paths + App) then
+    SuppressibleMsgBox('RegKit couldn''t be added to PATH.', mbError, MB_OK, IDOK);
+end;
+
+procedure RemoveFromPath;
+var
+  Paths, App: String;
+begin
+  if not RegQueryStringValue(HKA, EnvironmentKey, 'Path', Paths) then
+    exit;
+  App := ExpandConstant('{app}');
+  Paths := ';' + Paths + ';';
+  if StringChangeEx(Paths, ';' + App + ';', ';', True) + StringChangeEx(Paths, ';' + App + '\;', ';', True) > 0 then
+    RegWriteExpandStringValue(HKA, EnvironmentKey, 'Path', Copy(Paths, 2, Length(Paths) - 2));
+end;
+
 const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppId}_is1';
 
@@ -248,6 +287,7 @@ begin
   end;
   if CurStep = ssPostInstall then begin
     InstallRegEditReplacement;
+    AddToPath;
   end;
 end;
 
@@ -335,6 +375,7 @@ var
 begin
   if CurUninstallStep = usUninstall then begin
     RemoveRegEditReplacement;
+    RemoveFromPath;
     SetDataAside;
   end;
   if CurUninstallStep <> usPostUninstall then

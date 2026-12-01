@@ -20,6 +20,7 @@
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/console.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/process_launch.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -500,7 +501,7 @@ int CmdAdd(const std::vector<std::wstring>& args)
     }
 
     win32ui::UniqueHKey handle;
-    LONG status = RegCreateKeyExW(key.root, key.subkey.c_str(), 0, nullptr, REG_OPTION_NON_VOLATILE, KEY_WRITE | KEY_QUERY_VALUE | options.view, nullptr, handle.put(), nullptr);
+    LONG status = util::CreateRegistryKey(key.root, key.subkey, KEY_WRITE | KEY_QUERY_VALUE | options.view, REG_OPTION_NON_VOLATILE, &handle, nullptr);
     if (status != ERROR_SUCCESS)
     {
         return Fail(status);
@@ -561,7 +562,7 @@ int CmdDelete(const std::vector<std::wstring>& args)
         win32ui::UniqueHKey handle;
         if (status == ERROR_SUCCESS)
         {
-            status = RegOpenKeyExW(key.root, key.subkey.c_str(), 0, KEY_SET_VALUE | options.view, handle.put());
+            status = util::OpenRegistryPath(key.root, key.subkey, KEY_SET_VALUE | options.view, false, &handle);
         }
         if (!options.all_values)
         {
@@ -1197,6 +1198,10 @@ void PrintUsage()
           L"  flags <HKLM\\Software\\key> [QUERY | SET [DONT_VIRTUALIZE]\n"
           L"        [DONT_SILENT_FAIL] [RECURSE_FLAG]] [/s]\n"
           L"  /reg:32 | /reg:64               pick the registry view\n"
+          L"  --system | --ti | --backup-restore <command>\n"
+          L"                                    run the command as SYSTEM, as TrustedInstaller\n"
+          L"                                    or with the backup and restore privileges,\n"
+          L"                                    combinable, needs an elevated terminal\n"
           L"\n"
           L"RegKit additions:\n"
           L"  regkit <key>                    open the window at that key\n"
@@ -1224,12 +1229,14 @@ void PrintUsage()
           L"and \\\\machine\\HKLM or \\\\machine\\HKU for a remote registry.");
 }
 
-int RunVerb(const std::wstring& verb, const std::vector<std::wstring>& args)
+using VerbHandler = int (*)(const std::vector<std::wstring>&);
+
+VerbHandler FindVerb(const std::wstring& verb)
 {
     struct Verb
     {
         const wchar_t* name;
-        int (*run)(const std::vector<std::wstring>&);
+        VerbHandler run;
     };
     static constexpr Verb kVerbs[] = {
         {L"query", CmdQuery},
@@ -1250,10 +1257,38 @@ int RunVerb(const std::wstring& verb, const std::vector<std::wstring>& args)
     {
         if (util::EqualsInsensitive(verb, entry.name))
         {
-            return entry.run(args);
+            return entry.run;
         }
     }
-    return -1;
+    return nullptr;
+}
+
+int RunWithRights(VerbHandler run, const std::vector<std::wstring>& args, const std::wstring& option, DWORD (*impersonate)(), bool backup_restore)
+{
+    if (!util::IsProcessPrivileged())
+    {
+        PrintError(option + L" needs an elevated terminal.");
+        return kFailed;
+    }
+    std::optional<util::PrivilegeScope> privileges;
+    if (backup_restore)
+    {
+        privileges.emplace(std::initializer_list<const wchar_t*>{SE_BACKUP_NAME, SE_RESTORE_NAME});
+        util::SetBackupRestoreMode(true);
+    }
+    if (impersonate)
+    {
+        if (const DWORD error = impersonate(); error != ERROR_SUCCESS)
+        {
+            return Fail(static_cast<LONG>(error));
+        }
+    }
+    const int result = run(args);
+    if (impersonate)
+    {
+        RevertToSelf();
+    }
+    return result;
 }
 }
 
@@ -1274,19 +1309,37 @@ bool Execute(const std::vector<std::wstring>& args, int* exit_code)
         }
     }
 
-    std::vector<std::wstring> verb_args = args;
-    if (util::EqualsInsensitive(verb_args[0], L"reg"))
+    DWORD (*impersonate)() = nullptr;
+    bool backup_restore = false;
+    size_t first = 0;
+    for (; first < args.size(); ++first)
+    {
+        if (util::EqualsInsensitive(args[first], L"--system"))
+        {
+            impersonate = win32ui::ImpersonateSystem;
+        }
+        else if (util::EqualsInsensitive(args[first], L"--ti"))
+        {
+            impersonate = win32ui::ImpersonateTrustedInstaller;
+        }
+        else if (util::EqualsInsensitive(args[first], L"--backup-restore"))
+        {
+            backup_restore = true;
+        }
+        else
+        {
+            break;
+        }
+    }
+    std::vector<std::wstring> verb_args(args.begin() + static_cast<ptrdiff_t>(first), args.end());
+    if (!verb_args.empty() && util::EqualsInsensitive(verb_args[0], L"reg"))
     {
         verb_args.erase(verb_args.begin());
     }
-    if (!verb_args.empty())
+    if (const VerbHandler run = verb_args.empty() ? nullptr : FindVerb(verb_args[0]))
     {
-        const int result = RunVerb(verb_args[0], verb_args);
-        if (result >= 0)
-        {
-            *exit_code = result;
-            return true;
-        }
+        *exit_code = first == 0 ? run(verb_args) : RunWithRights(run, verb_args, args[0], impersonate, backup_restore);
+        return true;
     }
 
     // accept legacy RegEdit import/export syntax
