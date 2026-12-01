@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(RegKit VERSION 1.1.5 LANGUAGES C CXX)
+project(RegKit VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -8,7 +8,7 @@ set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT ProgramDatabase)
 include(FetchContent)
 FetchContent_Declare(win32ui
     GIT_REPOSITORY https://github.com/nohuto/win32-ui.git
-    GIT_TAG 7d145dad26d6def9c3f9718d4f519214bcf20db8
+    GIT_TAG 648ead69f5d86f243b286e81af58578a52119598
     EXCLUDE_FROM_ALL
 )
 FetchContent_MakeAvailable(win32ui)
