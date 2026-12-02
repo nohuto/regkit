@@ -1,14 +1,14 @@
 # Capture Table
 
-Most activities were captured during boot, there are some others such as `Steam.txt`, `TLOU2.txt`, `StartAllBack.txt`, and `Lighshot.txt`, that were captured using [Procmon during use](http://noverse.dev/docs/regkit/guides/procmon/). The records of specific keys are based on `24H2`.
+Most activities were captured during boot, there are some others such as `Steam.txt`, `TLOU2.txt`, `StartAllBack.txt`, and `Lighshot.txt`, that were captured using [Procmon during use](https://noverse.dev/docs/regkit/guides/procmon/). The records of specific keys are based on `24H2`.
 
 ## System Trace
 
 | File | Path(s) |
 | --- | --- |
-| [23H2.txt](https://github.com/nohuto/regkit/blob/main/assets/records/23H2.txt) | System trace of 23H2, used for [regkit](https://github.com/nohuto/regkit) (see [trace-menu](http://noverse.dev/docs/regkit/overview/#trace-menu)) |
-| [24H2.txt](https://github.com/nohuto/regkit/blob/main/assets/records/24H2.txt) | System trace of 24H2, used for [regkit](https://github.com/nohuto/regkit) (see [trace-menu](http://noverse.dev/docs/regkit/overview/#trace-menu)) |
-| [25H2.txt](https://github.com/nohuto/regkit/blob/main/assets/records/25H2.txt) | System trace of 25H2, used for [regkit](https://github.com/nohuto/regkit) (see [trace-menu](http://noverse.dev/docs/regkit/overview/#trace-menu)) |
+| [23H2.txt](https://github.com/nohuto/regkit/blob/main/assets/records/23H2.txt) | System trace of 23H2, used for [regkit](https://github.com/nohuto/regkit) (see [trace-menu](https://noverse.dev/docs/regkit/overview/#trace-menu)) |
+| [24H2.txt](https://github.com/nohuto/regkit/blob/main/assets/records/24H2.txt) | System trace of 24H2, used for [regkit](https://github.com/nohuto/regkit) (see [trace-menu](https://noverse.dev/docs/regkit/overview/#trace-menu)) |
+| [25H2.txt](https://github.com/nohuto/regkit/blob/main/assets/records/25H2.txt) | System trace of 25H2, used for [regkit](https://github.com/nohuto/regkit) (see [trace-menu](https://noverse.dev/docs/regkit/overview/#trace-menu)) |
 
 ## Specific Keys
 
