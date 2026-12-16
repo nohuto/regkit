@@ -21,23 +21,18 @@ AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
-AppSupportURL={#AppURL}
-AppUpdatesURL={#AppURL}
 VersionInfoVersion={#AppVersion}
 VersionInfoCopyright={#AppCopyright}
 DefaultDirName={code:GetDefaultDir}
-DefaultGroupName=RegKit
-CreateAppDir=yes
-DisableDirPage=no
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 SetupIconFile=..\assets\icons\regkit.ico
 UninstallDisplayIcon={app}\{#AppExeName}
-WizardSmallImageFile=images\small-55.png,images\small-69.png,images\small-83.png,images\small-97.png,images\small-110.png,images\small-138.png
-WizardImageFile=images\large-100.png,images\large-125.png,images\large-150.png,images\large-175.png,images\large-200.png,images\large-250.png
-WizardSmallImageFileDynamicDark=images\small-55.png,images\small-69.png,images\small-83.png,images\small-97.png,images\small-110.png,images\small-138.png
-WizardImageFileDynamicDark=images\large-100.png,images\large-125.png,images\large-150.png,images\large-175.png,images\large-200.png,images\large-250.png
-Compression=lzma2
+; without them it shows Innos dark default
+WizardSmallImageFile=images\small-*.png
+WizardImageFile=images\large-*.png
+WizardSmallImageFileDynamicDark=images\small-*.png
+WizardImageFileDynamicDark=images\large-*.png
 SolidCompression=yes
 ChangesAssociations=yes
 ChangesEnvironment=yes
@@ -45,17 +40,14 @@ ChangesEnvironment=yes
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 #endif
-PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog
 WizardStyle=modern dynamic
-CloseApplications=yes
 RestartApplications=no
 OutputDir=..\build\dist
 OutputBaseFilename=RegKit-Setup-{#AppVersion}-{#Arch}
 
 [Messages]
 PrivilegesRequiredOverrideTitle=Install Mode
-PrivilegesRequiredOverrideInstruction=Select install mode
 PrivilegesRequiredOverrideText1=Install %1 for:
 PrivilegesRequiredOverrideAllUsersRecommended=&All users
 PrivilegesRequiredOverrideCurrentUser=&Only me
@@ -103,35 +95,35 @@ Name: "simple_mode"; Description: "Enable simple mode (RegEdit layout)"; GroupDe
 
 [Files]
 Source: "{#BuildDir}\offreg.dll"; DestDir: "{app}"; Flags: ignoreversion; Components: main
-Source: "..\redist\pcre2\LICENCE.md"; DestDir: "{app}\licences"; DestName: "PCRE2-LICENCE.md"; Flags: ignoreversion; Components: main
-Source: "{#BuildDir}\assets\icons\classic\*"; DestDir: "{app}\assets\icons\classic"; Flags: ignoreversion; Components: icons
-Source: "{#BuildDir}\assets\comments\*"; DestDir: "{app}\assets\comments"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: comments
-Source: "{#BuildDir}\assets\records\*"; DestDir: "{app}\assets\records"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: traces
-Source: "{#BuildDir}\assets\bitfields\*"; DestDir: "{app}\assets\bitfields"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: bitfields
-Source: "{#BuildDir}\assets\lang\de.po"; DestDir: "{app}\assets\lang"; Flags: ignoreversion; Components: lang\de lang\de_other
-Source: "{#BuildDir}\assets\lang\fr.po"; DestDir: "{app}\assets\lang"; Flags: ignoreversion; Components: lang\fr lang\fr_other
-Source: "{#BuildDir}\assets\lang\ru.po"; DestDir: "{app}\assets\lang"; Flags: ignoreversion; Components: lang\ru lang\ru_other
-Source: "{#BuildDir}\assets\lang\es.po"; DestDir: "{app}\assets\lang"; Flags: ignoreversion; Components: lang\es lang\es_other
-Source: "{#BuildDir}\assets\lang\it.po"; DestDir: "{app}\assets\lang"; Flags: ignoreversion; Components: lang\it lang\it_other
-Source: "{#BuildDir}\assets\lang\ja.po"; DestDir: "{app}\assets\lang"; Flags: ignoreversion; Components: lang\ja lang\ja_other
-Source: "{#BuildDir}\assets\lang\pt-BR.po"; DestDir: "{app}\assets\lang"; Flags: ignoreversion; Components: lang\pt_BR lang\pt_BR_other
-Source: "{#BuildDir}\assets\lang\zh-CN.po"; DestDir: "{app}\assets\lang"; Flags: ignoreversion; Components: lang\zh_CN lang\zh_CN_other
-Source: "{#BuildDir}\assets\lang\ko.po"; DestDir: "{app}\assets\lang"; Flags: ignoreversion; Components: lang\ko lang\ko_other
-Source: "{#BuildDir}\assets\defaults\*"; DestDir: "{app}\assets\defaults"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: defaults
+Source: "..\redist\pcre2\LICENCE.md"; DestDir: "{app}\licences"; DestName: "PCRE2-LICENCE.md"; Components: main
+Source: "{#BuildDir}\assets\icons\classic\*"; DestDir: "{app}\assets\icons\classic"; Components: icons
+Source: "{#BuildDir}\assets\comments\*"; DestDir: "{app}\assets\comments"; Flags: recursesubdirs; Components: comments
+Source: "{#BuildDir}\assets\records\*"; DestDir: "{app}\assets\records"; Flags: recursesubdirs; Components: traces
+Source: "{#BuildDir}\assets\bitfields\*"; DestDir: "{app}\assets\bitfields"; Flags: recursesubdirs; Components: bitfields
+Source: "{#BuildDir}\assets\lang\de.po"; DestDir: "{app}\assets\lang"; Components: lang\de lang\de_other
+Source: "{#BuildDir}\assets\lang\fr.po"; DestDir: "{app}\assets\lang"; Components: lang\fr lang\fr_other
+Source: "{#BuildDir}\assets\lang\ru.po"; DestDir: "{app}\assets\lang"; Components: lang\ru lang\ru_other
+Source: "{#BuildDir}\assets\lang\es.po"; DestDir: "{app}\assets\lang"; Components: lang\es lang\es_other
+Source: "{#BuildDir}\assets\lang\it.po"; DestDir: "{app}\assets\lang"; Components: lang\it lang\it_other
+Source: "{#BuildDir}\assets\lang\ja.po"; DestDir: "{app}\assets\lang"; Components: lang\ja lang\ja_other
+Source: "{#BuildDir}\assets\lang\pt-BR.po"; DestDir: "{app}\assets\lang"; Components: lang\pt_BR lang\pt_BR_other
+Source: "{#BuildDir}\assets\lang\zh-CN.po"; DestDir: "{app}\assets\lang"; Components: lang\zh_CN lang\zh_CN_other
+Source: "{#BuildDir}\assets\lang\ko.po"; DestDir: "{app}\assets\lang"; Components: lang\ko lang\ko_other
+Source: "{#BuildDir}\assets\defaults\*"; DestDir: "{app}\assets\defaults"; Flags: recursesubdirs; Components: defaults
 Source: "{#BuildDir}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion; Components: main
 
 [InstallDelete]
 Type: files; Name: "{app}\is-*.tmp"
 
 [Icons]
-Name: "{autoprograms}\RegKit\RegKit"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: startmenu
-Name: "{autodesktop}\RegKit"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\RegKit\RegKit"; Filename: "{app}\{#AppExeName}"; Tasks: startmenu
+Name: "{autodesktop}\RegKit"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Registry]
-Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\DefaultIcon"; ValueType: string; ValueData: """{app}\{#AppExeName}"",0"
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: string; ValueName: ".reg"; ValueData: ""
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1"""
+
 [Code]
 // full installs only the pack of the Windows display language
 function SystemLanguage(PrimaryLanguage: Integer): Boolean;
@@ -140,50 +132,10 @@ begin
 end;
 
 function ConfirmOverride: Boolean;
-var
-  Form: TSetupForm;
-  Text: TNewStaticText;
-  OverrideButton, CancelButton: TNewButton;
-  W: Integer;
 begin
   Result := False;
-  if WizardSilent then
-    exit;
-  Form := CreateCustomForm(ScaleX(380), ScaleY(100), False, False);
-  try
-    Form.Caption := 'Replace RegEdit';
-    Text := TNewStaticText.Create(Form);
-    Text.Parent := Form;
-    Text.AutoSize := False;
-    Text.WordWrap := True;
-    Text.Left := ScaleX(12);
-    Text.Top := ScaleY(12);
-    Text.Width := Form.ClientWidth - ScaleX(24);
-    Text.Height := Form.ClientHeight - ScaleY(12 + 23 + 24);
-    Text.Caption := 'RegEdit already has a Debugger entry owned by another program.'#13#10#13#10'Override the existing entry?';
-
-    OverrideButton := TNewButton.Create(Form);
-    OverrideButton.Parent := Form;
-    OverrideButton.Caption := 'Override';
-    OverrideButton.ModalResult := mrOk;
-
-    CancelButton := TNewButton.Create(Form);
-    CancelButton.Parent := Form;
-    CancelButton.Caption := 'Cancel';
-    CancelButton.ModalResult := mrCancel;
-    CancelButton.Cancel := True;
-    CancelButton.Default := True;
-
-    W := Form.CalculateButtonWidth([OverrideButton.Caption, CancelButton.Caption]);
-    CancelButton.SetBounds(Form.ClientWidth - ScaleX(12) - W, Form.ClientHeight - ScaleY(12 + 23), W, ScaleY(23));
-    OverrideButton.SetBounds(CancelButton.Left - ScaleX(6) - W, CancelButton.Top, W, ScaleY(23));
-
-    Form.ActiveControl := CancelButton;
-    Form.FlipAndCenterIfNeeded(True, WizardForm, False);
-    Result := Form.ShowModal = mrOk;
-  finally
-    Form.Free;
-  end;
+  if not WizardSilent then
+    Result := MsgBox('RegEdit already has a Debugger entry owned by another program.'#13#10#13#10'Override the existing entry?', mbConfirmation, MB_OKCANCEL or MB_DEFBUTTON2) = IDOK;
 end;
 
 procedure InstallRegEditReplacement;
@@ -255,7 +207,6 @@ const
 
 var
   Upgrade, Installing: Boolean;
-  DataAside: String;
 
 procedure RemoveEmptyUninstallLogs;
 var
@@ -304,95 +255,17 @@ begin
   Result := ExpandConstant('{localappdata}\Noverse\RegKit');
 end;
 
-function IsProgramEntry(const Name: String): Boolean;
-begin
-  Result := False;
-  if CompareText(RemoveBackslash(ExpandConstant('{app}')), DataFolder) <> 0 then
-    exit;
-  Result := (CompareText(Name, '{#AppExeName}') = 0) or (CompareText(Name, 'offreg.dll') = 0) or (CompareText(Name, 'licences') = 0) or
-    (CompareText(Name, 'assets') = 0) or WildcardMatch(Lowercase(Name), 'unins*') or WildcardMatch(Lowercase(Name), 'is-*.tmp');
-end;
-
-function ListEntries(const Folder: String; SkipProgram: Boolean): TStringList;
-var
-  Find: TFindRec;
-begin
-  Result := TStringList.Create;
-  if not FindFirst(AddBackslash(Folder) + '*', Find) then
-    exit;
-  try
-    repeat
-      if (Find.Name <> '.') and (Find.Name <> '..') then
-        if not (SkipProgram and IsProgramEntry(Find.Name)) then
-          Result.Add(Find.Name);
-    until not FindNext(Find);
-  finally
-    FindClose(Find);
-  end;
-end;
-
-procedure MoveEntries(const Source, Dest: String; SkipProgram: Boolean);
-var
-  Names: TStringList;
-  Target: String;
-  I: Integer;
-begin
-  Names := ListEntries(Source, SkipProgram);
-  try
-    for I := 0 to Names.Count - 1 do begin
-      Target := AddBackslash(Dest) + Names.Strings[I];
-      if DirExists(Target) then
-        DelTree(Target, True, True, True)
-      else if FileExists(Target) then
-        DeleteFile(Target);
-      if not RenameFile(AddBackslash(Source) + Names.Strings[I], Target) then
-        Log('could not move ' + Names.Strings[I] + ' to ' + Dest);
-    end;
-  finally
-    Names.Free;
-  end;
-end;
-
-procedure SetDataAside;
-var
-  Names: TStringList;
-  Count: Integer;
-begin
-  Names := ListEntries(DataFolder, True);
-  Count := Names.Count;
-  Names.Free;
-  if Count = 0 then
-    exit;
-  if not CreateDir(DataFolder + '.uninstall') then
-    exit;
-  MoveEntries(DataFolder, DataFolder + '.uninstall', True);
-  DataAside := DataFolder + '.uninstall';
-end;
-
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  Remove: Boolean;
 begin
   if CurUninstallStep = usUninstall then begin
     RemoveRegEditReplacement;
     RemoveFromPath;
-    SetDataAside;
   end;
   if CurUninstallStep <> usPostUninstall then
     exit;
-  if DataAside <> '' then begin
-    Remove := False;
-    if not UninstallSilent then
-      Remove := MsgBox('Also remove RegKit''s data? This deletes your settings, favorites, theme presets, custom icons and history.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
-    if Remove then
-      DelTree(DataAside, True, True, True)
-    else begin
-      ForceDirectories(DataFolder);
-      MoveEntries(DataAside, DataFolder, False);
-      RemoveDir(DataAside);
-    end;
-  end;
-  RemoveDir(DataFolder);
+  if not RemoveDir(DataFolder) and DirExists(DataFolder) and not UninstallSilent then
+    if MsgBox('Also remove RegKit''s data? This deletes your settings, favorites, theme presets, custom icons and history.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      DelTree(DataFolder, True, True, True);
   RemoveDir(ExpandConstant('{localappdata}\Noverse'));
 end;
 
@@ -448,4 +321,3 @@ Filename: "{app}\{#AppExeName}"; Parameters: "--uninstall-edit-context-menu"; Ru
 Type: files; Name: "{app}\is-*.tmp"
 Type: dirifempty; Name: "{app}"
 Type: dirifempty; Name: "{autopf}\Noverse"
-Type: dirifempty; Name: "{localappdata}\Noverse"
