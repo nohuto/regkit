@@ -582,7 +582,7 @@ bool Parse(const std::vector<BYTE>& utf8, DefinitionFile* file, std::wstring* er
     }
     DefinitionFile parsed;
     std::wstring message;
-    win32ui::JsonReader reader(text, win32ui::JsonErrorText(&message), kMaxDepth);
+    win32ui::JsonReader reader(text, &message, kMaxDepth);
     if (!ReadFile(reader, &parsed))
     {
         if (error)

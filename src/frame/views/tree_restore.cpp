@@ -294,13 +294,12 @@ void MainWindow::Impl::ApplySavedWindowPlacement()
     if (!window_placement_loaded_ || settings_.window_width <= 0 || settings_.window_height <= 0 || settings_.window_x > INT_MAX - width ||
         settings_.window_y > INT_MAX - height)
     {
-        // first start and positions past the coordinate range keep the default position
         SetWindowPos(hwnd_, nullptr, 0, 0, win32ui::Scale(1200, dpi), win32ui::Scale(800, dpi), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         return;
     }
     // saved in workspace coordinates, as GetWindowPlacement reports them
     const RECT saved = {settings_.window_x, settings_.window_y, settings_.window_x + width, settings_.window_y + height};
-    win32ui::RestoreNormalRect(hwnd_, &saved, saved_dpi, {});
+    win32ui::RestoreNormalRect(hwnd_, &saved, saved_dpi, {1200, 800});
 }
 
 HTREEITEM MainWindow::Impl::FindTreeItem(const std::wstring& path)

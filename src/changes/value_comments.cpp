@@ -264,7 +264,7 @@ void ValueComments::Reindex()
 bool ParseComments(const std::wstring& content, std::vector<CommentRule>* out, std::wstring* error)
 {
     std::vector<CommentRule> rules;
-    win32ui::JsonReader reader(content, win32ui::JsonErrorText(error), 4);
+    win32ui::JsonReader reader(content, error, 4);
     bool format = false;
     const bool read = reader.Object([&](const std::wstring& member) {
         if (member == L"format")
