@@ -124,7 +124,6 @@ bool ReadRelease(const std::string& body, UpdateCheckPayload* release, std::wstr
                                                                        : nullptr;
                 return out && reader.Next() == L'"' ? reader.String(out) : reader.Skip();
             });
-            // portable name becomes the saved file name
             if (read && release->download_url.empty() && name.starts_with(prefix) && name.size() > prefix.size() + suffix.size() &&
                 name.ends_with(suffix) && win32ui::SafeFileName(name) == name)
             {
@@ -158,13 +157,27 @@ DWORD CheckSha256(std::string_view data, const std::string& sha256)
     return util::EqualsInsensitive(win32ui::HexBytes(digest, 0), std::wstring(sha256.begin(), sha256.end())) ? ERROR_SUCCESS : ERROR_INVALID_DATA;
 }
 
-void DeleteSetup(const std::wstring& path)
+// runs in a destructor, so no allocation
+void DeleteSetup(std::wstring& path) noexcept
 {
     DeleteFileW(path.c_str());
-    RemoveDirectoryW(path.substr(0, path.find_last_of(L'\\')).c_str());
+    const size_t separator = path.find_last_of(L'\\');
+    if (separator != std::wstring::npos)
+    {
+        path.resize(separator);
+        RemoveDirectoryW(path.c_str());
+    }
 }
 
-// setup uses a private folder, portable ZIP goes to Downloads
+// a full message queue must not lose a result, the ui stays busy until Apply takes it
+void Deliver(HWND owner, uint64_t generation, std::unique_ptr<UpdateCheckPayload>& payload, const std::atomic_bool& cancel)
+{
+    while (!cancel.load() && !win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload))
+    {
+        Sleep(200);
+    }
+}
+
 std::wstring SaveDownload(const std::wstring& url, const std::string& sha256, const std::wstring& file_name, bool installed, const std::atomic_bool& cancel, std::wstring* path)
 {
     if (sha256.size() != 64 || sha256.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
@@ -198,38 +211,51 @@ std::wstring SaveDownload(const std::wstring& url, const std::string& sha256, co
         return win32ui::FormatWin32Error(directory_error);
     }
     win32ui::UniqueHandle file;
-    for (int copy = 0; copy < 100 && !file; ++copy)
+    DWORD code = ERROR_FILE_EXISTS;
+    try
     {
-        std::wstring name = installed ? L"RegKit-Setup-" + win32ui::RandomFileSuffix(L".exe").substr(1) : file_name;
-        if (copy > 0)
+        for (int copy = 0; copy < 100 && code == ERROR_FILE_EXISTS; ++copy)
         {
-            name.insert(name.size() - 4, L" (" + std::to_wstring(copy) + L")");
-        }
-        *path = util::JoinPath(directory, name);
-        file.reset(CreateFileW(path->c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-        if (!file && GetLastError() != ERROR_FILE_EXISTS)
-        {
-            break;
+            std::wstring name = installed ? L"RegKit-Setup-" + win32ui::RandomFileSuffix(L".exe").substr(1) : file_name;
+            if (copy > 0)
+            {
+                name.insert(name.size() - 4, L" (" + std::to_wstring(copy) + L")");
+            }
+            std::wstring candidate = util::JoinPath(directory, name);
+            file.reset(CreateFileW(candidate.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+            code = file ? ERROR_SUCCESS : GetLastError();
+            if (file)
+            {
+                *path = std::move(candidate);
+            }
         }
     }
-    DWORD written = 0;
-    const bool saved = file && WriteFile(file.get(), data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
-                       written == data.size();
-    const DWORD code = saved ? ERROR_SUCCESS : GetLastError();
-    const bool created = static_cast<bool>(file);
-    file.reset();
-    if (!saved)
+    catch (const std::exception&)
     {
-        if (created)
+        code = ERROR_NOT_ENOUGH_MEMORY;
+    }
+    DWORD written = 0;
+    if (file && !WriteFile(file.get(), data.data(), static_cast<DWORD>(data.size()), &written, nullptr))
+    {
+        code = GetLastError();
+    }
+    else if (file && written != data.size())
+    {
+        code = ERROR_WRITE_FAULT;
+    }
+    file.reset();
+    if (code != ERROR_SUCCESS)
+    {
+        if (!path->empty())
         {
             DeleteFileW(path->c_str());
+            path->clear();
         }
         if (installed)
         {
             RemoveDirectoryW(directory.c_str());
         }
-        path->clear();
-        return win32ui::FormatWin32Error(code != ERROR_SUCCESS ? code : ERROR_WRITE_FAULT);
+        return win32ui::FormatWin32Error(code);
     }
     return {};
 }
@@ -255,7 +281,6 @@ win32ui::UniqueHandle OpenVerifiedSetup(const std::wstring& path, const std::str
 
 }
 
-// a setup download nobody took, stale, cancelled or undelivered, removes its staged exe
 UpdateCheckPayload::~UpdateCheckPayload()
 {
     if (installed && !download_path.empty())
@@ -281,12 +306,14 @@ void UpdateChecker::SetStatus(const std::wstring& text) const
 void UpdateChecker::Cancel()
 {
     session_.CancelAndJoin();
+    download_pending_ = false;
+    DropSetup();
 }
 
 void UpdateChecker::Check(bool silent)
 {
-    // a newer generation would drop the finished download before Apply takes its setup
-    if (download_pending_)
+    // a newer generation would drop a finished download or setup before Apply takes it
+    if (download_pending_ || setup_running_)
     {
         return;
     }
@@ -312,16 +339,12 @@ void UpdateChecker::Check(bool silent)
         {
             error = win32ui::FormatWin32Error(ERROR_NOT_ENOUGH_MEMORY);
         }
-        if (cancel.load())
-        {
-            return;
-        }
         if (!error.empty())
         {
             payload->failed = true;
             payload->error = util::TrDetail(L"Failed to reach the update server.", error);
         }
-        win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload);
+        Deliver(owner, generation, payload, cancel);
     });
 }
 
@@ -350,16 +373,12 @@ void UpdateChecker::Download(const UpdateCheckPayload& release)
             catch (const std::exception&)
             {
             }
-            if (cancel.load())
-            {
-                return;
-            }
             if (!saved)
             {
                 payload->failed = true;
                 payload->download_path.clear();
             }
-            win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload);
+            Deliver(owner, generation, payload, cancel);
         }
     );
     if (started)
@@ -383,7 +402,11 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
     {
         setup_running_ = false;
         EnableWindow(owner_, TRUE);
-        if (payload->exit_code != kSetupCancelledBeforeInstall)
+        if (payload->failed)
+        {
+            ui::ShowError(owner_, util::TrDetail(L"The update couldn't be installed.", win32ui::FormatWin32Error(payload->exit_code)));
+        }
+        else if (payload->exit_code != kSetupCancelledBeforeInstall)
         {
             ui::ShowError(owner_, util::TrDetail(L"The update couldn't be installed.", util::TrLabel(L"Exit code", std::to_wstring(payload->exit_code))));
         }
@@ -393,7 +416,6 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
     {
         if (!payload->silent)
         {
-            // a download that ran out of memory carries no text
             ui::ShowError(owner_, payload->error.empty() ? win32ui::FormatWin32Error(ERROR_NOT_ENOUGH_MEMORY) : payload->error);
         }
         return;
@@ -441,10 +463,10 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
 
 bool UpdateChecker::StartSetup()
 {
-    // the watcher must not allocate once the owner is disabled, nothing else enables it again
+    // allocated before the owner is disabled, only this completion enables it again
     auto completion = std::make_unique<UpdateCheckPayload>();
     completion->setup_exited = true;
-    const std::wstring path = std::exchange(setup_path_, {});
+    std::wstring path = std::exchange(setup_path_, {});
     const std::string sha256 = std::exchange(setup_sha256_, {});
     const wchar_t* scope = InstallScope();
     // silent setup reuses prior choices and relaunches RegKit with saved session
@@ -481,20 +503,26 @@ bool UpdateChecker::StartSetup()
     const uint64_t watcher = session_.Start(L"UpdateSetupThread", [owner = owner_, process, completion = completion.get()](uint64_t generation, std::atomic_bool& cancel) {
         std::unique_ptr<UpdateCheckPayload> payload(completion);
         const win32ui::UniqueHandle owned(process);
-        while (WaitForSingleObject(process, 200) == WAIT_TIMEOUT)
+        DWORD wait = WAIT_TIMEOUT;
+        while (wait == WAIT_TIMEOUT)
         {
             if (cancel.load())
             {
                 return;
             }
+            wait = WaitForSingleObject(process, 200);
         }
         payload->generation = generation;
-        GetExitCodeProcess(process, &payload->exit_code);
-        win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload);
+        if (wait != WAIT_OBJECT_0 || !GetExitCodeProcess(process, &payload->exit_code))
+        {
+            payload->failed = true;
+            payload->exit_code = GetLastError();
+        }
+        Deliver(owner, generation, payload, cancel);
     });
     if (!watcher)
     {
-        // nothing reports the setup exit, the window stays usable, setup_running_ stays for WM_ENDSESSION
+        // the window stays enabled, setup_running_ stays so the WM_ENDSESSION of the setup still restarts RegKit
         CloseHandle(process);
         return false;
     }
@@ -506,7 +534,8 @@ void UpdateChecker::DropSetup()
 {
     if (!setup_path_.empty())
     {
-        DeleteSetup(std::exchange(setup_path_, {}));
+        DeleteSetup(setup_path_);
+        setup_path_.clear();
         setup_sha256_.clear();
     }
 }

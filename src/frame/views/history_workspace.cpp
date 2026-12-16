@@ -3,7 +3,6 @@
 
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
-
 #include "registry/value_format.h"
 #include "win32/translation.h"
 
@@ -421,28 +420,25 @@ bool MainWindow::Impl::EnsureSearchTabResultsLoaded(int search_index)
     }
     StartSearchTabLoadWorker();
     auto task = std::make_unique<SearchTabLoadTask>();
-    task->generation = ++search_tab_load_generation_;
-    task->tab_index = search_index;
     // allocated here, a failed allocation in the worker would leave load_pending set
     task->payload = std::make_unique<SearchTabLoadPayload>();
+    task->payload->generation = ++search_tab_load_generation_;
+    task->payload->sort_revision = tab.sort_revision;
     task->payload->path = SearchTabCachePath(tab.cache_file);
     task->sort_column = tab.sort_column;
     task->sort_ascending = tab.sort_ascending;
     task->sort_earlier = tab.sort_earlier;
-    task->sort_revision = tab.sort_revision;
     task->sources = tab.sources;
     task->hwnd = hwnd_;
-    tab.load_generation = task->generation;
-    tab.load_pending = true;
-
-    std::unique_ptr<SearchTabLoadTask> displaced = search_tab_loader_.Submit(std::move(task));
-    if (displaced)
+    tab.load_generation = task->payload->generation;
+    // a superseded load may never post, so no other tab may keep load_pending
+    for (SearchTab& other : search_tabs_)
     {
-        if (SearchTab* stale = SearchTabByLoadGeneration(displaced->generation))
-        {
-            stale->load_pending = false;
-        }
+        other.load_pending = false;
     }
+    bool accepted = false;
+    search_tab_loader_.Submit(std::move(task), &accepted);
+    tab.load_pending = accepted;
     return false;
 }
 
@@ -460,7 +456,7 @@ void MainWindow::Impl::ApplySearchTabLoad(std::unique_ptr<SearchTabLoadPayload> 
         return;
     }
     SearchTab& tab = *found;
-    owned->tab_index = static_cast<int>(found - search_tabs_.data());
+    const int tab_index = static_cast<int>(found - search_tabs_.data());
     tab.load_pending = false;
     if (owned->error_code != ERROR_SUCCESS)
     {
@@ -481,7 +477,7 @@ void MainWindow::Impl::ApplySearchTabLoad(std::unique_ptr<SearchTabLoadPayload> 
     {
         SortSearchTabResults(&tab);
     }
-    if (SearchIndexFromTab(TabCtrl_GetCurSel(tab_)) == owned->tab_index)
+    if (SearchIndexFromTab(TabCtrl_GetCurSel(tab_)) == tab_index)
     {
         UpdateSearchResultsView();
         UpdateStatus();
@@ -1038,7 +1034,7 @@ void MainWindow::Impl::RefreshValueListComments()
 bool MainWindow::Impl::ApplyValueComments(std::vector<ListRow>* rows) const
 {
     const std::wstring path = CommentKeyPath(*browse_.current_node());
-    // without key comments key rows skip the lookup (five strings per row, 20000 keys 15-39 ms)
+    // without key comments key rows skip the lookup, it builds five strings per row
     const bool key_rules = value_comments_.HasKeyRules() || default_comments_.HasKeyRules();
     bool changed = false;
     for (auto& row : *rows)

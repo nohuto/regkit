@@ -822,32 +822,31 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
     {
         return;
     }
-    // a newer task loads another tab, this one still posts or its tab keeps load_pending forever
-    search_tab_loader_.Start(L"SearchTabLoadThread", [](std::unique_ptr<SearchTabLoadTask> task, const std::atomic_bool&) {
+    search_tab_loader_.Start(L"SearchTabLoadThread", [](std::unique_ptr<SearchTabLoadTask> task, const std::atomic_bool& superseded) {
         if (!task)
         {
             return;
         }
         std::unique_ptr<SearchTabLoadPayload> payload = std::move(task->payload);
-        payload->generation = task->generation;
-        payload->tab_index = task->tab_index;
-        payload->sort_revision = task->sort_revision;
+        const uint64_t generation = payload->generation;
         try
         {
-            payload->ok = search::LoadResults(payload->path, &payload->rows, &payload->error);
-            if (payload->ok && task->sort_column >= 0)
+            if (search::LoadResults(payload->path, &payload->rows, &payload->error) && task->sort_column >= 0)
             {
                 search::SortResults(&payload->rows, task->sort_column, task->sort_ascending, task->sort_earlier, task->sources);
             }
         }
         catch (const std::exception&)
         {
-            payload->ok = false;
             payload->rows = std::vector<search::Result>();
             payload->error.clear();
             payload->error_code = ERROR_NOT_ENOUGH_MEMORY;
         }
-        win32ui::PostPayload(task->hwnd, frame::message_id::kSearchTabLoadReady, static_cast<WPARAM>(task->generation), payload);
+        // a superseded tab was cleared before the newer submit, any other tab stays pending until its result arrives
+        while (!win32ui::PostPayload(task->hwnd, frame::message_id::kSearchTabLoadReady, static_cast<WPARAM>(generation), payload) && !superseded.load())
+        {
+            Sleep(50);
+        }
     });
 }
 

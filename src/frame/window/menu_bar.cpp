@@ -1,12 +1,11 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/commands/command_detail.h"
-#include "frame/window_impl.h"
-
 #include "dialogs/bitfield_definition.h"
+#include "frame/commands/command_detail.h"
 #include "frame/tools/research_links.h"
 #include "frame/window/shortcut_bindings.h"
+#include "frame/window_impl.h"
 #include "win32/shell_integration.h"
 #include "win32/shell_paths.h"
 #include "win32/text_transform.h"
@@ -313,7 +312,6 @@ void MainWindow::Impl::BuildMenus()
     separator(view_menu);
 
     HMENU options_menu = CreatePopupMenu();
-    // simple mode hides Options and moves appearance settings to View
     HMENU look_menu = settings_.simple_mode ? view_menu : options_menu;
     HMENU theme_menu = CreatePopupMenu();
     frame::AppendRadioCommand(theme_menu, cmd::kOptionsThemeSystem, util::Tr(L"&System"));

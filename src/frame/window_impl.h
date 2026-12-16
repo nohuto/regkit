@@ -831,7 +831,6 @@ class MainWindow::Impl
         int value_top_index = 0;
         std::vector<std::wstring> expanded_paths;
         std::shared_ptr<RegistrySession> session;
-        // owned by browse_, created on first tab display
         RegistryTree* tree = nullptr;
         std::wstring reg_file_path;
         std::wstring reg_file_label;
@@ -1030,21 +1029,16 @@ class MainWindow::Impl
     win32ui::LatestTask<SearchSortTask> search_sort_loader_;
     struct SearchTabLoadTask
     {
-        uint64_t generation = 0;
-        int tab_index = -1;
         std::unique_ptr<SearchTabLoadPayload> payload;
         int sort_column = -1;
         bool sort_ascending = true;
         util::SortKeys sort_earlier;
-        uint64_t sort_revision = 0;
         std::vector<search::Source> sources;
         HWND hwnd = nullptr;
     };
     struct SearchTabLoadPayload : win32ui::PostedPayload
     {
         uint64_t generation = 0;
-        int tab_index = -1;
-        bool ok = false;
         uint64_t sort_revision = 0;
         std::vector<search::Result> rows;
         std::wstring path;

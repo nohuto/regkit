@@ -188,7 +188,6 @@ LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args)
         }
         if (arg[0] == L'-' || arg[0] == L'/')
         {
-            // accept and ignore RegEdit switches
             const std::wstring_view name = std::wstring_view(arg).substr(1);
             const bool regedit_switch = intercepted_regedit || util::EqualsInsensitive(name, L"m") || util::EqualsInsensitive(name, L"c") ||
                                         util::StartsWithInsensitive(name, L"l:") || util::StartsWithInsensitive(name, L"r:");
@@ -446,7 +445,7 @@ int MergeRegFiles(const std::vector<std::wstring>& reg_files)
     return 0;
 }
 
-// instance a restart replaces is closing and never a target
+// the instance a restart replaces is never a target, its window can still be open
 bool HandOffToRunningInstance(const std::wstring& jump_target, const std::vector<std::wstring>& edit_files, const win32::RestartParent& replaced, DWORD wait_ms)
 {
     const HWND existing = win32ui::FindInstanceWindow(kRegKitWindowProperty, wait_ms, replaced.pid, replaced.created);
