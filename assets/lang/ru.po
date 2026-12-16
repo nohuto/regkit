@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-11-06 04:34+0100\n"
+"POT-Creation-Date: 2026-12-16 21:21+0100\n"
 "PO-Revision-Date: 2026-11-06 04:35+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
@@ -1946,6 +1946,14 @@ msgid "Downloading"
 msgstr "Загрузка"
 
 #: frame/tools/update_checker.cpp
+msgid "Exit code"
+msgstr "Код завершения"
+
+#: frame/tools/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr "Не удалось установить обновление"
+
+#: frame/tools/update_checker.cpp
 msgid "RegKit is up to date."
 msgstr "Установлена последняя версия программы RegKit"
 
@@ -1988,14 +1996,6 @@ msgstr "Запуск установщика отменён так как он б
 #: frame/tools/update_checker.cpp
 msgid "The setup couldn't be started."
 msgstr "Не удалось запустить установщик"
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "Код завершения"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr "Не удалось установить обновление"
 
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
@@ -3026,6 +3026,10 @@ msgstr "Цикл обработки сообщений неожиданно за
 #: launch/program.cpp
 msgid "Administrator restart was cancelled."
 msgstr "Не удалось запустить с правами администратора"
+
+#: launch/program.cpp
+msgid "The previous RegKit window did not close."
+msgstr "Предыдущее окно RegKit не закрылось"
 
 #: launch/program.cpp
 msgid "Failed to create the main window."
@@ -4064,6 +4068,18 @@ msgid "Browse..."
 msgstr "Обзор..."
 
 #: win32ui/json/reader.cpp
+msgid "The file isn't valid JSON."
+msgstr "Файл содержит недопустимые данные JSON"
+
+#: win32ui/json/reader.cpp
+msgid "Column"
+msgstr "Столбец"
+
+#: win32ui/json/reader.cpp
+msgid "An unterminated block comment is not allowed."
+msgstr "Незавершённый блочный комментарий недопустим"
+
+#: win32ui/json/reader.cpp
 #, c-format
 msgid "Expected '%c'."
 msgstr "Ожидалось '%c'"
@@ -4071,10 +4087,6 @@ msgstr "Ожидалось '%c'"
 #: win32ui/json/reader.cpp
 msgid "The file is nested too deeply."
 msgstr "Слишком большая вложенности объектов"
-
-#: win32ui/json/reader.cpp
-msgid "An unterminated block comment is not allowed."
-msgstr "Незавершённый блочный комментарий недопустим"
 
 #: win32ui/json/reader.cpp
 msgid "Unexpected token."
@@ -4131,14 +4143,6 @@ msgstr "У числа пустой показатель степени"
 #: win32ui/json/reader.cpp
 msgid "The file contains trailing content."
 msgstr "В конце файла обнаружены посторонние данные"
-
-#: win32ui/json/reader.cpp
-msgid "The file isn't valid JSON."
-msgstr "Файл содержит недопустимые данные JSON"
-
-#: win32ui/json/reader.cpp
-msgid "Column"
-msgstr "Столбец"
 
 #: win32ui/list_view/list_view.cpp
 msgid "Size column to fit"

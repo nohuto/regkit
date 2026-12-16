@@ -577,7 +577,13 @@ int Run(HINSTANCE instance, int cmd_show)
     // without its creation time the id may name another process by now
     if (restart_parent.created != 0)
     {
-        win32ui::WaitForProcessExit(restart_parent.pid, restart_parent.created, 30000);
+        const DWORD error = win32ui::WaitForProcessExit(restart_parent.pid, restart_parent.created, 30000);
+        // a SYSTEM or TrustedInstaller instance denies the user the wait
+        if (error != ERROR_SUCCESS && error != ERROR_ACCESS_DENIED)
+        {
+            ShowStartupError(WithErrorDetail(util::TrNoop(L"The previous RegKit window did not close."), error));
+            return 1;
+        }
     }
 
     std::vector<std::wstring>& edit_files = launch.hive_files;

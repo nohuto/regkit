@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-11-06 04:34+0100\n"
+"POT-Creation-Date: 2026-12-16 21:21+0100\n"
 "PO-Revision-Date: 2026-11-06 04:35+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1941,6 +1941,14 @@ msgid "Downloading"
 msgstr "다운로드 중"
 
 #: frame/tools/update_checker.cpp
+msgid "Exit code"
+msgstr "종료 코드"
+
+#: frame/tools/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr "업데이트를 설치하지 못했습니다."
+
+#: frame/tools/update_checker.cpp
 msgid "RegKit is up to date."
 msgstr "RegKit이 최신 상태입니다."
 
@@ -1983,14 +1991,6 @@ msgstr "다운로드한 설치 프로그램이 RegKit의 확인 이후 변경되
 #: frame/tools/update_checker.cpp
 msgid "The setup couldn't be started."
 msgstr "설치 프로그램을 시작하지 못했습니다."
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "종료 코드"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr "업데이트를 설치하지 못했습니다."
 
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
@@ -3020,6 +3020,10 @@ msgstr "메시지 루프가 예기치 않게 실패했습니다."
 #: launch/program.cpp
 msgid "Administrator restart was cancelled."
 msgstr "관리자 권한으로 다시 시작하는 작업이 취소되었습니다."
+
+#: launch/program.cpp
+msgid "The previous RegKit window did not close."
+msgstr "이전 RegKit 창이 닫히지 않았습니다."
 
 #: launch/program.cpp
 msgid "Failed to create the main window."
@@ -4058,6 +4062,18 @@ msgid "Browse..."
 msgstr "찾아보기..."
 
 #: win32ui/json/reader.cpp
+msgid "The file isn't valid JSON."
+msgstr "파일이 올바른 JSON이 아닙니다."
+
+#: win32ui/json/reader.cpp
+msgid "Column"
+msgstr "열"
+
+#: win32ui/json/reader.cpp
+msgid "An unterminated block comment is not allowed."
+msgstr "닫히지 않은 블록 주석은 허용되지 않습니다."
+
+#: win32ui/json/reader.cpp
 #, c-format
 msgid "Expected '%c'."
 msgstr "'%c'가 필요합니다."
@@ -4065,10 +4081,6 @@ msgstr "'%c'가 필요합니다."
 #: win32ui/json/reader.cpp
 msgid "The file is nested too deeply."
 msgstr "파일의 중첩 수준이 너무 깊습니다."
-
-#: win32ui/json/reader.cpp
-msgid "An unterminated block comment is not allowed."
-msgstr "닫히지 않은 블록 주석은 허용되지 않습니다."
 
 #: win32ui/json/reader.cpp
 msgid "Unexpected token."
@@ -4125,14 +4137,6 @@ msgstr "숫자의 지수 부분이 비어 있습니다."
 #: win32ui/json/reader.cpp
 msgid "The file contains trailing content."
 msgstr "파일 끝에 불필요한 내용이 있습니다."
-
-#: win32ui/json/reader.cpp
-msgid "The file isn't valid JSON."
-msgstr "파일이 올바른 JSON이 아닙니다."
-
-#: win32ui/json/reader.cpp
-msgid "Column"
-msgstr "열"
 
 #: win32ui/list_view/list_view.cpp
 msgid "Size column to fit"

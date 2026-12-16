@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-11-06 04:34+0100\n"
+"POT-Creation-Date: 2026-12-16 21:21+0100\n"
 "PO-Revision-Date: 2026-11-06 04:35+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1941,6 +1941,14 @@ msgid "Downloading"
 msgstr "ダウンロード中"
 
 #: frame/tools/update_checker.cpp
+msgid "Exit code"
+msgstr "終了コード"
+
+#: frame/tools/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr "更新をインストールできませんでした。"
+
+#: frame/tools/update_checker.cpp
 msgid "RegKit is up to date."
 msgstr "RegKit は最新の状態です。"
 
@@ -1983,14 +1991,6 @@ msgstr "ダウンロードしたセットアップ ファイルが RegKit の検
 #: frame/tools/update_checker.cpp
 msgid "The setup couldn't be started."
 msgstr "セットアップを起動できませんでした。"
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "終了コード"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr "更新をインストールできませんでした。"
 
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
@@ -3020,6 +3020,10 @@ msgstr "メッセージ ループで予期しないエラーが発生しまし�
 #: launch/program.cpp
 msgid "Administrator restart was cancelled."
 msgstr "管理者としての再起動がキャンセルされました。"
+
+#: launch/program.cpp
+msgid "The previous RegKit window did not close."
+msgstr "前の RegKit ウィンドウが閉じませんでした。"
 
 #: launch/program.cpp
 msgid "Failed to create the main window."
@@ -4058,6 +4062,18 @@ msgid "Browse..."
 msgstr "参照..."
 
 #: win32ui/json/reader.cpp
+msgid "The file isn't valid JSON."
+msgstr "ファイルが有効な JSON ではありません。"
+
+#: win32ui/json/reader.cpp
+msgid "Column"
+msgstr "列"
+
+#: win32ui/json/reader.cpp
+msgid "An unterminated block comment is not allowed."
+msgstr "閉じられていないブロック コメントは使用できません。"
+
+#: win32ui/json/reader.cpp
 #, c-format
 msgid "Expected '%c'."
 msgstr "'%c' が必要です。"
@@ -4065,10 +4081,6 @@ msgstr "'%c' が必要です。"
 #: win32ui/json/reader.cpp
 msgid "The file is nested too deeply."
 msgstr "ファイルの入れ子が深すぎます。"
-
-#: win32ui/json/reader.cpp
-msgid "An unterminated block comment is not allowed."
-msgstr "閉じられていないブロック コメントは使用できません。"
 
 #: win32ui/json/reader.cpp
 msgid "Unexpected token."
@@ -4125,14 +4137,6 @@ msgstr "数値の指数部が空です。"
 #: win32ui/json/reader.cpp
 msgid "The file contains trailing content."
 msgstr "ファイルの末尾に余分な内容があります。"
-
-#: win32ui/json/reader.cpp
-msgid "The file isn't valid JSON."
-msgstr "ファイルが有効な JSON ではありません。"
-
-#: win32ui/json/reader.cpp
-msgid "Column"
-msgstr "列"
 
 #: win32ui/list_view/list_view.cpp
 msgid "Size column to fit"

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-11-06 04:34+0100\n"
+"POT-Creation-Date: 2026-12-16 21:21+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1924,6 +1924,14 @@ msgid "Downloading"
 msgstr ""
 
 #: frame/tools/update_checker.cpp
+msgid "Exit code"
+msgstr ""
+
+#: frame/tools/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr ""
+
+#: frame/tools/update_checker.cpp
 msgid "RegKit is up to date."
 msgstr ""
 
@@ -1965,14 +1973,6 @@ msgstr ""
 
 #: frame/tools/update_checker.cpp
 msgid "The setup couldn't be started."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
 msgstr ""
 
 #: frame/views/browse_view.cpp registry/resource_list.cpp
@@ -2993,6 +2993,10 @@ msgstr ""
 
 #: launch/program.cpp
 msgid "Administrator restart was cancelled."
+msgstr ""
+
+#: launch/program.cpp
+msgid "The previous RegKit window did not close."
 msgstr ""
 
 #: launch/program.cpp
@@ -4024,16 +4028,24 @@ msgid "Browse..."
 msgstr ""
 
 #: win32ui/json/reader.cpp
+msgid "The file isn't valid JSON."
+msgstr ""
+
+#: win32ui/json/reader.cpp
+msgid "Column"
+msgstr ""
+
+#: win32ui/json/reader.cpp
+msgid "An unterminated block comment is not allowed."
+msgstr ""
+
+#: win32ui/json/reader.cpp
 #, c-format
 msgid "Expected '%c'."
 msgstr ""
 
 #: win32ui/json/reader.cpp
 msgid "The file is nested too deeply."
-msgstr ""
-
-#: win32ui/json/reader.cpp
-msgid "An unterminated block comment is not allowed."
 msgstr ""
 
 #: win32ui/json/reader.cpp
@@ -4090,14 +4102,6 @@ msgstr ""
 
 #: win32ui/json/reader.cpp
 msgid "The file contains trailing content."
-msgstr ""
-
-#: win32ui/json/reader.cpp
-msgid "The file isn't valid JSON."
-msgstr ""
-
-#: win32ui/json/reader.cpp
-msgid "Column"
 msgstr ""
 
 #: win32ui/list_view/list_view.cpp

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-11-06 04:34+0100\n"
+"POT-Creation-Date: 2026-12-16 21:21+0100\n"
 "PO-Revision-Date: 2026-11-06 04:35+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1941,6 +1941,14 @@ msgid "Downloading"
 msgstr "正在下载"
 
 #: frame/tools/update_checker.cpp
+msgid "Exit code"
+msgstr "退出代码"
+
+#: frame/tools/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr "无法安装更新。"
+
+#: frame/tools/update_checker.cpp
 msgid "RegKit is up to date."
 msgstr "RegKit 已是最新版本。"
 
@@ -1983,14 +1991,6 @@ msgstr "下载的安装程序在 RegKit 验证后发生了变化，因此未启�
 #: frame/tools/update_checker.cpp
 msgid "The setup couldn't be started."
 msgstr "无法启动安装程序。"
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "退出代码"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr "无法安装更新。"
 
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
@@ -3020,6 +3020,10 @@ msgstr "消息循环意外失败。"
 #: launch/program.cpp
 msgid "Administrator restart was cancelled."
 msgstr "以管理员身份重启已取消。"
+
+#: launch/program.cpp
+msgid "The previous RegKit window did not close."
+msgstr "之前的 RegKit 窗口未关闭。"
 
 #: launch/program.cpp
 msgid "Failed to create the main window."
@@ -4058,6 +4062,18 @@ msgid "Browse..."
 msgstr "浏览..."
 
 #: win32ui/json/reader.cpp
+msgid "The file isn't valid JSON."
+msgstr "此文件不是有效的 JSON。"
+
+#: win32ui/json/reader.cpp
+msgid "Column"
+msgstr "列"
+
+#: win32ui/json/reader.cpp
+msgid "An unterminated block comment is not allowed."
+msgstr "不允许未结束的块注释。"
+
+#: win32ui/json/reader.cpp
 #, c-format
 msgid "Expected '%c'."
 msgstr "应为 '%c'。"
@@ -4065,10 +4081,6 @@ msgstr "应为 '%c'。"
 #: win32ui/json/reader.cpp
 msgid "The file is nested too deeply."
 msgstr "文件嵌套过深。"
-
-#: win32ui/json/reader.cpp
-msgid "An unterminated block comment is not allowed."
-msgstr "不允许未结束的块注释。"
 
 #: win32ui/json/reader.cpp
 msgid "Unexpected token."
@@ -4125,14 +4137,6 @@ msgstr "数字的指数部分为空。"
 #: win32ui/json/reader.cpp
 msgid "The file contains trailing content."
 msgstr "文件中有多余的尾随内容。"
-
-#: win32ui/json/reader.cpp
-msgid "The file isn't valid JSON."
-msgstr "此文件不是有效的 JSON。"
-
-#: win32ui/json/reader.cpp
-msgid "Column"
-msgstr "列"
 
 #: win32ui/list_view/list_view.cpp
 msgid "Size column to fit"

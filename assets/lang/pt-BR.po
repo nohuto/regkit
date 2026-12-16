@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-11-06 04:34+0100\n"
+"POT-Creation-Date: 2026-12-16 21:21+0100\n"
 "PO-Revision-Date: 2026-11-06 04:35+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1941,6 +1941,14 @@ msgid "Downloading"
 msgstr "Baixando"
 
 #: frame/tools/update_checker.cpp
+msgid "Exit code"
+msgstr "Código de saída"
+
+#: frame/tools/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr "Não foi possível instalar a atualização."
+
+#: frame/tools/update_checker.cpp
 msgid "RegKit is up to date."
 msgstr "O RegKit está atualizado."
 
@@ -1983,14 +1991,6 @@ msgstr "O instalador baixado foi alterado após a verificação pelo RegKit e n�
 #: frame/tools/update_checker.cpp
 msgid "The setup couldn't be started."
 msgstr "Não foi possível iniciar o instalador."
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "Código de saída"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr "Não foi possível instalar a atualização."
 
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
@@ -3020,6 +3020,10 @@ msgstr "O loop de mensagens falhou inesperadamente."
 #: launch/program.cpp
 msgid "Administrator restart was cancelled."
 msgstr "A reinicialização como administrador foi cancelada."
+
+#: launch/program.cpp
+msgid "The previous RegKit window did not close."
+msgstr "A janela anterior do RegKit não foi fechada."
 
 #: launch/program.cpp
 msgid "Failed to create the main window."
@@ -4058,6 +4062,18 @@ msgid "Browse..."
 msgstr "Procurar..."
 
 #: win32ui/json/reader.cpp
+msgid "The file isn't valid JSON."
+msgstr "O arquivo não é JSON válido."
+
+#: win32ui/json/reader.cpp
+msgid "Column"
+msgstr "Coluna"
+
+#: win32ui/json/reader.cpp
+msgid "An unterminated block comment is not allowed."
+msgstr "Um comentário de bloco não terminado não é permitido."
+
+#: win32ui/json/reader.cpp
 #, c-format
 msgid "Expected '%c'."
 msgstr "Era esperado '%c'."
@@ -4065,10 +4081,6 @@ msgstr "Era esperado '%c'."
 #: win32ui/json/reader.cpp
 msgid "The file is nested too deeply."
 msgstr "O arquivo tem níveis de aninhamento demais."
-
-#: win32ui/json/reader.cpp
-msgid "An unterminated block comment is not allowed."
-msgstr "Um comentário de bloco não terminado não é permitido."
 
 #: win32ui/json/reader.cpp
 msgid "Unexpected token."
@@ -4125,14 +4137,6 @@ msgstr "Um número tem um expoente vazio."
 #: win32ui/json/reader.cpp
 msgid "The file contains trailing content."
 msgstr "O arquivo contém conteúdo excedente no final."
-
-#: win32ui/json/reader.cpp
-msgid "The file isn't valid JSON."
-msgstr "O arquivo não é JSON válido."
-
-#: win32ui/json/reader.cpp
-msgid "Column"
-msgstr "Coluna"
 
 #: win32ui/list_view/list_view.cpp
 msgid "Size column to fit"
