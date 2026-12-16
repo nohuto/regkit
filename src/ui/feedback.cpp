@@ -267,6 +267,6 @@ bool ReportFileDialogResult(HWND owner, DWORD error)
 
 DWORD LaunchNewInstance(HWND owner, const std::wstring& arguments)
 {
-    return win32ui::LaunchProcess(owner, util::ModulePath(), arguments);
+    return win32ui::LaunchProcess(owner, util::ModulePath().c_str(), arguments.c_str());
 }
 }

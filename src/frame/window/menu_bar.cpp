@@ -669,7 +669,7 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kOptionsBackupRestore:
         return util::IsProcessPrivileged();
     case cmd::kOptionsRestartUser:
-        return (win32ui::IsProcessElevated() || win32ui::IsProcessSystem() || win32ui::IsProcessTrustedInstaller()) && util::IsUacEnabled();
+        return win32ui::IsProcessPrivileged() && util::IsUacEnabled();
     case cmd::kOptionsRestartAdmin:
         return !win32ui::IsProcessElevated() || win32ui::IsProcessSystem() || win32ui::IsProcessTrustedInstaller();
     case cmd::kOptionsRestartSystem:
@@ -677,7 +677,7 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kOptionsRestartTrustedInstaller:
         return !win32ui::IsProcessTrustedInstaller();
     case cmd::kOptionsReplaceRegEdit:
-        return win32ui::IsProcessElevated() || win32ui::IsProcessSystem() || win32ui::IsProcessTrustedInstaller();
+        return win32ui::IsProcessPrivileged();
     case cmd::kOptionsEditContextMenu:
         return !win32ui::IsProcessSystem() && !win32ui::IsProcessTrustedInstaller();
     case cmd::kNavBack:

@@ -15,6 +15,7 @@ namespace regkit::frame
 
 struct UpdateCheckPayload : win32ui::PostedPayload
 {
+    uint64_t generation = 0;
     bool silent = false;
     bool failed = false;
     bool installed = false;

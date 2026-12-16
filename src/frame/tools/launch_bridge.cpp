@@ -318,7 +318,7 @@ bool BeginRestart(HWND owner, const wchar_t* target_arg, const wchar_t* failure)
         return false;
     }
     // replacement waits for this instance to exit
-    if (const DWORD error = win32ui::LaunchElevated(owner, exe_path, win32::RestartArguments(target_arg)); error != ERROR_SUCCESS)
+    if (const DWORD error = win32ui::LaunchElevated(owner, exe_path.c_str(), win32::RestartArguments(target_arg).c_str()); error != ERROR_SUCCESS)
     {
         if (error != ERROR_CANCELLED)
         {
@@ -330,7 +330,7 @@ bool BeginRestart(HWND owner, const wchar_t* target_arg, const wchar_t* failure)
     return true;
 }
 
-bool BrokerRestart(HWND owner, const wchar_t* target_arg, const wchar_t* failure, DWORD (*launch)(const std::wstring&, const std::wstring&, DWORD*))
+bool BrokerRestart(HWND owner, const wchar_t* target_arg, const wchar_t* failure, DWORD (*launch)(const wchar_t*, const wchar_t*, DWORD*))
 {
     std::wstring exe_path;
     if (!RestartExePath(owner, &exe_path))
@@ -338,7 +338,7 @@ bool BrokerRestart(HWND owner, const wchar_t* target_arg, const wchar_t* failure
         return false;
     }
     DWORD restore_error = ERROR_SUCCESS;
-    const DWORD error = launch(exe_path, win32::RestartArguments(target_arg), &restore_error);
+    const DWORD error = launch(exe_path.c_str(), win32::RestartArguments(target_arg).c_str(), &restore_error);
     if (restore_error != ERROR_SUCCESS)
     {
         ui::ShowError(owner, WithErrorDetail(util::Tr(L"RegKit couldn't restore its own security context and must close now."), restore_error));

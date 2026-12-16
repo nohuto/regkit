@@ -278,8 +278,9 @@ void UpdateChecker::Cancel()
 void UpdateChecker::Check(bool silent)
 {
     HWND owner = owner_;
-    session_.StartIfIdle(L"UpdateCheckThread", [owner, silent](uint64_t, std::atomic_bool& cancel) {
+    session_.StartIfIdle(L"UpdateCheckThread", [owner, silent](uint64_t generation, std::atomic_bool& cancel) {
         auto payload = std::make_unique<UpdateCheckPayload>();
+        payload->generation = generation;
         payload->silent = silent;
         payload->installed = InstallScope() != nullptr;
         std::wstring error;
@@ -317,8 +318,9 @@ void UpdateChecker::Download(const UpdateCheckPayload& release)
     HWND owner = owner_;
     const bool started = session_.StartIfIdle(
         L"UpdateDownloadThread",
-        [owner, url = release.download_url, sha256 = release.sha256, file_name = release.file_name, installed = release.installed](uint64_t, std::atomic_bool& cancel) {
+        [owner, url = release.download_url, sha256 = release.sha256, file_name = release.file_name, installed = release.installed](uint64_t generation, std::atomic_bool& cancel) {
             auto payload = std::make_unique<UpdateCheckPayload>();
+            payload->generation = generation;
             payload->sha256 = sha256;
             payload->installed = installed;
             std::wstring error;
@@ -351,11 +353,12 @@ void UpdateChecker::Download(const UpdateCheckPayload& release)
 
 void UpdateChecker::Apply(UpdateCheckPayload* payload)
 {
-    SetStatus(std::wstring());
-    if (!payload)
+    if (!payload || !session_.IsCurrent(payload->generation))
     {
         return;
     }
+    session_.Join();
+    SetStatus(std::wstring());
     if (payload->setup_exited)
     {
         setup_running_ = false;
@@ -451,7 +454,7 @@ bool UpdateChecker::StartSetup()
     }
     setup_running_ = true;
     const HANDLE process = info.hProcess;
-    const uint64_t watcher = session_.Start(L"UpdateSetupThread", [owner = owner_, process](uint64_t, std::atomic_bool& cancel) {
+    const uint64_t watcher = session_.Start(L"UpdateSetupThread", [owner = owner_, process](uint64_t generation, std::atomic_bool& cancel) {
         const win32ui::UniqueHandle owned(process);
         while (WaitForSingleObject(process, 200) == WAIT_TIMEOUT)
         {
@@ -463,6 +466,7 @@ bool UpdateChecker::StartSetup()
         DWORD code = 0;
         GetExitCodeProcess(process, &code);
         auto payload = std::make_unique<UpdateCheckPayload>();
+        payload->generation = generation;
         payload->setup_exited = true;
         if (code != kSetupCancelledBeforeInstall)
         {

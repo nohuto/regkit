@@ -277,7 +277,7 @@ struct RestartTarget
 {
     const wchar_t* arg;
     bool (*is_current)();
-    DWORD (*launch)(const std::wstring&, const std::wstring&, DWORD*);
+    DWORD (*launch)(const wchar_t*, const wchar_t*, DWORD*);
     const wchar_t* request_failure;
     const wchar_t* launch_failure;
     const wchar_t* title;
@@ -331,7 +331,7 @@ bool RestartAs(const RestartTarget& target, const win32::RestartParent& parent, 
     *exit_code = 0;
     if (!win32ui::IsProcessElevated())
     {
-        const DWORD error = win32ui::LaunchElevated(nullptr, exe_path, arguments);
+        const DWORD error = win32ui::LaunchElevated(nullptr, exe_path.c_str(), arguments.c_str());
         if (error == ERROR_SUCCESS)
         {
             return true;
@@ -347,7 +347,7 @@ bool RestartAs(const RestartTarget& target, const win32::RestartParent& parent, 
         return false;
     }
     DWORD restore_error = ERROR_SUCCESS;
-    const DWORD error = target.launch(exe_path, arguments, &restore_error);
+    const DWORD error = target.launch(exe_path.c_str(), arguments.c_str(), &restore_error);
     if (restore_error != ERROR_SUCCESS)
     {
         ShowStartupError(util::Tr(L"RegKit couldn't restore its own security context and must close now."));
@@ -559,7 +559,7 @@ int Run(HINSTANCE instance, int cmd_show)
         {
             ShowStartupError(util::Tr(L"Failed to locate the executable path."));
         }
-        else if (const DWORD error = win32ui::LaunchElevated(nullptr, exe_path, win32::RestartArguments(nullptr, restart_parent, args));
+        else if (const DWORD error = win32ui::LaunchElevated(nullptr, exe_path.c_str(), win32::RestartArguments(nullptr, restart_parent, args).c_str());
                  error == ERROR_SUCCESS)
         {
             return 0;

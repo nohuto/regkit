@@ -7,6 +7,7 @@
 #include "win32/translation.h"
 
 #include <win32ui/system/date_time.h>
+#include <win32ui/system/error_text.h>
 
 namespace regkit
 {
@@ -833,10 +834,19 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
         payload->sort_revision = task->sort_revision;
 
         payload->path = task->path;
-        payload->ok = search::LoadResults(task->path, &payload->rows, &payload->error);
-        if (payload->ok && task->sort_column >= 0)
+        try
         {
-            search::SortResults(&payload->rows, task->sort_column, task->sort_ascending, task->sort_earlier, task->sources);
+            payload->ok = search::LoadResults(task->path, &payload->rows, &payload->error);
+            if (payload->ok && task->sort_column >= 0)
+            {
+                search::SortResults(&payload->rows, task->sort_column, task->sort_ascending, task->sort_earlier, task->sources);
+            }
+        }
+        catch (const std::exception&)
+        {
+            payload->ok = false;
+            payload->rows = std::vector<search::Result>();
+            payload->error = win32ui::FormatWin32Error(ERROR_NOT_ENOUGH_MEMORY);
         }
         win32ui::PostPayload(task->hwnd, frame::message_id::kSearchTabLoadReady, static_cast<WPARAM>(task->generation), payload);
     });
