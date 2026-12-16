@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-16 21:21+0100\n"
-"PO-Revision-Date: 2026-11-06 04:35+0100\n"
+"POT-Creation-Date: 2026-12-16 23:44+0100\n"
+"PO-Revision-Date: 2026-12-16 23:44+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: ja\n"
@@ -1941,12 +1941,12 @@ msgid "Downloading"
 msgstr "ダウンロード中"
 
 #: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "終了コード"
-
-#: frame/tools/update_checker.cpp
 msgid "The update couldn't be installed."
 msgstr "更新をインストールできませんでした。"
+
+#: frame/tools/update_checker.cpp
+msgid "Exit code"
+msgstr "終了コード"
 
 #: frame/tools/update_checker.cpp
 msgid "RegKit is up to date."
@@ -4099,12 +4099,12 @@ msgid "A string contains an unescaped control character."
 msgstr "文字列にエスケープされていない制御文字があります。"
 
 #: win32ui/json/reader.cpp
-msgid "A string contains a malformed escape."
-msgstr "文字列に不正なエスケープがあります。"
-
-#: win32ui/json/reader.cpp
 msgid "A string contains an unsupported escape."
 msgstr "文字列にサポートされていないエスケープがあります。"
+
+#: win32ui/json/reader.cpp
+msgid "A string contains a malformed escape."
+msgstr "文字列に不正なエスケープがあります。"
 
 #: win32ui/json/reader.cpp
 msgid "An unsigned number was expected."

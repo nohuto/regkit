@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-16 21:21+0100\n"
+"POT-Creation-Date: 2026-12-16 23:44+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1924,11 +1924,11 @@ msgid "Downloading"
 msgstr ""
 
 #: frame/tools/update_checker.cpp
-msgid "Exit code"
+msgid "The update couldn't be installed."
 msgstr ""
 
 #: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
+msgid "Exit code"
 msgstr ""
 
 #: frame/tools/update_checker.cpp
@@ -4065,11 +4065,11 @@ msgid "A string contains an unescaped control character."
 msgstr ""
 
 #: win32ui/json/reader.cpp
-msgid "A string contains a malformed escape."
+msgid "A string contains an unsupported escape."
 msgstr ""
 
 #: win32ui/json/reader.cpp
-msgid "A string contains an unsupported escape."
+msgid "A string contains a malformed escape."
 msgstr ""
 
 #: win32ui/json/reader.cpp

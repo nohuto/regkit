@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-16 21:21+0100\n"
-"PO-Revision-Date: 2026-11-06 04:35+0100\n"
+"POT-Creation-Date: 2026-12-16 23:44+0100\n"
+"PO-Revision-Date: 2026-12-16 23:44+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -1946,12 +1946,12 @@ msgid "Downloading"
 msgstr "Загрузка"
 
 #: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "Код завершения"
-
-#: frame/tools/update_checker.cpp
 msgid "The update couldn't be installed."
 msgstr "Не удалось установить обновление"
+
+#: frame/tools/update_checker.cpp
+msgid "Exit code"
+msgstr "Код завершения"
 
 #: frame/tools/update_checker.cpp
 msgid "RegKit is up to date."
@@ -4105,12 +4105,12 @@ msgid "A string contains an unescaped control character."
 msgstr "Строка содержит неэкранированный управляющий символ"
 
 #: win32ui/json/reader.cpp
-msgid "A string contains a malformed escape."
-msgstr "Строка содержит недопустимую escape-последовательность"
-
-#: win32ui/json/reader.cpp
 msgid "A string contains an unsupported escape."
 msgstr "Строка содержит неподдерживаемую escape-последовательность"
+
+#: win32ui/json/reader.cpp
+msgid "A string contains a malformed escape."
+msgstr "Строка содержит недопустимую escape-последовательность"
 
 #: win32ui/json/reader.cpp
 msgid "An unsigned number was expected."
