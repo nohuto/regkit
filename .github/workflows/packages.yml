@@ -11,6 +11,11 @@ jobs:
     if: ${{ !github.event.release.prerelease }}
     runs-on: windows-latest
     steps:
+      - name: Sync fork
+        run: gh repo sync nohuto/winget-pkgs -b master
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+
       - name: Submit release to WinGet
         shell: pwsh
         env:

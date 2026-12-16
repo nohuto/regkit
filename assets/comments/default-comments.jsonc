@@ -86,7 +86,7 @@
       "type": "REG_DWORD",
       "size": 4,
       "key": "HKEY_LOCAL_MACHINE\\SYSTEM\\INPUT",
-      "text": "https://noverse.dev/docs/win-config/peripheral/disable-wake-on-input/#wakeoninputdevicetypes"
+      "text": "https://noverse.dev/docs/win-config/peripheral/wake-on-input/#wakeoninputdevicetypes"
     },
     {
       "name": "PowerThrottlingOff",
@@ -114,35 +114,35 @@
       "type": "REG_DWORD",
       "size": 4,
       "key": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Power",
-      "text": "https://noverse.dev/docs/win-config/power/disable-hibernation/#disableidlestatesatboot"
+      "text": "https://noverse.dev/docs/win-config/power/hibernation/#disableidlestatesatboot"
     },
     {
       "name": "IdleStatesNumber",
       "type": "REG_DWORD",
       "size": 4,
       "key": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Power\\EnergyEstimation\\Storage\\NVME",
-      "text": "https://noverse.dev/docs/win-config/power/disable-energy-estimation/#idlestatesnumber"
+      "text": "https://noverse.dev/docs/win-config/power/energy-estimation/#idlestatesnumber"
     },
     {
       "name": "EnableWerUserReporting",
       "type": "REG_DWORD",
       "size": 4,
       "key": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Kernel",
-      "text": "https://noverse.dev/docs/win-config/privacy/disable-wer/#enableweruserreporting"
+      "text": "https://noverse.dev/docs/win-config/privacy/wer/#enableweruserreporting"
     },
     {
       "name": "SeLpacEnableWatsonReporting",
       "type": "REG_DWORD",
       "size": 4,
       "key": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Kernel",
-      "text": "https://noverse.dev/docs/win-config/privacy/disable-wer/#selpacenablewatsonreporting"
+      "text": "https://noverse.dev/docs/win-config/privacy/wer/#selpacenablewatsonreporting"
     },
     {
       "name": "DefaultConsent",
       "type": "REG_DWORD",
       "size": 4,
       "key": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\Consent",
-      "text": "https://noverse.dev/docs/win-config/privacy/disable-wer/#defaultconsent"
+      "text": "https://noverse.dev/docs/win-config/privacy/wer/#defaultconsent"
     },
     {
       "name": "FilterAdministratorToken",
@@ -226,7 +226,7 @@
       "type": "REG_DWORD",
       "size": 4,
       "key": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager",
-      "text": "https://noverse.dev/docs/win-config/security/disable-wpbt/#smpdisablewpbtexecution"
+      "text": "https://noverse.dev/docs/win-config/security/wpbt/#smpdisablewpbtexecution"
     },
     {
       "name": "RemappingSupported",
