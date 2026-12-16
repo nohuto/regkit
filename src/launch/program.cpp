@@ -73,7 +73,7 @@ void ApplyDataDirOverride(const std::vector<std::wstring>& args)
         return;
     }
     win32ui::EnsureDirectory(dir.c_str());
-    const std::wstring probe = util::JoinPath(dir, L"session" + util::RandomFileSuffix(L".probe"));
+    const std::wstring probe = util::JoinPath(win32ui::ExtendedPath(dir.c_str()), L"session" + util::RandomFileSuffix(L".probe"));
     const win32ui::UniqueHandle handle(
         CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)
     );

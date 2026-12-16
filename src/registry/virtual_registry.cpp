@@ -6,6 +6,8 @@
 #include "registry/key_algorithms.h"
 #include "win32/text_transform.h"
 
+#include <win32ui/system/strings.h>
+
 #include <algorithm>
 #include <memory>
 #include <mutex>
@@ -29,15 +31,12 @@ std::unordered_map<HKEY, RootEntry> g_roots;
 template <typename Key>
 Key* FindKey(Key* current, const std::wstring& subkey)
 {
-    std::wstring part;
     for (size_t start = 0; current && start < subkey.size(); ++start)
     {
         const size_t end = std::min(subkey.find(L'\\', start), subkey.size());
         if (end > start)
         {
-            part.assign(subkey, start, end - start);
-            CharLowerBuffW(part.data(), static_cast<DWORD>(part.size()));
-            const auto child = current->children.find(part);
+            const auto child = current->children.find(win32ui::ToLower(std::wstring_view(subkey).substr(start, end - start)));
             current = child == current->children.end() ? nullptr : child->second.get();
         }
         start = end;

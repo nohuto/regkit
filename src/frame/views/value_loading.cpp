@@ -302,7 +302,7 @@ void MainWindow::Impl::StartValueListWorker()
             std::unordered_set<std::wstring> seen;
             for (const auto& label : labels)
             {
-                std::wstring key = ToLower(label);
+                std::wstring key = win32ui::ToLowerText(label);
                 if (seen.insert(key).second)
                 {
                     unique.push_back(label);

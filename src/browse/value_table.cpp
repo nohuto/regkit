@@ -90,7 +90,6 @@ bool ValueList::MergeRows(std::vector<ListRow> rows)
     auto same = [](const ListRow& left, const ListRow& right) { return left.kind == right.kind && left.extra == right.extra; };
     if (HasFilter() || !std::equal(rows.begin(), rows.end(), rows_.begin(), rows_.end(), same))
     {
-        // rows moved, preserve selection, focus and anchor by name
         using Identity = std::pair<LPARAM, std::wstring>;
         const win32ui::ListSelection before = win32ui::CaptureListSelection(hwnd_);
         const auto identity_at = [this](int index) {

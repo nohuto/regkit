@@ -271,7 +271,6 @@ bool WildcardMatch(std::wstring_view text, std::wstring_view pattern)
 struct Query
 {
     const Options& options;
-    // "*find*", folded unless case sensitive
     std::wstring pattern = L"*" + (options.case_sensitive ? options.find : win32ui::ToLowerText(options.find)) + L"*";
     std::vector<DWORD> types;
     bool search_keys = false;
@@ -289,7 +288,6 @@ struct Query
         {
             return options.case_sensitive ? text == options.find : util::EqualsInsensitive(text, options.find);
         }
-        // folds beyond ASCII like the /e path
         return WildcardMatch(options.case_sensitive ? text : win32ui::ToLowerText(text), pattern);
     }
     bool Matches(const RegistryValue& value) const
