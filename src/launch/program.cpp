@@ -460,7 +460,7 @@ bool HandOffToRunningInstance(const std::wstring& jump_target, const std::vector
     for (const auto& path : edit_files)
     {
         // other instance has its own current directory
-        handed_off = win32ui::SendInstanceText(existing, kEditRegFileCopyDataId, win32ui::FullPath(path), kSendTimeoutMs) == ERROR_SUCCESS && handed_off;
+        handed_off = win32ui::SendInstanceText(existing, kEditRegFileCopyDataId, win32ui::FullPath(path.c_str()), kSendTimeoutMs) == ERROR_SUCCESS && handed_off;
     }
     if (handed_off)
     {
