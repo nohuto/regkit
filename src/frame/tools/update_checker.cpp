@@ -4,11 +4,11 @@
 #include "frame/tools/update_checker.h"
 
 #include "frame/window/message_ids.h"
+#include "ui/feedback.h"
 #include "win32/file_dialog.h"
 #include "win32/file_text.h"
 #include "win32/shell_paths.h"
 #include "win32/text_transform.h"
-#include "ui/feedback.h"
 #include "win32/translation.h"
 
 #include <win32ui/handle_owner.h>
@@ -26,7 +26,6 @@
 
 #include <algorithm>
 #include <array>
-#include <stdlib.h>
 #include <utility>
 
 namespace regkit::frame
@@ -256,6 +255,15 @@ win32ui::UniqueHandle OpenVerifiedSetup(const std::wstring& path, const std::str
 
 }
 
+// a setup download nobody took, stale, cancelled or undelivered, removes its staged exe
+UpdateCheckPayload::~UpdateCheckPayload()
+{
+    if (installed && !download_path.empty())
+    {
+        DeleteSetup(download_path);
+    }
+}
+
 void UpdateChecker::Attach(HWND owner, StatusCallback status)
 {
     owner_ = owner;
@@ -277,6 +285,11 @@ void UpdateChecker::Cancel()
 
 void UpdateChecker::Check(bool silent)
 {
+    // a newer generation would drop the finished download before Apply takes its setup
+    if (download_pending_)
+    {
+        return;
+    }
     HWND owner = owner_;
     session_.StartIfIdle(L"UpdateCheckThread", [owner, silent](uint64_t generation, std::atomic_bool& cancel) {
         auto payload = std::make_unique<UpdateCheckPayload>();
@@ -284,7 +297,6 @@ void UpdateChecker::Check(bool silent)
         payload->silent = silent;
         payload->installed = InstallScope() != nullptr;
         std::wstring error;
-        // failures still post a payload so the UI shows the error
         try
         {
             std::string json;
@@ -309,44 +321,51 @@ void UpdateChecker::Check(bool silent)
             payload->failed = true;
             payload->error = util::TrDetail(L"Failed to reach the update server.", error);
         }
-        win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, 0, payload);
+        win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload);
     });
 }
 
 void UpdateChecker::Download(const UpdateCheckPayload& release)
 {
     HWND owner = owner_;
+    // allocated here, a failed allocation in the worker would leave download_pending_ set
+    auto completion = std::make_unique<UpdateCheckPayload>();
+    completion->sha256 = release.sha256;
+    completion->installed = release.installed;
     const bool started = session_.StartIfIdle(
         L"UpdateDownloadThread",
-        [owner, url = release.download_url, sha256 = release.sha256, file_name = release.file_name, installed = release.installed](uint64_t generation, std::atomic_bool& cancel) {
-            auto payload = std::make_unique<UpdateCheckPayload>();
+        [owner, completion = completion.get(), url = release.download_url, file_name = release.file_name](uint64_t generation, std::atomic_bool& cancel) {
+            std::unique_ptr<UpdateCheckPayload> payload(completion);
             payload->generation = generation;
-            payload->sha256 = sha256;
-            payload->installed = installed;
-            std::wstring error;
+            bool saved = false;
             try
             {
-                error = SaveDownload(url, sha256, file_name, installed, cancel, &payload->download_path);
+                const std::wstring error = SaveDownload(url, payload->sha256, file_name, payload->installed, cancel, &payload->download_path);
+                saved = error.empty();
+                if (!saved)
+                {
+                    payload->error = util::TrDetail(L"The update couldn't be downloaded.", error);
+                }
             }
             catch (const std::exception&)
             {
-                error = win32ui::FormatWin32Error(ERROR_NOT_ENOUGH_MEMORY);
             }
             if (cancel.load())
             {
                 return;
             }
-            if (!error.empty())
+            if (!saved)
             {
                 payload->failed = true;
                 payload->download_path.clear();
-                payload->error = util::TrDetail(L"The update couldn't be downloaded.", error);
             }
-            win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, 0, payload);
+            win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload);
         }
     );
     if (started)
     {
+        completion.release();
+        download_pending_ = true;
         SetStatus(util::TrLabel(L"Downloading", L"RegKit " + release.version));
     }
 }
@@ -358,14 +377,15 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
         return;
     }
     session_.Join();
+    download_pending_ = false;
     SetStatus(std::wstring());
     if (payload->setup_exited)
     {
         setup_running_ = false;
         EnableWindow(owner_, TRUE);
-        if (!payload->error.empty())
+        if (payload->exit_code != kSetupCancelledBeforeInstall)
         {
-            ui::ShowError(owner_, payload->error);
+            ui::ShowError(owner_, util::TrDetail(L"The update couldn't be installed.", util::TrLabel(L"Exit code", std::to_wstring(payload->exit_code))));
         }
         return;
     }
@@ -373,7 +393,8 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
     {
         if (!payload->silent)
         {
-            ui::ShowError(owner_, payload->error);
+            // a download that ran out of memory carries no text
+            ui::ShowError(owner_, payload->error.empty() ? win32ui::FormatWin32Error(ERROR_NOT_ENOUGH_MEMORY) : payload->error);
         }
         return;
     }
@@ -385,7 +406,7 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
             return;
         }
         DropSetup();
-        setup_path_ = std::move(payload->download_path);
+        setup_path_ = std::exchange(payload->download_path, {});
         setup_sha256_ = std::move(payload->sha256);
         PostMessageW(owner_, WM_CLOSE, 0, 0);
         return;
@@ -420,6 +441,9 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
 
 bool UpdateChecker::StartSetup()
 {
+    // the watcher must not allocate once the owner is disabled, nothing else enables it again
+    auto completion = std::make_unique<UpdateCheckPayload>();
+    completion->setup_exited = true;
     const std::wstring path = std::exchange(setup_path_, {});
     const std::string sha256 = std::exchange(setup_sha256_, {});
     const wchar_t* scope = InstallScope();
@@ -454,7 +478,8 @@ bool UpdateChecker::StartSetup()
     }
     setup_running_ = true;
     const HANDLE process = info.hProcess;
-    const uint64_t watcher = session_.Start(L"UpdateSetupThread", [owner = owner_, process](uint64_t generation, std::atomic_bool& cancel) {
+    const uint64_t watcher = session_.Start(L"UpdateSetupThread", [owner = owner_, process, completion = completion.get()](uint64_t generation, std::atomic_bool& cancel) {
+        std::unique_ptr<UpdateCheckPayload> payload(completion);
         const win32ui::UniqueHandle owned(process);
         while (WaitForSingleObject(process, 200) == WAIT_TIMEOUT)
         {
@@ -463,16 +488,9 @@ bool UpdateChecker::StartSetup()
                 return;
             }
         }
-        DWORD code = 0;
-        GetExitCodeProcess(process, &code);
-        auto payload = std::make_unique<UpdateCheckPayload>();
         payload->generation = generation;
-        payload->setup_exited = true;
-        if (code != kSetupCancelledBeforeInstall)
-        {
-            payload->error = util::TrDetail(L"The update couldn't be installed.", util::TrLabel(L"Exit code", std::to_wstring(code)));
-        }
-        win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, 0, payload);
+        GetExitCodeProcess(process, &payload->exit_code);
+        win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload);
     });
     if (!watcher)
     {
@@ -480,6 +498,7 @@ bool UpdateChecker::StartSetup()
         CloseHandle(process);
         return false;
     }
+    completion.release();
     return true;
 }
 

@@ -1032,7 +1032,7 @@ class MainWindow::Impl
     {
         uint64_t generation = 0;
         int tab_index = -1;
-        std::wstring path;
+        std::unique_ptr<SearchTabLoadPayload> payload;
         int sort_column = -1;
         bool sort_ascending = true;
         util::SortKeys sort_earlier;
@@ -1049,6 +1049,7 @@ class MainWindow::Impl
         std::vector<search::Result> rows;
         std::wstring path;
         std::wstring error;
+        DWORD error_code = ERROR_SUCCESS;
     };
     win32ui::LatestTask<SearchTabLoadTask> search_tab_loader_;
     uint64_t search_tab_load_generation_ = 0;

@@ -5,7 +5,6 @@
 #include "frame/window_impl.h"
 
 #include "dialogs/bitfield_definition.h"
-
 #include "frame/tools/research_links.h"
 #include "frame/window/shortcut_bindings.h"
 #include "win32/shell_integration.h"
@@ -116,7 +115,6 @@ constexpr int kSimpleModeHidden[] = {
     cmd::kFavoritesExport,
 };
 
-// context menu items that follow selection like menu bar items
 constexpr int kSelectionCommands[] = {
     cmd::kEditPermissions,
     cmd::kEditKeyInfo,

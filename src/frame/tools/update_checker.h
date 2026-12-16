@@ -15,11 +15,14 @@ namespace regkit::frame
 
 struct UpdateCheckPayload : win32ui::PostedPayload
 {
+    ~UpdateCheckPayload() override;
+
     uint64_t generation = 0;
     bool silent = false;
     bool failed = false;
     bool installed = false;
     bool setup_exited = false;
+    DWORD exit_code = 0;
     std::wstring version;
     std::wstring download_url;
     std::wstring file_name;
@@ -59,6 +62,7 @@ class UpdateChecker
     std::wstring setup_path_;
     std::string setup_sha256_;
     bool setup_running_ = false;
+    bool download_pending_ = false;
 };
 
 }

@@ -3,6 +3,10 @@
 
 #include "ui/feedback.h"
 
+#include "win32/file_dialog.h"
+#include "win32/process_rights.h"
+#include "win32/shell_paths.h"
+#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/file_dialog.h>
@@ -15,11 +19,6 @@
 #include <cwchar>
 #include <unordered_set>
 #include <vector>
-
-#include "win32/file_dialog.h"
-#include "win32/process_rights.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 
 namespace regkit::ui
 {

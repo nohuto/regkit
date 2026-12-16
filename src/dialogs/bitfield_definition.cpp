@@ -265,7 +265,6 @@ std::vector<DefinitionFile> LoadBundledFiles()
     util::ForEachFile(util::JoinPath(directory, L"*.regkit-bitfield.jsonc").c_str(), [&](const WIN32_FIND_DATAW& found) {
         DefinitionFile file;
         std::wstring error;
-        // ignore invalid files without hiding remaining definitions
         if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 && Load(util::JoinPath(directory, found.cFileName), &file, &error))
         {
             files.push_back(std::move(file));
@@ -344,7 +343,6 @@ const Field* Definition::FieldForBit(unsigned bit) const
 
 bool Definition::MatchesPath(const std::wstring& key_path) const
 {
-    // no path filters means every matching value name applies
     if (key_paths.empty())
     {
         return true;

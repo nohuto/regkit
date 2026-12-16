@@ -9,6 +9,7 @@
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/gdi/fonts.h>
+#include <win32ui/system/error_text.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/window_placement.h>
 
@@ -418,12 +419,13 @@ bool MainWindow::Impl::EnsureSearchTabResultsLoaded(int search_index)
     {
         return false;
     }
-    tab.load_pending = true;
     StartSearchTabLoadWorker();
     auto task = std::make_unique<SearchTabLoadTask>();
     task->generation = ++search_tab_load_generation_;
     task->tab_index = search_index;
-    task->path = SearchTabCachePath(tab.cache_file);
+    // allocated here, a failed allocation in the worker would leave load_pending set
+    task->payload = std::make_unique<SearchTabLoadPayload>();
+    task->payload->path = SearchTabCachePath(tab.cache_file);
     task->sort_column = tab.sort_column;
     task->sort_ascending = tab.sort_ascending;
     task->sort_earlier = tab.sort_earlier;
@@ -431,6 +433,7 @@ bool MainWindow::Impl::EnsureSearchTabResultsLoaded(int search_index)
     task->sources = tab.sources;
     task->hwnd = hwnd_;
     tab.load_generation = task->generation;
+    tab.load_pending = true;
 
     std::unique_ptr<SearchTabLoadTask> displaced = search_tab_loader_.Submit(std::move(task));
     if (displaced)
@@ -459,6 +462,10 @@ void MainWindow::Impl::ApplySearchTabLoad(std::unique_ptr<SearchTabLoadPayload> 
     SearchTab& tab = *found;
     owned->tab_index = static_cast<int>(found - search_tabs_.data());
     tab.load_pending = false;
+    if (owned->error_code != ERROR_SUCCESS)
+    {
+        owned->error = win32ui::FormatWin32Error(owned->error_code);
+    }
     if (!owned->error.empty())
     {
         ReportFileError(owned->path, owned->error);

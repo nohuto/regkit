@@ -828,15 +828,13 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
         {
             return;
         }
-        auto payload = std::make_unique<SearchTabLoadPayload>();
+        std::unique_ptr<SearchTabLoadPayload> payload = std::move(task->payload);
         payload->generation = task->generation;
         payload->tab_index = task->tab_index;
         payload->sort_revision = task->sort_revision;
-
-        payload->path = task->path;
         try
         {
-            payload->ok = search::LoadResults(task->path, &payload->rows, &payload->error);
+            payload->ok = search::LoadResults(payload->path, &payload->rows, &payload->error);
             if (payload->ok && task->sort_column >= 0)
             {
                 search::SortResults(&payload->rows, task->sort_column, task->sort_ascending, task->sort_earlier, task->sources);
@@ -846,7 +844,8 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
         {
             payload->ok = false;
             payload->rows = std::vector<search::Result>();
-            payload->error = win32ui::FormatWin32Error(ERROR_NOT_ENOUGH_MEMORY);
+            payload->error.clear();
+            payload->error_code = ERROR_NOT_ENOUGH_MEMORY;
         }
         win32ui::PostPayload(task->hwnd, frame::message_id::kSearchTabLoadReady, static_cast<WPARAM>(task->generation), payload);
     });
