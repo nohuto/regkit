@@ -1,9 +1,6 @@
 #define AppId "4678f42c-c6a2-4df9-bc2a-dddbd2613045"
 #define AppName "RegKit"
 #define AppExeName "regkit.exe"
-#define AppPublisher "nohuto"
-#define AppCopyright "(C) 2026 nohuto"
-#define AppURL "https://github.com/nohuto/regkit"
 #ifndef Arch
   #define Arch "x64"
 #endif
@@ -19,10 +16,12 @@ AppId={#AppId}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher={#AppPublisher}
-AppPublisherURL={#AppURL}
+AppPublisher=nohuto
+AppPublisherURL=https://github.com/nohuto/regkit
+AppSupportURL=https://discord.noverse.dev
+AppUpdatesURL=https://github.com/nohuto/regkit/releases
 VersionInfoVersion={#AppVersion}
-VersionInfoCopyright={#AppCopyright}
+VersionInfoCopyright=(C) 2026 nohuto
 DefaultDirName={code:GetDefaultDir}
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
