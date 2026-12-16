@@ -3,13 +3,12 @@
 
 #include "browse/value_table.h"
 
+#include <win32ui/list_view/list_view.h>
+#include <win32ui/system/strings.h>
+
 #include <algorithm>
 #include <numeric>
 #include <set>
-
-#include "win32/text_transform.h"
-
-#include <win32ui/list_view/list_view.h>
 
 namespace regkit
 {
@@ -27,7 +26,7 @@ void AppendSearchField(std::wstring* out, const std::wstring& text)
     {
         out->push_back(L'\x1f');
     }
-    out->append(util::ToLower(text));
+    out->append(win32ui::ToLowerText(text));
 }
 
 std::wstring BuildSearchText(const ListRow& row)
@@ -149,7 +148,7 @@ int ValueList::AppendRow(ListRow row, bool force_visible)
     {
         filter_cache_.back() = BuildSearchText(rows_.back());
         filter_cache_valid_.back() = true;
-        visible = filter_cache_.back().find(util::ToLower(filter_text_)) != std::wstring::npos;
+        visible = filter_cache_.back().find(win32ui::ToLowerText(filter_text_)) != std::wstring::npos;
     }
     if (!visible)
     {
@@ -219,7 +218,7 @@ void ValueList::RebuildFilter()
             filter_cache_.assign(rows_.size(), std::wstring());
             filter_cache_valid_.assign(rows_.size(), false);
         }
-        std::wstring filter = util::ToLower(filter_text_);
+        std::wstring filter = win32ui::ToLowerText(filter_text_);
         for (size_t i = 0; i < rows_.size(); ++i)
         {
             if (!filter_cache_valid_[i])
