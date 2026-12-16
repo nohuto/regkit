@@ -6,7 +6,6 @@
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/status_bar/status_bar.h>
 #include <win32ui/tab_strip/tab_strip.h>
-#include <win32ui/windows_config.h>
 
 #include <windows.h>
 

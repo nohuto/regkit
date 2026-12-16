@@ -1233,7 +1233,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
     case WM_ERASEBKGND:
     case WM_PAINT:
     case WM_PRINTCLIENT:
-        return win32ui::HandleFillPaint(hwnd_, message, wparam, win32ui::ThemeBrush(win32ui::ThemeFill::background));
+        return win32ui::HandleFillPaint(hwnd_, message, wparam, win32ui::ThemeBrush(win32ui::ThemeFill::kBackground));
     case WM_SETTINGCHANGE:
     case WM_SYSCOLORCHANGE:
     case WM_THEMECHANGED:
@@ -1254,11 +1254,11 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
             HWND target = reinterpret_cast<HWND>(lparam);
             const win32ui::ThemeColors& colors = win32ui::CurrentThemeColors();
             COLORREF background = colors.panel;
-            HBRUSH brush = win32ui::ThemeBrush(win32ui::ThemeFill::panel);
+            HBRUSH brush = win32ui::ThemeBrush(win32ui::ThemeFill::kPanel);
             if (target == history_label_ || target == tree_header_)
             {
                 background = colors.header;
-                brush = win32ui::ThemeBrush(win32ui::ThemeFill::header);
+                brush = win32ui::ThemeBrush(win32ui::ThemeFill::kHeader);
             }
             SetTextColor(hdc, colors.text);
             SetBkColor(hdc, background);
@@ -1292,7 +1292,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
                 HDC hdc = draw->hDC;
                 RECT rect = draw->rcItem;
                 UINT format = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS;
-                FillRect(hdc, &rect, win32ui::ThemeBrush(win32ui::ThemeFill::header));
+                FillRect(hdc, &rect, win32ui::ThemeBrush(win32ui::ThemeFill::kHeader));
 
                 wchar_t text[128] = {};
                 GetWindowTextW(draw->hwndItem, text, static_cast<int>(_countof(text)));
@@ -1406,7 +1406,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
                 break;
             }
             // right click outside selection selects one row, empty space keeps selection
-            const int row = win32ui::ContextMenuRow(source, lparam, &screen_pt, true);
+            const int row = win32ui::ContextMenuRow(source, lparam, &screen_pt);
             if (source == browse_.values().hwnd())
             {
                 ShowValueContextMenu(row, screen_pt);

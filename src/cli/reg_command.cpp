@@ -40,13 +40,13 @@ constexpr int kFailed = 1;
 
 void Print(const std::wstring& text)
 {
-    win32ui::WriteConsoleText(win32ui::ConsoleStream::output, text + L"\r\n");
+    win32ui::WriteConsoleText(win32ui::ConsoleStream::kOutput, text + L"\r\n");
 }
 
 void PrintError(const std::wstring& text)
 {
     const bool prefixed = text.rfind(L"ERROR: ", 0) == 0;
-    win32ui::WriteConsoleText(win32ui::ConsoleStream::error, (prefixed ? text : L"ERROR: " + text) + L"\r\n");
+    win32ui::WriteConsoleText(win32ui::ConsoleStream::kError, (prefixed ? text : L"ERROR: " + text) + L"\r\n");
 }
 
 void PrintSuccess()
@@ -677,7 +677,7 @@ int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view)
         PrintError(status == ERROR_FILE_NOT_FOUND ? L"The key doesn't exist: " + key.display : win32ui::FormatWin32Error(static_cast<DWORD>(status)));
         return kFailed;
     }
-    if (win32ui::WriteTextFileAtomic(path.c_str(), std::move(writer).Finish(), win32ui::TextEncoding::utf16) != ERROR_SUCCESS)
+    if (win32ui::WriteTextFileAtomic(path.c_str(), std::move(writer).Finish(), win32ui::TextEncoding::kUtf16) != ERROR_SUCCESS)
     {
         PrintError(L"Failed to write " + path);
         return kFailed;

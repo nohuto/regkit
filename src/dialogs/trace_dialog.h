@@ -5,8 +5,6 @@
 
 #include "trace/trace_data.h"
 
-#include <win32ui/windows_config.h>
-
 #include <windows.h>
 
 #include <string>

@@ -3,8 +3,33 @@
 
 #pragma once
 
+#include "browse/browse_pane.h"
+#include "changes/change_history.h"
+#include "changes/key_snapshot.h"
+#include "changes/undo_stack.h"
+#include "changes/value_comments.h"
+#include "defaults/default_data.h"
+#include "dialogs/query_dialog.h"
+#include "dialogs/replace_dialog.h"
+#include "dialogs/trace_dialog.h"
 #include "frame/main_window.h"
 #include "frame/tools/update_checker.h"
+#include "registry/registry_path.h"
+#include "registry/registry_store.h"
+#include "registry/virtual_registry.h"
+#include "search/compare.h"
+#include "search/search.h"
+#include "trace/trace_data.h"
+#include "ui/presets.h"
+#include "ui/theme.h"
+#include "win32/file_dialog.h"
+#include "win32/process_rights.h"
+#include "win32/translation.h"
+#include "work/key_watcher.h"
+#include "workspace/dialog_state.h"
+#include "workspace/favorites.h"
+#include "workspace/settings.h"
+#include "workspace/tree_state.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/list_view/list_view.h>
@@ -18,7 +43,6 @@
 #include <win32ui/system/worker.h>
 #include <win32ui/tab_strip/tab_strip.h>
 #include <win32ui/toolbar/toolbar.h>
-#include <win32ui/windows_config.h>
 
 #include <windows.h>
 
@@ -36,32 +60,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-
-#include "browse/browse_pane.h"
-#include "changes/change_history.h"
-#include "changes/key_snapshot.h"
-#include "changes/undo_stack.h"
-#include "changes/value_comments.h"
-#include "defaults/default_data.h"
-#include "dialogs/query_dialog.h"
-#include "dialogs/replace_dialog.h"
-#include "dialogs/trace_dialog.h"
-#include "registry/registry_path.h"
-#include "registry/registry_store.h"
-#include "registry/virtual_registry.h"
-#include "search/compare.h"
-#include "search/search.h"
-#include "trace/trace_data.h"
-#include "ui/presets.h"
-#include "ui/theme.h"
-#include "win32/file_dialog.h"
-#include "win32/process_rights.h"
-#include "win32/translation.h"
-#include "work/key_watcher.h"
-#include "workspace/dialog_state.h"
-#include "workspace/favorites.h"
-#include "workspace/settings.h"
-#include "workspace/tree_state.h"
 
 namespace regkit
 {
@@ -697,7 +695,7 @@ class MainWindow::Impl
     work::KeyWatcher key_watcher_;
     bool show_value_ = true;
     win32ui::DebouncedTask<workspace::TreeState> tree_state_saver_;
-    win32ui::ThemeMode theme_mode_ = win32ui::ThemeMode::system;
+    win32ui::ThemeMode theme_mode_ = win32ui::ThemeMode::kSystem;
     std::vector<util::LanguagePack> language_packs_;
     std::wstring icon_dir_;
     bool updating_value_list_ = false;

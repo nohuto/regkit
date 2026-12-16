@@ -128,11 +128,11 @@ bool AppendTimeFields(uint64_t ticks, std::vector<Field>* fields, std::wstring* 
         *error = util::Tr(L"Invalid FILETIME.");
         return false;
     }
-    fields->push_back({L"UTC", win32ui::FormatDateTime(utc, true)});
+    fields->push_back({L"UTC", win32ui::FormatDateTime(utc)});
     SYSTEMTIME local = {};
     if (win32ui::FileTimeToLocal(file_time, &local))
     {
-        fields->push_back({util::Tr(L"Local"), win32ui::FormatDateTime(local, true)});
+        fields->push_back({util::Tr(L"Local"), win32ui::FormatDateTime(local)});
     }
     return true;
 }
@@ -281,7 +281,7 @@ Decoded DecodeSystemTime(const BYTE* data, size_t size)
     }
     Decoded decoded;
     decoded.ok = true;
-    decoded.fields.push_back({util::Tr(L"Date and time"), win32ui::FormatDateTime(time, true)});
+    decoded.fields.push_back({util::Tr(L"Date and time"), win32ui::FormatDateTime(time)});
     decoded.fields.push_back({util::Tr(L"Year"), std::to_wstring(time.wYear)});
     decoded.fields.push_back({util::Tr(L"Month"), std::to_wstring(time.wMonth)});
     decoded.fields.push_back({util::Tr(L"Day"), std::to_wstring(time.wDay)});

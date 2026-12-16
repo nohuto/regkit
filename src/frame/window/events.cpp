@@ -375,14 +375,14 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
         HDC hdc = reinterpret_cast<HDC>(wparam);
         SetTextColor(hdc, win32ui::CurrentThemeColors().text);
         SetBkColor(hdc, win32ui::CurrentThemeColors().panel);
-        return reinterpret_cast<LRESULT>(win32ui::ThemeBrush(win32ui::ThemeFill::panel));
+        return reinterpret_cast<LRESULT>(win32ui::ThemeBrush(win32ui::ThemeFill::kPanel));
     }
     if (message == WM_PRINTCLIENT)
     {
         HDC hdc = reinterpret_cast<HDC>(wparam);
         RECT rect = {};
         GetClientRect(hwnd, &rect);
-        FillRect(hdc, &rect, win32ui::ThemeBrush(win32ui::ThemeFill::panel));
+        FillRect(hdc, &rect, win32ui::ThemeBrush(win32ui::ThemeFill::kPanel));
     }
     if (message == WM_THEMECHANGED)
     {

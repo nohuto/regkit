@@ -21,14 +21,14 @@ std::wstring PresetsPath()
 std::wstring ProblemText(const win32ui::ThemePresetResult& result)
 {
     const std::wstring text = win32ui::ThemePresetErrorText(result);
-    const bool parse = result.error == win32ui::ThemePresetError::bad_line || result.error == win32ui::ThemePresetError::missing_name;
+    const bool parse = result.error == win32ui::ThemePresetError::kBadLine || result.error == win32ui::ThemePresetError::kMissingName;
     return parse ? util::TrDetail(L"The theme preset file contains an entry RegKit can't parse.", text) : text;
 }
 
 bool WritePresetFile(const std::wstring& path, const std::vector<ThemePreset>& presets, std::wstring* error)
 {
     const win32ui::ThemePresetResult result = win32ui::WriteThemePresets(path, presets);
-    if (result.error == win32ui::ThemePresetError::none)
+    if (result.error == win32ui::ThemePresetError::kNone)
     {
         return true;
     }
@@ -51,7 +51,7 @@ win32ui::ThemePresetLoad ThemePresetStore::Load(std::vector<ThemePreset>* preset
     const win32ui::ThemePresetLoad load = win32ui::LoadThemePresetFile(PresetsPath(), presets, active_name);
     if (error)
     {
-        *error = load.result.error == win32ui::ThemePresetError::none ? std::wstring() : ProblemText(load.result);
+        *error = load.result.error == win32ui::ThemePresetError::kNone ? std::wstring() : ProblemText(load.result);
     }
     return load;
 }
@@ -64,7 +64,7 @@ bool ThemePresetStore::Save(const std::vector<ThemePreset>& presets, std::wstrin
 bool ThemePresetStore::ImportFromFile(const std::wstring& path, std::vector<ThemePreset>* presets, std::wstring* error)
 {
     const win32ui::ThemePresetResult result = win32ui::ReadThemePresets(path, presets);
-    if (result.error == win32ui::ThemePresetError::none && !presets->empty())
+    if (result.error == win32ui::ThemePresetError::kNone && !presets->empty())
     {
         return true;
     }
@@ -72,12 +72,12 @@ bool ThemePresetStore::ImportFromFile(const std::wstring& path, std::vector<Them
     {
         switch (result.error)
         {
-        case win32ui::ThemePresetError::none:
+        case win32ui::ThemePresetError::kNone:
             *error = util::Tr(L"No theme presets were found in the file.");
             break;
-        case win32ui::ThemePresetError::read_failed:
-        case win32ui::ThemePresetError::too_large:
-        case win32ui::ThemePresetError::bad_encoding:
+        case win32ui::ThemePresetError::kReadFailed:
+        case win32ui::ThemePresetError::kTooLarge:
+        case win32ui::ThemePresetError::kBadEncoding:
             *error = util::TrDetail(L"Failed to open the theme preset file.", ProblemText(result));
             break;
         default:

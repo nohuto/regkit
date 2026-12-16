@@ -6,7 +6,6 @@
 #include <win32ui/list_view/sort.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/window.h>
-#include <win32ui/windows_config.h>
 
 #include <windows.h>
 

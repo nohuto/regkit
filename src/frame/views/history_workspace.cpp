@@ -1218,7 +1218,7 @@ void MainWindow::Impl::LoadSettings()
     util::SetCurrentUserFollowsShell(settings_.hkcu_follows_shell_user);
     win32ui::SetAutoCompleteEnabled(settings_.autocomplete);
     window_placement_loaded_ = settings_.window_placement_present;
-    theme_mode_ = win32ui::ThemeMode::system;
+    theme_mode_ = win32ui::ThemeMode::kSystem;
     win32ui::ParseThemeMode(settings_.theme_mode, &theme_mode_);
     if (!IsKnownIconSetName(settings_.icon_set))
     {

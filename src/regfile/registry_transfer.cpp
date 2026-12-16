@@ -167,7 +167,7 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
             if (code == ERROR_SUCCESS)
             {
                 temp = util::JoinPath(temp, L"regkit-import" + util::RandomFileSuffix(L".reg"));
-                code = win32ui::WriteTextFileAtomic(temp.c_str(), text, win32ui::TextEncoding::utf16);
+                code = win32ui::WriteTextFileAtomic(temp.c_str(), text, win32ui::TextEncoding::kUtf16);
             }
             if (code != ERROR_SUCCESS)
             {

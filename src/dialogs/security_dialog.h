@@ -3,11 +3,9 @@
 
 #pragma once
 
-#include <win32ui/windows_config.h>
+#include "registry/registry_store.h"
 
 #include <windows.h>
-
-#include "registry/registry_store.h"
 
 namespace regkit
 {

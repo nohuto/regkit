@@ -94,7 +94,7 @@ void Stamp(HistoryEntry* entry)
     static uint64_t last = 0;
     last = std::max<uint64_t>(win32ui::FileTimeTicks(now), last + 1);
     entry->timestamp = last;
-    entry->time_text = win32ui::FormatDateTime(local, true);
+    entry->time_text = win32ui::FormatDateTime(local);
 }
 
 void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)

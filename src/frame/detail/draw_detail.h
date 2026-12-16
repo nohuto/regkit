@@ -3,26 +3,41 @@
 
 #pragma once
 
+#include "browse/value_table.h"
+#include "defaults/default_loader.h"
+#include "dialogs/comment_editor.h"
+#include "dialogs/security_dialog.h"
+#include "dialogs/trace_dialog.h"
+#include "dialogs/value_editor.h"
+#include "frame/commands/command_ids.h"
+#include "frame/window/message_dispatch.h"
+#include "frame/window/message_ids.h"
+#include "regfile/reg_file.h"
+#include "registry/registry_path.h"
+#include "registry/registry_store.h"
+#include "registry/value_format.h"
+#include "resource.h"
+#include "search/result_file.h"
+#include "trace/trace_loader.h"
+#include "trace/trace_parser.h"
+#include "ui/feedback.h"
+#include "win32/file_dialog.h"
+#include "win32/file_text.h"
+#include "win32/process_rights.h"
+#include "win32/registry_native.h"
+#include "win32/restart.h"
+#include "win32/shell_paths.h"
+#include "win32/text_transform.h"
+#include "workspace/settings.h"
+#include "workspace/tab_state.h"
+
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/gdi/gdi_cache.h>
 #include <win32ui/gdi/icon_loader.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/worker.h>
-#include <win32ui/windows_config.h>
 
 #include <windows.h>
-
-#include <algorithm>
-#include <chrono>
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <cwchar>
-#include <cwctype>
-#include <exception>
-#include <functional>
-#include <limits>
-#include <string_view>
 
 #include <pathcch.h>
 #include <richedit.h>
@@ -36,33 +51,17 @@
 #include <windowsx.h>
 #include <winternl.h>
 
-#include "ui/feedback.h"
-#include "defaults/default_loader.h"
-#include "dialogs/comment_editor.h"
-#include "dialogs/value_editor.h"
-#include "frame/commands/command_ids.h"
-#include "browse/value_table.h"
-#include "dialogs/trace_dialog.h"
-#include "frame/window/message_dispatch.h"
-#include "frame/window/message_ids.h"
-#include "regfile/reg_file.h"
-#include "registry/registry_path.h"
-#include "registry/registry_store.h"
-#include "dialogs/security_dialog.h"
-#include "registry/value_format.h"
-#include "resource.h"
-#include "search/result_file.h"
-#include "trace/trace_loader.h"
-#include "trace/trace_parser.h"
-#include "win32/file_dialog.h"
-#include "win32/file_text.h"
-#include "win32/process_rights.h"
-#include "win32/registry_native.h"
-#include "win32/restart.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
-#include "workspace/settings.h"
-#include "workspace/tab_state.h"
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+#include <cwctype>
+#include <exception>
+#include <functional>
+#include <limits>
+#include <string_view>
 
 namespace regkit::window_detail
 {

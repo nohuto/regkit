@@ -1,29 +1,6 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include <win32ui/windows_config.h>
-
-#include <windows.h>
-
-#include <algorithm>
-#include <cwctype>
-#include <optional>
-#include <string>
-#include <vector>
-
-#include <win32ui/dialog/dialog_window.h>
-#include <win32ui/handle_owner.h>
-#include <win32ui/list_view/list_view.h>
-#include <win32ui/system/app_runtime.h>
-#include <win32ui/system/error_text.h>
-#include <win32ui/system/paths.h>
-#include <win32ui/system/process_launch.h>
-#include <win32ui/system/process_token.h>
-#include <win32ui/system/registry_value.h>
-#include <win32ui/system/single_instance.h>
-#include <win32ui/text/text.h>
-#include <win32ui/window.h>
-
 #include "cli/reg_command.h"
 #include "frame/main_window.h"
 #include "frame/window/message_ids.h"
@@ -44,6 +21,27 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 #include "workspace/settings.h"
+
+#include <win32ui/dialog/dialog_window.h>
+#include <win32ui/handle_owner.h>
+#include <win32ui/list_view/list_view.h>
+#include <win32ui/system/app_runtime.h>
+#include <win32ui/system/error_text.h>
+#include <win32ui/system/paths.h>
+#include <win32ui/system/process_launch.h>
+#include <win32ui/system/process_token.h>
+#include <win32ui/system/registry_value.h>
+#include <win32ui/system/single_instance.h>
+#include <win32ui/text/text.h>
+#include <win32ui/window.h>
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cwctype>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace regkit
 {
@@ -263,15 +261,15 @@ workspace::Settings LoadStartupSettings()
 
 void ApplyStartupTheme(const workspace::Settings& settings)
 {
-    win32ui::ThemeMode mode = win32ui::ThemeMode::system;
+    win32ui::ThemeMode mode = win32ui::ThemeMode::kSystem;
     win32ui::ParseThemeMode(settings.theme_mode, &mode);
     std::vector<ThemePreset> presets;
     std::wstring active = settings.theme_preset;
-    if (mode == win32ui::ThemeMode::custom)
+    if (mode == win32ui::ThemeMode::kCustom)
     {
         ThemePresetStore::Load(&presets, &active);
     }
-    const ThemePreset* preset = mode == win32ui::ThemeMode::custom ? FindThemePreset(presets, active) : nullptr;
+    const ThemePreset* preset = mode == win32ui::ThemeMode::kCustom ? FindThemePreset(presets, active) : nullptr;
     win32ui::SetThemeMode(mode, preset ? &preset->colors : nullptr);
 }
 

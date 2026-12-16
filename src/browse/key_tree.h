@@ -3,7 +3,9 @@
 
 #pragma once
 
-#include <win32ui/windows_config.h>
+#include "registry/registry_store.h"
+
+#include <win32ui/tree_view/tree_view.h>
 
 #include <windows.h>
 
@@ -14,10 +16,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-
-#include "registry/registry_store.h"
-
-#include <win32ui/tree_view/tree_view.h>
 
 namespace regkit
 {

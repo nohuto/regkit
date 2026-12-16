@@ -5,8 +5,6 @@
 
 #include "win32/registry_view.h"
 
-#include <win32ui/windows_config.h>
-
 #include <windows.h>
 
 #include <string>

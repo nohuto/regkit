@@ -31,7 +31,7 @@ bool MainWindow::Impl::SaveRegFileTab(int tab_index)
     {
         return false;
     }
-    if (win32ui::WriteTextFileAtomic(entry.reg_file_path.c_str(), content, win32ui::TextEncoding::utf16) != ERROR_SUCCESS)
+    if (win32ui::WriteTextFileAtomic(entry.reg_file_path.c_str(), content, win32ui::TextEncoding::kUtf16) != ERROR_SUCCESS)
     {
         ui::ShowError(hwnd_, util::Tr(L"Failed to save registry file."));
         return false;
@@ -66,7 +66,7 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
     }
     if (format == regfile::Format::kReg)
     {
-        if (win32ui::WriteTextFileAtomic(path->c_str(), content, win32ui::TextEncoding::utf16) != ERROR_SUCCESS)
+        if (win32ui::WriteTextFileAtomic(path->c_str(), content, win32ui::TextEncoding::kUtf16) != ERROR_SUCCESS)
         {
             ui::ShowError(hwnd_, util::Tr(L"Failed to export registry file."));
             return false;

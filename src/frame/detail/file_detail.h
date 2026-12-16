@@ -3,42 +3,12 @@
 
 #pragma once
 
-#include <win32ui/gdi/gdi_cache.h>
-#include <win32ui/gdi/icon_loader.h>
-#include <win32ui/windows_config.h>
-
-#include <windows.h>
-
-#include "frame/detail/draw_detail.h"
-
-#include <algorithm>
-#include <chrono>
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <cwchar>
-#include <cwctype>
-#include <exception>
-#include <functional>
-#include <limits>
-
-#include <commdlg.h>
-#include <pathcch.h>
-#include <richedit.h>
-#include <shellapi.h>
-#include <shldisp.h>
-#include <shlobj.h>
-#include <shobjidl.h>
-#include <uxtheme.h>
-#include <vsstyle.h>
-#include <windowsx.h>
-#include <winternl.h>
-
 #include "defaults/default_loader.h"
 #include "dialogs/comment_editor.h"
 #include "dialogs/security_dialog.h"
 #include "dialogs/value_editor.h"
 #include "frame/commands/command_ids.h"
+#include "frame/detail/draw_detail.h"
 #include "frame/window/message_dispatch.h"
 #include "frame/window/message_ids.h"
 #include "regfile/reg_file.h"
@@ -57,6 +27,34 @@
 #include "win32/text_transform.h"
 #include "workspace/settings.h"
 #include "workspace/tab_state.h"
+
+#include <win32ui/gdi/gdi_cache.h>
+#include <win32ui/gdi/icon_loader.h>
+
+#include <windows.h>
+
+#include <commdlg.h>
+#include <pathcch.h>
+#include <richedit.h>
+#include <shellapi.h>
+#include <shldisp.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <uxtheme.h>
+#include <vsstyle.h>
+#include <windowsx.h>
+#include <winternl.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+#include <cwctype>
+#include <exception>
+#include <functional>
+#include <limits>
 
 namespace regkit::window_detail
 {

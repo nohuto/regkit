@@ -6,8 +6,6 @@
 #include "registry/registry_value.h"
 #include "registry/virtual_registry.h"
 
-#include <win32ui/windows_config.h>
-
 #include <windows.h>
 
 #include <atomic>

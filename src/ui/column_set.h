@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include <win32ui/windows_config.h>
-
 #include <win32ui/list_view/list_view.h>
 
 #include <utility>

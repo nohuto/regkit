@@ -111,19 +111,19 @@ bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
         SaveSettings();
         return true;
     case cmd::kOptionsThemeSystem:
-        theme_mode_ = win32ui::ThemeMode::system;
+        theme_mode_ = win32ui::ThemeMode::kSystem;
         win32ui::SetThemeMode(theme_mode_);
         ApplySystemTheme();
         SaveSettings();
         return true;
     case cmd::kOptionsThemeLight:
-        theme_mode_ = win32ui::ThemeMode::light;
+        theme_mode_ = win32ui::ThemeMode::kLight;
         win32ui::SetThemeMode(theme_mode_);
         ApplySystemTheme();
         SaveSettings();
         return true;
     case cmd::kOptionsThemeDark:
-        theme_mode_ = win32ui::ThemeMode::dark;
+        theme_mode_ = win32ui::ThemeMode::kDark;
         win32ui::SetThemeMode(theme_mode_);
         ApplySystemTheme();
         SaveSettings();

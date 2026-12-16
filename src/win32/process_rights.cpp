@@ -102,14 +102,21 @@ LONG QueryRemoteRegistryService(const std::wstring& machine, ServiceState* state
 {
     LONG error = ERROR_SUCCESS;
     const win32ui::UniqueService service = OpenRemoteRegistry(machine, SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG, &error);
+    if (!service)
+    {
+        return error;
+    }
     SERVICE_STATUS_PROCESS status = {};
+    if (const DWORD code = win32ui::QueryServiceProcess(service.get(), &status); code != ERROR_SUCCESS)
+    {
+        return static_cast<LONG>(code);
+    }
     DWORD size = 0;
     QueryServiceConfigW(service.get(), nullptr, 0, &size);
     std::vector<BYTE> config(size);
-    if (!service || !win32ui::QueryServiceProcess(service.get(), &status) || config.empty() ||
-        !QueryServiceConfigW(service.get(), reinterpret_cast<QUERY_SERVICE_CONFIGW*>(config.data()), size, &size))
+    if (config.empty() || !QueryServiceConfigW(service.get(), reinterpret_cast<QUERY_SERVICE_CONFIGW*>(config.data()), size, &size))
     {
-        return service ? static_cast<LONG>(GetLastError()) : error;
+        return static_cast<LONG>(GetLastError());
     }
     state->state = status.dwCurrentState;
     state->start_type = reinterpret_cast<const QUERY_SERVICE_CONFIGW*>(config.data())->dwStartType;
@@ -129,8 +136,8 @@ LONG StartRemoteRegistryService(const std::wstring& machine, bool enable)
         return static_cast<LONG>(GetLastError());
     }
     SERVICE_STATUS_PROCESS status = {};
-    const bool accepted = win32ui::QueryServiceProcess(service.get(), &status) && status.dwCurrentState == SERVICE_STOPPED;
-    const LONG result = win32ui::StartServiceAndWait(service.get(), &status) ? ERROR_SUCCESS : static_cast<LONG>(GetLastError());
+    const bool accepted = win32ui::QueryServiceProcess(service.get(), &status) == ERROR_SUCCESS && status.dwCurrentState == SERVICE_STOPPED;
+    const LONG result = static_cast<LONG>(win32ui::StartServiceAndWait(service.get(), &status));
     // stop failed service starts and restore disabled state if previously disabled
     if (result != ERROR_SUCCESS && accepted)
     {

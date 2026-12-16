@@ -8,8 +8,6 @@
 #include "win32/registry_native.h"
 #include "win32/registry_view.h"
 
-#include <win32ui/windows_config.h>
-
 #include <windows.h>
 
 #include <cstdint>

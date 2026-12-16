@@ -4,7 +4,6 @@
 #pragma once
 
 #include <win32ui/system/paths.h>
-#include <win32ui/windows_config.h>
 
 #include <string>
 

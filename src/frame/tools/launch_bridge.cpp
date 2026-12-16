@@ -174,7 +174,7 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
         SYSTEMTIME time = {};
         if (FileTimeToSystemTime(&details.info.last_write, &time))
         {
-            add(general, util::Tr(L"Last write time (UTC)"), win32ui::FormatDateTime(time, true));
+            add(general, util::Tr(L"Last write time (UTC)"), win32ui::FormatDateTime(time));
         }
 
         add(contents, util::Tr(L"Subkeys"), std::to_wstring(details.info.subkey_count));

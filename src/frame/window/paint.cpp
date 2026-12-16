@@ -86,7 +86,7 @@ bool MainWindow::Impl::ApplyThemePresetByName(const std::wstring& name, bool per
         return false;
     }
     const ThemePreset* it = FindThemePreset(theme_presets_, name);
-    theme_mode_ = win32ui::ThemeMode::custom;
+    theme_mode_ = win32ui::ThemeMode::kCustom;
     settings_.theme_preset = it->name;
     win32ui::SetThemeMode(theme_mode_, &it->colors);
     ApplySystemTheme();

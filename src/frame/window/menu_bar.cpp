@@ -750,13 +750,13 @@ bool MainWindow::Impl::CommandChecked(int command) const
     case cmd::kViewSimpleMode:
         return settings_.simple_mode;
     case cmd::kOptionsThemeSystem:
-        return theme_mode_ == win32ui::ThemeMode::system;
+        return theme_mode_ == win32ui::ThemeMode::kSystem;
     case cmd::kOptionsThemeLight:
-        return theme_mode_ == win32ui::ThemeMode::light;
+        return theme_mode_ == win32ui::ThemeMode::kLight;
     case cmd::kOptionsThemeDark:
-        return theme_mode_ == win32ui::ThemeMode::dark;
+        return theme_mode_ == win32ui::ThemeMode::kDark;
     case cmd::kOptionsThemeCustom:
-        return theme_mode_ == win32ui::ThemeMode::custom;
+        return theme_mode_ == win32ui::ThemeMode::kCustom;
     case cmd::kOptionsIconSetClassic:
         return util::EqualsInsensitive(settings_.icon_set, kIconSetClassic);
     case cmd::kOptionsIconSetPhosphor:

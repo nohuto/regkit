@@ -4,7 +4,6 @@
 #pragma once
 
 #include <win32ui/handle_owner.h>
-#include <win32ui/windows_config.h>
 
 #include <atomic>
 #include <cstdint>

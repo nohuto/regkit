@@ -3,14 +3,12 @@
 
 #pragma once
 
-#include <win32ui/windows_config.h>
+#include "search/search.h"
 
 #include <windows.h>
 
 #include <string>
 #include <vector>
-
-#include "search/search.h"
 
 namespace regkit::workspace
 {

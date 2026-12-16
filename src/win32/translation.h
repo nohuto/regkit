@@ -5,7 +5,6 @@
 
 #include <win32ui/text/language_pack.h>
 #include <win32ui/text/text.h>
-#include <win32ui/windows_config.h>
 
 #include <windows.h>
 

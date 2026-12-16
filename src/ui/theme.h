@@ -5,7 +5,6 @@
 
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
-#include <win32ui/windows_config.h>
 
 #include <windows.h>
 

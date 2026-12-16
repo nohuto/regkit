@@ -31,12 +31,12 @@ bool MainWindow::Impl::OnCreate()
     ui_font_ = CreateUIFont();
     custom_font_ = win32ui::MessageFontLogFont(0);
     LoadSettings();
-    if (theme_mode_ == win32ui::ThemeMode::custom)
+    if (theme_mode_ == win32ui::ThemeMode::kCustom)
     {
         LoadThemePresets();
     }
     ApplySavedWindowPlacement();
-    if (theme_mode_ != win32ui::ThemeMode::custom || !ApplyThemePresetByName(settings_.theme_preset, false))
+    if (theme_mode_ != win32ui::ThemeMode::kCustom || !ApplyThemePresetByName(settings_.theme_preset, false))
     {
         win32ui::SetThemeMode(theme_mode_);
         ApplySystemTheme();
