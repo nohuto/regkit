@@ -26,8 +26,9 @@ DefaultDirName={code:GetDefaultDir}
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 SetupIconFile=..\assets\icons\regkit.ico
+UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExeName}
-; without them it shows Innos dark default
+; without them it shows Inno's dark default
 WizardSmallImageFile=images\small-*.png
 WizardImageFile=images\large-*.png
 WizardSmallImageFileDynamicDark=images\small-*.png
@@ -84,10 +85,10 @@ Name: "lang\ko"; Description: "한국어"; Types: full; Check: SystemLanguage(18
 Name: "lang\ko_other"; Description: "한국어"; Check: not SystemLanguage(18)
 
 [Tasks]
-Name: "startmenu"; Description: "Start Menu shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
-Name: "desktopicon"; Description: "Desktop shortcut"; GroupDescription: "Shortcuts:"
+Name: "startmenu"; Description: "Start menu shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
+Name: "desktopicon"; Description: "Desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
 Name: "replace_regedit"; Description: "Replace RegEdit"; GroupDescription: "Integration:"; Check: IsAdminInstallMode
-Name: "edit_context_menu"; Description: "Add ""Edit"" Context Menu"; GroupDescription: "Integration:"; Flags: checkedonce
+Name: "edit_context_menu"; Description: "Add ""Edit"" context menu"; GroupDescription: "Integration:"; Flags: checkedonce
 Name: "add_path"; Description: "Add to PATH"; GroupDescription: "Integration:"; Flags: unchecked
 Name: "auto_updates"; Description: "Check for updates automatically"; GroupDescription: "Options:"; Check: not IsUpgrade
 Name: "simple_mode"; Description: "Enable simple mode (RegEdit layout)"; GroupDescription: "Options:"; Flags: unchecked; Check: not IsUpgrade
@@ -115,7 +116,7 @@ Source: "{#BuildDir}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion; Com
 Type: files; Name: "{app}\is-*.tmp"
 
 [Icons]
-Name: "{autoprograms}\RegKit\RegKit"; Filename: "{app}\{#AppExeName}"; Tasks: startmenu
+Name: "{autoprograms}\RegKit"; Filename: "{app}\{#AppExeName}"; Tasks: startmenu
 Name: "{autodesktop}\RegKit"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Registry]
@@ -142,12 +143,12 @@ var
   ResultCode: Integer;
 begin
   if not WizardIsTaskSelected('replace_regedit') then
-    exit;
+    Exit;
   if not Exec(ExpandConstant('{app}\{#AppExeName}'), '--install-regedit-replacement', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     ResultCode := 1;
   if ResultCode = 2 then begin
     if not ConfirmOverride then
-      exit;
+      Exit;
     if not Exec(ExpandConstant('{app}\{#AppExeName}'), '--install-regedit-replacement --override', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       ResultCode := 1;
   end;
@@ -177,12 +178,12 @@ var
   Paths, App: String;
 begin
   if not WizardIsTaskSelected('add_path') then
-    exit;
+    Exit;
   App := ExpandConstant('{app}');
   if not RegQueryStringValue(HKA, EnvironmentKey, 'Path', Paths) then
     Paths := '';
   if (Pos(';' + Uppercase(App) + ';', ';' + Uppercase(Paths) + ';') > 0) or (Pos(';' + Uppercase(App) + '\;', ';' + Uppercase(Paths) + ';') > 0) then
-    exit;
+    Exit;
   if (Paths <> '') and (Copy(Paths, Length(Paths), 1) <> ';') then
     Paths := Paths + ';';
   if not RegWriteExpandStringValue(HKA, EnvironmentKey, 'Path', Paths + App) then
@@ -194,7 +195,7 @@ var
   Paths, App: String;
 begin
   if not RegQueryStringValue(HKA, EnvironmentKey, 'Path', Paths) then
-    exit;
+    Exit;
   App := ExpandConstant('{app}');
   Paths := ';' + Paths + ';';
   if StringChangeEx(Paths, ';' + App + ';', ';', True) + StringChangeEx(Paths, ';' + App + '\;', ';', True) > 0 then
@@ -214,7 +215,7 @@ var
 begin
   Folder := AddBackslash(ExpandConstant('{app}'));
   if not FindFirst(Folder + 'unins???.dat', Find) then
-    exit;
+    Exit;
   try
     repeat
       if (Find.SizeHigh = 0) and (Find.SizeLow = 0) then begin
@@ -261,7 +262,7 @@ begin
     RemoveFromPath;
   end;
   if CurUninstallStep <> usPostUninstall then
-    exit;
+    Exit;
   if not RemoveDir(DataFolder) and DirExists(DataFolder) and not UninstallSilent then
     if MsgBox('Also remove RegKit''s data? This deletes your settings, favorites, theme presets, custom icons and history.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       DelTree(DataFolder, True, True, True);
@@ -274,12 +275,12 @@ var
   InstalledVersion, ThisVersion: Int64;
 begin
   Result := True;
-  Upgrade := RegValueExists(HKA, UninstallKey, 'UninstallString');
-  if not RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', Installed) then
-    exit;
+  Upgrade := RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', Installed);
+  if not Upgrade then
+    Exit;
   if StrToVersion(Installed, InstalledVersion) and StrToVersion('{#AppVersion}', ThisVersion) then
     if ComparePackedVersion(InstalledVersion, ThisVersion) <= 0 then
-      exit;
+      Exit;
   Log('refused: installed version ' + Installed + ' is newer than {#AppVersion} or unreadable');
   if not WizardSilent then
     MsgBox('RegKit ' + Installed + ' is already installed. This setup installs the older version {#AppVersion} and stops.', mbError, MB_OK);
@@ -291,7 +292,7 @@ begin
   Result := Upgrade;
 end;
 
-function TaskValue(Task: string): string;
+function TaskValue(Task: String): String;
 begin
   if WizardIsTaskSelected(Task) then
     Result := '1'
@@ -299,7 +300,7 @@ begin
     Result := '0';
 end;
 
-function GetDefaultDir(Param: string): string;
+function GetDefaultDir(Param: String): String;
 begin
   if IsAdminInstallMode then begin
     Result := ExpandConstant('{autopf}\Noverse\RegKit');
@@ -311,7 +312,7 @@ end;
 [Run]
 Filename: "{app}\{#AppExeName}"; Parameters: "--install-edit-context-menu"; Flags: runhidden runasoriginaluser; Tasks: edit_context_menu
 Filename: "{app}\{#AppExeName}"; Parameters: "--setting auto_check_updates={code:TaskValue|auto_updates} --setting view_simple_mode={code:TaskValue|simple_mode}"; Flags: runhidden runasoriginaluser; Check: not IsUpgrade
-Filename: "{app}\{#AppExeName}"; Description: "Launch RegKit"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExeName}"; Description: "Open RegKit"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{app}\{#AppExeName}"; Parameters: "--uninstall-edit-context-menu"; RunOnceId: "RemoveEditContextMenu"; Flags: runhidden
