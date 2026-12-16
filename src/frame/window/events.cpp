@@ -65,7 +65,7 @@ void MainWindow::Impl::Show(int cmd_show)
             win32ui::ClampToWorkArea(&fitted);
             if (!EqualRect(&fitted, &rect))
             {
-                SetWindowPos(hwnd_, nullptr, fitted.left, fitted.top, fitted.right - fitted.left, fitted.bottom - fitted.top, SWP_NOZORDER | SWP_NOACTIVATE);
+                win32ui::ApplySuggestedRect(hwnd_, &fitted);
             }
         }
     }

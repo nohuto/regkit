@@ -151,7 +151,7 @@ void MainWindow::Impl::UpdateStatus()
         bool searching = false;
         if (compare_selected)
         {
-            swprintf_s(buffer, util::Tr(L"Results: %llu"), count_value);
+            _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Results: %llu"), count_value);
         }
         else if (const SearchTab* shown = ShownSearchTab(); shown && shown->run)
         {
@@ -159,25 +159,25 @@ void MainWindow::Impl::UpdateStatus()
             uint64_t searched = shown->run->searched.load();
             if (searched > 0)
             {
-                swprintf_s(buffer, util::Tr(L"Searching... Results: ~%llu | Scanned: %llu"), count_value, searched);
+                _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Searching... Results: ~%llu | Scanned: %llu"), count_value, searched);
             }
             else
             {
-                swprintf_s(buffer, util::Tr(L"Searching... Results: ~%llu"), count_value);
+                _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Searching... Results: ~%llu"), count_value);
             }
         }
         else if (shown && shown->stopped)
         {
-            swprintf_s(buffer, util::Tr(L"Results: %llu (stopped)"), count_value);
+            _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Results: %llu (stopped)"), count_value);
         }
         else if (shown && shown->duration_ms > 0)
         {
             double seconds = static_cast<double>(shown->duration_ms) / 1000.0;
-            swprintf_s(buffer, util::Tr(L"Results: %llu (%.2fs)"), count_value, seconds);
+            _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Results: %llu (%.2fs)"), count_value, seconds);
         }
         else
         {
-            swprintf_s(buffer, util::Tr(L"Results: %llu"), count_value);
+            _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Results: %llu"), count_value);
         }
         show_one(message.empty() ? std::wstring(buffer) : message, searching);
         return;
@@ -230,11 +230,11 @@ void MainWindow::Impl::UpdateStatus()
     {
         mode_text.append(mode_text.empty() ? L"" : L", ").append(util::Tr(L"Backup/restore mode"));
     }
-    swprintf_s(buffer, util::Tr(L"Keys: %d"), current_key_count_);
+    _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Keys: %d"), current_key_count_);
     std::wstring keys_text = buffer;
-    swprintf_s(buffer, util::Tr(L"Values: %d"), current_value_count_);
+    _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Values: %d"), current_value_count_);
     std::wstring values_text = buffer;
-    swprintf_s(buffer, util::Tr(L"Selected: %d"), selected);
+    _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Selected: %d"), selected);
     std::wstring selected_text = buffer;
 
     // path takes the rest, the mode part only when needed, counts fit five digits and grow
@@ -245,7 +245,7 @@ void MainWindow::Impl::UpdateStatus()
     }
     for (const auto& [format, count] : {std::pair{util::Tr(L"Values: %d"), current_value_count_}, std::pair{util::Tr(L"Selected: %d"), selected}, std::pair{util::Tr(L"Keys: %d"), current_key_count_}})
     {
-        swprintf_s(buffer, format, std::max(count, 99999));
+        _snwprintf_s(buffer, _TRUNCATE, format, std::max(count, 99999));
         parts.push_back({buffer});
     }
     win32ui::SetStatusParts(status_bar_, parts);

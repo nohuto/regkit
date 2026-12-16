@@ -31,19 +31,20 @@ void MainWindow::Impl::BuildImageLists()
 
     UINT dpi = win32ui::DpiForWindow(hwnd_);
 
-    const int icon_size = win32ui::ScaleForDpi(win32ui::kIconDip, dpi);
+    const int icon_size = win32ui::Scale(win32ui::kIconDip, dpi);
     tree_images_ = ImageList_Create(icon_size, icon_size, ILC_COLOR32, 12, 2);
     list_images_ = ImageList_Create(icon_size, icon_size, ILC_COLOR32, 10, 2);
     ImageList_SetBkColor(tree_images_, CLR_NONE);
     ImageList_SetBkColor(list_images_, CLR_NONE);
 
+    bool complete = true;
     auto add_icons = [&](std::initializer_list<HIMAGELIST> lists, std::initializer_list<int> resource_ids) {
         for (const int resource_id : resource_ids)
         {
             HICON icon = win32ui::LoadIconResource(resource_id, dpi);
             for (HIMAGELIST list : lists)
             {
-                win32ui::ImageListAddOrBlank(list, icon, icon_size);
+                complete = win32ui::ImageListAddOrBlank(list, icon, icon_size) && complete;
             }
             if (icon)
             {
@@ -54,6 +55,14 @@ void MainWindow::Impl::BuildImageLists()
     add_icons({tree_images_, list_images_}, {IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE});
     add_icons({tree_images_}, {IDI_ICON_ROOT_KEYS, IDI_APPICON, IDI_ICON_TREE_LOCAL_REGISTRY, IDI_ICON_TREE_REMOTE_REGISTRY, IDI_ICON_TREE_OFFLINE_REGISTRY});
     add_icons({list_images_}, {IDI_ICON_TEXT, IDI_ICON_BINARY, IDI_ICON_TRACE});
+    // a short list would shift the icons of later rows, none is better
+    if (!complete)
+    {
+        ImageList_Destroy(tree_images_);
+        ImageList_Destroy(list_images_);
+        tree_images_ = nullptr;
+        list_images_ = nullptr;
+    }
 }
 
 void MainWindow::Impl::CreateValueColumns()

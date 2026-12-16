@@ -519,7 +519,7 @@ HICON MainWindow::Impl::ToolbarIconFor(int command, UINT dpi) const
         return nullptr;
     }
     const std::wstring path = ResolveIconPath(found->file);
-    HICON icon = path.empty() ? nullptr : win32ui::LoadIconFromFile(path, dpi);
+    HICON icon = win32ui::LoadIconFromFile(path.c_str(), dpi);
     return icon ? icon : win32ui::LoadIconResource(found->resource_id + (win32ui::ThemeLightGlyphs() ? IDI_ICON_LIGHT_OFFSET : 0), dpi);
 }
 

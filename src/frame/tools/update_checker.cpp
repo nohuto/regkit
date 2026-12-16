@@ -127,7 +127,7 @@ bool ReadRelease(const std::string& body, UpdateCheckPayload* release, std::wstr
             });
             // portable name becomes the saved file name
             if (read && release->download_url.empty() && name.starts_with(prefix) && name.size() > prefix.size() + suffix.size() &&
-                name.ends_with(suffix) && name.find_first_of(L"\\/:") == std::wstring::npos)
+                name.ends_with(suffix) && win32ui::SafeFileName(name) == name)
             {
                 release->download_url = std::move(link);
                 release->file_name = std::move(name);

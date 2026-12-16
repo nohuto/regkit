@@ -48,7 +48,7 @@ void MainWindow::Impl::DrawPanelButton(const DRAWITEMSTRUCT* info)
         win32ui::DrawCloseGlyph(hdc, rect, mark, dpi);
         return;
     }
-    const int icon_size = win32ui::ScaleForDpi(win32ui::kIconDip, dpi);
+    const int icon_size = win32ui::Scale(win32ui::kIconDip, dpi);
     const int icon_x = rect.left + (rect.right - rect.left - icon_size) / 2;
     const int icon_y = rect.top + (rect.bottom - rect.top - icon_size) / 2;
     if (info->itemState & ODS_DISABLED)
