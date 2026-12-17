@@ -340,12 +340,6 @@ void MainWindow::Impl::SaveTraceSettings() const
             continue;
         }
         content.append(L"[trace]\n");
-        if (!trace.label.empty())
-        {
-            content.append(L"label=");
-            content.append(trace.label);
-            content.push_back(L'\n');
-        }
         if (!trace.source_path.empty())
         {
             content.append(L"path=");

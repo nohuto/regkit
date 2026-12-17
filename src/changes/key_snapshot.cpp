@@ -35,6 +35,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     result.want_options = true;
     bool reserved = false;
     std::vector<std::wstring> children;
+    // always the link itself, a link whose target value cant be read is never enumerated through its target
     snapshot.complete = RegistryStore::EnumKeyStreaming(
                             node,
                             !link,
@@ -67,7 +68,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
                             MAXDWORD,
                             nullptr,
                             true,
-                            link
+                            true
                         ) &&
                         result.error == ERROR_SUCCESS && snapshot.complete;
 
@@ -226,6 +227,22 @@ bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot)
         RegistryStore::DeleteKey(registry_path::ChildNode(parent, snapshot.name));
     }
     return false;
+}
+
+void RestoreMissingKeys(const RegistryNode& node, const KeySnapshot& snapshot)
+{
+    for (const KeySnapshot& child : snapshot.children)
+    {
+        const RegistryNode child_node = registry_path::ChildNode(node, child.name);
+        if (!RegistryStore::KeyExists(child_node))
+        {
+            RestoreKey(node, child);
+        }
+        else if (child.link_target.empty())
+        {
+            RestoreMissingKeys(child_node, child);
+        }
+    }
 }
 
 }

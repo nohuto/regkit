@@ -135,25 +135,12 @@ bool ValueList::MergeRows(std::vector<ListRow> rows)
     return true;
 }
 
-int ValueList::AppendRow(ListRow row, bool force_visible)
+void ValueList::AppendRow(ListRow row)
 {
     const int row_index = static_cast<int>(rows_.size());
     rows_.emplace_back(std::move(row));
     filter_cache_.emplace_back();
     filter_cache_valid_.push_back(false);
-
-    bool visible = force_visible || filter_text_.empty();
-    if (!visible)
-    {
-        filter_cache_.back() = BuildSearchText(rows_.back());
-        filter_cache_valid_.back() = true;
-        visible = filter_cache_.back().find(win32ui::ToLowerText(filter_text_)) != std::wstring::npos;
-    }
-    if (!visible)
-    {
-        return -1;
-    }
-
     visible_indices_.push_back(row_index);
     const int visible_index = static_cast<int>(visible_indices_.size() - 1);
     if (hwnd_)
@@ -161,7 +148,6 @@ int ValueList::AppendRow(ListRow row, bool force_visible)
         ListView_SetItemCountEx(hwnd_, static_cast<int>(visible_indices_.size()), LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
         ListView_RedrawItems(hwnd_, visible_index, visible_index);
     }
-    return visible_index;
 }
 
 void ValueList::SetImageList(HIMAGELIST image_list)

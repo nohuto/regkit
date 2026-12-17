@@ -220,8 +220,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
                 return true;
             }
             const ListRow* row = selected_rows.front();
-            std::wstring name = row->extra.empty() ? L"(Default)" : row->extra;
-            ui::CopyText(hwnd_, name);
+            ui::CopyText(hwnd_, row->extra.empty() ? L"(Default)" : registry_path::DisplayName(row->extra));
             return true;
         }
     case cmd::kEditCopyValueData:
@@ -395,7 +394,7 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id)
                 const std::wstring source = RegistryStore::QueryKeyDetails(node, &details) ? registry_path::ClassesSourcePath(details.native.native_name, util::GetCurrentUserSidString()) : std::wstring();
                 if (source.empty() || !SelectTreePath(source))
                 {
-                    ui::ShowError(hwnd_, util::Tr(L"The source key couldn't be opened.") + std::wstring(L"\n") + registry_path::Build(node));
+                    ui::ShowError(hwnd_, util::TrDetail(L"The source key couldn't be opened.", registry_path::Build(node)));
                 }
             }
         }
@@ -408,7 +407,6 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id)
             workspace::DialogFields last(&state, false);
             SearchDialogFields(last, &options);
             SearchSources sources;
-            // simple mode hides traces, defaults, REGISTRY and anomalies
             sources.traces = !settings_.simple_mode && HasActiveTraces();
             sources.defaults = !settings_.simple_mode && !active_defaults_.empty();
             sources.registry_root = !settings_.simple_mode && registry_root_.get() != nullptr;
@@ -500,10 +498,11 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 {
                     base_name += L" - Copy";
                 }
-                std::wstring unique = MakeUniqueKeyName(*browse_.current_node(), base_name);
+                const std::optional<std::wstring> free_name = MakeUniqueKeyName(*browse_.current_node(), base_name);
+                const std::wstring unique = free_name.value_or(L"");
                 changes::KeySnapshot snapshot = *clipboard_.key_snapshot;
                 snapshot.name = unique;
-                if (!changes::RestoreKey(*browse_.current_node(), snapshot))
+                if (!free_name || !changes::RestoreKey(*browse_.current_node(), snapshot))
                 {
                     RefreshTreeSelection();
                     UpdateValueListForNode(browse_.current_node());
@@ -550,65 +549,41 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             return true;
         }
     case cmd::kEditUndo:
-        {
-            if (!EnsureWritable())
-            {
-                return true;
-            }
-            auto operation = session_->undo.TakeUndo();
-            if (!operation)
-            {
-                return true;
-            }
-            size_t replayed = 0;
-            bool left_both_names = false;
-            switch (ApplyUndoOperation(*operation, false, &replayed, &left_both_names))
-            {
-            case ReplayResult::kSuccess:
-                session_->undo.CompleteUndo(std::move(*operation));
-                break;
-            case ReplayResult::kUnchanged:
-                session_->undo.CompleteRedo(std::move(*operation));
-                ui::ShowError(hwnd_, util::Tr(L"The change couldn't be undone."));
-                break;
-            case ReplayResult::kPartial:
-                if (operation->type == changes::UndoOperation::Type::kGroup)
-                {
-                    session_->undo.CompletePartial(std::move(*operation), replayed, false, left_both_names);
-                }
-                break;
-            }
-            UpdateToolbarStates();
-            return true;
-        }
     case cmd::kEditRedo:
         {
             if (!EnsureWritable())
             {
                 return true;
             }
-            auto operation = session_->undo.TakeRedo();
+            const bool redo = command_id == cmd::kEditRedo;
+            auto operation = redo ? session_->undo.TakeRedo() : session_->undo.TakeUndo();
             if (!operation)
             {
                 return true;
             }
             size_t replayed = 0;
             bool left_both_names = false;
-            switch (ApplyUndoOperation(*operation, true, &replayed, &left_both_names))
+            const ReplayResult result = ApplyUndoOperation(*operation, redo, &replayed, &left_both_names);
+            const auto type = operation->type;
+            if (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kGroup)
             {
-            case ReplayResult::kSuccess:
-                session_->undo.CompleteRedo(std::move(*operation));
-                break;
-            case ReplayResult::kUnchanged:
-                session_->undo.CompleteUndo(std::move(*operation));
-                ui::ShowError(hwnd_, util::Tr(L"The change couldn't be redone."));
-                break;
-            case ReplayResult::kPartial:
-                if (operation->type == changes::UndoOperation::Type::kGroup)
+                session_->undo.CompletePartial(std::move(*operation), replayed, redo, left_both_names);
+            }
+            // a hive restore missing some volatile keys still replaced the key
+            else if (result != ReplayResult::kPartial || type == changes::UndoOperation::Type::kReplaceKey)
+            {
+                if (redo == (result != ReplayResult::kUnchanged))
                 {
-                    session_->undo.CompletePartial(std::move(*operation), replayed, true, left_both_names);
+                    session_->undo.CompleteRedo(std::move(*operation));
                 }
-                break;
+                else
+                {
+                    session_->undo.CompleteUndo(std::move(*operation));
+                }
+            }
+            if (result == ReplayResult::kUnchanged)
+            {
+                ui::ShowError(hwnd_, redo ? util::Tr(L"The change couldn't be redone.") : util::Tr(L"The change couldn't be undone."));
             }
             UpdateToolbarStates();
             return true;
@@ -666,7 +641,7 @@ void MainWindow::Impl::CopyKeyPathAs(int command_id, const RegistryNode& node, c
     std::wstring text;
     if (command_id == cmd::kEditCopyKeyPathNative || command_id == cmd::kEditCopyKeyPathNativeResolved)
     {
-        // HKCR is merged and the 32 bit view redirects paths, only the opened key knows its location
+        // the merged classes root and the 32 bit view redirect paths, only the opened key knows its location
         const bool unresolved = command_id == cmd::kEditCopyKeyPathNative;
         text = unresolved && !node.view ? registry_path::BuildNative(node) : std::wstring();
         KeyDetails details;

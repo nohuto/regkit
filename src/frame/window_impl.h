@@ -513,7 +513,7 @@ class MainWindow::Impl
     int TabSaveKind(const TabEntry& entry) const;
     std::wstring SessionCachePath() const;
     bool ClearTabsCache();
-    bool ClearCache(CacheKind kind, bool resume_tree_worker);
+    bool ClearCache(CacheKind kind);
     bool EnsureSearchTabResultsLoaded(int search_index);
     void StartStartupCacheLoad(bool include_tree_state);
     void StopStartupCacheLoad();
@@ -616,7 +616,6 @@ class MainWindow::Impl
 
     void PushUndo(changes::UndoOperation operation);
     void PushUndo(std::vector<changes::UndoOperation> steps);
-    void ClearRedo();
     enum class ReplayResult
     {
         kSuccess,
@@ -625,10 +624,11 @@ class MainWindow::Impl
     };
     ReplayResult ApplyUndoOperation(const changes::UndoOperation& operation, bool redo, size_t* replayed = nullptr, bool* left_both_names = nullptr);
     bool SameNode(const RegistryNode& left, const RegistryNode& right) const;
-    std::optional<std::wstring> MakeUniqueValueName(const RegistryNode& node, const std::wstring& base) const;
-    std::wstring MakeUniqueKeyName(const RegistryNode& node, const std::wstring& base) const;
-    bool ResolvePathToNode(const std::wstring& path, RegistryNode* node) const;
-    static bool ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, const std::wstring& path, RegistryNode* node);
+    bool StillSelected(const RegistrySession* session, const RegistryNode& node) const;
+    std::optional<std::wstring> MakeUniqueValueName(const RegistryNode& node, std::wstring_view base) const;
+    std::optional<std::wstring> MakeUniqueKeyName(const RegistryNode& node, std::wstring_view base) const;
+    bool ResolvePathToNode(std::wstring_view path, RegistryNode* node) const;
+    static bool ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, std::wstring_view path, RegistryNode* node);
     std::vector<std::vector<RegistryRootEntry>> SearchSourceRoots(const SearchTab& tab, SourceHold* hold);
     bool KeyPathExists(const std::wstring& path, RegistryNode* node) const;
 
@@ -693,7 +693,6 @@ class MainWindow::Impl
     std::wstring status_classes_sid_;
     std::wstring status_account_;
     work::KeyWatcher key_watcher_;
-    bool show_value_ = true;
     win32ui::DebouncedTask<workspace::TreeState> tree_state_saver_;
     win32ui::ThemeMode theme_mode_ = win32ui::ThemeMode::kSystem;
     std::vector<util::LanguagePack> language_packs_;

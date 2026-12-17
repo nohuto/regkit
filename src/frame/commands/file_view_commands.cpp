@@ -27,7 +27,12 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
         ui::ShowError(hwnd_, util::Tr(L"Hive files can only be restored into the local registry, outside HKEY_CLASSES_ROOT."));
         return;
     }
-    // undo and redo restore these copies in one kernel step like the restore itself
+    // the restore follows links, the user picks the target key itself
+    if (RegistryStore::InspectKey(node, false).link)
+    {
+        ui::ShowError(hwnd_, util::TrDetail(L"Hive files can't be restored into a symbolic link. Select the key it points to instead.", registry_path::Build(node)));
+        return;
+    }
     auto before = std::make_shared<win32ui::UniqueFile>();
     std::vector<std::pair<RegistryNode, changes::KeySnapshot>> volatile_keys;
     const bool can_undo = SaveKeyCopy(node.root, node.subkey, ViewOf(node), before.get()) == ERROR_SUCCESS && changes::CaptureVolatileKeys(node, &volatile_keys);
@@ -44,14 +49,17 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
         return;
     }
     AppendHistoryEntry(L"Restore key from hive file " + util::FileName(path), L"", path);
-    auto after = std::make_shared<win32ui::UniqueFile>();
-    if (can_undo && SaveKeyCopy(node.root, node.subkey, ViewOf(node), after.get()) == ERROR_SUCCESS)
+    if (can_undo)
     {
         changes::UndoOperation op;
         op.type = changes::UndoOperation::Type::kReplaceKey;
         op.node = node;
         op.hive_before = std::move(before);
-        op.hive_after = std::move(after);
+        auto after = std::make_shared<win32ui::UniqueFile>();
+        if (SaveKeyCopy(node.root, node.subkey, ViewOf(node), after.get()) == ERROR_SUCCESS)
+        {
+            op.hive_after = std::move(after);
+        }
         op.volatile_keys = std::move(volatile_keys);
         PushUndo(std::move(op));
     }
@@ -97,45 +105,29 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
             return true;
         }
     }
-    if (command_id >= cmd::kDefaultRecentBase && command_id <= cmd::kDefaultRecentMax)
+    const bool recent_default = command_id >= cmd::kDefaultRecentBase && command_id <= cmd::kDefaultRecentMax;
+    if (recent_default || (command_id >= cmd::kTraceRecentBase && command_id <= cmd::kTraceRecentMax))
     {
-        size_t index = static_cast<size_t>(command_id - cmd::kDefaultRecentBase);
-        if (index < recent_default_paths_.items().size())
+        const auto& items = recent_default ? recent_default_paths_.items() : recent_trace_paths_.items();
+        const size_t index = static_cast<size_t>(command_id - (recent_default ? cmd::kDefaultRecentBase : cmd::kTraceRecentBase));
+        if (index < items.size())
         {
-            std::wstring path = recent_default_paths_.items()[index];
+            const std::wstring path = items[index];
             std::wstring label = util::FileBaseName(path);
             if (label.empty())
             {
-                label = L"Default";
+                label = recent_default ? L"Default" : L"Trace";
             }
-            if (RemoveDefaultByPath(path))
+            if (recent_default ? RemoveDefaultByPath(path) : RemoveTraceByPath(path))
             {
                 return true;
             }
-            if (LoadDefaultFromFile(label, path))
+            if (recent_default && LoadDefaultFromFile(label, path))
             {
                 AddRecentDefaultPath(path);
                 SaveSettings();
             }
-            return true;
-        }
-    }
-    if (command_id >= cmd::kTraceRecentBase && command_id <= cmd::kTraceRecentMax)
-    {
-        size_t index = static_cast<size_t>(command_id - cmd::kTraceRecentBase);
-        if (index < recent_trace_paths_.items().size())
-        {
-            std::wstring path = recent_trace_paths_.items()[index];
-            std::wstring label = util::FileBaseName(path);
-            if (label.empty())
-            {
-                label = L"Trace";
-            }
-            if (RemoveTraceByPath(path))
-            {
-                return true;
-            }
-            if (LoadTraceFromFile(label, path))
+            else if (!recent_default && LoadTraceFromFile(label, path))
             {
                 AddRecentTracePath(path);
                 SaveSettings();
@@ -262,26 +254,12 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 }
                 if (!selected_values.empty() || !selected_keys.empty())
                 {
-                    auto dedupe = [](std::vector<std::wstring>* items) {
-                        if (!items)
-                        {
-                            return;
-                        }
+                    const auto dedupe = [](std::vector<std::wstring>& items) {
                         std::unordered_set<std::wstring> seen;
-                        std::vector<std::wstring> unique;
-                        unique.reserve(items->size());
-                        for (const auto& item : *items)
-                        {
-                            std::wstring key = ToLower(item);
-                            if (seen.insert(key).second)
-                            {
-                                unique.push_back(item);
-                            }
-                        }
-                        *items = std::move(unique);
+                        std::erase_if(items, [&seen](const std::wstring& item) { return !seen.insert(ToLower(item)).second; });
                     };
-                    dedupe(&selected_values);
-                    dedupe(&selected_keys);
+                    dedupe(selected_values);
+                    dedupe(selected_keys);
                     std::wstring error;
                     std::wstring path = registry_path::Build(*browse_.current_node());
                     std::wstring saved_path;

@@ -3,29 +3,16 @@
 
 #pragma once
 
-#include "frame/window_detail.h"
-#include "frame/detail/draw_detail.h"
-#include "frame/search/compare_dialog.h"
-#include "frame/window_impl.h"
-
-#include <win32ui/gdi/fonts.h>
-#include <win32ui/gdi/gdi_cache.h>
-#include <win32ui/window_metrics.h>
-
-#include <algorithm>
-#include <commctrl.h>
-#include <cwctype>
-#include <mutex>
-#include <shellapi.h>
-#include <unordered_map>
-#include <unordered_set>
-
 #include "dialogs/binary_editor.h"
 #include "dialogs/hive_dialog.h"
 #include "dialogs/transfer_dialogs.h"
 #include "dialogs/value_editor.h"
 #include "frame/commands/command_ids.h"
+#include "frame/detail/draw_detail.h"
+#include "frame/search/compare_dialog.h"
 #include "frame/window/shortcut_bindings.h"
+#include "frame/window_detail.h"
+#include "frame/window_impl.h"
 #include "regfile/reg_file.h"
 #include "regfile/registry_transfer.h"
 #include "registry/hive_files.h"
@@ -45,6 +32,19 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 #include "workspace/favorites.h"
+
+#include <win32ui/gdi/fonts.h>
+#include <win32ui/gdi/gdi_cache.h>
+#include <win32ui/window_metrics.h>
+
+#include <commctrl.h>
+#include <shellapi.h>
+
+#include <algorithm>
+#include <cwctype>
+#include <mutex>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace regkit::command_detail
 {
@@ -150,20 +150,30 @@ inline std::vector<const ListRow*> SelectedListRows(const ValueList& list)
     return rows;
 }
 
-inline bool GetValueEntry(const RegistryNode& node, const std::wstring& name, RegistryValue* out)
+// absent tells a missing value from a failed read, an unset default reads as an empty REG_SZ
+inline bool GetValueEntry(const RegistryNode& node, const std::wstring& name, RegistryValue* out, bool* absent = nullptr)
 {
     if (RegistryStore::QueryValue(node, name, out))
     {
         return true;
     }
-    if (out && name.empty())
+    KeyInfo info = {};
+    if (!RegistryStore::QueryKeyInfo(node, &info))
     {
-        out->name.clear();
-        out->type = REG_SZ;
-        out->data.clear();
-        return true;
+        return false;
     }
-    return false;
+    if (absent)
+    {
+        *absent = true;
+    }
+    if (!out || !name.empty())
+    {
+        return false;
+    }
+    out->name.clear();
+    out->type = REG_SZ;
+    out->data.clear();
+    return true;
 }
 
 }

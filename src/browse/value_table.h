@@ -60,7 +60,7 @@ class ValueList
     HWND hwnd() const;
     void SetRows(std::vector<ListRow> rows);
     bool MergeRows(std::vector<ListRow> rows);
-    int AppendRow(ListRow row, bool force_visible = false);
+    void AppendRow(ListRow row);
     void SetImageList(HIMAGELIST image_list);
     void Clear();
     void SetFilter(const std::wstring& text);

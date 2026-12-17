@@ -28,16 +28,27 @@ void MainWindow::Impl::PushUndo(std::vector<changes::UndoOperation> steps)
     UpdateToolbarStates();
 }
 
-void MainWindow::Impl::ClearRedo()
-{
-    session_->undo.ClearRedo();
-    UpdateToolbarStates();
-}
-
 namespace
 {
 
 using Type = changes::UndoOperation::Type;
+
+std::optional<std::wstring> FreeName(const std::unordered_set<std::wstring>& names, const std::wstring& base)
+{
+    if (!names.contains(ToLower(base)))
+    {
+        return base;
+    }
+    for (int i = 2; i < 10000; ++i)
+    {
+        std::wstring next = base + L" (" + std::to_wstring(i) + L")";
+        if (!names.contains(ToLower(next)))
+        {
+            return next;
+        }
+    }
+    return std::nullopt;
+}
 
 bool TouchesKeys(const changes::UndoOperation& operation)
 {
@@ -45,19 +56,25 @@ bool TouchesKeys(const changes::UndoOperation& operation)
            std::any_of(operation.steps.begin(), operation.steps.end(), TouchesKeys);
 }
 
-// registry part of one step, caller refreshes the view once
 bool ReplayStep(const changes::UndoOperation& operation, bool redo, bool* rename_left_both_names, size_t* replayed = nullptr)
 {
     switch (operation.type)
     {
     case Type::kCreateKey:
-        if (!redo)
-        {
-            return RegistryStore::DeleteKey(ChildNode(operation.node, operation.name));
-        }
-        return operation.key_snapshot.name.empty() ? RegistryStore::CreateKey(operation.node, operation.name) : changes::RestoreKey(operation.node, operation.key_snapshot);
     case Type::kDeleteKey:
-        return redo ? RegistryStore::DeleteKey(ChildNode(operation.node, operation.name)) : changes::RestoreKey(operation.node, operation.key_snapshot);
+        {
+            if (redo != (operation.type == Type::kDeleteKey))
+            {
+                return changes::RestoreKey(operation.node, operation.key_snapshot);
+            }
+            const RegistryNode key = ChildNode(operation.node, operation.name);
+            if (RegistryStore::DeleteKey(key))
+            {
+                return true;
+            }
+            changes::RestoreMissingKeys(key, operation.key_snapshot);
+            return false;
+        }
     case Type::kRenameKey:
         return RegistryStore::RenameKey(ChildNode(operation.node, redo ? operation.name : operation.new_name), redo ? operation.new_name : operation.name);
     case Type::kCreateValue:
@@ -74,20 +91,33 @@ bool ReplayStep(const changes::UndoOperation& operation, bool redo, bool* rename
     case Type::kReplaceKey:
         {
             const auto& copy = redo ? operation.hive_after : operation.hive_before;
-            if (!copy || RestoreKeyCopy(operation.node.root, operation.node.subkey, ViewOf(operation.node), copy->get()) != ERROR_SUCCESS)
+            // the restore follows links, a link put at the recorded path is never restored through
+            if (!copy || RegistryStore::InspectKey(operation.node, false).link ||
+                RestoreKeyCopy(operation.node.root, operation.node.subkey, ViewOf(operation.node), copy->get()) != ERROR_SUCCESS)
             {
                 return false;
             }
+            if (replayed)
+            {
+                *replayed = 1;
+            }
+            if (redo)
+            {
+                return true;
+            }
             // the restored content had no volatile keys, the earlier content gets them back
-            return redo || std::all_of(operation.volatile_keys.begin(), operation.volatile_keys.end(), [](const auto& entry) {
-                       return changes::RestoreKey(entry.first, entry.second);
-                   });
+            bool restored = true;
+            for (const auto& [parent, snapshot] : operation.volatile_keys)
+            {
+                restored = changes::RestoreKey(parent, snapshot) && restored;
+            }
+            return restored;
         }
     case Type::kRenameValue:
         return RegistryStore::RenameValue(operation.node, redo ? operation.name : operation.new_name, redo ? operation.new_name : operation.name, rename_left_both_names);
     case Type::kGroup:
         {
-            // undo stops at the first failed step, earlier steps may depend on it
+            // replay stops at the first failed step, the steps after it may depend on it
             const size_t count = operation.steps.size();
             size_t index = 0;
             while (index < count && ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names))
@@ -123,7 +153,7 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(const change
         *replayed = steps;
     }
 
-    const bool changed_some = operation.type == Type::kGroup && steps > 0;
+    const bool changed_some = steps > 0;
     if (TouchesKeys(operation) && (ok || changed_some))
     {
         // group keys can lie anywhere in the tree, not just under selection
@@ -187,7 +217,6 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(const change
                                       L"couldn't be removed. Both names now exist."));
     }
     UpdateToolbarStates();
-    // caller splits partly replayed groups, unchanged groups stay intact
     if (rename_left_both_names || (changed_some && !ok))
     {
         if (!rename_left_both_names)
@@ -212,94 +241,51 @@ bool MainWindow::Impl::SameNode(const RegistryNode& left, const RegistryNode& ri
     return EqualsInsensitive(left.root_name, right.root_name);
 }
 
-std::optional<std::wstring> MainWindow::Impl::MakeUniqueValueName(const RegistryNode& node, const std::wstring& base) const
+// a modal loop can switch tabs or follow a handoff, its write goes only to the key it was opened for
+bool MainWindow::Impl::StillSelected(const RegistrySession* session, const RegistryNode& node) const
 {
-    std::unordered_set<std::wstring> value_names;
-    RegistryStore::KeyEnumResult enum_result;
-    bool names_reserved = false;
-    const bool listed = RegistryStore::EnumKeyStreaming(node, true, false, false, &enum_result, [&](const ValueInfo& value, const BYTE*, DWORD) {
-        if (!names_reserved)
+    return session_.get() == session && browse_.current_node() && SameNode(*browse_.current_node(), node);
+}
+
+std::optional<std::wstring> MainWindow::Impl::MakeUniqueValueName(const RegistryNode& node, std::wstring_view base) const
+{
+    std::unordered_set<std::wstring> names;
+    RegistryStore::KeyEnumResult result;
+    bool reserved = false;
+    const bool listed = RegistryStore::EnumKeyStreaming(node, true, false, false, &result, [&](const ValueInfo& value, const BYTE*, DWORD) {
+        if (!reserved && result.info_valid)
         {
-            if (enum_result.info_valid)
-            {
-                value_names.reserve(enum_result.info.value_count);
-            }
-            names_reserved = true;
+            names.reserve(result.info.value_count);
         }
-        value_names.insert(ToLower(value.name));
+        reserved = true;
+        names.insert(ToLower(value.name));
         return true;
     },
                                                         {});
-    if (!listed || enum_result.error != ERROR_SUCCESS)
+    if (!listed || result.error != ERROR_SUCCESS)
     {
         return std::nullopt;
     }
-    auto exists = [&](const std::wstring& candidate) -> bool { return value_names.contains(ToLower(candidate)); };
-
-    std::wstring base_name = base;
-    if (base_name.empty())
-    {
-        if (!exists(base_name))
-        {
-            return base_name;
-        }
-        base_name = L"Default";
-    }
-    if (!exists(base_name))
-    {
-        return base_name;
-    }
-    for (int i = 2; i < 10000; ++i)
-    {
-        std::wstring next = base_name + L" (" + std::to_wstring(i) + L")";
-        if (!exists(next))
-        {
-            return next;
-        }
-    }
-    return std::nullopt;
+    return FreeName(names, base.empty() && names.contains(L"") ? L"Default" : std::wstring(base));
 }
 
-std::wstring MainWindow::Impl::MakeUniqueKeyName(const RegistryNode& node, const std::wstring& base) const
+std::optional<std::wstring> MainWindow::Impl::MakeUniqueKeyName(const RegistryNode& node, std::wstring_view base) const
 {
-    auto keys = RegistryStore::EnumSubKeyNames(node, false);
-    auto exists = [&](const std::wstring& candidate) -> bool {
-        for (const auto& key : keys)
-        {
-            if (EqualsInsensitive(key, candidate))
-            {
-                return true;
-            }
-        }
-        return false;
-    };
-
-    std::wstring base_name = base;
-    if (base_name.empty())
+    // an unlisted name stays safe, creating or restoring an existing key fails
+    std::unordered_set<std::wstring> names;
+    for (const std::wstring& name : RegistryStore::EnumSubKeyNames(node, false))
     {
-        base_name = L"New Key";
+        names.insert(ToLower(name));
     }
-    if (!exists(base_name))
-    {
-        return base_name;
-    }
-    for (int i = 2; i < 10000; ++i)
-    {
-        std::wstring next = base_name + L" (" + std::to_wstring(i) + L")";
-        if (!exists(next))
-        {
-            return next;
-        }
-    }
-    return base_name;
+    return FreeName(names, base.empty() ? L"New Key" : std::wstring(base));
 }
 
-bool MainWindow::Impl::ResolvePathToNode(const std::wstring& path, RegistryNode* node) const
+bool MainWindow::Impl::ResolvePathToNode(std::wstring_view path, RegistryNode* node) const
 {
     return ResolvePathInRoots(browse_.roots(), path, node);
 }
 
-bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, const std::wstring& path, RegistryNode* node)
+bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, std::wstring_view path, RegistryNode* node)
 {
     if (!node || path.empty())
     {
@@ -313,7 +299,7 @@ bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& 
         {
             continue;
         }
-        const std::wstring_view tail = std::wstring_view(path).substr(name_size);
+        const std::wstring_view tail = path.substr(name_size);
         const auto subkey = [&root_entry](std::wstring rest) {
             if (!rest.empty() && (rest.front() == L'\\' || rest.front() == L'/'))
             {
@@ -330,7 +316,7 @@ bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& 
         node->view = root_entry.view;
         node->root_name = root_entry.path_name;
         node->subkey = subkey(registry_path::RawName(tail));
-        // U+2400 shows an embedded NUL but is valid in names, an existing literal name wins
+        // U+2400 shows an embedded NUL but is valid in names, the literal name only when no decoded one exists
         if (tail.find(L'\x2400') != std::wstring_view::npos && !RegistryStore::KeyExists(*node))
         {
             RegistryNode literal = *node;

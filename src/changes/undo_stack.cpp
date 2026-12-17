@@ -55,11 +55,6 @@ void UndoStack::CompletePartial(UndoOperation group, size_t replayed, bool redo,
     }
 }
 
-void UndoStack::ClearRedo()
-{
-    redo_.clear();
-}
-
 std::optional<UndoOperation> UndoStack::TakeUndo()
 {
     if (undo_.empty())
@@ -84,6 +79,11 @@ std::optional<UndoOperation> UndoStack::TakeRedo()
 
 void UndoStack::CompleteUndo(UndoOperation operation)
 {
+    // a hive restore whose after-image couldnt be saved has no redo
+    if (operation.type == UndoOperation::Type::kReplaceKey && !operation.hive_after)
+    {
+        return;
+    }
     redo_.push_back(std::move(operation));
 }
 

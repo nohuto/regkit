@@ -234,7 +234,6 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
             {
                 if (tab.run)
                 {
-                    // results found so far stay, the status says the search was stopped
                     tab.run->Stop();
                     tab.stopped = true;
                     FinishSearch(&tab);

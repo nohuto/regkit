@@ -261,7 +261,7 @@ std::wstring ClassesSourcePath(std::wstring_view native_path, std::wstring_view 
     return {};
 }
 
-std::wstring BuildNative(const RegistryNode& node)
+std::wstring BuildNative(const RegistryNode& node, bool machine_classes)
 {
     if (RegistryStore::IsVirtualRoot(node.root))
     {
@@ -295,6 +295,10 @@ std::wstring BuildNative(const RegistryNode& node)
     {
         // HKCC points to the active hardware profile
         root = L"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\Hardware Profiles\\Current";
+    }
+    else if (machine_classes && node.root == HKEY_CLASSES_ROOT)
+    {
+        root = L"\\REGISTRY\\MACHINE\\SOFTWARE\\Classes";
     }
     else
     {

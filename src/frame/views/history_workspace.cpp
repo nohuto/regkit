@@ -503,11 +503,10 @@ bool MainWindow::Impl::ClearTabsCache()
     return cleared;
 }
 
-bool MainWindow::Impl::ClearCache(CacheKind kind, bool resume_tree_worker)
+bool MainWindow::Impl::ClearCache(CacheKind kind)
 {
     bool cleared = true;
     const bool all = kind == CacheKind::kAll;
-    bool restart_tree_worker = false;
     const std::wstring folder = util::GetCacheFolder();
     if (folder.empty())
     {
@@ -538,7 +537,6 @@ bool MainWindow::Impl::ClearCache(CacheKind kind, bool resume_tree_worker)
         KillTimer(hwnd_, kTreeStateTimerId);
         tree_state_saver_.Stop();
         cleared = DeleteCacheFile(TreeStatePath()) && cleared;
-        restart_tree_worker = resume_tree_worker && settings_.save_tree_state;
     }
     if (all || kind == CacheKind::kTemporary)
     {
@@ -547,10 +545,6 @@ bool MainWindow::Impl::ClearCache(CacheKind kind, bool resume_tree_worker)
     if (all)
     {
         cleared = DeleteCacheFiles(folder, L"*") && cleared;
-    }
-    if (restart_tree_worker)
-    {
-        StartTreeStateWorker();
     }
     return cleared;
 }

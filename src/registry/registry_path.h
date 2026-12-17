@@ -38,7 +38,7 @@ std::wstring RawName(std::wstring_view text);
 HKEY RootFromName(std::wstring_view name);
 std::wstring RootName(HKEY root);
 std::wstring Build(const RegistryNode& node);
-std::wstring BuildNative(const RegistryNode& node);
+std::wstring BuildNative(const RegistryNode& node, bool machine_classes = false);
 bool InVolatileHive(std::wstring_view native_path);
 ClassSource ClassesSource(std::wstring_view native_path);
 std::wstring ClassesSourcePath(std::wstring_view native_path, std::wstring_view current_user_sid);

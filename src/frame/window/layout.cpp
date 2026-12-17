@@ -165,7 +165,7 @@ void MainWindow::Impl::ApplyViewVisibility()
     FlushTreeRedraw();
     bool show_search = IsSearchTabSelected();
     bool show_tree = settings_.show_tree && !show_search;
-    bool show_value = show_value_ && !show_search;
+    bool show_value = !show_search;
     bool show_history = settings_.show_history && !settings_.simple_mode && !show_search;
     ShowWindow(toolbar_, settings_.show_toolbar && !settings_.simple_mode ? SW_SHOW : SW_HIDE);
     ShowWindow(browse_.address(), settings_.show_address_bar ? SW_SHOW : SW_HIDE);
@@ -338,7 +338,7 @@ std::wstring MainWindow::Impl::LookupHivePath(const RegistryNode& node, bool* is
         // nodes without predefined handles still identify their root
         RegistryNode named = node;
         named.root = registry_path::RootFromName(node.root_name);
-        nt_path = named.root == HKEY_CLASSES_ROOT ? registry_path::JoinSubkey(L"\\REGISTRY\\MACHINE\\SOFTWARE\\Classes", node.subkey) : registry_path::BuildNative(named);
+        nt_path = registry_path::BuildNative(named, true);
     }
     return LookupNativeHivePath(nt_path, is_root);
 }
@@ -589,7 +589,7 @@ void MainWindow::Impl::LayoutControls(int width, int height)
         }
     }
     const bool show_search = IsSearchTabSelected();
-    const bool show_value = show_value_ && !show_search;
+    const bool show_value = !show_search;
 
     int y = gap;
 

@@ -33,10 +33,11 @@ std::vector<std::wstring> FindLinks(std::wstring_view text)
             ++end;
         }
         std::wstring link(text.substr(start, end - start));
-        while (link.size() > scheme && wcschr(L".,;:!?)]}", link.back()) &&
-               (link.back() != L')' ||
-                std::count(link.begin(), link.end(), L'(') < std::count(link.begin(), link.end(), L')')))
+        const ptrdiff_t open = std::count(link.begin(), link.end(), L'(');
+        ptrdiff_t close = std::count(link.begin(), link.end(), L')');
+        while (link.size() > scheme && wcschr(L".,;:!?)]}", link.back()) && (link.back() != L')' || open < close))
         {
+            close -= link.back() == L')';
             link.pop_back();
         }
         if (link.size() > scheme && std::find(links.begin(), links.end(), link) == links.end())
@@ -46,6 +47,14 @@ std::vector<std::wstring> FindLinks(std::wstring_view text)
         start = end - 1;
     }
     return links;
+}
+
+void AppendSubmenu(HMENU menu, UINT flags, HMENU submenu, const wchar_t* text)
+{
+    if (!AppendMenuW(menu, MF_POPUP | flags, reinterpret_cast<UINT_PTR>(submenu), text))
+    {
+        DestroyMenu(submenu);
+    }
 }
 
 struct KeyMenu
@@ -69,7 +78,7 @@ void AppendKeyMenu(HMENU menu, const KeyMenu& key)
     const bool writable = key.has_node && key.can_modify;
     frame::AppendCommand(menu, flags(key.has_node), cmd::kEditCopyKey, util::Tr(L"&Copy Key Name"));
     frame::AppendCommand(menu, flags(key.has_node), cmd::kEditCopyKeyPath, util::Tr(L"Copy Key &Path"));
-    AppendMenuW(menu, MF_POPUP | (key.has_node ? 0u : MF_GRAYED), reinterpret_cast<UINT_PTR>(BuildCopyKeyPathMenu()), util::Tr(L"Copy Key Path &As"));
+    AppendSubmenu(menu, key.has_node ? 0u : MF_GRAYED, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"));
     frame::AppendCommand(menu, flags(key.can_comment), cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
     if (key.source_hive)
     {
@@ -90,7 +99,7 @@ void AppendKeyMenu(HMENU menu, const KeyMenu& key)
         frame::AppendCommand(menu, MF_STRING, cmd::kViewRefresh, util::Tr(L"&Refresh"));
         return;
     }
-    AppendMenuW(menu, MF_POPUP | (writable ? 0u : MF_GRAYED), reinterpret_cast<UINT_PTR>(BuildNewMenu()), util::Tr(L"Ne&w"));
+    AppendSubmenu(menu, writable ? 0u : MF_GRAYED, BuildNewMenu(), util::Tr(L"Ne&w"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     frame::AppendCommand(menu, flags(key.has_node), cmd::kFileExport, util::Tr(L"&Export..."));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -293,7 +302,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
             {
                 AppendMenuW(link_menu, MF_STRING, cmd::kOpenLinkBase + link, win32ui::MenuName(links[link], 96).c_str());
             }
-            AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(link_menu), util::Tr(L"&Open Link"));
+            AppendSubmenu(menu, 0, link_menu, util::Tr(L"&Open Link"));
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         frame::AppendCommand(menu, export_flags, cmd::kFileExport, util::Tr(L"&Export..."));
@@ -309,7 +318,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         UINT modify_flags = MF_STRING | ((browse_.current_node() && can_modify) ? 0 : MF_GRAYED);
         frame::AppendCommand(menu, edit_flags, cmd::kEditCopyKey, util::Tr(L"&Copy Key Name"));
         frame::AppendCommand(menu, edit_flags, cmd::kEditCopyKeyPath, util::Tr(L"Copy Key &Path"));
-        AppendMenuW(menu, MF_POPUP | (browse_.current_node() ? 0 : MF_GRAYED), reinterpret_cast<UINT_PTR>(BuildCopyKeyPathMenu()), util::Tr(L"Copy Key Path &As"));
+        AppendSubmenu(menu, browse_.current_node() ? 0 : MF_GRAYED, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         if (is_simulated)
         {
@@ -317,7 +326,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         }
         else
         {
-            AppendMenuW(menu, MF_POPUP | ((browse_.current_node() && can_modify) ? 0 : MF_GRAYED), reinterpret_cast<UINT_PTR>(BuildNewMenu()), util::Tr(L"Ne&w"));
+            AppendSubmenu(menu, (browse_.current_node() && can_modify) ? 0 : MF_GRAYED, BuildNewMenu(), util::Tr(L"Ne&w"));
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         if (!is_simulated)
@@ -437,6 +446,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     search::Source first_source;
     search::Source second_source;
     const bool compare_row = IsCompareTabSelected();
+    bool is_key_row = true;
     if (compare_row)
     {
         const SearchTab& compare_tab = search_tabs_[static_cast<size_t>(search_index)];
@@ -453,6 +463,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
             const auto& row = compare_tab.compare_rows[static_cast<size_t>(index)];
             first_key_path = row.first_key_path;
             second_key_path = row.second_key_path;
+            is_key_row = row.is_key;
             if (!row.is_key)
             {
                 row_value_name = row.value_name;
@@ -462,6 +473,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
 
     const search::Result* result = SearchResultAt(index);
     search::Source row_source;
+    size_t source_index = SIZE_MAX;
     if (!compare_row && result)
     {
         const SearchTab& result_tab = search_tabs_[static_cast<size_t>(search_index)];
@@ -469,11 +481,12 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         {
             row_source = result_tab.sources[result->source];
         }
-    }
-    const bool is_key_row = !result || search::IsKeyRow(*result);
-    if (!is_key_row && result)
-    {
-        row_value_name = result->value_name;
+        source_index = result->source;
+        is_key_row = search::IsKeyRow(*result);
+        if (!is_key_row)
+        {
+            row_value_name = result->value_name;
+        }
     }
     if (key_path.empty())
     {
@@ -483,16 +496,17 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     std::wstring target_path = key_path;
     if (compare_row)
     {
-        // a compare row acts on its first entry, or on the second when only that side has it
         const bool second_side = first_key_path.empty();
         target_source = second_side ? second_source : first_source;
         target_path = second_side ? second_key_path : first_key_path;
+        source_index = second_side ? 1 : 0;
     }
 
+    SourceHold hold;
+    const auto source_roots = SearchSourceRoots(search_tabs_[static_cast<size_t>(search_index)], &hold);
     RegistryNode node;
-    bool node_ok = ResolvePathToNode(key_path, &node);
+    bool node_ok = ResolvePathInRoots(source_roots[std::min(source_index, source_roots.size() - 1)], target_path, &node);
     KeyInfo info = {};
-    // commands select the entry in its source tab first
     bool key_exists = FindSourceTab(target_source) >= 0 && node_ok && RegistryStore::QueryKeyInfo(node, &info);
     bool can_modify = !settings_.read_only;
     bool can_rename = key_exists && can_modify && (is_key_row ? !node.subkey.empty() : !row_value_name.empty());
@@ -550,7 +564,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
     AppendMenuW(menu, MF_STRING, kSearchCopyKeyName, util::Tr(L"&Copy Key Name"));
     AppendMenuW(menu, MF_STRING, kSearchCopyKeyPath, util::Tr(L"Copy Key &Path"));
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(BuildCopyKeyPathMenu()), util::Tr(L"Copy Key Path &As"));
+    AppendSubmenu(menu, 0, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"));
     UINT open_hive_flags = MF_STRING | (can_open_hive ? 0 : MF_GRAYED);
     AppendMenuW(menu, open_hive_flags, kSearchOpenHive, util::Tr(L"On-Disk &Hive File"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -652,7 +666,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
             std::wstring name;
             if (node_ok)
             {
-                name = LeafName(node);
+                name = registry_path::DisplayName(LeafName(node));
             }
             else
             {

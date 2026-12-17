@@ -409,7 +409,7 @@ bool MainWindow::Impl::RestartAfterCacheClear(CacheKind kind)
         return false;
     }
     SaveSettings();
-    if (!ClearCache(kind, false))
+    if (!ClearCache(kind))
     {
         // continue tree state saving when the restart doesnt complete
         if ((kind == CacheKind::kAll || kind == CacheKind::kTreeState) && settings_.save_tree_state)

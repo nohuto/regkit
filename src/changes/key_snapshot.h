@@ -29,6 +29,8 @@ struct KeySnapshot
 
 KeySnapshot CaptureKey(const RegistryNode& node, bool exact = true, const std::atomic_bool* cancel = nullptr);
 bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot);
+// a failed recursive delete leaves the keys it reached deleted, existing keys kept their values
+void RestoreMissingKeys(const RegistryNode& node, const KeySnapshot& snapshot);
 // volatile subtrees below node with the key to recreate each under, hive files never hold them
 bool CaptureVolatileKeys(const RegistryNode& node, std::vector<std::pair<RegistryNode, KeySnapshot>>* keys);
 
