@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 18:48+0100\n"
+"POT-Creation-Date: 2026-12-17 21:40+0100\n"
 "PO-Revision-Date: 2026-12-17 19:00+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1410,7 +1410,8 @@ msgstr "Anomalien"
 msgid "Find"
 msgstr "Suchen"
 
-#: frame/search/search_window.cpp frame/window/menu_bar.cpp
+#: frame/search/search_window.cpp frame/views/registry_sessions.cpp
+#: frame/window/menu_bar.cpp
 msgid "Read only mode is enabled."
 msgstr "Der schreibgeschützte Modus ist aktiviert."
 
@@ -2273,6 +2274,10 @@ msgstr "Schlüssel erstellen"
 msgid "Failed to create registry key."
 msgstr "Der Registrierungsschlüssel konnte nicht erstellt werden."
 
+#: frame/views/tab_lists.cpp ui/feedback.cpp
+msgid "RegKit couldn't save this file."
+msgstr "RegKit konnte diese Datei nicht speichern."
+
 #: frame/views/tab_lists.cpp
 msgid ""
 "The registry file has unsaved changes.\n"
@@ -3084,8 +3089,8 @@ msgid "Invalid key name."
 msgstr "Ungültiger Schlüsselname."
 
 #: regfile/batch_script.cpp
-msgid "/reg:32 targets the 32-bit view, which can't be converted."
-msgstr "/reg:32 verwendet die 32-Bit-Ansicht, die nicht konvertiert werden kann."
+msgid "Registry views can't be converted"
+msgstr "Registrierungsansichten können nicht konvertiert werden"
 
 #: regfile/batch_script.cpp
 msgid "/va isn't supported."
@@ -3106,6 +3111,10 @@ msgstr "Batchargumente können nicht aufgelöst werden."
 #: regfile/batch_script.cpp regfile/powershell_script.cpp
 msgid "Variable can't be resolved"
 msgstr "Variable kann nicht aufgelöst werden"
+
+#: regfile/batch_script.cpp
+msgid "too long for a batch line"
+msgstr "zu lang für eine Batchzeile"
 
 #: regfile/batch_script.cpp regfile/powershell_script.cpp win32/file_text.cpp
 msgid "Line"
@@ -3138,10 +3147,6 @@ msgstr "ein Stammschlüssel kann nicht gelöscht werden"
 #: regfile/batch_script.cpp
 msgid "reg.exe can't write this data type"
 msgstr "reg.exe kann diesen Datentyp nicht schreiben"
-
-#: regfile/batch_script.cpp
-msgid "too long for a batch line"
-msgstr "zu lang für eine Batchzeile"
 
 #: regfile/batch_script.cpp search/regex.cpp
 msgid "The text isn't valid UTF-16."
@@ -3210,6 +3215,10 @@ msgstr "Es werden nur Pipelines mit | Out-Null unterstützt."
 #: regfile/powershell_script.cpp
 msgid "-WhatIf makes no changes and can't be converted."
 msgstr "-WhatIf nimmt keine Änderungen vor und kann nicht konvertiert werden."
+
+#: regfile/powershell_script.cpp registry/value_decoder.cpp
+msgid "Input is too large to decode."
+msgstr "Die Eingabe ist zu groß zum Decodieren."
 
 #: regfile/powershell_script.cpp
 msgid "Expected a member name."
@@ -3632,10 +3641,6 @@ msgid "Resources"
 msgstr "Ressourcen"
 
 #: registry/value_decoder.cpp
-msgid "Offset"
-msgstr "Offset"
-
-#: registry/value_decoder.cpp
 msgid "Text value has an odd byte count."
 msgstr "Der Textwert enthält eine ungerade Anzahl von Bytes."
 
@@ -3660,16 +3665,16 @@ msgid "Invalid hex character."
 msgstr "Ungültiges Hexadezimalzeichen."
 
 #: registry/value_decoder.cpp
+msgid "Offset"
+msgstr "Offset"
+
+#: registry/value_decoder.cpp
 msgid "Invalid FILETIME."
 msgstr "Ungültiger FILETIME-Wert."
 
 #: registry/value_decoder.cpp
 msgid "Local"
 msgstr "Lokal"
-
-#: registry/value_decoder.cpp
-msgid "Input is too large to decode."
-msgstr "Die Eingabe ist zu groß zum Decodieren."
 
 #: registry/value_decoder.cpp
 msgid "Text"
@@ -3978,10 +3983,6 @@ msgstr "Die Trace-Datei enthält keine verwendbaren Einträge."
 #: ui/feedback.cpp
 msgid "The background task couldn't be started."
 msgstr "Die Hintergrundaufgabe konnte nicht gestartet werden."
-
-#: ui/feedback.cpp
-msgid "RegKit couldn't save this file."
-msgstr "RegKit konnte diese Datei nicht speichern."
 
 #: ui/feedback.cpp
 msgid "The text couldn't be copied to the clipboard."
@@ -4975,6 +4976,9 @@ msgstr "Ergebnisse begrenzen auf"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Schlüssel auswählen"
+
+#~ msgid "/reg:32 targets the 32-bit view, which can't be converted."
+#~ msgstr "/reg:32 verwendet die 32-Bit-Ansicht, die nicht konvertiert werden kann."
 
 #~ msgid "Comments"
 #~ msgstr "Kommentare"

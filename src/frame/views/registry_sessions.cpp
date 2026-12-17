@@ -379,13 +379,15 @@ bool MainWindow::Impl::ActivateTabTree(int index)
     {
         // startup tree and cleared closed tab trees belong to no tab
         RegistryTree* shown = &browse_.tree();
-        const bool owned = std::any_of(tabs_.begin(), tabs_.end(), [shown](const TabEntry& tab) { return tab.tree == shown; });
-        entry.tree = owned ? browse_.AddTree() : shown;
+        const auto owner = std::find_if(tabs_.begin(), tabs_.end(), [shown](const TabEntry& tab) { return tab.tree == shown; });
+        entry.tree = owner == tabs_.end() ? shown : browse_.AddTree();
         if (!entry.tree)
         {
-            entry.tree = shown;
+            // a tree shared by two tabs mixes their keys, the owner tab stays shown
+            SelectTabIndex(static_cast<int>(owner - tabs_.begin()));
+            return false;
         }
-        else if (owned)
+        if (owner != tabs_.end())
         {
             ConfigureTree(*entry.tree);
         }
@@ -504,7 +506,6 @@ void MainWindow::Impl::AppendRealRegistryRoot(std::vector<RegistryRootEntry>* ro
     entry.root = registry_root_.get();
     entry.display_name = L"REGISTRY";
     entry.path_name = L"REGISTRY";
-    entry.subkey_prefix = L"";
     entry.group = RegistryRootGroup::kReal;
     roots->push_back(std::move(entry));
 }
@@ -690,10 +691,10 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
         OfferRemoteServiceRestore(*current);
     }
     const std::wstring prefix = machine + L"\\";
-    session->roots.push_back({session->remote_hklm.get(), L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE", L""});
+    session->roots.push_back({session->remote_hklm.get(), L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE"});
     if (session->remote_hku)
     {
-        session->roots.push_back({session->remote_hku.get(), L"HKEY_USERS", prefix + L"HKEY_USERS", L""});
+        session->roots.push_back({session->remote_hku.get(), L"HKEY_USERS", prefix + L"HKEY_USERS"});
     }
     if (tab_ && open_new_tab && AddRegistryTab(RegistryMode::kRemote, util::Tr(L"Remote Registry")) < 0)
     {
@@ -862,7 +863,7 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
         session->offline_roots.push_back(hive);
         session->offline_root_labels.push_back(label);
         session->offline_root_paths.push_back(candidate.path);
-        session->roots.push_back({hive, label, session->offline_root_name + L"\\" + label, L""});
+        session->roots.push_back({hive, label, session->offline_root_name + L"\\" + label});
     }
     if (session->offline_roots.size() == 1)
     {

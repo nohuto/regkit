@@ -176,7 +176,6 @@ void RegistryTree::PopulateRoots(const std::vector<RegistryRootEntry>& roots)
         auto node = std::make_unique<RegistryNode>();
         node->root = root_entry.root;
         node->view = root_entry.view;
-        node->subkey = root_entry.subkey_prefix;
         node->root_name = root_entry.path_name;
         RegistryNode* stored = StoreNode(std::move(node));
 
@@ -187,7 +186,7 @@ void RegistryTree::PopulateRoots(const std::vector<RegistryRootEntry>& roots)
         }
 
         if (!regedit_layout_ && root_entry.group == RegistryRootGroup::kReal && real_group_item_ &&
-            util::EqualsInsensitive(root_entry.display_name, kRealGroupLabel) && root_entry.subkey_prefix.empty())
+            util::EqualsInsensitive(root_entry.display_name, kRealGroupLabel))
         {
             TVITEMW item = {};
             item.mask = TVIF_PARAM | TVIF_CHILDREN;

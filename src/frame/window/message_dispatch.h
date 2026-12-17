@@ -12,7 +12,6 @@ enum class MessageArea
 {
     kUnknown,
     kLifecycle,
-    kLayoutInput,
     kWorker,
     kExternal,
     kAppearance,

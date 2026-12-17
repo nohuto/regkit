@@ -3,11 +3,9 @@
 
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
-
-#include "registry/hive_files.h"
+#include "trace/trace_paths.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
-#include "trace/trace_paths.h"
 
 #include <win32ui/focus.h>
 #include <win32ui/gdi/buffered_paint.h>
@@ -79,9 +77,6 @@ LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
     case frame::MessageArea::kLifecycle:
         result = HandleLifecycleMessage(message, wparam, lparam);
         break;
-    case frame::MessageArea::kLayoutInput:
-        result = HandleLayoutInputMessage(message, wparam, lparam);
-        break;
     case frame::MessageArea::kWorker:
         result = HandleWorkerMessage(message, wparam, lparam);
         break;
@@ -114,11 +109,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         ReleaseDrawingResources();
         return std::nullopt;
     case WM_NCPAINT:
-        {
-            LRESULT result = DefWindowProcW(hwnd_, message, wparam, lparam);
-            menu_bar_.PaintSeparator();
-            return result;
-        }
     case WM_NCACTIVATE:
         {
             LRESULT result = DefWindowProcW(hwnd_, message, wparam, lparam);
@@ -236,33 +226,36 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
             DestroyWindow(hwnd_);
             return 0;
         }
+    case WM_SETCURSOR:
+        if (compare_session_.running() && LOWORD(lparam) == HTCLIENT)
+        {
+            SetCursor(LoadCursorW(nullptr, IDC_APPSTARTING));
+            return TRUE;
+        }
+        return std::nullopt;
+    case WM_QUERYENDSESSION:
+        // unsaved .reg or hive edits refuse, the shutdown screen shows the reason and the user decides
+        if ((lparam & ENDSESSION_CLOSEAPP) == 0 &&
+            std::any_of(tabs_.begin(), tabs_.end(), [](const TabEntry& tab) { return tab.reg_file_dirty || (tab.session && tab.session->offline_dirty); }))
+        {
+            ShutdownBlockReasonCreate(hwnd_, util::Tr(L"Unsaved Changes"));
+            return FALSE;
+        }
+        ShutdownBlockReasonDestroy(hwnd_);
+        return TRUE;
     case WM_ENDSESSION:
         if (wparam && updates_.SetupRunning())
         {
             restart_on_close_ = true;
             DestroyWindow(hwnd_);
         }
-        return 0;
-    default:
-        return std::nullopt;
-    }
-    return std::nullopt;
-}
-
-std::optional<LRESULT> MainWindow::Impl::HandleLayoutInputMessage(UINT message, WPARAM wparam, LPARAM lparam)
-{
-    (void)wparam;
-    switch (message)
-    {
-    case WM_SETCURSOR:
+        else if (wparam && (lparam & ENDSESSION_CLOSEAPP) == 0)
         {
-            if (compare_session_.running() && LOWORD(lparam) == HTCLIENT)
-            {
-                SetCursor(LoadCursorW(nullptr, IDC_APPSTARTING));
-                return TRUE;
-            }
-            break;
+            // windows ends the process once this returns, a close without prompts keeps settings and tabs
+            workspace::SaveSettings(SettingsPath(), CurrentSettings());
+            DestroyWindow(hwnd_);
         }
+        return 0;
     default:
         return std::nullopt;
     }
@@ -527,9 +520,8 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
     }
 }
 
-std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam)
+std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    (void)wparam;
     switch (message)
     {
     case frame::message_id::kLoadTraces:
@@ -608,9 +600,8 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
     }
 }
 
-std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam)
+std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    (void)wparam;
     switch (message)
     {
     case frame::message_id::kRegFileLoadReady:
@@ -658,7 +649,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
             entry.reg_file_loading = false;
             if (!owned->error.empty())
             {
-                ui::ShowError(hwnd_, owned->error.c_str());
+                ui::ShowError(hwnd_, owned->error);
                 UpdateStatus();
                 return 0;
             }
@@ -701,9 +692,8 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
     }
 }
 
-std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam)
+std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    (void)wparam;
     switch (message)
     {
     case frame::message_id::kTraceParseBatch:
@@ -764,17 +754,14 @@ std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, 
                 if (!owned->error.empty())
                 {
                     HWND error_owner = session->dialog && IsWindow(session->dialog) ? session->dialog : hwnd_;
-                    ui::ShowError(error_owner, owned->error.c_str());
+                    ui::ShowError(error_owner, owned->error);
                     if (session->dialog && IsWindow(session->dialog))
                     {
                         PostMessageW(session->dialog, WM_CLOSE, 0, 0);
                     }
                     if (session->added_to_active)
                     {
-                        active_traces_.erase(std::remove_if(active_traces_.begin(), active_traces_.end(), [&](const ActiveTrace& trace) {
-                                                 return EqualsInsensitive(trace.source_path, session->source_path);
-                                             }),
-                                             active_traces_.end());
+                        std::erase_if(active_traces_, [&](const ActiveTrace& trace) { return EqualsInsensitive(trace.source_path, session->source_path); });
                         trace_selection_cache_.erase(session->source_lower);
                         SaveActiveTraces();
                         SaveTraceSettings();
@@ -805,9 +792,8 @@ std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, 
     }
 }
 
-std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam)
+std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    (void)wparam;
     switch (message)
     {
     case frame::message_id::kDefaultParseBatch:
@@ -859,7 +845,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message
                     if (session->show_errors)
                     {
                         HWND error_owner = session->dialog && IsWindow(session->dialog) ? session->dialog : hwnd_;
-                        ui::ShowError(error_owner, owned->error.c_str());
+                        ui::ShowError(error_owner, owned->error);
                     }
                     if (session->dialog && IsWindow(session->dialog))
                     {
@@ -867,10 +853,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message
                     }
                     if (session->added_to_active)
                     {
-                        active_defaults_.erase(std::remove_if(active_defaults_.begin(), active_defaults_.end(), [&](const ActiveDefault& defaults) {
-                                                   return EqualsInsensitive(defaults.source_path, session->source_path);
-                                               }),
-                                               active_defaults_.end());
+                        std::erase_if(active_defaults_, [&](const ActiveDefault& defaults) { return EqualsInsensitive(defaults.source_path, session->source_path); });
                         SaveActiveDefaults();
                         UpdateValueListForNode(browse_.current_node());
                         SaveSettings();
@@ -898,9 +881,8 @@ std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message
     }
 }
 
-std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam)
+std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    (void)wparam;
     switch (message)
     {
     case frame::message_id::kValuePreviewRequest:
@@ -1137,10 +1119,9 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         {
             ULONG_PTR id = 0;
             auto payload = std::make_unique<HandoffPayload>();
-            const std::wstring& target = payload->target;
+            // no file access here, the sender waits on this reply, the posted handler checks policy and consent first
             if (!win32ui::ReadInstanceText(wparam, lparam, kExternalMessageMaxBytes / sizeof(wchar_t) - 1, &id, &payload->target) ||
-                (id != kExternalJumpCopyDataId && id != kEditRegFileCopyDataId) ||
-                (id == kEditRegFileCopyDataId && !util::HasFileExtension(target, L".reg") && !IsHiveFile(target)))
+                (id != kExternalJumpCopyDataId && id != kEditRegFileCopyDataId))
             {
                 return 0;
             }

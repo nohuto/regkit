@@ -456,19 +456,7 @@ bool ReadSecurity(const Key& key, SECURITY_INFORMATION* parts, std::vector<BYTE>
 template <typename Key>
 bool WriteSecurity(const Key& key, SECURITY_INFORMATION parts, const std::vector<BYTE>& descriptor)
 {
-    // keep DACL if the token cannot set owner, label or SACL
-    if (descriptor.empty())
-    {
-        return false;
-    }
-    for (const SECURITY_INFORMATION request : {parts, parts & kKeySecurityInformation, parts & DACL_SECURITY_INFORMATION})
-    {
-        if (request && key.SetSecurity(request, const_cast<BYTE*>(descriptor.data())) == ERROR_SUCCESS)
-        {
-            return true;
-        }
-    }
-    return false;
+    return key.SetSecurity(parts, const_cast<BYTE*>(descriptor.data())) == ERROR_SUCCESS;
 }
 
 }

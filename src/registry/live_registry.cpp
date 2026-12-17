@@ -276,7 +276,8 @@ bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, cons
         parts = requested;
         key = OpenSecurity(node, WRITE_DAC | WRITE_OWNER, &parts);
     }
-    if (!key || (!descriptor.empty() && !WriteSecurity(key, parts, descriptor)))
+    // OpenSecurity drops a SACL it cannot open, a write applies every requested part or fails
+    if (!key || parts != requested || (!descriptor.empty() && !WriteSecurity(key, parts, descriptor)))
     {
         return false;
     }

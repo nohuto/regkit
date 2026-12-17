@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 18:48+0100\n"
+"POT-Creation-Date: 2026-12-17 21:40+0100\n"
 "PO-Revision-Date: 2026-12-17 19:00+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1410,7 +1410,8 @@ msgstr "異常"
 msgid "Find"
 msgstr "検索"
 
-#: frame/search/search_window.cpp frame/window/menu_bar.cpp
+#: frame/search/search_window.cpp frame/views/registry_sessions.cpp
+#: frame/window/menu_bar.cpp
 msgid "Read only mode is enabled."
 msgstr "読み取り専用モードが有効になっています。"
 
@@ -2273,6 +2274,10 @@ msgstr "キーの作成"
 msgid "Failed to create registry key."
 msgstr "レジストリ キーを作成できませんでした。"
 
+#: frame/views/tab_lists.cpp ui/feedback.cpp
+msgid "RegKit couldn't save this file."
+msgstr "RegKit はこのファイルを保存できませんでした。"
+
 #: frame/views/tab_lists.cpp
 msgid ""
 "The registry file has unsaved changes.\n"
@@ -3084,8 +3089,8 @@ msgid "Invalid key name."
 msgstr "キー名が無効です。"
 
 #: regfile/batch_script.cpp
-msgid "/reg:32 targets the 32-bit view, which can't be converted."
-msgstr "/reg:32 は 32 ビット ビューを対象としており、変換できません。"
+msgid "Registry views can't be converted"
+msgstr "レジストリ ビューは変換できません"
 
 #: regfile/batch_script.cpp
 msgid "/va isn't supported."
@@ -3106,6 +3111,10 @@ msgstr "バッチ引数を解決できません。"
 #: regfile/batch_script.cpp regfile/powershell_script.cpp
 msgid "Variable can't be resolved"
 msgstr "変数を解決できません"
+
+#: regfile/batch_script.cpp
+msgid "too long for a batch line"
+msgstr "バッチの 1 行としては長すぎます"
 
 #: regfile/batch_script.cpp regfile/powershell_script.cpp win32/file_text.cpp
 msgid "Line"
@@ -3138,10 +3147,6 @@ msgstr "ルート キーは削除できません"
 #: regfile/batch_script.cpp
 msgid "reg.exe can't write this data type"
 msgstr "reg.exe ではこのデータの種類を書き込めません"
-
-#: regfile/batch_script.cpp
-msgid "too long for a batch line"
-msgstr "バッチの 1 行としては長すぎます"
 
 #: regfile/batch_script.cpp search/regex.cpp
 msgid "The text isn't valid UTF-16."
@@ -3210,6 +3215,10 @@ msgstr "パイプラインは | Out-Null のみサポートしています。"
 #: regfile/powershell_script.cpp
 msgid "-WhatIf makes no changes and can't be converted."
 msgstr "-WhatIf は変更を行わないため、変換できません。"
+
+#: regfile/powershell_script.cpp registry/value_decoder.cpp
+msgid "Input is too large to decode."
+msgstr "入力が大きすぎてデコードできません。"
 
 #: regfile/powershell_script.cpp
 msgid "Expected a member name."
@@ -3632,10 +3641,6 @@ msgid "Resources"
 msgstr "リソース"
 
 #: registry/value_decoder.cpp
-msgid "Offset"
-msgstr "オフセット"
-
-#: registry/value_decoder.cpp
 msgid "Text value has an odd byte count."
 msgstr "テキスト値のバイト数が奇数です。"
 
@@ -3660,16 +3665,16 @@ msgid "Invalid hex character."
 msgstr "無効な 16 進文字です。"
 
 #: registry/value_decoder.cpp
+msgid "Offset"
+msgstr "オフセット"
+
+#: registry/value_decoder.cpp
 msgid "Invalid FILETIME."
 msgstr "無効な FILETIME です。"
 
 #: registry/value_decoder.cpp
 msgid "Local"
 msgstr "ローカル"
-
-#: registry/value_decoder.cpp
-msgid "Input is too large to decode."
-msgstr "入力が大きすぎてデコードできません。"
 
 #: registry/value_decoder.cpp
 msgid "Text"
@@ -3978,10 +3983,6 @@ msgstr "Trace ファイルに使用できる項目がありません。"
 #: ui/feedback.cpp
 msgid "The background task couldn't be started."
 msgstr "バックグラウンド タスクを開始できませんでした。"
-
-#: ui/feedback.cpp
-msgid "RegKit couldn't save this file."
-msgstr "RegKit はこのファイルを保存できませんでした。"
 
 #: ui/feedback.cpp
 msgid "The text couldn't be copied to the clipboard."
@@ -4975,6 +4976,9 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
+
+#~ msgid "/reg:32 targets the 32-bit view, which can't be converted."
+#~ msgstr "/reg:32 は 32 ビット ビューを対象としており、変換できません。"
 
 #~ msgid "Comments"
 #~ msgstr "コメント"

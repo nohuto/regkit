@@ -207,7 +207,13 @@ void MainWindow::Impl::ApplyTabSelection(int index)
     {
         // remote/offline tabs without a session connect when shown, including restored or disconnected tabs
         const bool connect = !entry.session && entry.registry_mode != RegistryMode::kLocal;
-        if (!ActivateTabTree(index) && !connect)
+        const bool fresh = ActivateTabTree(index);
+        if (!entry.tree)
+        {
+            ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
+            return;
+        }
+        if (!fresh && !connect)
         {
             ResumeTabTree(index);
             return;

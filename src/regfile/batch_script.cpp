@@ -19,6 +19,7 @@ namespace
 
 constexpr size_t kMaxCommandLine = 8191;
 constexpr std::wstring_view kDefaultSeparator = L"\\0";
+constexpr std::wstring_view kAdminCheck = L"net session >nul 2>&1 || (echo Run this script as administrator & exit /b 1)";
 
 // MSVCRT argument quoting rules used by reg.exe
 std::vector<std::wstring> SplitArguments(std::wstring_view text)
@@ -196,9 +197,11 @@ bool ApplyReg(const std::vector<std::wstring>& args, std::vector<Operation>* out
         *message = util::Tr(L"Invalid key name.");
         return false;
     }
-    if (options.view == KEY_WOW64_32KEY)
+    // an explicit /reg:64 parses like the default view, the outputs follow the host view
+    const auto view = std::find_if(args.begin(), args.end(), [](const std::wstring& arg) { return reg_exe::IsSwitch(arg, L"reg:32") || reg_exe::IsSwitch(arg, L"reg:64"); });
+    if (view != args.end())
     {
-        *message = util::Tr(L"/reg:32 targets the 32-bit view, which can't be converted.");
+        *message = util::TrLabel(L"Registry views can't be converted", *view);
         return false;
     }
     if (options.all_values)
@@ -237,13 +240,19 @@ struct Command
     std::wstring separator;
 };
 
+bool IsReg(std::wstring_view executable)
+{
+    return util::EqualsInsensitive(executable, L"reg") || util::EqualsInsensitive(executable, L"reg.exe") || util::EndsWithInsensitive(executable, L"\\reg.exe");
+}
+
 std::vector<std::wstring> RegArguments(const Command& command)
 {
     std::vector<std::wstring> args = SplitArguments(command.text);
-    if (!args.empty())
+    if (args.empty() || !IsReg(args[0]))
     {
-        args.erase(args.begin());
+        return {};
     }
+    args.erase(args.begin());
     return args;
 }
 
@@ -367,6 +376,11 @@ bool ExpandPercents(std::wstring_view line, const std::unordered_map<std::wstrin
             return false;
         }
         output->append(variable->second);
+        if (output->size() > kMaxCommandLine)
+        {
+            *message = util::Tr(L"too long for a batch line");
+            return false;
+        }
         index = close;
     }
     return true;
@@ -414,7 +428,7 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
         }
         std::wstring text = util::TrimWhitespace(line);
         text.erase(0, text.find_first_not_of(L"@ \t"));
-        if (text.empty() || text.front() == L':' || IsWord(text, L"rem"))
+        if (text.empty() || text.front() == L':' || IsWord(text, L"rem") || text == kAdminCheck)
         {
             continue;
         }
@@ -427,16 +441,17 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
         }
         for (size_t at = 0; at < commands.size(); ++at)
         {
-            if (commands[at].separator == L"||")
+            // conditional chains depend on results at run time, only the generated guards convert
+            if (commands[at].separator.size() == 2)
             {
-                break;
+                return fail(util::TrLabel(L"Unsupported command", commands[at].separator));
             }
             std::wstring command = util::TrimWhitespace(commands[at].text);
             command.erase(0, command.find_first_not_of(L"@ \t"));
             const size_t space = command.find_first_of(L" \t");
             const std::wstring verb = util::ToLower(command.substr(0, space));
             const std::wstring rest = space == std::wstring::npos ? std::wstring() : command.substr(space + 1);
-            const bool reg = verb == L"reg" || verb == L"reg.exe" || util::EndsWithInsensitive(verb, L"\\reg.exe");
+            const bool reg = IsReg(verb);
             // delayed expansion rewrites every ! at run time
             if (delayed && (reg || verb == L"set") && command.find(L'!') != std::wstring::npos)
             {
@@ -584,8 +599,10 @@ std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_ch
         body.append(line).append(L"\r\n");
     }
     const bool ascii = std::all_of(body.begin(), body.end(), [](wchar_t character) { return character < 0x80; });
+    // cmd /v:on or the DelayedExpansion setting would eat every ! in the data
     return L"@echo off\r\n" + std::wstring(ascii ? L"" : L"chcp 65001 >nul\r\n") +
-           (admin_check && NeedsAdmin(operations) ? L"net session >nul 2>&1 || (echo Run this script as administrator & exit /b 1)\r\n" : L"") + body;
+           (body.find(L'!') == std::wstring::npos ? L"" : L"setlocal DisableDelayedExpansion\r\n") +
+           (admin_check && NeedsAdmin(operations) ? std::wstring(kAdminCheck) + L"\r\n" : L"") + body;
 }
 
 }

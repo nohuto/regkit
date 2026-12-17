@@ -723,8 +723,15 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<VirtualRoot>* roots,
             root.data->root->name = root_name;
             data = root.data.get();
         }
+        const std::vector<std::wstring> parts = registry_path::Split(slash == std::wstring::npos ? L"" : key_path.substr(slash + 1));
+        // the registry nests 512 levels, deeper virtual trees recurse past the stack on save and destruction
+        if (parts.size() > 512)
+        {
+            *error = util::TrDetail(L"Invalid key name.", source_path);
+            return false;
+        }
         VirtualRegistryKey* target = data->root.get();
-        for (const std::wstring& part : registry_path::Split(slash == std::wstring::npos ? L"" : key_path.substr(slash + 1)))
+        for (const std::wstring& part : parts)
         {
             auto& child = target->children[util::ToLower(part)];
             if (!child)

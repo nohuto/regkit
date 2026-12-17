@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 18:48+0100\n"
+"POT-Creation-Date: 2026-12-17 21:40+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1404,7 +1404,8 @@ msgstr ""
 msgid "Find"
 msgstr ""
 
-#: frame/search/search_window.cpp frame/window/menu_bar.cpp
+#: frame/search/search_window.cpp frame/views/registry_sessions.cpp
+#: frame/window/menu_bar.cpp
 msgid "Read only mode is enabled."
 msgstr ""
 
@@ -2254,6 +2255,10 @@ msgstr ""
 msgid "Failed to create registry key."
 msgstr ""
 
+#: frame/views/tab_lists.cpp ui/feedback.cpp
+msgid "RegKit couldn't save this file."
+msgstr ""
+
 #: frame/views/tab_lists.cpp
 msgid ""
 "The registry file has unsaved changes.\n"
@@ -3058,7 +3063,7 @@ msgid "Invalid key name."
 msgstr ""
 
 #: regfile/batch_script.cpp
-msgid "/reg:32 targets the 32-bit view, which can't be converted."
+msgid "Registry views can't be converted"
 msgstr ""
 
 #: regfile/batch_script.cpp
@@ -3079,6 +3084,10 @@ msgstr ""
 
 #: regfile/batch_script.cpp regfile/powershell_script.cpp
 msgid "Variable can't be resolved"
+msgstr ""
+
+#: regfile/batch_script.cpp
+msgid "too long for a batch line"
 msgstr ""
 
 #: regfile/batch_script.cpp regfile/powershell_script.cpp win32/file_text.cpp
@@ -3111,10 +3120,6 @@ msgstr ""
 
 #: regfile/batch_script.cpp
 msgid "reg.exe can't write this data type"
-msgstr ""
-
-#: regfile/batch_script.cpp
-msgid "too long for a batch line"
 msgstr ""
 
 #: regfile/batch_script.cpp search/regex.cpp
@@ -3183,6 +3188,10 @@ msgstr ""
 
 #: regfile/powershell_script.cpp
 msgid "-WhatIf makes no changes and can't be converted."
+msgstr ""
+
+#: regfile/powershell_script.cpp registry/value_decoder.cpp
+msgid "Input is too large to decode."
 msgstr ""
 
 #: regfile/powershell_script.cpp
@@ -3606,10 +3615,6 @@ msgid "Resources"
 msgstr ""
 
 #: registry/value_decoder.cpp
-msgid "Offset"
-msgstr ""
-
-#: registry/value_decoder.cpp
 msgid "Text value has an odd byte count."
 msgstr ""
 
@@ -3634,15 +3639,15 @@ msgid "Invalid hex character."
 msgstr ""
 
 #: registry/value_decoder.cpp
+msgid "Offset"
+msgstr ""
+
+#: registry/value_decoder.cpp
 msgid "Invalid FILETIME."
 msgstr ""
 
 #: registry/value_decoder.cpp
 msgid "Local"
-msgstr ""
-
-#: registry/value_decoder.cpp
-msgid "Input is too large to decode."
 msgstr ""
 
 #: registry/value_decoder.cpp
@@ -3951,10 +3956,6 @@ msgstr ""
 
 #: ui/feedback.cpp
 msgid "The background task couldn't be started."
-msgstr ""
-
-#: ui/feedback.cpp
-msgid "RegKit couldn't save this file."
 msgstr ""
 
 #: ui/feedback.cpp

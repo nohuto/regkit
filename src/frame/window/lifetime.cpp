@@ -1,10 +1,9 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window/shortcut_bindings.h"
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
-#include "frame/window/shortcut_bindings.h"
-
 #include "ui/dialog_layout.h"
 #include "win32/translation.h"
 
@@ -505,13 +504,14 @@ void MainWindow::Impl::OnDestroy()
     }
     updates_.Cancel();
     DiscardWorkerMessages();
-    if (!restart_on_close_ && !reset_settings_on_close_)
+    // a start that failed in WM_CREATE never showed the window, its loaded exit policies must not clear the data
+    if (deferred_startup_complete_ && !restart_on_close_ && !reset_settings_on_close_)
     {
         if (settings_.clear_tabs_on_exit)
         {
             ClearTabsCache();
         }
-        else if (settings_.save_tab_kinds != 0 && !SaveTabs())
+        else if (settings_.save_tab_kinds != 0 && !SaveTabs() && !GetSystemMetrics(SM_SHUTTINGDOWN))
         {
             ui::ShowError(hwnd_, util::Tr(L"The open tabs couldn't be saved for the next session."));
         }
@@ -525,7 +525,7 @@ void MainWindow::Impl::OnDestroy()
         }
     }
     ClearHistoryItems(false);
-    if (settings_.clear_history_on_exit)
+    if (deferred_startup_complete_ && settings_.clear_history_on_exit)
     {
         std::wstring history_path = HistoryCachePath();
         if (!history_path.empty())

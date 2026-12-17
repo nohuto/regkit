@@ -9,6 +9,7 @@
 #include "win32/text_transform.h"
 
 #include <windows.h>
+
 #include <commctrl.h>
 
 #include <algorithm>

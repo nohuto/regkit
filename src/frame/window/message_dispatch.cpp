@@ -59,10 +59,10 @@ MessageArea ClassifyMessage(UINT message) noexcept
     case message_id::kDpiChangedAfterParent:
     case WM_ACTIVATE:
     case WM_CLOSE:
+    case WM_QUERYENDSESSION:
     case WM_ENDSESSION:
-        return MessageArea::kLifecycle;
     case WM_SETCURSOR:
-        return MessageArea::kLayoutInput;
+        return MessageArea::kLifecycle;
     case WM_ERASEBKGND:
     case WM_PAINT:
     case WM_PRINTCLIENT:

@@ -325,17 +325,12 @@ bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& 
             continue;
         }
         const std::wstring_view tail = path.substr(name_size);
-        const auto subkey = [&root_entry](std::wstring rest) {
+        const auto subkey = [](std::wstring rest) {
             if (!rest.empty() && (rest.front() == L'\\' || rest.front() == L'/'))
             {
                 rest.erase(rest.begin());
             }
-            const std::wstring& prefix = root_entry.subkey_prefix;
-            if (rest.empty())
-            {
-                return prefix;
-            }
-            return prefix.empty() || registry_path::HasComponentPrefix(rest, prefix) ? rest : prefix + L"\\" + rest;
+            return rest;
         };
         node->root = root_entry.root;
         node->view = root_entry.view;

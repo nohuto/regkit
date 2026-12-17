@@ -42,7 +42,6 @@ struct RegistryRootEntry
     HKEY root = nullptr;
     std::wstring display_name;
     std::wstring path_name;
-    std::wstring subkey_prefix;
     RegistryRootGroup group = RegistryRootGroup::kStandard;
     REGSAM view = 0;
 };

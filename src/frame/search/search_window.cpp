@@ -402,6 +402,11 @@ void MainWindow::Impl::SyncRegFileTabSelection()
         StartRegFileParse(entry.reg_file_path, entry.reg_file_session_key);
     }
     const bool fresh = ActivateTabTree(index);
+    if (!entry.tree)
+    {
+        ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
+        return;
+    }
     // own session keeps roots and undo out of registry tab sessions
     if (!entry.session)
     {
@@ -422,7 +427,6 @@ void MainWindow::Impl::SyncRegFileTabSelection()
         reg_root.root = root.root;
         reg_root.display_name = root.name;
         reg_root.path_name = root.name;
-        reg_root.subkey_prefix = L"";
         reg_root.group = RegistryRootGroup::kStandard;
         roots.push_back(std::move(reg_root));
     }
@@ -575,7 +579,6 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             node.root = entry.root;
             node.view = entry.view;
             node.root_name = entry.path_name;
-            node.subkey = entry.subkey_prefix;
             start_nodes.push_back({std::move(node), source});
         };
 
@@ -666,10 +669,10 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             const std::wstring prefix = session_->remote_machine + L"\\";
             const uint16_t source = source_index({search::Source::Kind::kRemote, session_->remote_machine});
             remote_nodes = true;
-            add_root({session_->remote_hklm.get(), L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE", L""}, source);
+            add_root({session_->remote_hklm.get(), L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE"}, source);
             if (session_->remote_hku)
             {
-                add_root({session_->remote_hku.get(), L"HKEY_USERS", prefix + L"HKEY_USERS", L""}, source);
+                add_root({session_->remote_hku.get(), L"HKEY_USERS", prefix + L"HKEY_USERS"}, source);
             }
         }
     }

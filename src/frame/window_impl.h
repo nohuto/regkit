@@ -191,7 +191,6 @@ class MainWindow::Impl
 
     LRESULT HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleLifecycleMessage(UINT message, WPARAM wparam, LPARAM lparam);
-    std::optional<LRESULT> HandleLayoutInputMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleSearchWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleLoadWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam);

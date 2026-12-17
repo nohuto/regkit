@@ -115,6 +115,14 @@ bool SelectKey(const std::wstring& key_path, bool recursive, std::vector<Operati
         *error = util::TrDetail(L"Invalid key name.", key_path);
         return false;
     }
+    for (Operation& operation : *operations)
+    {
+        // a deleted ancestor deletes the selected key too
+        if (operation.kind == Operation::Kind::kRemoveKey && registry_path::HasComponentPrefix(key, operation.path))
+        {
+            operation.path = key;
+        }
+    }
     std::erase_if(*operations, [&](const Operation& operation) {
         return recursive ? !registry_path::HasComponentPrefix(operation.path, key) : !util::EqualsInsensitive(operation.path, key);
     });

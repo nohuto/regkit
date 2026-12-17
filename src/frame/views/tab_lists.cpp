@@ -676,6 +676,14 @@ int MainWindow::Impl::AddRegistryTab(RegistryMode mode, const wchar_t* label)
     UpdateTabWidth();
     SelectTabIndex(index);
     ActivateTabTree(index);
+    if (!tabs_.back().tree)
+    {
+        tabs_.pop_back();
+        TabCtrl_DeleteItem(tab_, index);
+        UpdateTabWidth();
+        ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
+        return -1;
+    }
     return index;
 }
 

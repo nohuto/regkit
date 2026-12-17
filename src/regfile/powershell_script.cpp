@@ -17,6 +17,7 @@ namespace regkit::regfile
 namespace
 {
 
+constexpr size_t kMaxInterpolated = 16 << 20;
 constexpr wchar_t kNativeHelper[] =
     L"Add-Type -Namespace RegKit -Name Native -MemberDefinition '[DllImport(\"advapi32.dll\", CharSet = CharSet.Unicode)] "
     L"static extern int RegSetValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string name, int reserved, int type, byte[] data, int size); "
@@ -390,6 +391,11 @@ std::vector<Token> Tokenize(std::wstring_view text)
             Token& token = push(Kind::kNumber, std::wstring(text.substr(start, index - start)));
             token.wide = suffix || (hex ? value > 0xFFFFFFFFull : value > 0x7FFFFFFFull);
             token.number = hex && !token.wide ? static_cast<int>(static_cast<unsigned int>(value)) : static_cast<long long>(value);
+            // decimals past INT64_MAX are no Int64 in PowerShell, negating INT64_MIN overflows
+            if ((!hex && value > static_cast<unsigned long long>(LLONG_MAX)) || (negative && token.number == LLONG_MIN))
+            {
+                fail(util::TrLabel(L"Unsupported number", token.text));
+            }
             token.number = negative ? -token.number : token.number;
         }
         else
@@ -730,6 +736,11 @@ class Interpreter
             Take();
             list.items.push_back(Unary(argument_mode));
         }
+        // no registry value holds a nested list, $a = $a, $a would double per line
+        if (std::any_of(list.items.begin(), list.items.end(), [](const Item& item) { return item.type == Item::Type::kList; }))
+        {
+            Fail(util::TrLabel(L"Unexpected token", L","));
+        }
         return list;
     }
 
@@ -836,6 +847,12 @@ class Interpreter
                 Fail(util::TrLabel(L"Variable can't be resolved", L"$" + value));
             }
             text += found->second.type == Item::Type::kString ? found->second.text : std::to_wstring(found->second.number);
+            // $a = "$a$a" doubles per line
+            interpolated_ += found->second.text.size();
+            if (interpolated_ > kMaxInterpolated)
+            {
+                Fail(util::Tr(L"Input is too large to decode."));
+            }
         }
         return StringItem(text);
     }
@@ -931,11 +948,17 @@ class Interpreter
                 Fail(util::TrLabel(L"Unsupported member", L"." + member));
             }
             const std::vector<Item> arguments = CallArguments();
+            const bool closes = member == L"close" || member == L"dispose" || member == L"flush";
+            // every other RegistryKey method takes the subkey or value name first
+            if (arguments.empty() != closes)
+            {
+                Fail(util::TrLabel(L"Unsupported member", L"." + member));
+            }
             const std::wstring sub = arguments.empty() ? std::wstring() : Text(arguments[0]);
             const std::wstring path = sub.empty() ? item.text : item.text + L"\\" + sub;
             // same rule as for the cmdlets, only a change of the tested key itself may follow its test
             const bool allowed = condition_ == Condition::kMissing ? member == L"createsubkey" : member == L"deletevalue" || member == L"deletesubkeytree";
-            const bool changes = member != L"opensubkey" && member != L"close" && member != L"dispose" && member != L"flush";
+            const bool changes = member != L"opensubkey" && !closes;
             if (condition_ != Condition::kNone && changes && (!allowed || !util::EqualsInsensitive(member == L"deletevalue" ? item.text : path, tested_)))
             {
                 Fail(util::Tr(L"Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."));
@@ -966,7 +989,7 @@ class Interpreter
                 output_->push_back({Operation::Kind::kRemoveKey, path});
                 item = {};
             }
-            else if (member == L"close" || member == L"dispose" || member == L"flush")
+            else if (closes)
             {
                 item = {};
             }
@@ -1313,6 +1336,7 @@ class Interpreter
     Condition condition_ = Condition::kNone;
     std::wstring tested_;
     int depth_ = 0;
+    size_t interpolated_ = 0;
 };
 
 std::wstring Hex(unsigned long long value, int width)
