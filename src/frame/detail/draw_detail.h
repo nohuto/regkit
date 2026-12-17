@@ -101,7 +101,6 @@ inline T ClampValue(T value, T low, T high)
 constexpr DWORD kSearchResultsMaxMs = 15;
 constexpr DWORD kSearchResultsRefreshMs = 1000;
 constexpr DWORD kSearchProgressUiMs = 500;
-constexpr size_t kSearchQueueBatch = 128;
 constexpr size_t kSearchPendingRowLimit = 8192;
 using frame::message_id::kEditRegFileCopyDataId;
 using frame::message_id::kExternalJumpCopyDataId;

@@ -216,6 +216,7 @@ class MainWindow::Impl
     size_t SearchRowCount(int tab_index) const;
     bool OnCreate();
     void RunDeferredStartup();
+    void OnClose();
     void OnDestroy();
     // after the child controls are destroyed, they hold the font and image lists until then
     void ReleaseDrawingResources();
@@ -703,6 +704,7 @@ class MainWindow::Impl
     bool applying_theme_ = false;
     bool restart_on_close_ = false;
     bool close_confirmed_ = false;
+    bool closing_ = false;
     bool reset_settings_on_close_ = false;
     std::optional<CacheKind> cache_clear_on_close_;
     bool history_loaded_ = false;
@@ -983,7 +985,6 @@ class MainWindow::Impl
     struct SearchPreviewTask
     {
         uint64_t generation = 0;
-        int tab_index = -1;
         std::vector<SearchPreviewRequest> requests;
         std::shared_ptr<SourceHold> hold;
         HWND hwnd = nullptr;
@@ -999,14 +1000,12 @@ class MainWindow::Impl
     struct SearchPreviewPayload : win32ui::PostedPayload
     {
         uint64_t generation = 0;
-        int tab_index = -1;
         std::vector<SearchPreviewItem> items;
     };
     win32ui::LatestTask<SearchPreviewTask> search_preview_loader_;
     struct SearchSortTask
     {
         uint64_t generation = 0;
-        int tab_index = -1;
         int column = 0;
         bool ascending = true;
         util::SortKeys earlier;
@@ -1020,7 +1019,6 @@ class MainWindow::Impl
     struct SearchSortPayload : win32ui::PostedPayload
     {
         uint64_t generation = 0;
-        int tab_index = -1;
         uint64_t sort_revision = 0;
         std::vector<search::Result> rows;
     };

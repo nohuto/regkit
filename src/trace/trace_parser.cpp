@@ -77,18 +77,14 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
         {
             return false;
         }
-        size_t end = content.find(L'\n', start);
-        if (end == std::wstring::npos)
-        {
-            end = content.size();
-        }
-        std::wstring line = content.substr(start, end - start);
+        const size_t end = std::min(content.find(L'\n', start), content.size());
+        std::wstring_view line = std::wstring_view(content).substr(start, end - start);
         start = end + 1;
-        if (!line.empty() && line.back() == L'\r')
+        if (line.ends_with(L'\r'))
         {
-            line.pop_back();
+            line.remove_suffix(1);
         }
-        // trim keys only, preserve value name spaces such as bundled trace name "DssCounter "
+        // trailing spaces can be part of a registry value name
         if (util::IsBlank(line))
         {
             continue;

@@ -49,7 +49,7 @@ struct Found
     size_t length = 0;
 };
 
-class Pattern;
+struct Pattern;
 using PatternRef = std::shared_ptr<const Pattern>;
 
 PatternRef Compile(const std::wstring& pattern, const Options& options, Error* error);
@@ -68,7 +68,7 @@ class Session
 
     bool valid() const noexcept;
     Found Find(std::wstring_view subject) const;
-    Status Replace(std::wstring_view subject, const std::wstring& replacement, std::wstring* out, size_t* replacements) const;
+    Status Replace(std::wstring_view subject, const std::wstring& replacement, std::wstring* out) const;
 
   private:
     PatternRef pattern_;

@@ -211,19 +211,8 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
         {
             relative = normalized.substr(base_path.size() + 1);
         }
-        auto source = document.keys.find(util::ToLower(original_path));
-        if (source == document.keys.end())
-        {
-            source = document.keys.find(util::ToLower(normalized));
-        }
-
-        Key key;
-        key.relative_path = relative;
-        if (source != document.keys.end())
-        {
-            key.values = source->second.values;
-        }
-        snapshot->keys[util::ToLower(relative)] = std::move(key);
+        const auto& source = document.keys.at(util::ToLower(original_path));
+        snapshot->keys[util::ToLower(relative)] = {relative, source.values};
         // importing the file creates the keys above each listed one
         for (std::wstring parent = relative; !parent.empty();)
         {
@@ -327,14 +316,12 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
         const std::wstring first_path = Combine(first.base_path, relative);
         const std::wstring second_path = Combine(second.base_path, relative);
 
-        if (!first_key || !second_key)
+        const bool both_keys = first_key && second_key;
+        if (both_keys ? include_matches : include_differences)
         {
-            if (!include_differences)
-            {
-                continue;
-            }
             Row result;
             result.is_key = true;
+            result.matches = both_keys;
             result.key_path = first_key ? first_path : second_path;
             result.first_key_path = first_key ? first_path : std::wstring();
             result.second_key_path = second_key ? second_path : std::wstring();
@@ -342,20 +329,10 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
             result.second_text = second_key ? util::Tr(L"Present") : util::Tr(L"(Missing)");
             result.first_missing = !first_key;
             results.push_back(std::move(result));
-            continue;
         }
-
-        if (include_matches)
+        if (!both_keys)
         {
-            Row result;
-            result.is_key = true;
-            result.matches = true;
-            result.key_path = first_path;
-            result.first_key_path = first_path;
-            result.second_key_path = second_path;
-            result.first_text = util::Tr(L"Present");
-            result.second_text = util::Tr(L"Present");
-            results.push_back(std::move(result));
+            continue;
         }
 
         std::vector<std::wstring> values;
@@ -427,7 +404,7 @@ bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring
         auto fields = record_fields::DecodeRecord(line, 9);
         if (fields.size() != 9)
         {
-            // 8 fields is a cache without side presence, read as absent so the next compare rebuilds it
+            // rebuild eight field caches because they lack side presence
             if (error && fields.size() != 8)
             {
                 *error = util::BadLineReason(line_number);

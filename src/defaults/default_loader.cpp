@@ -3,13 +3,13 @@
 
 #include "defaults/default_loader.h"
 
-#include <cwctype>
-#include "win32/text_transform.h"
-
 #include "regfile/reg_file.h"
 #include "registry/value_format.h"
+#include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <cwctype>
+#include <string_view>
 #include <utility>
 
 namespace regkit::defaults
@@ -50,18 +50,13 @@ bool Load(const std::wstring& path, const NormalizePath& normalize, Data* data, 
         {
             continue;
         }
-        const auto source = document.keys.find(util::ToLower(source_path));
-        if (source == document.keys.end())
-        {
-            continue;
-        }
-
+        const auto& source = document.keys.at(util::ToLower(source_path));
         saw_key = true;
         Key* target = nullptr;
         if (data)
         {
             target = &loaded.values_by_key[util::ToLower(key_path)];
-            target->values.reserve(source->second.values.size());
+            target->values.reserve(source.values.size());
         }
         if (entries)
         {
@@ -71,39 +66,29 @@ bool Load(const std::wstring& path, const NormalizePath& normalize, Data* data, 
             key_entry.key_path = key_path;
             parsed_entries.push_back(std::move(key_entry));
         }
-        for (const auto& pair : source->second.values)
+        for (const auto& pair : source.values)
         {
             if (cancel && cancel->load())
             {
                 return false;
             }
-            Value value;
-            value.type = pair.second.type;
-            value.raw = pair.second.data;
-            value.data = value_format::DisplayData(pair.second.type, pair.second.data.empty() ? nullptr : pair.second.data.data(), static_cast<DWORD>(pair.second.data.size()));
+            const auto& value = pair.second;
+            std::wstring display = value_format::DisplayData(
+                value.type,
+                value.data.empty() ? nullptr : value.data.data(),
+                static_cast<DWORD>(value.data.size())
+            );
             if (target)
             {
-                auto& target_value = target->values[util::ToLower(pair.second.name)];
-                if (entries)
-                {
-                    target_value = value;
-                }
-                else
-                {
-                    target_value = std::move(value);
-                }
+                target->values[util::ToLower(value.name)] = {
+                    value.type,
+                    entries ? display : std::move(display),
+                    value.data
+                };
             }
             if (entries)
             {
-                Entry entry;
-                entry.source_path = source_path;
-                entry.key_path = key_path;
-                entry.has_value = true;
-                entry.value_name = pair.second.name;
-                entry.type = value.type;
-                entry.raw = value.raw;
-                entry.data = std::move(value.data);
-                parsed_entries.push_back(std::move(entry));
+                parsed_entries.push_back({source_path, key_path, true, value.name, value.type, std::move(display), value.data});
             }
         }
     }
@@ -130,26 +115,15 @@ bool Load(const std::wstring& path, const NormalizePath& normalize, Data* data, 
 namespace
 {
 
-std::vector<std::wstring> SplitLabelWords(const std::wstring& text)
+std::vector<std::wstring> SplitLabelWords(std::wstring_view text)
 {
+    constexpr std::wstring_view kSeparators = L"-_ ";
     std::vector<std::wstring> words;
-    std::wstring word;
-    for (wchar_t character : text)
+    for (size_t start = text.find_first_not_of(kSeparators); start != std::wstring_view::npos;)
     {
-        if (character == L'-' || character == L'_' || character == L' ')
-        {
-            if (!word.empty())
-            {
-                words.push_back(std::move(word));
-                word.clear();
-            }
-            continue;
-        }
-        word.push_back(character);
-    }
-    if (!word.empty())
-    {
-        words.push_back(std::move(word));
+        const size_t end = text.find_first_of(kSeparators, start);
+        words.emplace_back(text.substr(start, end - start));
+        start = text.find_first_not_of(kSeparators, end);
     }
     return words;
 }

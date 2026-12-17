@@ -929,6 +929,17 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria, traces, exclude_paths, scope_lower, scope_recursive, trace_enabled, registry_enabled, matcher, hold](uint64_t, std::atomic_bool& cancel) mutable {
         auto should_stop = [&]() { return cancel.load(); };
 
+        // a lost wake-up strands the queued rows, the ui posts no continuation once the producer is done or waits
+        auto wake = [&]() {
+            if (!run->posted.exchange(true))
+            {
+                while (!PostMessageW(hwnd, frame::message_id::kSearchResults, static_cast<WPARAM>(generation), 0) && !cancel.load())
+                {
+                    Sleep(50);
+                }
+            }
+        };
+
         auto publish_batch = [&](search::ResultBatch&& rows) -> bool {
             if (rows.empty())
             {
@@ -944,33 +955,11 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                 run->pending_rows += rows.size();
                 run->batches.push_back(std::move(rows));
             }
-            if (!run->posted.exchange(true) && !PostMessageW(hwnd, frame::message_id::kSearchResults, static_cast<WPARAM>(generation), 0))
-            {
-                run->posted.store(false);
-            }
+            wake();
             return !cancel.load();
         };
 
         search::ResultBatch trace_batch;
-        trace_batch.reserve(kSearchQueueBatch);
-        auto queue_result = [&](search::Result&& result) {
-            trace_batch.push_back(std::move(result));
-            if (trace_batch.size() >= kSearchQueueBatch)
-            {
-                publish_batch(std::move(trace_batch));
-                trace_batch.clear();
-                trace_batch.reserve(kSearchQueueBatch);
-            }
-        };
-
-        auto flush = [&]() {
-            if (!trace_batch.empty())
-            {
-                publish_batch(std::move(trace_batch));
-                trace_batch.clear();
-                trace_batch.reserve(kSearchQueueBatch);
-            }
-        };
 
         auto is_excluded = [&](const std::wstring& path) { return search::IsExcludedPath(path, exclude_paths); };
 
@@ -1050,7 +1039,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                             result.match_field = search::MatchField::kPath;
                             result.match_start = static_cast<uint32_t>(path_start + match.start);
                             result.match_length = static_cast<uint32_t>(match.length);
-                            queue_result(std::move(result));
+                            trace_batch.push_back(std::move(result));
                         }
                     }
 
@@ -1085,13 +1074,16 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                                 result.match_field = search::MatchField::kName;
                                 result.match_start = static_cast<uint32_t>(match.start);
                                 result.match_length = static_cast<uint32_t>(match.length);
-                                queue_result(std::move(result));
+                                trace_batch.push_back(std::move(result));
                             }
                         }
                     }
                 }
+                // a full queue waits for the ui, a parser the ui joins waits for this lock
+                trace_lock.unlock();
+                publish_batch(std::move(trace_batch));
+                trace_batch.clear();
             }
-            flush();
         }
 
         if (!should_stop() && registry_enabled)
@@ -1107,9 +1099,10 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                 }
                 if (last_progress_tick.compare_exchange_strong(last, now))
                 {
-                    if (!run->progress_posted.exchange(true))
+                    if (!run->progress_posted.exchange(true) &&
+                        !PostMessageW(hwnd, frame::message_id::kSearchProgress, static_cast<WPARAM>(generation), 0))
                     {
-                        PostMessageW(hwnd, frame::message_id::kSearchProgress, static_cast<WPARAM>(generation), 0);
+                        run->progress_posted.store(false);
                     }
                 }
             };
@@ -1127,23 +1120,21 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                 progress_cb,
                 &regex_status
             );
-            flush();
             if (!ok || regex_status != search::regex::Status::kNoMatch)
             {
-                PostMessageW(hwnd, frame::message_id::kSearchFailed, static_cast<WPARAM>(generation), static_cast<LPARAM>(regex_status));
+                while (!PostMessageW(hwnd, frame::message_id::kSearchFailed, static_cast<WPARAM>(generation), static_cast<LPARAM>(regex_status)) && !cancel.load())
+                {
+                    Sleep(50);
+                }
                 return;
             }
         }
 
-        flush();
         {
             std::lock_guard<std::mutex> lock(run->mutex);
             run->producer_done = true;
         }
-        if (!run->posted.exchange(true) && !PostMessageW(hwnd, frame::message_id::kSearchResults, static_cast<WPARAM>(generation), 0))
-        {
-            run->posted.store(false);
-        }
+        wake();
     });
     // like a failed search, the tab stops searching
     if (!thread)
@@ -1214,8 +1205,8 @@ DataReplace ApplyReplace(const search::Replacer& matcher, const std::wstring& te
 
 DataReplace ReplaceValueData(const search::Replacer& matcher, DWORD type, const std::vector<BYTE>& data, bool number_decimal, bool number_hex, std::vector<BYTE>* out)
 {
-    // type codes with flag bits are replaced as raw bytes
-    switch (type)
+    // type codes with flag bits and payloads shown as bytes are replaced as raw bytes
+    switch (value_format::HasTypedForm(type, data) ? type : REG_BINARY)
     {
     case REG_SZ:
     case REG_EXPAND_SZ:
@@ -1243,10 +1234,15 @@ DataReplace ReplaceValueData(const search::Replacer& matcher, DWORD type, const 
                     return applied;
                 }
                 changed = changed || applied == DataReplace::kChanged;
-                updated += applied == DataReplace::kChanged ? replaced : part;
-                if (end < body)
+                const std::wstring& kept = applied == DataReplace::kChanged ? replaced : part;
+                // an empty item would end the list before the items after it
+                if (!multi || !kept.empty())
                 {
-                    updated.push_back(L'\0');
+                    updated += kept;
+                    if (end < body)
+                    {
+                        updated.push_back(L'\0');
+                    }
                 }
                 start = end + 1;
             }
@@ -1259,10 +1255,6 @@ DataReplace ReplaceValueData(const search::Replacer& matcher, DWORD type, const 
                 updated += text.substr(body);
             }
             out->assign(reinterpret_cast<const BYTE*>(updated.data()), reinterpret_cast<const BYTE*>(updated.data() + updated.size()));
-            if (data.size() % sizeof(wchar_t))
-            {
-                out->push_back(data.back());
-            }
             return DataReplace::kChanged;
         }
     case REG_DWORD:
@@ -1271,10 +1263,6 @@ DataReplace ReplaceValueData(const search::Replacer& matcher, DWORD type, const 
         {
             const bool big_endian = type == REG_DWORD_BIG_ENDIAN;
             const size_t width = type == REG_QWORD ? sizeof(uint64_t) : sizeof(DWORD);
-            if (data.size() < width)
-            {
-                return DataReplace::kUnchanged;
-            }
             const uint64_t number = value_format::ReadUnsigned(data, width, big_endian);
             const std::wstring decimal = std::to_wstring(number);
             const std::wstring prefixed_hex = win32ui::FormatHex(number, static_cast<int>(width * 2));

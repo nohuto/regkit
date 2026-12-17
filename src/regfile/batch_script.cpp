@@ -21,7 +21,7 @@ constexpr size_t kMaxCommandLine = 8191;
 constexpr std::wstring_view kDefaultSeparator = L"\\0";
 constexpr std::wstring_view kAdminCheck = L"net session >nul 2>&1 || (echo Run this script as administrator & exit /b 1)";
 
-// MSVCRT argument quoting rules used by reg.exe
+// reg.exe splits arguments with the MSVCRT quoting rules
 std::vector<std::wstring> SplitArguments(std::wstring_view text)
 {
     std::vector<std::wstring> args;
@@ -198,10 +198,10 @@ bool ApplyReg(const std::vector<std::wstring>& args, std::vector<Operation>* out
         return false;
     }
     // an explicit /reg:64 parses like the default view, the outputs follow the host view
-    const auto view = std::find_if(args.begin(), args.end(), [](const std::wstring& arg) { return reg_exe::IsSwitch(arg, L"reg:32") || reg_exe::IsSwitch(arg, L"reg:64"); });
-    if (view != args.end())
+    const auto view = std::find_if(options.switches.begin(), options.switches.end(), [](const std::wstring& name) { return name == L"reg:32" || name == L"reg:64"; });
+    if (view != options.switches.end())
     {
-        *message = util::TrLabel(L"Registry views can't be converted", *view);
+        *message = util::TrLabel(L"Registry views can't be converted", L"/" + *view);
         return false;
     }
     if (options.all_values)
@@ -256,18 +256,10 @@ std::vector<std::wstring> RegArguments(const Command& command)
     return args;
 }
 
-bool IsEnsureKey(const std::vector<Command>& commands, size_t first)
+// the line RenderBatch writes for a key without values, its redirects and grouping decide which branch runs
+std::wstring EnsureKeyLine(const std::wstring& key)
 {
-    if (commands.size() != first + 3 || commands[first + 1].separator != L"||" || commands[first + 2].separator != L"&&")
-    {
-        return false;
-    }
-    const std::vector<std::wstring> query = RegArguments(commands[first]);
-    const std::vector<std::wstring> add = RegArguments(commands[first + 1]);
-    const std::vector<std::wstring> remove = RegArguments(commands[first + 2]);
-    return query.size() == 2 && add.size() == 3 && remove.size() == 4 && util::EqualsInsensitive(add[0], L"add") &&
-           add[1] == query[1] && reg_exe::IsSwitch(add[2], L"f") && util::EqualsInsensitive(remove[0], L"delete") &&
-           remove[1] == query[1] && reg_exe::IsSwitch(remove[2], L"ve") && reg_exe::IsSwitch(remove[3], L"f");
+    return L"reg query " + key + L" >nul 2>&1 || (reg add " + key + L" /f >nul && reg delete " + key + L" /ve /f >nul)";
 }
 
 bool SplitCommands(std::wstring_view line, std::vector<Command>* commands, std::wstring* message)
@@ -439,13 +431,28 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
         {
             return fail(message);
         }
+        if (expanded.size() > kMaxCommandLine)
+        {
+            return fail(util::Tr(L"too long for a batch line"));
+        }
+        std::wstring ensured;
+        const std::vector<std::wstring> query = RegArguments(commands.front());
+        if (query.size() == 2 && util::EqualsInsensitive(query[0], L"query") && NormalizeKeyPath(query[1], &ensured) && (!delayed || text.find(L'!') == std::wstring::npos) &&
+            text == EnsureKeyLine(Quote(registry_path::Format(ensured, registry_path::Style::kAbbreviated))))
+        {
+            output->push_back({Operation::Kind::kKey, std::move(ensured)});
+            continue;
+        }
+        // conditional chains depend on results at run time, only the generated line above converts
+        for (const Command& command : commands)
+        {
+            if (command.separator.size() == 2)
+            {
+                return fail(util::TrLabel(L"Unsupported command", command.separator));
+            }
+        }
         for (size_t at = 0; at < commands.size(); ++at)
         {
-            // conditional chains depend on results at run time, only the generated guards convert
-            if (commands[at].separator.size() == 2)
-            {
-                return fail(util::TrLabel(L"Unsupported command", commands[at].separator));
-            }
             std::wstring command = util::TrimWhitespace(commands[at].text);
             command.erase(0, command.find_first_not_of(L"@ \t"));
             const size_t space = command.find_first_of(L" \t");
@@ -462,13 +469,7 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
                 const std::vector<std::wstring> args = SplitArguments(rest);
                 if (!args.empty() && util::EqualsInsensitive(args[0], L"query"))
                 {
-                    std::wstring path;
-                    if (!IsEnsureKey(commands, at) || !NormalizeKeyPath(args.size() > 1 ? args[1] : std::wstring(), &path))
-                    {
-                        return fail(util::Tr(L"reg query is only supported in the form RegKit writes for empty keys."));
-                    }
-                    output->push_back({Operation::Kind::kKey, std::move(path)});
-                    break;
+                    return fail(util::Tr(L"reg query is only supported in the form RegKit writes for empty keys."));
                 }
                 if (!ApplyReg(args, output, &message))
                 {
@@ -534,6 +535,7 @@ std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_ch
         const std::wstring name = operation.value.name.empty() ? L"/ve" : L"/v " + Quote(operation.value.name);
         std::wstring line;
         std::wstring reason;
+        bool defer = false;
         if (HasLineBreak(operation.path) || (value && HasLineBreak(operation.value.name)))
         {
             reason = util::Tr(L"contains a line break");
@@ -549,12 +551,8 @@ std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_ch
         else if (operation.kind == Operation::Kind::kKey)
         {
             const Operation* next = index + 1 < operations.size() ? &operations[index + 1] : nullptr;
-            line = L"reg query " + key + L" >nul 2>&1 || (reg add " + key + L" /f >nul && reg delete " + key + L" /ve /f >nul)";
-            if (next && next->kind != Operation::Kind::kRemoveKey && next->kind != Operation::Kind::kRemoveValue && registry_path::HasComponentPrefix(next->path, operation.path))
-            {
-                pending_key = line + L"\r\n";
-                continue;
-            }
+            line = EnsureKeyLine(key);
+            defer = next && next->kind != Operation::Kind::kRemoveKey && next->kind != Operation::Kind::kRemoveValue && registry_path::HasComponentPrefix(next->path, operation.path);
         }
         else if (operation.kind == Operation::Kind::kRemoveKey)
         {
@@ -593,6 +591,11 @@ std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_ch
             skipped->push_back(Describe(operation, reason));
             body.append(pending_key);
             pending_key.clear();
+            continue;
+        }
+        if (defer)
+        {
+            pending_key = line + L"\r\n";
             continue;
         }
         pending_key.clear();

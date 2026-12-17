@@ -8,7 +8,6 @@
 namespace regkit::frame::message_id
 {
 
-constexpr UINT kAddressEnter = WM_APP + 10;
 constexpr UINT kFocusAddressBar = WM_APP + 11;
 constexpr UINT kSearchResults = WM_APP + 20;
 constexpr UINT kSearchFailed = WM_APP + 22;

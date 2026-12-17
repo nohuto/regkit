@@ -569,7 +569,6 @@ void MainWindow::Impl::StartSearchPreviewWorker()
         }
         auto payload = std::make_unique<SearchPreviewPayload>();
         payload->generation = task->generation;
-        payload->tab_index = task->tab_index;
         payload->items.reserve(task->requests.size());
         for (const auto& request : task->requests)
         {
@@ -581,15 +580,16 @@ void MainWindow::Impl::StartSearchPreviewWorker()
             SearchPreviewItem item;
             item.index = request.index;
             item.row_id = request.row_id;
-            if (RegistryStore::QueryValue(request.node, request.value_name, &entry))
+            if (!RegistryStore::QueryValue(request.node, request.value_name, &entry))
             {
-                item.type = entry.type;
-                item.data_size = static_cast<DWORD>(entry.data.size());
-                item.preview = value_format::DisplayData(entry.type, entry.data.data(), std::min<DWORD>(item.data_size, kValuePreviewBytes));
-                if (item.preview.size() > kValuePreviewLimit)
-                {
-                    item.preview.resize(kValuePreviewLimit);
-                }
+                continue;
+            }
+            item.type = entry.type;
+            item.data_size = static_cast<DWORD>(entry.data.size());
+            item.preview = value_format::DisplayData(entry.type, entry.data.data(), std::min<DWORD>(item.data_size, kValuePreviewBytes));
+            if (item.preview.size() > kValuePreviewLimit)
+            {
+                item.preview.resize(kValuePreviewLimit);
             }
             payload->items.push_back(std::move(item));
         }
@@ -708,7 +708,6 @@ void MainWindow::Impl::QueueSearchPreviews(int first, int last)
     }
     StartSearchPreviewWorker();
     task->generation = tab.generation;
-    task->tab_index = index;
     task->hwnd = hwnd_;
     search_preview_loader_.Submit(std::move(task));
 }
@@ -758,7 +757,6 @@ void MainWindow::Impl::StartSearchSortWorker()
         search::SortResults(&task->rows, task->column, task->ascending, task->earlier, task->sources);
         auto payload = std::make_unique<SearchSortPayload>();
         payload->generation = task->generation;
-        payload->tab_index = task->tab_index;
         payload->sort_revision = task->sort_revision;
         payload->rows = std::move(task->rows);
         while (!win32ui::PostPayload(task->hwnd, frame::message_id::kSearchSortReady, static_cast<WPARAM>(task->generation), payload) && !stopping.load())
@@ -771,19 +769,6 @@ void MainWindow::Impl::StartSearchSortWorker()
 void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const util::SortKeys& earlier)
 {
     if (!tab)
-    {
-        return;
-    }
-    int tab_index = -1;
-    for (size_t i = 0; i < search_tabs_.size(); ++i)
-    {
-        if (&search_tabs_[i] == tab)
-        {
-            tab_index = static_cast<int>(i);
-            break;
-        }
-    }
-    if (tab_index < 0)
     {
         return;
     }
@@ -810,7 +795,6 @@ void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const util::SortKeys& ear
     }
     StartSearchSortWorker();
     task->generation = tab->generation;
-    task->tab_index = tab_index;
     task->column = tab->sort_column;
     task->ascending = tab->sort_ascending;
     task->earlier = earlier;

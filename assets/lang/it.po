@@ -5,8 +5,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 21:40+0100\n"
-"PO-Revision-Date: 2026-12-17 19:00+0100\n"
+"POT-Creation-Date: 2026-12-17 22:38+0100\n"
+"PO-Revision-Date: 2026-12-17 22:40+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: it\n"
@@ -1388,6 +1388,11 @@ msgstr "Valori: %d"
 msgid "Selected: %d"
 msgstr "Selezionati: %d"
 
+#: frame/search/search_window.cpp frame/views/tab_lists.cpp
+#: frame/window/layout.cpp
+msgid "The tab couldn't be opened."
+msgstr "Non è possibile aprire la scheda."
+
 #: frame/search/search_window.cpp
 msgid "Starting key path wasn't found."
 msgstr "Percorso della chiave iniziale non trovato."
@@ -2285,7 +2290,7 @@ msgstr ""
 "Il file del Registro di sistema contiene modifiche non salvate.\n"
 "Vuoi salvarle prima di chiudere la scheda?"
 
-#: frame/views/tab_lists.cpp
+#: frame/views/tab_lists.cpp frame/window/message_routes.cpp
 msgid "Unsaved Changes"
 msgstr "Modifiche non salvate"
 
@@ -3083,7 +3088,7 @@ msgstr "Non è possibile creare la finestra principale."
 msgid "Unsupported reg command"
 msgstr "Comando reg non supportato"
 
-#: regfile/batch_script.cpp regfile/script_convert.cpp
+#: regfile/batch_script.cpp regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "Invalid key name."
 msgstr "Nome di chiave non valido."
 

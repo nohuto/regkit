@@ -78,7 +78,6 @@ enum class Provider : uint8_t
     kLocal,
     kRemote,
     kOffline,
-    kVirtual,
 };
 
 struct Source

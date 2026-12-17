@@ -237,10 +237,11 @@ void MainWindow::Impl::StartRegFileParse(const std::wstring& path, const std::ws
         payload->roots = std::move(parsed_roots);
         payload->error = std::move(parse_error);
         payload->cancelled = cancelled;
-        if (!hwnd || !IsWindow(hwnd) ||
-            !win32ui::PostPayload(hwnd, frame::message_id::kRegFileLoadReady, 0, payload))
+        // only the receiver ends the session and the loading state, run here it cannot wait for the queue it blocks
+        while (!win32ui::PostPayload(hwnd, frame::message_id::kRegFileLoadReady, static_cast<WPARAM>(generation), payload) && !cancel.load() &&
+               GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId())
         {
-            return;
+            Sleep(50);
         }
     });
     reg_file_parse_sessions_.emplace(session_key, std::move(session));

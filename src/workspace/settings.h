@@ -76,7 +76,7 @@ struct Settings
     std::vector<bool> value_column_visible;
 };
 
-Settings ParseSettings(const std::wstring& content, Settings settings = {}, std::wstring* error = nullptr);
+bool ParseSettings(const std::wstring& content, Settings* output = nullptr, std::wstring* error = nullptr);
 std::wstring SerializeSettings(const Settings& settings);
 Settings DefaultOptions(const Settings& settings);
 bool LoadSettings(const std::wstring& path, Settings* settings, std::wstring* error = nullptr);

@@ -99,7 +99,7 @@ void MainWindow::Impl::StartDefaultLoadWorker()
         }
         if (hwnd && IsWindow(hwnd))
         {
-            win32ui::PostPayload(hwnd, frame::message_id::kDefaultLoadReady, 0, payload);
+            win32ui::PostPayload(hwnd, frame::message_id::kDefaultLoadReady, static_cast<WPARAM>(generation), payload);
         }
     });
 }

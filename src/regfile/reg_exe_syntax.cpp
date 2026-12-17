@@ -111,7 +111,7 @@ bool ParseOptions(const std::vector<std::wstring>& args, size_t first, Options* 
                 return false;
             options->has_data = true;
         }
-        else if (IsSwitch(arg, L"s") && verb == Verb::kAdd)
+        else if ((IsSwitch(arg, L"s") && verb == Verb::kAdd) || (IsSwitch(arg, L"se") && verb == Verb::kQuery))
         {
             if (!next(&options->separator))
                 return false;
@@ -119,11 +119,6 @@ bool ParseOptions(const std::vector<std::wstring>& args, size_t first, Options* 
         else if (IsSwitch(arg, L"s"))
         {
             options->recurse = true;
-        }
-        else if (IsSwitch(arg, L"se") && verb == Verb::kQuery)
-        {
-            if (!next(&options->separator))
-                return false;
         }
         else if (IsSwitch(arg, L"f") && verb == Verb::kQuery)
         {

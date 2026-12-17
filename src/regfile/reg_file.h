@@ -21,7 +21,6 @@ using Value = RegistryValue;
 
 struct Key
 {
-    std::wstring path;
     std::unordered_map<std::wstring, Value> values;
     std::vector<std::wstring> removed_values;
     bool removed = false;

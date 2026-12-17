@@ -79,7 +79,7 @@ void MainWindow::Impl::StartTraceLoadWorker()
         }
         if (hwnd && IsWindow(hwnd))
         {
-            win32ui::PostPayload(hwnd, frame::message_id::kTraceLoadReady, 0, payload);
+            win32ui::PostPayload(hwnd, frame::message_id::kTraceLoadReady, static_cast<WPARAM>(generation), payload);
         }
     });
 }

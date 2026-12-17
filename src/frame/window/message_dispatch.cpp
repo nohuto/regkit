@@ -36,7 +36,6 @@ MessageArea ClassifyMessage(UINT message) noexcept
     case message_id::kCompareReady:
     case message_id::kShowFileErrors:
         return MessageArea::kWorker;
-    case message_id::kAddressEnter:
     case message_id::kFocusAddressBar:
     case message_id::kRetryRename:
     case WM_DROPFILES:

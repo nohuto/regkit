@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 21:40+0100\n"
-"PO-Revision-Date: 2026-12-17 19:00+0100\n"
+"POT-Creation-Date: 2026-12-17 22:38+0100\n"
+"PO-Revision-Date: 2026-12-17 22:40+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -1394,6 +1394,11 @@ msgstr "Параметров: %d"
 msgid "Selected: %d"
 msgstr "Выбрано: %d"
 
+#: frame/search/search_window.cpp frame/views/tab_lists.cpp
+#: frame/window/layout.cpp
+msgid "The tab couldn't be opened."
+msgstr "Не удалось открыть вкладку"
+
 #: frame/search/search_window.cpp
 msgid "Starting key path wasn't found."
 msgstr "Не найден начальный раздел маршрута"
@@ -2291,7 +2296,7 @@ msgstr ""
 "В файле реестра есть несохранённые изменения.\n"
 "Сохранить перед закрытием вкладки?"
 
-#: frame/views/tab_lists.cpp
+#: frame/views/tab_lists.cpp frame/window/message_routes.cpp
 msgid "Unsaved Changes"
 msgstr "Несохранённые изменения"
 
@@ -3090,7 +3095,7 @@ msgstr "Произошёл сбой при создании основного �
 msgid "Unsupported reg command"
 msgstr "Неподдерживаемая команда программы reg.exe"
 
-#: regfile/batch_script.cpp regfile/script_convert.cpp
+#: regfile/batch_script.cpp regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "Invalid key name."
 msgstr "Недопустимое наименование раздела"
 

@@ -168,64 +168,13 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         }
         break;
     case WM_CLOSE:
+        // a close from a modal loop of this close, such as an update completion, would prompt and start setup again
+        if (!std::exchange(closing_, true))
         {
-            if (!std::exchange(close_confirmed_, false) && !ConfirmCloseAllTabs())
-            {
-                restart_on_close_ = false;
-                reset_settings_on_close_ = false;
-                cache_clear_on_close_.reset();
-                updates_.DropSetup();
-                return 0;
-            }
-            // stop services only after all tabs agree to close
-            for (TabEntry& entry : tabs_)
-            {
-                if (entry.session)
-                {
-                    OfferRemoteServiceRestore(*entry.session, false);
-                }
-            }
-            if (reset_settings_on_close_)
-            {
-                if (!RestartAfterSettingsReset())
-                {
-                    reset_settings_on_close_ = false;
-                    return 0;
-                }
-            }
-            else if (cache_clear_on_close_)
-            {
-                if (!RestartAfterCacheClear(*cache_clear_on_close_))
-                {
-                    cache_clear_on_close_.reset();
-                    return 0;
-                }
-            }
-            else if (restart_on_close_)
-            {
-                if (!RestartCurrentInstance())
-                {
-                    restart_on_close_ = false;
-                    return 0;
-                }
-            }
-            else if (updates_.SetupPending())
-            {
-                // keep RegKit running until setup sends WM_ENDSESSION
-                if (PrepareSessionHandover() && updates_.StartSetup())
-                {
-                    EnableWindow(hwnd_, FALSE);
-                }
-                updates_.DropSetup();
-                return 0;
-            }
-            else
-            {
-                SaveSettings();
-            }
-            DestroyWindow(hwnd_);
-            return 0;
+            OnClose();
+            closing_ = false;
         }
+        return 0;
     case WM_SETCURSOR:
         if (compare_session_.running() && LOWORD(lparam) == HTCLIENT)
         {
@@ -375,16 +324,17 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
                 }
                 tab->results.insert(tab->results.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
                 appended = true;
-                if (GetTickCount64() - start_tick >= kSearchResultsMaxMs)
+                if (more_pending && GetTickCount64() - start_tick >= kSearchResultsMaxMs)
                 {
-                    break;
+                    if (run.posted.exchange(true) || PostMessageW(hwnd_, frame::message_id::kSearchResults, wparam, 0))
+                    {
+                        break;
+                    }
+                    // without the repost nobody wakes this handler again, it keeps draining
+                    run.posted.store(false);
                 }
             }
             tab->sort_dirty = tab->sort_dirty || appended;
-            if (more_pending && !run.posted.exchange(true) && !PostMessageW(hwnd_, frame::message_id::kSearchResults, wparam, 0))
-            {
-                run.posted.store(false);
-            }
             if (appended && ShownSearchTab() == tab)
             {
                 const uint64_t now = GetTickCount64();
@@ -421,15 +371,12 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
             {
                 return 0;
             }
-            if (owned->tab_index < 0 || static_cast<size_t>(owned->tab_index) >= search_tabs_.size())
+            const auto found = std::find_if(search_tabs_.begin(), search_tabs_.end(), [&](const SearchTab& tab) { return tab.generation == owned->generation; });
+            if (found == search_tabs_.end())
             {
                 return 0;
             }
-            SearchTab& tab = search_tabs_[static_cast<size_t>(owned->tab_index)];
-            if (tab.generation != owned->generation)
-            {
-                return 0;
-            }
+            SearchTab& tab = *found;
             int first = -1;
             int last = -1;
             for (auto& item : owned->items)
@@ -463,7 +410,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
                 first = first < 0 ? index : std::min(first, index);
                 last = std::max(last, index);
             }
-            if (first >= 0 && search_results_list_ && SearchIndexFromTab(TabCtrl_GetCurSel(tab_)) == owned->tab_index)
+            if (first >= 0 && search_results_list_ && ShownSearchTab() == &tab)
             {
                 ListView_RedrawItems(search_results_list_, first, last);
             }
@@ -476,16 +423,12 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
             {
                 return 0;
             }
-            if (owned->tab_index < 0 || static_cast<size_t>(owned->tab_index) >= search_tabs_.size())
+            const auto found = std::find_if(search_tabs_.begin(), search_tabs_.end(), [&](const SearchTab& tab) { return tab.generation == owned->generation; });
+            if (found == search_tabs_.end() || found->results.size() != owned->rows.size() || found->sort_revision != owned->sort_revision)
             {
                 return 0;
             }
-            SearchTab& tab = search_tabs_[static_cast<size_t>(owned->tab_index)];
-            if (tab.generation != owned->generation || tab.results.size() != owned->rows.size() || tab.sort_revision != owned->sort_revision)
-            {
-                return 0;
-            }
-            ApplySortedSearchRows(&tab, std::move(owned->rows), SearchIndexFromTab(TabCtrl_GetCurSel(tab_)) == owned->tab_index);
+            ApplySortedSearchRows(&*found, std::move(owned->rows), ShownSearchTab() == &*found);
             return 0;
         }
     case frame::message_id::kSearchTabLoadReady:
@@ -1016,7 +959,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
                 browse_.SelectValue(pending_value_name_);
                 pending_value_name_.clear();
             }
-            // a later load is another key or view, the pending command never runs there
             if (owned->generation == pending_external_value_generation_ && browse_.current_node())
             {
                 const bool selected = browse_.SelectValue(pending_external_value_name_);
@@ -1043,19 +985,19 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
     {
     case WM_DROPFILES:
         {
-            HDROP drop = reinterpret_cast<HDROP>(wparam);
-            UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+            win32ui::UniqueNullable<HDROP, decltype([](HDROP owned) { DragFinish(owned); })> drop(reinterpret_cast<HDROP>(wparam));
+            UINT count = DragQueryFileW(drop.get(), 0xFFFFFFFF, nullptr, 0);
             std::vector<std::wstring> reg_paths;
             std::wstring offline_candidate;
             for (UINT index = 0; index < count; ++index)
             {
-                UINT path_len = DragQueryFileW(drop, index, nullptr, 0);
+                UINT path_len = DragQueryFileW(drop.get(), index, nullptr, 0);
                 if (path_len == 0)
                 {
                     continue;
                 }
                 std::wstring path(path_len + 1, L'\0');
-                if (DragQueryFileW(drop, index, path.data(), static_cast<UINT>(path.size())) == 0)
+                if (DragQueryFileW(drop.get(), index, path.data(), static_cast<UINT>(path.size())) == 0)
                 {
                     continue;
                 }
@@ -1069,7 +1011,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
                     offline_candidate = path;
                 }
             }
-            DragFinish(drop);
+            drop.reset();
             if (!reg_paths.empty())
             {
                 for (const auto& path : reg_paths)
@@ -1094,7 +1036,11 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         if (wparam == key_watcher_.generation())
         {
             const ULONGLONG elapsed = GetTickCount64() - auto_refresh_tick_;
-            SetTimer(hwnd_, kAutoRefreshTimerId, elapsed >= 750 ? 250 : static_cast<UINT>(1000 - elapsed), nullptr);
+            // only the refresh rearms the one-shot watch
+            if (!SetTimer(hwnd_, kAutoRefreshTimerId, elapsed >= 750 ? 250 : static_cast<UINT>(1000 - elapsed), nullptr))
+            {
+                ApplyAutoRefresh();
+            }
         }
         return 0;
     case WM_TIMER:
@@ -1119,8 +1065,9 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         {
             ULONG_PTR id = 0;
             auto payload = std::make_unique<HandoffPayload>();
-            // no file access here, the sender waits on this reply, the posted handler checks policy and consent first
-            if (!win32ui::ReadInstanceText(wparam, lparam, kExternalMessageMaxBytes / sizeof(wchar_t) - 1, &id, &payload->target) ||
+            // no file access here, the sender waits on this reply, teardown drains no later payload so it refuses once the property is gone
+            if (!GetPropW(hwnd_, kRegKitWindowProperty) ||
+                !win32ui::ReadInstanceText(wparam, lparam, kExternalMessageMaxBytes / sizeof(wchar_t) - 1, &id, &payload->target) ||
                 (id != kExternalJumpCopyDataId && id != kEditRegFileCopyDataId))
             {
                 return 0;
@@ -1162,9 +1109,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
             return 0;
         }
         break;
-    case frame::message_id::kAddressEnter:
-        NavigateToAddress();
-        return 0;
     case frame::message_id::kFocusAddressBar:
         FocusAddressBarForExternalJump(false);
         return 0;
@@ -1212,12 +1156,11 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
     case WM_SETTINGCHANGE:
     case WM_SYSCOLORCHANGE:
     case WM_THEMECHANGED:
-        // WM_THEMECHANGED from our own reapply needs no system reread
+        // our own theme reapply sends this too, it needs no system reread
         if (!applying_theme_ && win32ui::ThemeMessage(message, lparam))
         {
             ApplySystemTheme();
         }
-        // Windows text size and menu font changed
         if (message == WM_SETTINGCHANGE && wparam == SPI_SETNONCLIENTMETRICS)
         {
             UpdateUIFont();
@@ -1381,7 +1324,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
             {
                 break;
             }
-            // right click outside selection selects one row, empty space keeps selection
             const int row = win32ui::ContextMenuRow(source, lparam, &screen_pt);
             if (source == browse_.values().hwnd())
             {

@@ -335,7 +335,7 @@ SYSTEM rights are for example needed for reading keys such as `HKLM\SAM\SAM`, `H
 | `Alt+Up` | Navigate to parent key |
 | `Backspace` | Navigate back (outside text fields) |
 | `Ctrl+G` | Go to a registry path |
-| `Ctrl+L` / `Alt+D` | Focus address bar |
+| `Ctrl+L` | Focus address bar |
 | `Ctrl+Shift+V` | Paste into address bar and navigate |
 | `Ctrl+K` | Show and focus filter bar |
 | `F6` / `Shift+F6` | Cycle forward/backward through the visible panes |

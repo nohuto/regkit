@@ -80,7 +80,12 @@ void MainWindow::Impl::StartTraceParseThread(TraceParseSession* session)
             }
             payload->done = done;
             payload->error = error;
-            win32ui::PostPayload(hwnd, frame::message_id::kTraceParseBatch, 0, payload);
+            // only the receiver ends the session, run here it cannot wait for the queue it blocks
+            while (!win32ui::PostPayload(hwnd, frame::message_id::kTraceParseBatch, static_cast<WPARAM>(generation), payload) && !cancel.load() &&
+                   GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId())
+            {
+                Sleep(50);
+            }
         };
 
         std::vector<KeyValueDialogEntry> entries;
@@ -148,7 +153,12 @@ void MainWindow::Impl::StartDefaultParseThread(DefaultParseSession* session)
             }
             payload->done = done;
             payload->error = error;
-            win32ui::PostPayload(hwnd, frame::message_id::kDefaultParseBatch, 0, payload);
+            // only the receiver ends the session, run here it cannot wait for the queue it blocks
+            while (!win32ui::PostPayload(hwnd, frame::message_id::kDefaultParseBatch, static_cast<WPARAM>(generation), payload) && !cancel.load() &&
+                   GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId())
+            {
+                Sleep(50);
+            }
         };
 
         std::vector<defaults::Entry> parsed_entries;

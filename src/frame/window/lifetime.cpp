@@ -322,7 +322,7 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
     int history_sort_column = history_sort_column_;
     bool history_sort_ascending = history_sort_ascending_;
     const HWND hwnd = hwnd_;
-    // runs here without a thread, history is only written once it loaded
+    // a failed thread start runs it here, history is only written once it loaded
     startup_cache_session_.StartOrRun(L"StartupCacheThread", [this, include_tree_state, history_max_rows, history_sort_column, history_sort_ascending, hwnd](uint64_t generation, const std::atomic_bool& cancel) {
         auto payload = std::make_unique<StartupCachePayload>();
         payload->generation = generation;
@@ -390,9 +390,11 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
         {
             return;
         }
-        if (hwnd && IsWindow(hwnd))
+        // only this result marks history and comments loaded, run here it cannot wait for the queue it blocks
+        while (!win32ui::PostPayload(hwnd, frame::message_id::kStartupCacheReady, static_cast<WPARAM>(generation), payload) && !cancel.load() &&
+               GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId())
         {
-            win32ui::PostPayload(hwnd, frame::message_id::kStartupCacheReady, static_cast<WPARAM>(generation), payload);
+            Sleep(50);
         }
     });
 }
@@ -465,6 +467,65 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
     }
 }
 
+void MainWindow::Impl::OnClose()
+{
+    if (!std::exchange(close_confirmed_, false) && !ConfirmCloseAllTabs())
+    {
+        restart_on_close_ = false;
+        reset_settings_on_close_ = false;
+        cache_clear_on_close_.reset();
+        updates_.DropSetup();
+        return;
+    }
+    // stop services only after all tabs agree to close
+    for (TabEntry& entry : tabs_)
+    {
+        if (entry.session)
+        {
+            OfferRemoteServiceRestore(*entry.session, false);
+        }
+    }
+    if (reset_settings_on_close_)
+    {
+        if (!RestartAfterSettingsReset())
+        {
+            reset_settings_on_close_ = false;
+            return;
+        }
+    }
+    else if (cache_clear_on_close_)
+    {
+        if (!RestartAfterCacheClear(*cache_clear_on_close_))
+        {
+            cache_clear_on_close_.reset();
+            return;
+        }
+    }
+    else if (restart_on_close_)
+    {
+        if (!RestartCurrentInstance())
+        {
+            restart_on_close_ = false;
+            return;
+        }
+    }
+    else if (updates_.SetupPending())
+    {
+        // keep RegKit running until setup sends WM_ENDSESSION
+        if (PrepareSessionHandover() && updates_.StartSetup())
+        {
+            EnableWindow(hwnd_, FALSE);
+        }
+        updates_.DropSetup();
+        return;
+    }
+    else
+    {
+        SaveSettings();
+    }
+    DestroyWindow(hwnd_);
+}
+
 void MainWindow::Impl::OnDestroy()
 {
     if (IsWindow(key_handles_window_))
@@ -479,6 +540,10 @@ void MainWindow::Impl::OnDestroy()
     }
     EndJumpUiBatch();
     // stop workers before releasing controls and resources they may reference
+    for (auto& tab : search_tabs_)
+    {
+        tab.run.reset();
+    }
     StopStartupCacheLoad();
     StopReplace();
     compare_session_.CancelAndJoin();
@@ -497,10 +562,6 @@ void MainWindow::Impl::OnDestroy()
     else
     {
         StopTreeStateWorker();
-    }
-    for (auto& tab : search_tabs_)
-    {
-        tab.run.reset();
     }
     updates_.Cancel();
     DiscardWorkerMessages();

@@ -177,6 +177,7 @@ void MainWindow::Impl::WatchCurrentKey()
     const bool live = node && session_->mode == RegistryMode::kLocal && !node->simulated && !RegistryStore::IsVirtualRoot(node->root) &&
                       !RegistryStore::IsOfflineRoot(node->root) && node->root != HKEY_PERFORMANCE_DATA && node->root != HKEY_PERFORMANCE_TEXT &&
                       node->root != HKEY_PERFORMANCE_NLSTEXT;
+    const uint64_t watched = key_watcher_.generation();
     if (settings_.auto_refresh && live)
     {
         key_watcher_.Watch(hwnd_, frame::message_id::kRegistryChanged, node->root, node->subkey, ViewOf(*node));
@@ -184,6 +185,11 @@ void MainWindow::Impl::WatchCurrentKey()
     else
     {
         key_watcher_.Stop();
+    }
+    // a refresh scheduled for the previous key or watch must not run
+    if (key_watcher_.generation() != watched)
+    {
+        KillTimer(hwnd_, kAutoRefreshTimerId);
     }
 }
 

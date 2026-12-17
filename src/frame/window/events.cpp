@@ -70,9 +70,19 @@ void MainWindow::Impl::Show(int cmd_show)
         }
     }
     pending_show_cmd_ = show_cmd;
-    PostMessageW(hwnd_, frame::message_id::kDeferredStartup, 0, 0);
-    PostMessageW(hwnd_, frame::message_id::kLoadTraces, 0, 0);
-    PostMessageW(hwnd_, frame::message_id::kLoadDefaults, 0, 0);
+    // a refused post runs its step here, the window is not visible before the deferred startup
+    if (!PostMessageW(hwnd_, frame::message_id::kDeferredStartup, 0, 0))
+    {
+        RunDeferredStartup();
+    }
+    if (!PostMessageW(hwnd_, frame::message_id::kLoadTraces, 0, 0))
+    {
+        StartTraceLoadWorker();
+    }
+    if (!PostMessageW(hwnd_, frame::message_id::kLoadDefaults, 0, 0))
+    {
+        StartDefaultLoadWorker();
+    }
 }
 
 void MainWindow::Impl::QueueExternalJump(const std::wstring& target)
@@ -171,7 +181,6 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
     {
         return true;
     }
-    // main shortcuts apply to the window and its children, other windows keep their own
     if (GetAncestor(msg.hwnd, GA_ROOT) != hwnd_)
     {
         return false;
@@ -243,7 +252,7 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
                 CyclePaneFocus(!shift);
                 return true;
             }
-            // Backspace edits active search text
+            // backspace stays with text boxes and an active type search
             if (msg.wParam == VK_BACK && !focus_edit && !win32ui::ListTypeSearchActive(focus) && !win32ui::TreeTypeSearchActive(focus))
             {
                 HandleMenuCommand(cmd::kNavBack);
@@ -251,7 +260,6 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
             }
         }
     }
-    // text box keys take priority over menu shortcuts
     return win32ui::TranslateShortcuts(hwnd_, shortcuts_, const_cast<MSG*>(&msg), win32ui::TextInputOwnsKey);
 }
 
@@ -309,7 +317,7 @@ LRESULT CALLBACK MainWindow::Impl::AddressEditProc(HWND hwnd, UINT message, WPAR
     {
         if (self && self->hwnd_)
         {
-            SendMessageW(self->hwnd_, frame::message_id::kAddressEnter, 0, 0);
+            self->NavigateToAddress();
         }
         return 0;
     }

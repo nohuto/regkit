@@ -25,7 +25,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <memory>
 #include <numeric>
 #include <optional>
 #include <utility>
@@ -66,15 +65,12 @@ struct KeyRef
 {
     HKEY root = nullptr;
     std::wstring subkey;
-    std::wstring path;
     std::wstring display;
-    std::shared_ptr<win32ui::UniqueHKey> connection;
-    // root becomes the connection on a remote key
+    win32ui::UniqueHKey connection;
     HKEY hive = nullptr;
     std::wstring machine;
 };
 
-// [\\machine\]ROOT\subkey, remote roots are HKLM and HKU, save, restore, load, unload and flags take local keys only
 bool ParseKey(const std::wstring& text, KeyRef* key, bool local_only = false)
 {
     std::wstring_view view = text;
@@ -105,13 +101,7 @@ bool ParseKey(const std::wstring& text, KeyRef* key, bool local_only = false)
     key->machine = !machine.empty() && machine != L"." && !util::EqualsInsensitive(machine, L"localhost") ? machine : GetComputerNameW(local, &local_size) ? std::wstring(local, local_size)
                                                                                                                                                            : std::wstring();
     key->subkey = split == std::wstring_view::npos ? std::wstring() : std::wstring(view.substr(split + 1));
-    key->path = registry_path::RootName(root);
-    if (!key->subkey.empty())
-    {
-        key->path += L'\\';
-        key->path += key->subkey;
-    }
-    key->display = key->path;
+    key->display = registry_path::JoinSubkey(registry_path::RootName(root), key->subkey);
     key->connection.reset();
     if (!machine.empty() && machine != L".")
     {
@@ -120,15 +110,14 @@ bool ParseKey(const std::wstring& text, KeyRef* key, bool local_only = false)
             PrintError(L"A remote machine was specified, the root key must be HKLM or HKU.");
             return false;
         }
-        key->connection = std::make_shared<win32ui::UniqueHKey>();
-        const LONG status = RegConnectRegistryW((L"\\\\" + machine).c_str(), root, key->connection->put());
+        const LONG status = RegConnectRegistryW((L"\\\\" + machine).c_str(), root, key->connection.put());
         if (status != ERROR_SUCCESS)
         {
             Fail(status);
             return false;
         }
-        key->root = key->connection->get();
-        key->display = L"\\\\" + machine + L"\\" + key->path;
+        key->root = key->connection.get();
+        key->display = L"\\\\" + machine + L"\\" + key->display;
     }
     return true;
 }
@@ -136,7 +125,7 @@ bool ParseKey(const std::wstring& text, KeyRef* key, bool local_only = false)
 using reg_exe::IsSwitch;
 using reg_exe::Options;
 
-// reg.exe displays unknown types as REG_NONE
+// reg query displays unknown types as none
 std::wstring TypeName(DWORD type)
 {
     return type > REG_QWORD || type == REG_RESOURCE_REQUIREMENTS_LIST ? L"REG_NONE" : reg_exe::TypeName(type);
@@ -186,7 +175,7 @@ std::wstring FormatData(DWORD type, const BYTE* data, DWORD size, const std::wst
     case REG_QWORD:
         {
             wchar_t buffer[32] = {};
-            // reg.exe displays REG_DWORD_BIG_ENDIAN as little endian, like REG_DWORD
+            // reg query displays big endian dwords as little endian
             swprintf_s(buffer, L"0x%llx", value_format::ReadUnsigned({data, size}, type == REG_QWORD ? 8 : 4));
             return buffer;
         }
@@ -197,11 +186,11 @@ std::wstring FormatData(DWORD type, const BYTE* data, DWORD size, const std::wst
 
 KeyRef ChildRef(const KeyRef& parent, const std::wstring& name)
 {
-    KeyRef child = parent;
-    child.subkey = registry_path::JoinSubkey(parent.subkey, name);
-    child.path = parent.path + L"\\" + name;
-    child.display = parent.display + L"\\" + name;
-    return child;
+    return {
+        .root = parent.root,
+        .subkey = registry_path::JoinSubkey(parent.subkey, name),
+        .display = parent.display + L"\\" + name,
+    };
 }
 
 std::wstring ValueName(const RegistryValue& value)
@@ -210,11 +199,6 @@ std::wstring ValueName(const RegistryValue& value)
 }
 
 using registry_backend::KeyContents;
-
-LONG ReadKey(const KeyRef& key, REGSAM view, bool include_data, KeyContents* contents)
-{
-    return registry_backend::ReadKeyContents(key.root, key.subkey, view, include_data, contents);
-}
 
 void SelectValue(const Options& options, std::vector<RegistryValue>* values)
 {
@@ -225,7 +209,7 @@ void SelectValue(const Options& options, std::vector<RegistryValue>* values)
     }
 }
 
-// * and ? wildcards match reg query /f, case-insensitive callers fold both sides first
+// callers fold both sides for case insensitive wildcard matches
 bool WildcardMatch(std::wstring_view text, std::wstring_view pattern)
 {
     size_t t = 0;
@@ -293,7 +277,7 @@ struct Query
         {
             return false;
         }
-        // numbers are searched in decimal, as reg.exe does
+        // reg query searches numbers in decimal
         if ((value.type == REG_DWORD || value.type == REG_QWORD) && value.data.size() >= (value.type == REG_DWORD ? 4u : 8u))
         {
             unsigned long long number = 0;
@@ -314,7 +298,7 @@ LONG QueryKey(const KeyRef& key, Query& query, bool name_matched)
 {
     const Options& options = query.options;
     KeyContents contents;
-    const LONG status = ReadKey(key, options.view, true, &contents);
+    const LONG status = registry_backend::ReadKeyContents(key.root, key.subkey, options.view, true, &contents);
     if (status != ERROR_SUCCESS)
     {
         return status;
@@ -335,7 +319,7 @@ LONG QueryKey(const KeyRef& key, Query& query, bool name_matched)
         contents.values.push_back({L"", REG_SZ});
     }
     const bool listing = !query.search && !options.has_value;
-    // reg.exe lists the queried key itself only when it has values
+    // reg query lists the starting key only when it has values
     if ((listing && !root) || name_matched || !contents.values.empty())
     {
         Print(key.display);
@@ -369,7 +353,7 @@ LONG QueryKey(const KeyRef& key, Query& query, bool name_matched)
             }
             continue;
         }
-        // reg.exe silently skips unreadable subkeys, report skips and fail the exit code here
+        // report skipped subkeys even when the query returned partial results
         const LONG child_status = QueryKey(child_key, query, child_matched);
         if (child_status != ERROR_SUCCESS)
         {
@@ -470,7 +454,7 @@ int CmdAdd(const std::vector<std::wstring>& args)
         return kFailed;
     }
 
-    // reg.exe writes /d or /t without /v to the default value
+    // reg add targets the default value when data or type is supplied without a name
     if (!options.has_value && (options.has_data || !options.type_text.empty()))
     {
         options.has_value = options.default_value = true;
@@ -550,7 +534,7 @@ int CmdDelete(const std::vector<std::wstring>& args)
     if (options.has_value || options.all_values)
     {
         KeyContents contents;
-        LONG status = options.all_values ? ReadKey(key, options.view, false, &contents) : ERROR_SUCCESS;
+        LONG status = options.all_values ? registry_backend::ReadKeyContents(key.root, key.subkey, options.view, false, &contents) : ERROR_SUCCESS;
         win32ui::UniqueHKey handle;
         if (status == ERROR_SUCCESS)
         {
@@ -601,7 +585,7 @@ int CmdDelete(const std::vector<std::wstring>& args)
 LONG CopyTree(const KeyRef& from, HKEY to_parent, const std::wstring& to_name, REGSAM view, bool recurse)
 {
     KeyContents contents;
-    LONG status = ReadKey(from, view, true, &contents);
+    LONG status = registry_backend::ReadKeyContents(from.root, from.subkey, view, true, &contents);
     win32ui::UniqueHKey created;
     if (status == ERROR_SUCCESS)
     {
@@ -904,8 +888,8 @@ int CompareKeys(const KeyRef& left, const KeyRef& right, Compare& compare, bool 
     const Options& options = compare.options;
     KeyContents left_contents;
     KeyContents right_contents;
-    const LONG left_status = ReadKey(left, options.view, true, &left_contents);
-    const LONG right_status = ReadKey(right, options.view, true, &right_contents);
+    const LONG left_status = registry_backend::ReadKeyContents(left.root, left.subkey, options.view, true, &left_contents);
+    const LONG right_status = registry_backend::ReadKeyContents(right.root, right.subkey, options.view, true, &right_contents);
     for (const LONG status : {left_status, right_status})
     {
         if (status != ERROR_SUCCESS)
@@ -994,11 +978,11 @@ int CmdCompare(const std::vector<std::wstring>& args)
     }
     KeyRef left;
     KeyRef right;
-    // bare \\machine as second key uses the first key path on that machine
+    // bare machine name reuses the first key path
     std::wstring second = positional[1];
     if (second.starts_with(L"\\\\") && second.find(L'\\', 2) == std::wstring::npos && ParseKey(positional[0], &left))
     {
-        second += L"\\" + left.path;
+        second += L"\\" + registry_path::JoinSubkey(registry_path::RootName(left.hive), left.subkey);
     }
     if (!ParseKey(positional[0], &left) || !ParseKey(second, &right))
     {
@@ -1017,7 +1001,7 @@ int CmdCompare(const std::vector<std::wstring>& args)
     Print(L"");
     Print(compare.differs ? L"Result Compared:  Different" : L"Result Compared:  Identical");
     PrintSuccess();
-    // reg.exe exit code 2 means different keys
+    // reg compare uses exit code two for differences
     return compare.differs ? 2 : kOk;
 }
 
@@ -1064,7 +1048,7 @@ LONG ApplyFlags(const KeyRef& key, const Options& options, std::optional<ULONG> 
         return status;
     }
     KeyContents contents;
-    status = ReadKey(key, options.view, false, &contents);
+    status = registry_backend::ReadKeyContents(key.root, key.subkey, options.view, false, &contents);
     for (size_t index = 0; status == ERROR_SUCCESS && index < contents.subkeys.size(); ++index)
     {
         status = ApplyFlags(ChildRef(key, contents.subkeys[index]), options, set);
@@ -1339,7 +1323,6 @@ bool Execute(const std::vector<std::wstring>& args, int* exit_code)
         return true;
     }
 
-    // accept legacy RegEdit import/export syntax
     for (size_t i = 0; i < args.size(); ++i)
     {
         if (IsSwitch(args[i], L"s") && i + 1 < args.size())

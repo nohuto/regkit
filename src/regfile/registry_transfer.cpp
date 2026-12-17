@@ -3,6 +3,7 @@
 
 #include "regfile/registry_transfer.h"
 
+#include "regfile/reg_file.h"
 #include "registry/registry_path.h"
 #include "win32/file_text.h"
 #include "win32/process_rights.h"
@@ -104,7 +105,7 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
         return false;
     }
     win32ui::UniqueHandle process_handle(process.hProcess);
-    CloseHandle(process.hThread);
+    win32ui::UniqueHandle thread_handle(process.hThread);
     std::string output;
     char buffer[4096] = {};
     DWORD read = 0;
@@ -112,9 +113,15 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
     {
         output.append(buffer, read);
     }
-    WaitForSingleObject(process_handle.get(), INFINITE);
     DWORD code = 0;
-    GetExitCodeProcess(process_handle.get(), &code);
+    if (WaitForSingleObject(process_handle.get(), INFINITE) != WAIT_OBJECT_0 || !GetExitCodeProcess(process_handle.get(), &code))
+    {
+        if (error)
+        {
+            *error = win32ui::FormatWin32Error(GetLastError());
+        }
+        return false;
+    }
     if (code != 0 && error)
     {
         const std::wstring detail = util::TrimWhitespace(win32ui::MultiByteToWide(output, CP_OEMCP));
@@ -149,20 +156,14 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
     std::wstring mapped;
     if (!current_user_sid.empty())
     {
-        // unmapped imports would write to a different hive than displayed
-        if (const DWORD code = win32ui::ReadTextFile(path.c_str(), &text, 64ull << 20); code != ERROR_SUCCESS)
+        if (!regfile::ReadText(path, &text, error))
         {
-            if (error)
-            {
-                *error = util::TrDetail(L"Failed to read registry file.", win32ui::FileReadErrorText(code));
-            }
             return false;
         }
         bool changed = false;
         size_t line = 0;
         while (line < text.size())
         {
-            // [HKEY_CURRENT_USER\...] or [-HKEY_CURRENT_USER\...]
             const size_t root = line + (text.compare(line, 2, L"[-") == 0 ? 2 : 1);
             const size_t end = text.find_first_of(L"\\]\r\n", root);
             if (text[line] == L'[' && end != std::wstring::npos)

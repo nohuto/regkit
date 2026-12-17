@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "search/regex.h"
+
 #include "win32/translation.h"
 
 #include <pcre2.h>
@@ -54,32 +55,10 @@ Status MapError(int code)
 
 }
 
-class Pattern
+struct Pattern
 {
-  public:
-    Pattern(pcre2_code_16* code, bool whole) noexcept
-        : code_(code), whole_(whole)
-    {
-    }
-    ~Pattern()
-    {
-        pcre2_code_free_16(code_);
-    }
-    Pattern(const Pattern&) = delete;
-    Pattern& operator=(const Pattern&) = delete;
-
-    pcre2_code_16* code() const noexcept
-    {
-        return code_;
-    }
-    bool whole() const noexcept
-    {
-        return whole_;
-    }
-
-  private:
-    pcre2_code_16* code_ = nullptr;
-    bool whole_ = false;
+    std::unique_ptr<pcre2_code_16, decltype(&pcre2_code_free_16)> code;
+    bool whole;
 };
 
 struct SessionState
@@ -139,9 +118,7 @@ PatternRef Compile(const std::wstring& pattern, const Options& options, Error* e
         }
         return nullptr;
     }
-    auto result = std::make_shared<const Pattern>(compiled.get(), options.whole);
-    compiled.release();
-    return result;
+    return std::make_shared<const Pattern>(std::move(compiled), options.whole);
 }
 
 Session::Session() noexcept = default;
@@ -154,7 +131,7 @@ Session::Session(PatternRef pattern)
         return;
     }
     auto state = std::make_unique<SessionState>();
-    state->data = pcre2_match_data_create_from_pattern_16(pattern_->code(), nullptr);
+    state->data = pcre2_match_data_create_from_pattern_16(pattern_->code.get(), nullptr);
     state->context = pcre2_match_context_create_16(nullptr);
     if (!state->data || !state->context)
     {
@@ -185,7 +162,7 @@ Found Session::Find(std::wstring_view subject) const
         return found;
     }
     const int rc =
-        pcre2_match_16(pattern_->code(), Units(subject.data()), subject.size(), 0, 0, state_->data, state_->context);
+        pcre2_match_16(pattern_->code.get(), Units(subject.data()), subject.size(), 0, 0, state_->data, state_->context);
     if (rc < 0)
     {
         found.status = MapError(rc);
@@ -198,18 +175,14 @@ Found Session::Find(std::wstring_view subject) const
     return found;
 }
 
-Status Session::Replace(std::wstring_view subject, const std::wstring& replacement, std::wstring* out, size_t* replacements) const
+Status Session::Replace(std::wstring_view subject, const std::wstring& replacement, std::wstring* out) const
 {
-    if (replacements)
-    {
-        *replacements = 0;
-    }
     if (!valid() || !out)
     {
         return Status::kFailed;
     }
     uint32_t options = PCRE2_SUBSTITUTE_OVERFLOW_LENGTH | PCRE2_SUBSTITUTE_UNSET_EMPTY;
-    if (!pattern_->whole())
+    if (!pattern_->whole)
     {
         options |= PCRE2_SUBSTITUTE_GLOBAL;
     }
@@ -218,7 +191,7 @@ Status Session::Replace(std::wstring_view subject, const std::wstring& replaceme
     {
         PCRE2_SIZE length = buffer.size();
         const int rc = pcre2_substitute_16(
-            pattern_->code(),
+            pattern_->code.get(),
             Units(subject.data()),
             subject.size(),
             0,
@@ -242,10 +215,6 @@ Status Session::Replace(std::wstring_view subject, const std::wstring& replaceme
             }
             buffer.resize(length);
             *out = std::move(buffer);
-            if (replacements)
-            {
-                *replacements = static_cast<size_t>(rc);
-            }
             return Status::kMatch;
         }
         if (rc != PCRE2_ERROR_NOMEMORY || attempt != 0)

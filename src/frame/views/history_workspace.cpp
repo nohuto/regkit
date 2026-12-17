@@ -646,6 +646,8 @@ void MainWindow::Impl::LoadTabs()
             if (saved.kind == workspace::PersistedTab::Kind::kSearch)
             {
                 SearchTab search_tab;
+                // preview and sort results find their tab by generation, row ids repeat across tabs
+                search_tab.generation = ++search_generation_;
                 search_tab.label = label.empty() ? util::Tr(L"Find") : std::move(label);
                 search_tab.cache_file = std::move(saved.search_cache_file);
                 search_tab.compare_cache_file = std::move(saved.compare_cache_file);

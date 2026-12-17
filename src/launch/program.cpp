@@ -39,6 +39,7 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -98,22 +99,11 @@ bool IsRegEditLaunchArg(const std::wstring& arg)
            std::any_of(std::begin(kRegEditNames), std::end(kRegEditNames), [&](const wchar_t* regedit) { return util::EqualsInsensitive(name, regedit); });
 }
 
-bool IsInterceptedRegEditLaunch(const std::vector<std::wstring>& args)
-{
-    return std::any_of(args.begin(), args.end(), IsRegEditLaunchArg);
-}
-
 std::vector<std::wstring> StripRegEditLaunchArg(const std::vector<std::wstring>& args)
 {
     std::vector<std::wstring> stripped;
     stripped.reserve(args.size());
-    for (const auto& arg : args)
-    {
-        if (!IsRegEditLaunchArg(arg))
-        {
-            stripped.push_back(arg);
-        }
-    }
+    std::remove_copy_if(args.begin(), args.end(), std::back_inserter(stripped), IsRegEditLaunchArg);
     return stripped;
 }
 
@@ -123,7 +113,7 @@ bool LooksLikeRegistryPath(const std::wstring& arg)
     return registry_path::ParseRoot(arg, &node);
 }
 
-// before window creation only Win32 roots can be checked, assume other paths exist
+// only win32 roots can be checked before window creation
 bool JumpTargetFound(const std::wstring& target)
 {
     RegistryNode node;
@@ -229,7 +219,7 @@ LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args)
         launch.error = util::TrLabel(L"Missing argument", kEditRegFileArg);
     }
     std::wstring last_key;
-    // RegEdit opens its last key unless deleted
+    // regedit opens its last key when the value is present
     if (launch.jump_target.empty() && intercepted_regedit &&
         win32ui::ReadRegistryString(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\RegEdit", L"LastKey", &last_key, RRF_NOEXPAND) ==
             ERROR_SUCCESS)
@@ -319,7 +309,6 @@ bool RestartAs(const RestartTarget& target, const win32::RestartParent& parent, 
         ShowStartupError(util::Tr(L"Failed to locate the executable path."));
         return false;
     }
-    // keep user arguments while replacing old internal restart flags
     const std::wstring arguments = win32::RestartArguments(target.arg, parent, original_args);
     *exit_code = 0;
     if (!win32ui::IsProcessElevated())
@@ -411,13 +400,16 @@ std::optional<int> RunSettingCommand(const std::vector<std::wstring>& args)
     const std::wstring path = util::JoinPath(folder, L"settings.ini");
     workspace::Settings settings;
     std::wstring error;
-    // unreadable settings file stays as it is
+    // preserve settings when loading reports an error
     if (!workspace::LoadSettings(path, &settings, &error) && !error.empty())
     {
         return 1;
     }
-    const workspace::Settings changed = workspace::ParseSettings(lines, settings, &error);
-    return error.empty() && workspace::SaveSettings(path, changed) == ERROR_SUCCESS ? 0 : 1;
+    if (!workspace::ParseSettings(lines, &settings, &error))
+    {
+        return 1;
+    }
+    return workspace::SaveSettings(path, settings) == ERROR_SUCCESS ? 0 : 1;
 }
 
 int MergeRegFiles(const std::vector<std::wstring>& reg_files)
@@ -504,7 +496,7 @@ int Run(HINSTANCE instance, int cmd_show)
 
     ApplyDataDirOverride(args);
     int cli_exit = 0;
-    if (cli::Execute(IsInterceptedRegEditLaunch(args) ? StripRegEditLaunchArg(args) : args, &cli_exit))
+    if (cli::Execute(StripRegEditLaunchArg(args), &cli_exit))
     {
         return cli_exit;
     }
@@ -571,7 +563,7 @@ int Run(HINSTANCE instance, int cmd_show)
     if (restart_parent.created != 0)
     {
         const DWORD error = win32ui::WaitForProcessExit(restart_parent.pid, restart_parent.created, 30000);
-        // a SYSTEM or TrustedInstaller instance denies the user the wait
+        // system and trustedinstaller instances can deny the wait
         if (error != ERROR_SUCCESS && error != ERROR_ACCESS_DENIED)
         {
             ShowStartupError(util::TrError(L"The previous RegKit window did not close.", error));
@@ -600,7 +592,7 @@ int Run(HINSTANCE instance, int cmd_show)
     MainWindow window;
     if (!window.Create(instance))
     {
-        // a failed WM_CREATE leaves the WM_QUIT of WM_DESTROY queued, a modal error box would end on it unseen
+        // a failed create can leave a quit message that dismisses the error dialog
         MSG quit;
         PeekMessageW(&quit, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE);
         ShowStartupError(util::Tr(L"Failed to create the main window."));

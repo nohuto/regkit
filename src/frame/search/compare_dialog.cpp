@@ -68,14 +68,6 @@ struct CompareDialogState
 std::vector<std::wstring> ExtractRegFileKeys(const regfile::Document& data)
 {
     std::vector<std::wstring> keys = data.key_order;
-    if (keys.empty())
-    {
-        keys.reserve(data.keys.size());
-        for (const auto& entry : data.keys)
-        {
-            keys.push_back(entry.second.path);
-        }
-    }
     std::sort(keys.begin(), keys.end(), [](const std::wstring& a, const std::wstring& b) { return util::CompareInsensitive(a, b) < 0; });
     return keys;
 }

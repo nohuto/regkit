@@ -13,7 +13,10 @@
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/date_time.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/system/worker.h>
+
+#include <windows.h>
 
 #include <algorithm>
 #include <condition_variable>
@@ -29,8 +32,6 @@
 #include <thread>
 #include <utility>
 #include <vector>
-
-#include <windows.h>
 
 namespace regkit::search
 {
@@ -149,19 +150,7 @@ Match Matcher::Find(std::wstring_view text) const
         return location;
     }
 
-    if (match_case_)
-    {
-        const size_t position = text.find(query_);
-        if (position != std::wstring::npos)
-        {
-            location.matched = true;
-            location.start = position;
-            location.length = query_.size();
-        }
-        return location;
-    }
-
-    const size_t position = win32ui::FindInsensitive(text, query_);
+    const size_t position = match_case_ ? text.find(query_) : win32ui::FindInsensitive(text, query_);
     if (position != std::wstring_view::npos)
     {
         location.matched = true;
@@ -179,7 +168,7 @@ regex::Status Matcher::Replace(std::wstring_view text, const std::wstring& repla
     }
     if (use_regex_)
     {
-        return session_.Replace(text, replacement, out, nullptr);
+        return session_.Replace(text, replacement, out);
     }
     std::wstring replaced;
     size_t cursor = 0;
@@ -358,38 +347,21 @@ struct RootContext
 
 struct NodeTask
 {
-    const RootContext* context = nullptr;
+    std::reference_wrapper<const RootContext> context;
     std::wstring subkey;
     bool no_store_copy = false;
 };
 
 std::wstring BuildDisplayPath(const NodeTask& task)
 {
-    if (!task.context)
-    {
-        return task.subkey;
-    }
-    if (task.subkey.empty())
-    {
-        return task.context->display_root;
-    }
-    if (task.context->display_root.empty())
-    {
-        return registry_path::DisplayName(task.subkey);
-    }
-    std::wstring path;
-    path.reserve(task.context->display_root.size() + task.subkey.size() + 1);
-    path.append(task.context->display_root);
-    path.push_back(L'\\');
-    path.append(registry_path::DisplayName(task.subkey));
-    return path;
+    return registry_path::JoinSubkey(task.context.get().display_root, registry_path::DisplayName(task.subkey));
 }
 
 std::wstring_view TaskLeaf(const NodeTask& task)
 {
     if (task.subkey.empty())
     {
-        return task.context ? std::wstring_view(task.context->display_root) : std::wstring_view();
+        return task.context.get().display_root;
     }
     const size_t slash = task.subkey.find_last_of(L'\\');
     if (slash == std::wstring::npos)
@@ -401,19 +373,19 @@ std::wstring_view TaskLeaf(const NodeTask& task)
 
 std::wstring BuildMirrorPath(const NodeTask& task)
 {
-    const RootContext* context = task.context;
-    if (!context || context->mirror_root.empty())
+    const RootContext& context = task.context;
+    if (context.mirror_root.empty())
     {
         return std::wstring();
     }
-    const std::wstring& prefix = context->mirror_prefix;
+    const std::wstring& prefix = context.mirror_prefix;
     const std::wstring& subkey = task.subkey;
     if (!util::StartsWithInsensitive(subkey, prefix) ||
         (subkey.size() > prefix.size() && subkey[prefix.size()] != L'\\'))
     {
         return std::wstring();
     }
-    std::wstring path = context->mirror_root;
+    std::wstring path = context.mirror_root;
     if (subkey.size() > prefix.size())
     {
         path.push_back(L'\\');
@@ -424,12 +396,7 @@ std::wstring BuildMirrorPath(const NodeTask& task)
 
 bool UserClassesOverrides(const std::wstring& relative, const std::wstring* value_name)
 {
-    std::wstring path = L"SOFTWARE\\Classes";
-    if (!relative.empty())
-    {
-        path.push_back(L'\\');
-        path.append(relative);
-    }
+    const std::wstring path = registry_path::JoinSubkey(L"SOFTWARE\\Classes", relative);
     win32ui::UniqueHKey key;
     if (util::OpenRegistryPath(HKEY_CURRENT_USER, path, KEY_QUERY_VALUE | win32::kDefaultRegistryView, false, &key) !=
         ERROR_SUCCESS)
@@ -442,104 +409,52 @@ bool UserClassesOverrides(const std::wstring& relative, const std::wstring* valu
 
 RegistryNode TaskNode(const NodeTask& task)
 {
-    RegistryNode node;
-    if (task.context)
-    {
-        node.root = task.context->root;
-        node.view = task.context->view;
-        node.root_name = task.context->root_name;
-        const std::wstring& base = task.context->base_subkey;
-        if (!base.empty())
-        {
-            node.subkey.reserve(base.size() + task.subkey.size() + 1);
-            node.subkey.append(base);
-            if (!task.subkey.empty())
-            {
-                node.subkey.push_back(L'\\');
-                node.subkey.append(task.subkey);
-            }
-            return node;
-        }
-    }
-    node.subkey = task.subkey;
-    return node;
+    const RootContext& context = task.context;
+    return {
+        .root = context.root,
+        .subkey = registry_path::JoinSubkey(context.base_subkey, task.subkey),
+        .root_name = context.root_name,
+        .view = context.view,
+    };
 }
 
-struct HexQuery
+std::vector<BYTE> ParseHexQuery(std::wstring_view query)
 {
-    bool hex_only = false;
-    bool parsed = false;
-    std::vector<BYTE> bytes;
-};
-HexQuery ParseHexQuery(const std::wstring& query)
-{
-    HexQuery result;
+    if (query.starts_with(L"0x") || query.starts_with(L"0X"))
+    {
+        query.remove_prefix(2);
+    }
     std::wstring digits;
     digits.reserve(query.size());
-    size_t start = 0;
-    if (query.size() >= 2 && query[0] == L'0' && (query[1] == L'x' || query[1] == L'X'))
+    for (wchar_t character : query)
     {
-        start = 2;
-    }
-    for (size_t i = start; i < query.size(); ++i)
-    {
-        wchar_t ch = query[i];
-        if (util::HexDigitValue(ch) >= 0)
+        if (win32ui::HexDigitValue(character) >= 0)
         {
-            digits.push_back(ch);
+            digits.push_back(character);
         }
-        else if (ch == L' ' || ch == L'\t' || ch == L',' || ch == L';' || ch == L'-' || ch == L':')
+        else if (std::wstring_view(L" \t,;-:").find(character) == std::wstring_view::npos)
         {
-            continue;
+            return {};
         }
-        else
-        {
-            return result;
-        }
-    }
-    result.hex_only = true;
-    if (digits.empty())
-    {
-        return result;
     }
     if ((digits.size() % 2) != 0)
     {
         digits.insert(digits.begin(), L'0');
     }
-    result.bytes.reserve(digits.size() / 2);
-    for (size_t i = 0; i < digits.size(); i += 2)
-    {
-        result.bytes.push_back(
-            static_cast<BYTE>((util::HexDigitValue(digits[i]) << 4) | util::HexDigitValue(digits[i + 1]))
-        );
-    }
-    result.parsed = !result.bytes.empty();
-    return result;
+    std::vector<BYTE> bytes;
+    win32ui::ParseHexBytes(digits, &bytes);
+    return bytes;
 }
 
-bool BuildStringView(const BYTE* data, DWORD size, std::wstring_view* view)
+std::wstring_view BuildStringView(const BYTE* data, DWORD size)
 {
-    if (!view)
-    {
-        return false;
-    }
-    *view = std::wstring_view();
     if (!data || size < sizeof(wchar_t))
     {
-        return false;
+        return {};
     }
-    size_t count = size / sizeof(wchar_t);
-    if (count == 0)
-    {
-        return false;
-    }
-    const wchar_t* text = reinterpret_cast<const wchar_t*>(data);
-    while (count > 0 && text[count - 1] == L'\0')
-    {
-        --count;
-    }
-    *view = std::wstring_view(text, count);
-    return true;
+    const std::wstring_view view(reinterpret_cast<const wchar_t*>(data), size / sizeof(wchar_t));
+    const size_t last = view.find_last_not_of(L'\0');
+    return view.substr(0, last == std::wstring_view::npos ? 0 : last + 1);
 }
 
 bool IsBinaryType(DWORD base_type)
@@ -555,7 +470,7 @@ struct DataMatch
     std::wstring data_text;
 };
 
-DataMatch MatchValueData(const Matcher& matcher, const HexQuery& hex_query, DWORD type, const BYTE* data, DWORD size, std::wstring* scratch)
+DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_query, DWORD type, const BYTE* data, DWORD size, std::wstring* scratch)
 {
     DataMatch result;
     if (!data && size != 0)
@@ -591,9 +506,7 @@ DataMatch MatchValueData(const Matcher& matcher, const HexQuery& hex_query, DWOR
     }
     if (base_type == REG_SZ || base_type == REG_EXPAND_SZ || base_type == REG_LINK)
     {
-        // search strings in place, format only matches
-        std::wstring_view view;
-        BuildStringView(data, size, &view);
+        const std::wstring_view view = BuildStringView(data, size);
         Match match = matcher.Find(view);
         if (!match.matched)
         {
@@ -603,7 +516,7 @@ DataMatch MatchValueData(const Matcher& matcher, const HexQuery& hex_query, DWOR
         result.matched = true;
         result.match = match;
         std::wstring display = value_format::DisplayData(type, data, size, false);
-        // show the text that matched so highlight offsets stay valid
+        // match again when formatting can shift the highlight
         if (display == view)
         {
             result.data_text = std::move(display);
@@ -625,15 +538,15 @@ DataMatch MatchValueData(const Matcher& matcher, const HexQuery& hex_query, DWOR
 
     if (IsBinaryType(base_type))
     {
-        if (hex_query.hex_only && hex_query.parsed && !hex_query.bytes.empty())
+        if (!hex_query.empty())
         {
-            const size_t needle = hex_query.bytes.size();
+            const size_t needle = hex_query.size();
             if (needle <= size)
             {
                 const BYTE* begin = data;
                 const BYTE* end = data + size;
-                const auto first = hex_query.bytes.begin();
-                const auto last = hex_query.bytes.end();
+                const auto first = hex_query.begin();
+                const auto last = hex_query.end();
                 const BYTE* hit = needle <= 2 ? std::search(begin, end, first, last) : std::search(begin, end, std::boyer_moore_horspool_searcher(first, last));
                 if (hit != end)
                 {
@@ -840,46 +753,6 @@ constexpr size_t kResultBatchSize = 128;
 constexpr size_t kNodeChunkSize = 24;
 constexpr uint64_t kProgressKeyInterval = 256;
 constexpr uint64_t kProgressTickInterval = 200;
-constexpr unsigned int kLocalWorkerLimit = 4;
-constexpr unsigned int kRemoteWorkerLimit = 2;
-constexpr unsigned int kOfflineWorkerLimit = 4;
-
-unsigned int WorkerPolicy(const Criteria& criteria)
-{
-    if (!criteria.recursive)
-    {
-        return 1u;
-    }
-    Provider provider = criteria.provider;
-    if (provider == Provider::kLocal)
-    {
-        for (const auto& start : criteria.start_nodes)
-        {
-            const RegistryNode& node = start.node;
-            if (RegistryStore::IsVirtualRoot(node.root))
-            {
-                provider = Provider::kVirtual;
-                break;
-            }
-            if (RegistryStore::IsOfflineRoot(node.root))
-            {
-                provider = Provider::kOffline;
-                break;
-            }
-        }
-    }
-    switch (provider)
-    {
-    case Provider::kRemote:
-        return kRemoteWorkerLimit;
-    case Provider::kOffline:
-    case Provider::kVirtual:
-        return kOfflineWorkerLimit;
-    case Provider::kLocal:
-    default:
-        return kLocalWorkerLimit;
-    }
-}
 
 }
 
@@ -903,12 +776,11 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
         return false;
     }
     std::atomic<int> worst_status(static_cast<int>(regex::Status::kNoMatch));
-    const HexQuery hex_query = criteria.use_regex || criteria.query.empty() ? HexQuery() : ParseHexQuery(criteria.query);
+    const std::vector<BYTE> hex_query = criteria.use_regex || match_all ? std::vector<BYTE>() : ParseHexQuery(criteria.query);
     const bool has_excludes = !criteria.exclude_paths.empty();
     const uint32_t value_anomalies = criteria.anomalies & kValueAnomalies;
     const uint32_t key_anomalies = criteria.anomalies & kKeyAnomalies;
     const bool watch_links = (key_anomalies & kAnomalyBrokenLink) && criteria.skip_links;
-    // skip values/subkeys not needed by selected search fields
     const bool want_values = criteria.search_values || criteria.search_data || criteria.comment_text || criteria.default_text || value_anomalies || watch_links;
     const bool want_data = criteria.search_data || (criteria.anomalies & kDataAnomalies);
     const bool want_subkeys = criteria.recursive;
@@ -1004,10 +876,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     context->machine_classes = node.root == HKEY_LOCAL_MACHINE;
                 }
             }
-            NodeTask task;
-            task.context = context.get();
-            task.subkey = node.subkey;
-            stack.push_back(std::move(task));
+            stack.push_back({*context, node.subkey});
             contexts.push_back(std::move(context));
         }
     }
@@ -1186,10 +1055,10 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     return display_path;
                 };
 
-                const bool classes_direct =
-                    entry.context && entry.context->machine_classes && !entry.context->base_subkey.empty();
+                const RootContext& context = entry.context;
+                const bool classes_direct = context.machine_classes && !context.base_subkey.empty();
                 auto classes_shadowed = [&](const std::wstring* value_name) -> bool {
-                    if (!entry.context || !entry.context->machine_classes)
+                    if (!context.machine_classes)
                     {
                         return false;
                     }
@@ -1197,7 +1066,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     {
                         return UserClassesOverrides(entry.subkey, value_name);
                     }
-                    const size_t prefix = entry.context->mirror_prefix.size();
+                    const size_t prefix = context.mirror_prefix.size();
                     return UserClassesOverrides(
                         entry.subkey.size() > prefix ? entry.subkey.substr(prefix + 1) : std::wstring(),
                         value_name
@@ -1260,7 +1129,6 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                         return false;
                     }
                     saw_link = saw_link || (value.type == REG_LINK && util::EqualsInsensitive(value.name, L"SymbolicLinkValue"));
-                    // reject metadata mismatches before searching names/data
                     if ((criteria.skip_links && value.type == REG_LINK) || !IsTypeAllowed(criteria, value.type) ||
                         !IsSizeAllowed(criteria, data_size) || !is_key_in_range())
                     {
@@ -1313,7 +1181,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     }
 
                     Result result;
-                    result.source = entry.context ? entry.context->source : 0;
+                    result.source = context.source;
                     result.key_path = path_text();
                     result.value_name = value.name;
                     result.type = value.type;
@@ -1382,8 +1250,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     {
                         return false;
                     }
-                    NodeTask child;
-                    child.context = entry.context;
+                    NodeTask child{entry.context, {}};
                     child.subkey.reserve(entry.subkey.size() + name.size() + 1);
                     child.subkey.append(entry.subkey);
                     if (!entry.subkey.empty())
@@ -1460,7 +1327,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     if (key_match.matched || comment_match.matched || match_all)
                     {
                         Result result;
-                        result.source = entry.context ? entry.context->source : 0;
+                        result.source = context.source;
                         result.key_path = path_text();
                         result.kind = ResultKind::kKey;
                         result.data_state = DataState::kNotApplicable;
@@ -1525,15 +1392,9 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
         flush_progress(true);
     };
 
-    unsigned int worker_count = std::thread::hardware_concurrency();
-    if (worker_count == 0)
-    {
-        worker_count = 1;
-    }
-    worker_count = std::min(worker_count, WorkerPolicy(criteria));
-    // avoid extra threads when the search starts from only a few roots
-    worker_count =
-        static_cast<unsigned int>(std::min<size_t>(worker_count, std::max<size_t>(1, criteria.start_nodes.size() * 4)));
+    const unsigned int recursive_limit = criteria.provider == Provider::kRemote ? 2u : 4u;
+    const unsigned int worker_count =
+        std::clamp(std::thread::hardware_concurrency(), 1u, criteria.recursive ? recursive_limit : 1u);
 
     const auto guarded_worker = [&]() {
         try
@@ -1547,14 +1408,14 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
         }
     };
     std::vector<std::thread> workers;
-    workers.reserve(worker_count > 0 ? worker_count - 1 : 0);
+    workers.reserve(worker_count - 1);
     for (unsigned int i = 1; i < worker_count; ++i)
     {
         try
         {
             win32ui::NameThread(workers.emplace_back(guarded_worker).native_handle(), L"SearchWorkerThread");
         }
-        // std::system_error or std::bad_alloc from a thread start, the started workers go on
+        // existing workers can finish if a thread fails to start
         catch (const std::exception&)
         {
             break;
