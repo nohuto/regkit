@@ -842,7 +842,6 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
             payload->error.clear();
             payload->error_code = ERROR_NOT_ENOUGH_MEMORY;
         }
-        // a superseded tab was cleared before the newer submit, any other tab stays pending until its result arrives
         while (!win32ui::PostPayload(task->hwnd, frame::message_id::kSearchTabLoadReady, static_cast<WPARAM>(generation), payload) && !superseded.load())
         {
             Sleep(50);

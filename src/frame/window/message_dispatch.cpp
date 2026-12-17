@@ -55,8 +55,8 @@ MessageArea ClassifyMessage(UINT message) noexcept
     case WM_NCACTIVATE:
     case WM_GETMINMAXINFO:
     case WM_SIZE:
-    case WM_DPICHANGED:
-    case WM_DPICHANGED_AFTERPARENT:
+    case message_id::kDpiChanged:
+    case message_id::kDpiChangedAfterParent:
     case WM_ACTIVATE:
     case WM_CLOSE:
     case WM_ENDSESSION:

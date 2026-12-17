@@ -147,13 +147,13 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
     case WM_SIZE:
         OnSize(LOWORD(lparam), HIWORD(lparam));
         return 0;
-    case WM_DPICHANGED:
+    case frame::message_id::kDpiChanged:
         win32ui::ApplySuggestedRect(hwnd_, reinterpret_cast<const RECT*>(lparam));
         // toolbar first, UpdateUIFont runs the layout, list columns follow in RefreshListView
         ReloadThemeIcons();
         UpdateUIFont();
         return 0;
-    case WM_DPICHANGED_AFTERPARENT:
+    case frame::message_id::kDpiChangedAfterParent:
         ReloadThemeIcons();
         UpdateUIFont();
         return 0;

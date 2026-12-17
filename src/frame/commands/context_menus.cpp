@@ -460,8 +460,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
             if (!row.is_key)
             {
                 row_value_name = row.value_name;
-                // the row as compared, not a live read, picks the side a value command edits
-                value_on_second = row.first_text == util::Tr(L"(Missing)");
+                value_on_second = row.first_missing;
             }
         }
     }

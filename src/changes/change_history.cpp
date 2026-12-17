@@ -103,7 +103,7 @@ void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)
     uint64_t type = 0;
     RegistryValue value;
     if (!entry ||
-        !record_fields::ParseUnsigned(fields[7], static_cast<uint64_t>(HistoryEntry::RevertKind::kDeleteKey), &kind) ||
+        !record_fields::ParseUnsigned(fields[7], static_cast<uint64_t>(HistoryEntry::RevertKind::kDeleteValue), &kind) ||
         !record_fields::ParseUnsigned(fields[9], MAXDWORD, &type) || !win32ui::ParseHexBytes(fields[10], &value.data))
     {
         return;

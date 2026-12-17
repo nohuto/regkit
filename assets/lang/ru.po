@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 16:54+0100\n"
-"PO-Revision-Date: 2026-12-17 16:55+0100\n"
+"POT-Creation-Date: 2026-12-17 17:45+0100\n"
+"PO-Revision-Date: 2026-12-17 17:50+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -1000,11 +1000,6 @@ msgstr "&Очистить журнал"
 #: frame/commands/context_menus.cpp
 msgid "Failed to open history target."
 msgstr "Не удалось открыть целевой объект журнала"
-
-#: frame/commands/context_menus.cpp frame/views/value_loading.cpp
-#: frame/window/menu_bar.cpp search/compare.cpp
-msgid "(Missing)"
-msgstr "(отсутствует)"
 
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
@@ -2118,10 +2113,6 @@ msgid "Revert"
 msgstr "Восстановить"
 
 #: frame/views/history_workspace.cpp
-msgid "Revert Key Creation"
-msgstr "Отменить создание раздела"
-
-#: frame/views/history_workspace.cpp
 msgid "Failed to revert history entry."
 msgstr "Не удалось восстановить данные на которые ссылается запись журнала"
 
@@ -2310,6 +2301,10 @@ msgstr ""
 #: frame/views/value_loading.cpp frame/window/menu_bar.cpp
 msgid "Trace"
 msgstr "Трассировка"
+
+#: frame/views/value_loading.cpp frame/window/menu_bar.cpp search/compare.cpp
+msgid "(Missing)"
+msgstr "(отсутствует)"
 
 #: frame/views/value_loading.cpp
 msgid "Link"
@@ -4348,6 +4343,10 @@ msgid "Hex"
 msgstr ""
 
 #: win32ui/theme/preset_editor.cpp
+msgid " Copy"
+msgstr " копия"
+
+#: win32ui/theme/preset_editor.cpp
 msgid "New Preset"
 msgstr "Новая настройка темы"
 
@@ -4970,6 +4969,9 @@ msgstr "Ограничить результат до:"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Обзор разделов"
+
+#~ msgid "Revert Key Creation"
+#~ msgstr "Отменить создание раздела"
 
 #~ msgid "Comments"
 #~ msgstr "Комментарии"

@@ -14,6 +14,8 @@ FetchContent_Declare(win32ui
 FetchContent_MakeAvailable(win32ui)
 
 win32ui_app_settings(regkit_compile_settings
+    _WIN32_WINNT=0x0600
+    WINVER=0x0600
     _WIN32_IE=0x0600
     REGKIT_VERSION_TEXT=L"${PROJECT_VERSION}"
 )

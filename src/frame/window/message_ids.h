@@ -38,6 +38,9 @@ constexpr UINT kStatusUpdate = WM_APP + 47;
 constexpr UINT kCompareReady = WM_APP + 48;
 constexpr UINT kShowFileErrors = WM_APP + 49;
 constexpr UINT kRetryRename = WM_APP + 50;
+// windows 8.1 and 10 messages, the Vista target hides their names
+constexpr UINT kDpiChanged = 0x02E0;
+constexpr UINT kDpiChangedAfterParent = 0x02E3;
 constexpr ULONG_PTR kExternalJumpCopyDataId = 0x52474A54;
 constexpr ULONG_PTR kEditRegFileCopyDataId = 0x5247464F;
 constexpr DWORD kExternalMessageMaxBytes = 64u * 1024u;

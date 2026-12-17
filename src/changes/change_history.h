@@ -20,7 +20,6 @@ struct HistoryEntry
         kNone,
         kSetValue,
         kDeleteValue,
-        kDeleteKey,
     };
 
     uint64_t timestamp = 0;

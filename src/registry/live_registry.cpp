@@ -178,7 +178,7 @@ bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_li
 {
     LiveKey key(node, kKeyReadAccess, open_link);
     const bool read = key && registry_backend::QueryKeyDetails(key, details) == ERROR_SUCCESS;
-    // native names require no access, available even for keys denying queries
+    // the native name query takes a handle opened with any access, keys denying queries included
     const LiveKey named = key ? LiveKey() : LiveKey(node, MAXIMUM_ALLOWED, open_link);
     if (KernelHandle(node) && (key || named))
     {
@@ -244,7 +244,7 @@ bool CreateRegistryLink(const RegistryNode& node, const std::wstring& name, cons
     return result == ERROR_SUCCESS;
 }
 
-// opened directly like the capture listing, a parent denying queries cant hide the link
+// opened directly, a parent denying queries cant hide the link
 bool ReadKeyLink(const RegistryNode& node, std::wstring* target)
 {
     std::wstring value;

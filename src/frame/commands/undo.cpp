@@ -56,6 +56,23 @@ bool TouchesKeys(const changes::UndoOperation& operation)
            std::any_of(operation.steps.begin(), operation.steps.end(), TouchesKeys);
 }
 
+// an earlier failed attempt can have removed subtrees that this capture no longer sees
+void KeepEarlier(changes::KeySnapshot* current, const changes::KeySnapshot& earlier)
+{
+    for (const changes::KeySnapshot& child : earlier.children)
+    {
+        const auto found = std::find_if(current->children.begin(), current->children.end(), [&](const changes::KeySnapshot& entry) { return EqualsInsensitive(entry.name, child.name); });
+        if (found == current->children.end())
+        {
+            current->children.push_back(child);
+        }
+        else if (child.link_target.empty() && found->link_target.empty())
+        {
+            KeepEarlier(&*found, child);
+        }
+    }
+}
+
 bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_both_names, bool* changed, size_t* replayed = nullptr)
 {
     switch (operation.type)
@@ -65,10 +82,10 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
         {
             if (redo != (operation.type == Type::kDeleteKey))
             {
-                return changes::RestoreKey(operation.node, operation.key_snapshot);
+                return changes::RestoreKey(operation.node, operation.key_snapshot, changed);
             }
             const RegistryNode key = ChildNode(operation.node, operation.name);
-            // the rollback needs every key the delete removes, children added after the operation included
+            // captured before the delete, the rollback recreates children added after the operation too
             changes::KeySnapshot current = changes::CaptureKey(key);
             if (!current.complete)
             {
@@ -80,10 +97,11 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
             }
             std::vector<std::pair<RegistryNode, changes::KeySnapshot>> lost;
             changes::RestoreMissingKeys(key, current, &lost);
-            // the operation goes back to its stack, its snapshot keeps the keys the rollback couldnt recreate
+            // the operation goes back to its stack, its snapshot keeps the keys this and earlier attempts couldnt recreate
             if (!lost.empty())
             {
                 *changed = true;
+                KeepEarlier(&current, operation.key_snapshot);
                 operation.key_snapshot = std::move(current);
             }
             return false;
@@ -278,7 +296,7 @@ std::optional<std::wstring> MainWindow::Impl::MakeUniqueValueName(const Registry
 
 std::optional<std::wstring> MainWindow::Impl::MakeUniqueKeyName(const RegistryNode& node, std::wstring_view base) const
 {
-    // an unlisted name stays safe, creating or restoring an existing key fails
+    // an existing key missing from the listing makes the create fail
     std::unordered_set<std::wstring> names;
     for (const std::wstring& name : RegistryStore::EnumSubKeyNames(node, false))
     {
@@ -323,7 +341,7 @@ bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& 
         node->view = root_entry.view;
         node->root_name = root_entry.path_name;
         node->subkey = subkey(registry_path::RawName(tail));
-        // U+2400 shows an embedded NUL but is valid in names, the literal name only when it opens and the decoded one does not
+        // a literal U+2400 is a valid name character too
         if (tail.find(L'\x2400') != std::wstring_view::npos && !RegistryStore::KeyExists(*node))
         {
             RegistryNode literal = *node;

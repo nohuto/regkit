@@ -66,17 +66,19 @@ void MainWindow::Impl::LoadThemePresets()
     }
     if (load.save_needed)
     {
-        SaveThemePresets();
+        SaveThemePresets(theme_presets_);
     }
 }
 
-void MainWindow::Impl::SaveThemePresets()
+bool MainWindow::Impl::SaveThemePresets(const std::vector<ThemePreset>& presets)
 {
     std::wstring error;
-    if (!ThemePresetStore::Save(theme_presets_, &error))
+    if (!ThemePresetStore::Save(presets, &error))
     {
         ReportFileError(ThemePresetStore::Path(), L"", error.c_str());
+        return false;
     }
+    return true;
 }
 
 bool MainWindow::Impl::ApplyThemePresetByName(const std::wstring& name, bool persist)
@@ -97,19 +99,15 @@ bool MainWindow::Impl::ApplyThemePresetByName(const std::wstring& name, bool per
     return true;
 }
 
-void MainWindow::Impl::UpdateThemePresets(const std::vector<ThemePreset>& presets, const std::wstring& active_name, bool apply_now)
+bool MainWindow::Impl::UpdateThemePresets(const std::vector<ThemePreset>& presets, const std::wstring& active_name)
 {
+    if (!SaveThemePresets(presets))
+    {
+        return false;
+    }
     theme_presets_ = presets;
-    settings_.theme_preset = active_name;
-    SaveThemePresets();
-    if (apply_now)
-    {
-        ApplyThemePresetByName(settings_.theme_preset, true);
-    }
-    else
-    {
-        SaveSettings();
-    }
+    ApplyThemePresetByName(active_name, true);
+    return true;
 }
 
 void MainWindow::Impl::ApplyAlwaysOnTop()

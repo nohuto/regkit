@@ -252,6 +252,10 @@ bool RegistryStore::IsOfflineRoot(HKEY root)
 
 bool RegistryStore::QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)
 {
+    if (missing)
+    {
+        *missing = false;
+    }
     if (!out)
     {
         return false;

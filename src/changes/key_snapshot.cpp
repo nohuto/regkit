@@ -39,7 +39,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     result.want_options = true;
     bool reserved = false;
     std::vector<std::wstring> children;
-    // always the link itself, a link whose target value cant be read is never enumerated through its target
+    // a key read as a link is listed as the link itself
     snapshot.complete = RegistryStore::EnumKeyStreaming(
                             node,
                             !link,
@@ -82,7 +82,6 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     {
         snapshot.last_write = result.info.last_write;
     }
-    // partial snapshots are never restored, stop at the first unreadable part
     snapshot.children.reserve(children.size());
     for (const std::wstring& name : children)
     {
@@ -150,7 +149,6 @@ bool Restore(const RegistryNode& parent, const KeySnapshot& snapshot, bool* crea
     return (link || Fill(node, snapshot)) && WriteAttributes(node, snapshot);
 }
 
-// links stay unfollowed
 bool ListChildren(const RegistryNode& node, std::vector<std::wstring>* children, bool* is_volatile)
 {
     RegistryStore::KeyEnumResult result;
@@ -212,7 +210,7 @@ KeySnapshot CaptureKey(const RegistryNode& node, bool exact, const std::atomic_b
     return snapshot.complete ? std::move(snapshot) : KeySnapshot{.complete = false};
 }
 
-bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot)
+bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* changed)
 {
     // partial snapshots would be restored as complete keys
     if (!snapshot.complete)
@@ -226,9 +224,9 @@ bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot)
     {
         return true;
     }
-    if (created)
+    if (created && !RegistryStore::DeleteKey(registry_path::ChildNode(parent, snapshot.name)) && changed)
     {
-        RegistryStore::DeleteKey(registry_path::ChildNode(parent, snapshot.name));
+        *changed = true;
     }
     return false;
 }

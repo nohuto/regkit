@@ -37,7 +37,7 @@ struct UndoOperation
     RegistryValue old_value;
     RegistryValue new_value;
     KeySnapshot key_snapshot;
-    // kReplaceKey hive copies before and after, the files go away with the last handle
+    // the hive files go away with the last handle
     std::shared_ptr<win32ui::UniqueFile> hive_before;
     std::shared_ptr<win32ui::UniqueFile> hive_after;
     std::wstring native_name;

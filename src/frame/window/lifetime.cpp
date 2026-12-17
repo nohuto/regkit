@@ -11,6 +11,7 @@
 #include <win32ui/dialog/edit.h>
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/tooltip.h>
+#include <win32ui/system_api.h>
 
 #include <dwmapi.h>
 
@@ -22,7 +23,17 @@ bool MainWindow::Impl::OnCreate()
 {
     if (util::IsProcessPrivileged() && util::IsUacEnabled())
     {
-        ChangeWindowMessageFilterEx(hwnd_, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
+        // the per window filter is windows 7 on, Vista only has the process wide one
+        static const auto filter_window = win32ui::ImportProc<BOOL(WINAPI*)(HWND, UINT, DWORD, void*)>(L"user32.dll", "ChangeWindowMessageFilterEx");
+        if (filter_window)
+        {
+            constexpr DWORD kAllow = 1;
+            filter_window(hwnd_, WM_COPYDATA, kAllow, nullptr);
+        }
+        else
+        {
+            ChangeWindowMessageFilter(WM_COPYDATA, MSGFLT_ADD);
+        }
     }
     updates_.Attach(hwnd_, [this](const std::wstring& text) { SetStatusMessage(text); });
     win32ui::SetMissingDesktopPrompt([](HWND owner, const wchar_t* path) {

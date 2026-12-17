@@ -152,10 +152,6 @@ bool MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry, HistoryEn
     {
         return false;
     }
-    if (prepared->revert_kind != HistoryEntry::RevertKind::kDeleteValue && prepared->revert_kind != HistoryEntry::RevertKind::kSetValue)
-    {
-        return true;
-    }
 
     // rows without a source may have changed this tree too
     std::vector<const HistoryEntry*> later_entries;
@@ -245,11 +241,6 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     {
         return false;
     }
-    if (prepared.revert_kind == HistoryEntry::RevertKind::kDeleteKey &&
-        !ui::ConfirmDelete(hwnd_, util::Tr(L"Revert Key Creation"), registry_path::DisplayName(registry_path::Leaf(prepared.key_path))))
-    {
-        return false;
-    }
     if (!EnsureSameTarget(session, tree, nullptr))
     {
         return false;
@@ -269,7 +260,7 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
             RegistryNode node;
             if (ResolvePathToNode(prepared.key_path, &node))
             {
-                // a value that can be set but not queried also logs empty old data, QueryValue gives no error to tell it from a missing one
+                // a value that can be set but not read logs empty old data like a missing one
                 revert_entry.old_data = RegistryStore::QueryValue(node, prepared.revert_value.name, &current) ? data_text(current) : std::wstring();
                 ok = RegistryStore::SetValue(node, prepared.revert_value.name, prepared.revert_value.type, prepared.revert_value.data);
                 revert_entry.new_data = data_text(prepared.revert_value);
@@ -283,16 +274,6 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
             {
                 revert_entry.old_data = RegistryStore::QueryValue(node, prepared.value_name, &current) ? data_text(current) : std::wstring();
                 ok = RegistryStore::DeleteValue(node, prepared.value_name);
-            }
-            break;
-        }
-    case HistoryEntry::RevertKind::kDeleteKey:
-        {
-            RegistryNode node;
-            if (ResolvePathToNode(prepared.key_path, &node) && !node.subkey.empty())
-            {
-                ok = RegistryStore::DeleteKey(node);
-                revert_entry.old_data = LeafName(node);
             }
             break;
         }
@@ -438,14 +419,16 @@ bool MainWindow::Impl::EnsureSearchTabResultsLoaded(int search_index)
     task->sources = tab.sources;
     task->hwnd = hwnd_;
     tab.load_generation = task->payload->generation;
-    // a superseded load may never post, so no other tab may keep load_pending
-    for (SearchTab& other : search_tabs_)
-    {
-        other.load_pending = false;
-    }
     bool accepted = false;
-    search_tab_loader_.Submit(std::move(task), &accepted);
+    const std::unique_ptr<SearchTabLoadTask> displaced = search_tab_loader_.Submit(std::move(task), &accepted);
     tab.load_pending = accepted;
+    if (accepted && displaced)
+    {
+        if (SearchTab* other = SearchTabByLoadGeneration(displaced->payload->generation))
+        {
+            other->load_pending = false;
+        }
+    }
     return false;
 }
 
@@ -457,7 +440,24 @@ MainWindow::Impl::SearchTab* MainWindow::Impl::SearchTabByLoadGeneration(uint64_
 
 void MainWindow::Impl::ApplySearchTabLoad(std::unique_ptr<SearchTabLoadPayload> owned)
 {
-    SearchTab* found = owned ? SearchTabByLoadGeneration(owned->generation) : nullptr;
+    if (!owned)
+    {
+        return;
+    }
+    // loads run in submit order, an older load still pending was superseded before its post went through
+    const int current = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
+    for (size_t i = 0; i < search_tabs_.size(); ++i)
+    {
+        if (search_tabs_[i].load_pending && search_tabs_[i].load_generation < owned->generation)
+        {
+            search_tabs_[i].load_pending = false;
+            if (static_cast<int>(i) == current)
+            {
+                EnsureSearchTabResultsLoaded(current);
+            }
+        }
+    }
+    SearchTab* found = SearchTabByLoadGeneration(owned->generation);
     if (!found)
     {
         return;
@@ -1035,7 +1035,7 @@ void MainWindow::Impl::RefreshValueListComments()
 bool MainWindow::Impl::ApplyValueComments(std::vector<ListRow>* rows) const
 {
     const std::wstring path = CommentKeyPath(*browse_.current_node());
-    // without key comments key rows skip the lookup, it builds five strings per row
+    // the lookup builds five strings per row
     const bool key_rules = value_comments_.HasKeyRules() || default_comments_.HasKeyRules();
     bool changed = false;
     for (auto& row : *rows)

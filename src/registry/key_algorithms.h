@@ -373,9 +373,9 @@ bool QueryValue(const Key& key, const std::wstring& value_name, RegistryValue* o
     const LONG status = ReadValue(key, value_name, &type, &data);
     if (status != ERROR_SUCCESS)
     {
-        if (missing)
+        if (missing && status == ERROR_FILE_NOT_FOUND)
         {
-            *missing = status == ERROR_FILE_NOT_FOUND;
+            *missing = true;
         }
         return false;
     }

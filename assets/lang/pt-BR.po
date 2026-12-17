@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 16:54+0100\n"
-"PO-Revision-Date: 2026-12-17 16:55+0100\n"
+"POT-Creation-Date: 2026-12-17 17:45+0100\n"
+"PO-Revision-Date: 2026-12-17 17:50+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: pt-BR\n"
@@ -997,11 +997,6 @@ msgstr "&Limpar histórico"
 #: frame/commands/context_menus.cpp
 msgid "Failed to open history target."
 msgstr "Falha ao abrir o destino do histórico."
-
-#: frame/commands/context_menus.cpp frame/views/value_loading.cpp
-#: frame/window/menu_bar.cpp search/compare.cpp
-msgid "(Missing)"
-msgstr "(Ausente)"
 
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
@@ -2113,10 +2108,6 @@ msgid "Revert"
 msgstr "Reverter"
 
 #: frame/views/history_workspace.cpp
-msgid "Revert Key Creation"
-msgstr "Reverter criação de chave"
-
-#: frame/views/history_workspace.cpp
 msgid "Failed to revert history entry."
 msgstr "Falha ao reverter a entrada do histórico."
 
@@ -2305,6 +2296,10 @@ msgstr ""
 #: frame/views/value_loading.cpp frame/window/menu_bar.cpp
 msgid "Trace"
 msgstr "Trace"
+
+#: frame/views/value_loading.cpp frame/window/menu_bar.cpp search/compare.cpp
+msgid "(Missing)"
+msgstr "(Ausente)"
 
 #: frame/views/value_loading.cpp
 msgid "Link"
@@ -4342,6 +4337,10 @@ msgid "Hex"
 msgstr ""
 
 #: win32ui/theme/preset_editor.cpp
+msgid " Copy"
+msgstr " cópia"
+
+#: win32ui/theme/preset_editor.cpp
 msgid "New Preset"
 msgstr "Nova predefinição"
 
@@ -4964,6 +4963,9 @@ msgstr "Limitar resultados a"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Procurar chave"
+
+#~ msgid "Revert Key Creation"
+#~ msgstr "Reverter criação de chave"
 
 #~ msgid "Comments"
 #~ msgstr "Comentários"

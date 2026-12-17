@@ -545,12 +545,20 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             }
             const RegistrySession* session = session_.get();
             const RegistryTree* tree = &browse_.tree();
-            // a blank starting key replaces below the selection, the one shown when the dialog opened
-            if (ShowReplaceDialog(hwnd_, &options) && EnsureSameTarget(session, tree, options.start_key.empty() && selected ? &*selected : nullptr))
+            if (!ShowReplaceDialog(hwnd_, &options))
             {
-                workspace::DialogFields store(&state, true);
-                ReplaceDialogFields(store, &options);
-                ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
+                return true;
+            }
+            const RegistryNode* scope = options.start_key.empty() && selected ? &*selected : nullptr;
+            if (!EnsureSameTarget(session, tree, scope))
+            {
+                return true;
+            }
+            workspace::DialogFields store(&state, true);
+            ReplaceDialogFields(store, &options);
+            ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
+            if (EnsureSameTarget(session, tree, scope))
+            {
                 StartReplace(options);
             }
             return true;
@@ -579,6 +587,11 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             if (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kGroup)
             {
                 session->undo.CompletePartial(std::move(*operation), replayed, redo, left_both_names);
+            }
+            // without an after-image nothing could redo it, its volatile keys stay for another Undo
+            else if (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kReplaceKey && !operation->hive_after)
+            {
+                session->undo.Push(std::move(*operation));
             }
             else if (!left_both_names && redo == moved)
             {

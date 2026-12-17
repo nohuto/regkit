@@ -416,8 +416,9 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
             }
             const RegistrySession* session = session_.get();
             const RegistryTree* tree = &browse_.tree();
+            const RegistryNode selected = *browse_.current_node();
             if (ui::PromptKeyChoice(hwnd_, util::Tr(L"Unload this key and all of its subkeys?"), subkey, util::Tr(L"Unload Hive"), util::Tr(L"Unload"), L"", util::Tr(L"Cancel")) != IDYES ||
-                !EnsureSameTarget(session, tree, nullptr))
+                !EnsureSameTarget(session, tree, &selected))
             {
                 return true;
             }

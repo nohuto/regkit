@@ -297,7 +297,7 @@ std::vector<HKEY> g_roots;
 
 bool DeleteSubtree(const OfflineKey& parent, const std::wstring& name)
 {
-    // close child handle before deleting its now empty key
+    // close child handle before deleting its key
     {
         const OfflineKey child(&parent.api(), parent.get(), name);
         if (!child)

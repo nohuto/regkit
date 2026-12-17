@@ -393,8 +393,7 @@ void MainWindow::Impl::BuildMenus()
     append_menu(favorites_menu, MF_STRING, cmd::kFavoritesImport, util::Tr(L"&Import Favorites..."));
     append_menu(favorites_menu, MF_STRING, cmd::kFavoritesImportRegEdit, util::Tr(L"I&mport RegEdit Favorites"));
     append_menu(favorites_menu, MF_STRING, cmd::kFavoritesExport, util::Tr(L"&Export Favorites..."));
-    regedit_favorites_.clear();
-    favorites_menu_ = AppendSubmenu(menu, favorites_menu, util::Tr(L"F&avorites")) ? favorites_menu : nullptr;
+    HMENU favorites = AppendSubmenu(menu, favorites_menu, util::Tr(L"F&avorites")) ? favorites_menu : nullptr;
     AppendSubmenu(menu, options_menu, util::Tr(L"&Options"));
 
     HMENU tools_menu = CreatePopupMenu();
@@ -431,16 +430,16 @@ void MainWindow::Impl::BuildMenus()
     append_menu(trace_menu, MF_STRING, cmd::kTraceGuide, util::Tr(L"&Guide"));
 
     HMENU default_menu = CreatePopupMenu();
-    // each group is filled before it is attached, a failed attach destroys it
+    // a failed attach destroys the group
     for (size_t i = 0; i < bundled_defaults_.size();)
     {
         const std::wstring& group = bundled_defaults_[i].group;
         HMENU bundled_menu = CreatePopupMenu();
         for (; i < bundled_defaults_.size() && bundled_defaults_[i].group == group; ++i)
         {
-            append_menu(bundled_menu, MF_STRING, cmd::kDefaultBundledBase + static_cast<int>(i), MenuName(bundled_defaults_[i].label).c_str());
+            append_menu(bundled_menu, MF_STRING, cmd::kDefaultBundledBase + static_cast<int>(i), win32ui::MenuName(bundled_defaults_[i].label).c_str());
         }
-        AppendSubmenu(default_menu, bundled_menu, MenuName(group).c_str());
+        AppendSubmenu(default_menu, bundled_menu, win32ui::MenuName(group).c_str());
     }
     separator(default_menu);
     append_menu(default_menu, MF_STRING, cmd::kDefaultLoadCustom, util::Tr(L"&Open Default File..."));
@@ -489,10 +488,19 @@ void MainWindow::Impl::BuildMenus()
         }
         ApplySimpleMode(menu);
     }
-    trace_menu_ = win32ui::MenuContains(menu, trace_menu) ? trace_menu : nullptr;
-    default_menu_ = win32ui::MenuContains(menu, default_menu) ? default_menu : nullptr;
+    HMENU trace = win32ui::MenuContains(menu, trace_menu) ? trace_menu : nullptr;
+    HMENU defaults = win32ui::MenuContains(menu, default_menu) ? default_menu : nullptr;
 
     menu_bar_.Attach(hwnd_, menu);
+    // a failed attach destroys the new bar and keeps the old one with its popups
+    if (GetMenu(hwnd_) != menu)
+    {
+        return;
+    }
+    regedit_favorites_.clear();
+    favorites_menu_ = favorites;
+    trace_menu_ = trace;
+    default_menu_ = defaults;
     menu_bar_.ApplyTheme();
 }
 

@@ -342,6 +342,7 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
             result.second_key_path = second_key ? second_path : std::wstring();
             result.first_text = first_key ? util::Tr(L"Present") : util::Tr(L"(Missing)");
             result.second_text = second_key ? util::Tr(L"Present") : util::Tr(L"(Missing)");
+            result.first_missing = !first_key;
             results.push_back(std::move(result));
             continue;
         }
@@ -393,6 +394,7 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
             result.value_name = left ? left->name : right->name;
             result.first_text = EntryText(left);
             result.second_text = EntryText(right);
+            result.first_missing = !left;
             results.push_back(std::move(result));
         }
     }
@@ -404,7 +406,7 @@ std::wstring SerializeRows(const std::vector<Row>& rows)
     std::wstring content;
     for (const Row& row : rows)
     {
-        record_fields::AppendRecord(&content, {row.key_path, row.first_key_path, row.second_key_path, row.value_name, row.first_text, row.second_text, row.is_key ? L"1" : L"0", row.matches ? L"1" : L"0"});
+        record_fields::AppendRecord(&content, {row.key_path, row.first_key_path, row.second_key_path, row.value_name, row.first_text, row.second_text, row.is_key ? L"1" : L"0", row.matches ? L"1" : L"0", row.first_missing ? L"1" : L"0"});
     }
     return content;
 }
@@ -425,7 +427,7 @@ bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring
             continue;
         }
         auto fields = record_fields::DecodeRecord(line);
-        if (fields.size() != 8)
+        if (fields.size() != 9)
         {
             if (error)
             {
@@ -442,6 +444,7 @@ bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring
         row.second_text = std::move(fields[5]);
         row.is_key = fields[6] == L"1";
         row.matches = fields[7] == L"1";
+        row.first_missing = fields[8] == L"1";
         parsed.push_back(std::move(row));
     }
     *rows = std::move(parsed);

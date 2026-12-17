@@ -79,7 +79,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
         }
     };
     hooks.apply = [](void* context, const std::vector<ThemePreset>& presets, const std::wstring& active_name) {
-        static_cast<MainWindow::Impl*>(context)->UpdateThemePresets(presets, active_name, true);
+        return static_cast<MainWindow::Impl*>(context)->UpdateThemePresets(presets, active_name);
     };
     hooks.context = this;
     ui::ReportUnlessCancelled(hwnd_, win32ui::ShowThemePresetEditor(hwnd_, theme_presets_, settings_.theme_preset, &hooks));

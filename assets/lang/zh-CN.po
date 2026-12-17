@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 16:54+0100\n"
-"PO-Revision-Date: 2026-12-17 16:55+0100\n"
+"POT-Creation-Date: 2026-12-17 17:45+0100\n"
+"PO-Revision-Date: 2026-12-17 17:50+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: zh-CN\n"
@@ -997,11 +997,6 @@ msgstr "清除历史记录(&H)"
 #: frame/commands/context_menus.cpp
 msgid "Failed to open history target."
 msgstr "无法打开历史记录的目标。"
-
-#: frame/commands/context_menus.cpp frame/views/value_loading.cpp
-#: frame/window/menu_bar.cpp search/compare.cpp
-msgid "(Missing)"
-msgstr "(缺失)"
 
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
@@ -2113,10 +2108,6 @@ msgid "Revert"
 msgstr "撤消更改"
 
 #: frame/views/history_workspace.cpp
-msgid "Revert Key Creation"
-msgstr "撤消项创建"
-
-#: frame/views/history_workspace.cpp
 msgid "Failed to revert history entry."
 msgstr "无法撤消历史记录条目的更改。"
 
@@ -2305,6 +2296,10 @@ msgstr ""
 #: frame/views/value_loading.cpp frame/window/menu_bar.cpp
 msgid "Trace"
 msgstr "Trace"
+
+#: frame/views/value_loading.cpp frame/window/menu_bar.cpp search/compare.cpp
+msgid "(Missing)"
+msgstr "(缺失)"
 
 #: frame/views/value_loading.cpp
 msgid "Link"
@@ -4342,6 +4337,10 @@ msgid "Hex"
 msgstr ""
 
 #: win32ui/theme/preset_editor.cpp
+msgid " Copy"
+msgstr " 副本"
+
+#: win32ui/theme/preset_editor.cpp
 msgid "New Preset"
 msgstr "新建预设"
 
@@ -4964,6 +4963,9 @@ msgstr "结果数量上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "浏览项"
+
+#~ msgid "Revert Key Creation"
+#~ msgstr "撤消项创建"
 
 #~ msgid "Comments"
 #~ msgstr "注释"

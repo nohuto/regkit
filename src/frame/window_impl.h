@@ -225,8 +225,8 @@ class MainWindow::Impl
     void ApplyThemeToChildren();
     void ApplySystemTheme();
     void LoadThemePresets();
-    void SaveThemePresets();
-    void UpdateThemePresets(const std::vector<ThemePreset>& presets, const std::wstring& active_name, bool apply_now);
+    bool SaveThemePresets(const std::vector<ThemePreset>& presets);
+    bool UpdateThemePresets(const std::vector<ThemePreset>& presets, const std::wstring& active_name);
     bool ApplyThemePresetByName(const std::wstring& name, bool persist);
     void ShowThemePresetsDialog();
     void ApplyAlwaysOnTop();

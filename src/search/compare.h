@@ -26,6 +26,7 @@ struct Row
     std::wstring second_text;
     bool is_key = false;
     bool matches = false;
+    bool first_missing = false;
 };
 
 using Value = RegistryValue;

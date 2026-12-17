@@ -22,7 +22,7 @@ LONG SaveKeyToHive(HKEY root, const std::wstring& subkey, REGSAM view, const std
 LONG RestoreKeyFromHive(HKEY root, const std::wstring& subkey, REGSAM view, const std::wstring& path);
 // hive copy in a temp file that goes away with its handle, restored by the kernel in one step
 LONG SaveKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, win32ui::UniqueFile* file);
-// an empty native_name receives the kernel name of the key restored into, a recorded one must match it
+// native_name receives the kernel name of the key restored into, a recorded one must match it, a hive remounted at that name passes
 LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE file, std::wstring* native_name);
 std::wstring HiveTransferError(LONG status, const std::wstring& path);
 

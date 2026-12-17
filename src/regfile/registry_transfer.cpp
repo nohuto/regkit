@@ -26,7 +26,6 @@ namespace regkit
 namespace
 {
 
-// a link at the path itself is refused, never followed
 LONG OpenKeyItself(HKEY root, const std::wstring& subkey, REGSAM access, win32ui::UniqueHKey* key)
 {
     const LONG status = util::OpenRegistryPath(root, subkey, access | KEY_QUERY_VALUE, true, key);
@@ -312,14 +311,11 @@ LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE f
     }
     // ancestors are followed on open, a link put above the key leads elsewhere
     const std::wstring name = util::QueryKeyName(handle.get());
-    if (native_name->empty())
-    {
-        *native_name = name;
-    }
-    else if (!util::EqualsInsensitive(name, *native_name))
+    if (name.empty() || (!native_name->empty() && !util::EqualsInsensitive(name, *native_name)))
     {
         return ERROR_NOT_SUPPORTED;
     }
+    *native_name = name;
     return util::RestoreKeyFromFile(handle.get(), file, REG_FORCE_RESTORE);
 }
 

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 16:54+0100\n"
+"POT-Creation-Date: 2026-12-17 17:45+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -990,11 +990,6 @@ msgstr ""
 
 #: frame/commands/context_menus.cpp
 msgid "Failed to open history target."
-msgstr ""
-
-#: frame/commands/context_menus.cpp frame/views/value_loading.cpp
-#: frame/window/menu_bar.cpp search/compare.cpp
-msgid "(Missing)"
 msgstr ""
 
 #: frame/commands/context_menus.cpp
@@ -2096,10 +2091,6 @@ msgid "Revert"
 msgstr ""
 
 #: frame/views/history_workspace.cpp
-msgid "Revert Key Creation"
-msgstr ""
-
-#: frame/views/history_workspace.cpp
 msgid "Failed to revert history entry."
 msgstr ""
 
@@ -2281,6 +2272,10 @@ msgstr ""
 
 #: frame/views/value_loading.cpp frame/window/menu_bar.cpp
 msgid "Trace"
+msgstr ""
+
+#: frame/views/value_loading.cpp frame/window/menu_bar.cpp search/compare.cpp
+msgid "(Missing)"
 msgstr ""
 
 #: frame/views/value_loading.cpp
@@ -4305,6 +4300,10 @@ msgstr ""
 
 #: win32ui/theme/preset_editor.cpp
 msgid "Hex"
+msgstr ""
+
+#: win32ui/theme/preset_editor.cpp
+msgid " Copy"
 msgstr ""
 
 #: win32ui/theme/preset_editor.cpp

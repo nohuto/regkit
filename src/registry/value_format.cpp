@@ -156,7 +156,7 @@ bool IsTrustedResourcePath(const wchar_t* full)
                 list.push_back(std::move(root));
             }
         }
-        if (std::wstring native; win32ui::ReadRegistryString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion", L"ProgramW6432Dir", &native, RRF_SUBKEY_WOW6464KEY) == ERROR_SUCCESS)
+        if (std::wstring native; win32ui::ReadRegistryString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion", L"ProgramW6432Dir", &native) == ERROR_SUCCESS)
         {
             list.push_back(std::move(native));
         }

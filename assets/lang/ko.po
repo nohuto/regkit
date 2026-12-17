@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 16:54+0100\n"
-"PO-Revision-Date: 2026-12-17 16:55+0100\n"
+"POT-Creation-Date: 2026-12-17 17:45+0100\n"
+"PO-Revision-Date: 2026-12-17 17:50+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: ko\n"
@@ -997,11 +997,6 @@ msgstr "기록 지우기(&H)"
 #: frame/commands/context_menus.cpp
 msgid "Failed to open history target."
 msgstr "기록 대상을 열지 못했습니다."
-
-#: frame/commands/context_menus.cpp frame/views/value_loading.cpp
-#: frame/window/menu_bar.cpp search/compare.cpp
-msgid "(Missing)"
-msgstr "(누락)"
 
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
@@ -2113,10 +2108,6 @@ msgid "Revert"
 msgstr "변경 내용 되돌리기"
 
 #: frame/views/history_workspace.cpp
-msgid "Revert Key Creation"
-msgstr "키 만들기 실행 취소"
-
-#: frame/views/history_workspace.cpp
 msgid "Failed to revert history entry."
 msgstr "기록 항목을 되돌리지 못했습니다."
 
@@ -2305,6 +2296,10 @@ msgstr ""
 #: frame/views/value_loading.cpp frame/window/menu_bar.cpp
 msgid "Trace"
 msgstr "Trace"
+
+#: frame/views/value_loading.cpp frame/window/menu_bar.cpp search/compare.cpp
+msgid "(Missing)"
+msgstr "(누락)"
 
 #: frame/views/value_loading.cpp
 msgid "Link"
@@ -4342,6 +4337,10 @@ msgid "Hex"
 msgstr ""
 
 #: win32ui/theme/preset_editor.cpp
+msgid " Copy"
+msgstr " 복사본"
+
+#: win32ui/theme/preset_editor.cpp
 msgid "New Preset"
 msgstr "새 프리셋"
 
@@ -4964,6 +4963,9 @@ msgstr "결과 수 제한"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "키 찾아보기"
+
+#~ msgid "Revert Key Creation"
+#~ msgstr "키 만들기 실행 취소"
 
 #~ msgid "Comments"
 #~ msgstr "메모"
