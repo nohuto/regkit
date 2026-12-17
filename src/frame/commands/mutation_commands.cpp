@@ -56,12 +56,7 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id)
             const RegistrySession* session = session_.get();
             const RegistryTree* tree = &browse_.tree();
             editors::SymbolicLinkResult link;
-            if (!editors::PromptSymbolicLink(
-                    hwnd_,
-                    MakeUniqueKeyName(node, L"New Link").value_or(L"New Link"),
-                    [](HWND owner, std::wstring* selected) { return ShowBrowseKeyDialog(owner, selected); },
-                    &link
-                ))
+            if (!editors::PromptSymbolicLink(hwnd_, MakeUniqueKeyName(node, L"New Link").value_or(L"New Link"), &link))
             {
                 return true;
             }

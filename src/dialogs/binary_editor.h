@@ -12,6 +12,23 @@
 namespace regkit::editors
 {
 
+struct BinaryGroupState
+{
+    int edit_id;
+    int preview_id;
+    int byte_id;
+    int qword_id;
+    int ansi_id;
+    int unicode_id;
+    int count_id = 0;
+    int group_bytes = 1;
+    bool unicode = false;
+
+    void CheckDefaults(HWND dialog) const;
+    void UpdatePreview(HWND dialog) const;
+    void SelectMode(HWND dialog, int id);
+};
+
 struct BinaryRequest
 {
     std::wstring value_name;

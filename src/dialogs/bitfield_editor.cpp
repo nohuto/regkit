@@ -550,26 +550,10 @@ void EditRowField(HWND dialog, Editor* editor, unsigned bit)
     {
         field.bits.push_back(bit);
     }
-    if (!EditBitfieldField(dialog, definition, index, &field))
+    if (!EditBitfieldField(dialog, &definition, index, std::move(field)))
     {
         return;
     }
-    Definition draft = definition;
-    if (index >= 0)
-    {
-        draft.fields[static_cast<size_t>(index)] = std::move(field);
-    }
-    else
-    {
-        draft.fields.push_back(std::move(field));
-    }
-    std::wstring error;
-    if (!bitfield::Validate(&draft, &error))
-    {
-        ui::ShowError(dialog, error);
-        return;
-    }
-    definition = std::move(draft);
     FillList(dialog, editor);
     SelectRow(dialog, *editor, bit);
 }
@@ -583,7 +567,6 @@ void RemoveRowField(HWND dialog, Editor* editor, unsigned bit)
         return;
     }
     definition.fields.erase(definition.fields.begin() + index);
-    bitfield::BuildLookup(&definition);
     FillList(dialog, editor);
     SelectRow(dialog, *editor, bit);
 }
@@ -728,7 +711,6 @@ void HandleItemChanged(HWND dialog, Editor* editor, const NMLISTVIEW* info)
 void PopulateChoices(HWND dialog, Editor* editor)
 {
     Definition none;
-    none.owner.fill(-1);
     none.bit_width = editor->width;
     editor->choices.push_back(std::move(none));
     for (Definition& definition : bitfield::Matching(editor->key_path, editor->value_name))
@@ -861,7 +843,10 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     case IDOK:
         if (!editor->read_only)
         {
-            WriteWindow(editor);
+            if (editor->binary_mode)
+            {
+                WriteWindow(editor);
+            }
             editor->accepted = true;
             win32ui::EndDialogWindow(dialog, IDOK);
         }
@@ -902,8 +887,6 @@ bool EditBitfield(HWND owner, const BitfieldRequest& request, BitfieldResult* re
         }
         editor.width = request.bit_count;
         editor.value = request.value & bitfield::WidthMask(editor.width);
-        editor.bytes.resize(editor.width / 8);
-        WriteWindow(&editor);
     }
 
     const INT_PTR outcome = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_BITFIELD), DialogProc, reinterpret_cast<LPARAM>(&editor));

@@ -6,10 +6,9 @@
 #include "dialogs/bitfield_editor.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
+#include "resource.h"
 #include "ui/dialog_layout.h"
 #include "ui/feedback.h"
-
-#include "resource.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
@@ -23,6 +22,49 @@
 namespace regkit::editors
 {
 
+void BinaryGroupState::CheckDefaults(HWND dialog) const
+{
+    CheckRadioButton(dialog, byte_id, qword_id, byte_id);
+    CheckRadioButton(dialog, ansi_id, unicode_id, ansi_id);
+}
+
+void BinaryGroupState::UpdatePreview(HWND dialog) const
+{
+    std::vector<BYTE> bytes;
+    const bool valid = win32ui::ParseHexBytes(win32ui::DialogItemText(dialog, edit_id), &bytes);
+    const std::wstring preview = valid ? win32ui::HexDump(bytes, group_bytes, unicode) : util::Tr(L"Invalid hex input.");
+    SetDlgItemTextW(dialog, preview_id, preview.c_str());
+    if (count_id)
+    {
+        SetDlgItemTextW(dialog, count_id, valid ? value_format::ByteCount(bytes.size()).c_str() : util::Tr(L"Invalid"));
+    }
+}
+
+void BinaryGroupState::SelectMode(HWND dialog, int id)
+{
+    if (id == ansi_id || id == unicode_id)
+    {
+        if (unicode == (id == unicode_id))
+        {
+            return;
+        }
+        unicode = id == unicode_id;
+        CheckRadioButton(dialog, ansi_id, unicode_id, id);
+    }
+    else
+    {
+        // consecutive format ids double the group width
+        const int width = 1 << (id - byte_id);
+        if (width == group_bytes)
+        {
+            return;
+        }
+        group_bytes = width;
+        CheckRadioButton(dialog, byte_id, qword_id, id);
+    }
+    UpdatePreview(dialog);
+}
+
 namespace
 {
 
@@ -30,47 +72,10 @@ struct State
 {
     const BinaryRequest* request = nullptr;
     BinaryResult value;
-    std::wstring text;
-    int group_bytes = 1;
-    bool unicode = false;
+    BinaryGroupState binary{IDC_EDIT, IDC_BINARY_PREVIEW, IDC_FORMAT_BYTE, IDC_FORMAT_QWORD, IDC_TEXT_ANSI, IDC_TEXT_UNICODE, IDC_VALUE_BYTES};
     bool accepted = false;
     win32ui::UniqueFont mono_font;
 };
-
-void SelectGroup(HWND dialog, int selected)
-{
-    constexpr int controls[] = {IDC_FORMAT_BYTE, IDC_FORMAT_WORD, IDC_FORMAT_DWORD, IDC_FORMAT_QWORD};
-    for (const int id : controls)
-    {
-        CheckDlgButton(dialog, id, id == selected ? BST_CHECKED : BST_UNCHECKED);
-    }
-}
-
-void SelectTextMode(HWND dialog, int selected)
-{
-    CheckDlgButton(dialog, IDC_TEXT_ANSI, selected == IDC_TEXT_ANSI ? BST_CHECKED : BST_UNCHECKED);
-    CheckDlgButton(dialog, IDC_TEXT_UNICODE, selected == IDC_TEXT_UNICODE ? BST_CHECKED : BST_UNCHECKED);
-}
-
-void UpdatePreview(HWND dialog, State* state)
-{
-    if (!state)
-    {
-        return;
-    }
-    state->text = win32ui::DialogItemText(dialog, IDC_EDIT);
-    std::vector<BYTE> bytes;
-    if (!win32ui::ParseHexBytes(state->text, &bytes))
-    {
-        SetDlgItemTextW(dialog, IDC_BINARY_PREVIEW, util::Tr(L"Invalid hex input."));
-        SetDlgItemTextW(dialog, IDC_VALUE_BYTES, util::Tr(L"Invalid"));
-        return;
-    }
-    // grouping and text mode affect preview only
-    const std::wstring preview = win32ui::HexDump(bytes, state->group_bytes, state->unicode);
-    SetDlgItemTextW(dialog, IDC_BINARY_PREVIEW, preview.c_str());
-    SetDlgItemTextW(dialog, IDC_VALUE_BYTES, value_format::ByteCount(bytes.size()).c_str());
-}
 
 void ConfigureIdentity(HWND dialog, const BinaryRequest& request)
 {
@@ -95,12 +100,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     if (message == WM_INITDIALOG)
     {
         state = reinterpret_cast<State*>(lparam);
-        state->text = win32ui::HexByteLines(state->request->data);
+        const std::wstring text = win32ui::HexByteLines(state->request->data);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
-        SetDlgItemTextW(dialog, IDC_EDIT, state->text.c_str());
+        SetDlgItemTextW(dialog, IDC_EDIT, text.c_str());
         ConfigureIdentity(dialog, *state->request);
-        SelectGroup(dialog, IDC_FORMAT_BYTE);
-        SelectTextMode(dialog, IDC_TEXT_ANSI);
+        state->binary.CheckDefaults(dialog);
         if (state->request->read_only)
         {
             SendDlgItemMessageW(dialog, IDC_EDIT, EM_SETREADONLY, TRUE, 0);
@@ -130,7 +134,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
                                                   {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                               });
-        UpdatePreview(dialog, state);
+        state->binary.UpdatePreview(dialog);
         return TRUE;
     }
     if (message != WM_COMMAND || !state)
@@ -140,7 +144,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     const int id = LOWORD(wparam);
     if (id == IDC_EDIT && HIWORD(wparam) == EN_CHANGE)
     {
-        UpdatePreview(dialog, state);
+        state->binary.UpdatePreview(dialog);
         return TRUE;
     }
     switch (id)
@@ -165,33 +169,16 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
                 return TRUE;
             }
             SetDlgItemTextW(dialog, IDC_EDIT, win32ui::HexByteLines(result.data).c_str());
-            UpdatePreview(dialog, state);
+            state->binary.UpdatePreview(dialog);
             return TRUE;
         }
     case IDC_FORMAT_BYTE:
     case IDC_FORMAT_WORD:
     case IDC_FORMAT_DWORD:
     case IDC_FORMAT_QWORD:
-        {
-            const int group = id == IDC_FORMAT_BYTE ? 1 : id == IDC_FORMAT_WORD ? 2
-                                                      : id == IDC_FORMAT_DWORD  ? 4
-                                                                                : 8;
-            if (group != state->group_bytes)
-            {
-                state->group_bytes = group;
-                SelectGroup(dialog, id);
-                UpdatePreview(dialog, state);
-            }
-            return TRUE;
-        }
     case IDC_TEXT_ANSI:
     case IDC_TEXT_UNICODE:
-        if ((id == IDC_TEXT_UNICODE) != state->unicode)
-        {
-            state->unicode = id == IDC_TEXT_UNICODE;
-            SelectTextMode(dialog, id);
-            UpdatePreview(dialog, state);
-        }
+        state->binary.SelectMode(dialog, id);
         return TRUE;
     case IDOK:
         {
@@ -203,7 +190,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
                 SetFocus(GetDlgItem(dialog, IDC_EDIT));
                 return TRUE;
             }
-            state->text = std::move(text);
             state->value.data = std::move(parsed);
             state->accepted = true;
             win32ui::EndDialogWindow(dialog, IDOK);

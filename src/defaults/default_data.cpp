@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "defaults/default_data.h"
+
 #include "win32/text_transform.h"
 
 #include <mutex>

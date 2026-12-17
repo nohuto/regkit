@@ -3,25 +3,27 @@
 
 #include "dialogs/trace_dialog.h"
 
-#include <win32ui/dialog/dialog_window.h>
-#include <win32ui/system/worker.h>
-#include <win32ui/tree_view/tree_view.h>
-
-#include <algorithm>
-#include <cwchar>
-#include <memory>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
-#include <commctrl.h>
-#include <windowsx.h>
-
 #include "registry/registry_path.h"
 #include "resource.h"
 #include "ui/feedback.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
+
+#include <win32ui/dialog/dialog_window.h>
+#include <win32ui/system/worker.h>
+#include <win32ui/tree_view/tree_view.h>
+
+#include <commctrl.h>
+#include <cwchar>
+#include <windowsx.h>
+
+#include <algorithm>
+#include <deque>
+#include <memory>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 #ifndef NMTVITEMCHANGE
 typedef struct tagNMTVITEMCHANGE
@@ -78,21 +80,30 @@ struct TraceDialogState
     std::unordered_set<std::wstring> key_entries;
     std::unordered_map<std::wstring, std::unordered_map<std::wstring, std::wstring>> values_by_key;
     std::unordered_map<std::wstring, std::unordered_set<std::wstring>> values_loaded;
-    std::vector<std::unique_ptr<TraceNodeData>> node_storage;
+    std::deque<TraceNodeData> node_storage;
     std::vector<KeyValueDialogEntry> pending_entries;
     size_t key_count = 0;
     size_t value_count = 0;
 };
 
-TraceNodeData* StoreNodeData(TraceDialogState* state, bool is_value, const std::wstring& key_path, const std::wstring& value_name)
+HTREEITEM InsertNode(TraceDialogState* state, HTREEITEM parent, wchar_t* label, TraceNodeData data)
 {
-    auto node = std::make_unique<TraceNodeData>();
-    node->is_value = is_value;
-    node->key_path = key_path;
-    node->value_name = value_name;
-    TraceNodeData* raw = node.get();
-    state->node_storage.push_back(std::move(node));
-    return raw;
+    auto& node = state->node_storage.emplace_back(std::move(data));
+    TVINSERTSTRUCTW insert = {};
+    insert.hParent = parent;
+    insert.hInsertAfter = TVI_LAST;
+    insert.item.mask = TVIF_TEXT | TVIF_PARAM;
+    insert.item.pszText = label;
+    insert.item.lParam = reinterpret_cast<LPARAM>(&node);
+    HTREEITEM item = TreeView_InsertItem(state->tree, &insert);
+    if (parent != TVI_ROOT && TreeView_GetCheckState(state->tree, parent) != FALSE)
+    {
+        const bool prior = state->updating_checks;
+        state->updating_checks = true;
+        TreeView_SetCheckState(state->tree, item, TRUE);
+        state->updating_checks = prior;
+    }
+    return item;
 }
 
 void UpdateStatus(TraceDialogState* state)
@@ -115,14 +126,9 @@ void UpdateStatus(TraceDialogState* state)
     SetWindowTextW(state->status, text.c_str());
 }
 
-HTREEITEM EnsureKeyNode(HWND tree, TraceDialogState* state, const std::wstring& key_path, const std::wstring& display_path)
+HTREEITEM EnsureKeyNode(TraceDialogState* state, const std::wstring& key_path, const std::wstring& display_path)
 {
-    if (!state || !tree || key_path.empty())
-    {
-        return nullptr;
-    }
-    std::wstring tree_path = display_path.empty() ? key_path : display_path;
-    std::vector<std::wstring> tree_parts = registry_path::Split(tree_path);
+    std::vector<std::wstring> tree_parts = registry_path::Split(display_path.empty() ? key_path : display_path);
     if (tree_parts.empty())
     {
         return nullptr;
@@ -180,55 +186,22 @@ HTREEITEM EnsureKeyNode(HWND tree, TraceDialogState* state, const std::wstring& 
         }
 
         std::wstring node_key_path = (i + 1 == tree_parts.size()) ? key_path : key_prefix_for_index(i);
-        TraceNodeData* data = StoreNodeData(state, false, node_key_path, L"");
-        TVINSERTSTRUCTW insert = {};
-        insert.hParent = parent;
-        insert.hInsertAfter = TVI_LAST;
-        insert.item.mask = TVIF_TEXT | TVIF_PARAM;
-        insert.item.pszText = const_cast<wchar_t*>(tree_parts[i].c_str());
-        insert.item.lParam = reinterpret_cast<LPARAM>(data);
-        HTREEITEM item = TreeView_InsertItem(tree, &insert);
-        if (parent != TVI_ROOT && TreeView_GetCheckState(tree, parent) != FALSE)
-        {
-            bool prior = state->updating_checks;
-            state->updating_checks = true;
-            TreeView_SetCheckState(tree, item, TRUE);
-            state->updating_checks = prior;
-        }
+        HTREEITEM item = InsertNode(state, parent, tree_parts[i].data(), {false, std::move(node_key_path), {}});
         state->key_nodes.emplace(std::move(tree_lower), item);
         parent = item;
     }
     return parent == TVI_ROOT ? nullptr : parent;
 }
 
-HTREEITEM InsertValueNode(HWND tree, TraceDialogState* state, HTREEITEM key_item, const std::wstring& key_path, const std::wstring& value_name)
+void InsertValueNode(TraceDialogState* state, HTREEITEM key_item, const std::wstring& key_path, const std::wstring& value_name)
 {
-    if (!state || !tree || !key_item)
-    {
-        return nullptr;
-    }
     std::wstring display = value_name.empty() ? util::Tr(L"(Default)") : value_name;
-    TraceNodeData* data = StoreNodeData(state, true, key_path, value_name);
-    TVINSERTSTRUCTW insert = {};
-    insert.hParent = key_item;
-    insert.hInsertAfter = TVI_LAST;
-    insert.item.mask = TVIF_TEXT | TVIF_PARAM;
-    insert.item.pszText = const_cast<wchar_t*>(display.c_str());
-    insert.item.lParam = reinterpret_cast<LPARAM>(data);
-    HTREEITEM item = TreeView_InsertItem(tree, &insert);
-    if (TreeView_GetCheckState(tree, key_item) != FALSE)
-    {
-        bool prior = state->updating_checks;
-        state->updating_checks = true;
-        TreeView_SetCheckState(tree, item, TRUE);
-        state->updating_checks = prior;
-    }
-    return item;
+    InsertNode(state, key_item, display.data(), {true, key_path, value_name});
 }
 
-void EnsureValueNodes(HWND tree, TraceDialogState* state, HTREEITEM key_item, const std::wstring& key_path)
+void EnsureValueNodes(TraceDialogState* state, HTREEITEM key_item, const std::wstring& key_path)
 {
-    if (!state || !tree || !key_item || key_path.empty())
+    if (!state->tree || !key_item || key_path.empty())
     {
         return;
     }
@@ -243,19 +216,18 @@ void EnsureValueNodes(HWND tree, TraceDialogState* state, HTREEITEM key_item, co
     {
         if (loaded.insert(value_lower).second)
         {
-            InsertValueNode(tree, state, key_item, key_path, value_name);
+            InsertValueNode(state, key_item, key_path, value_name);
         }
     }
 }
 
-void AddEntry(HWND tree, TraceDialogState* state, const KeyValueDialogEntry& entry)
+void AddEntry(TraceDialogState* state, const KeyValueDialogEntry& entry)
 {
-    if (!state || !tree || entry.key_path.empty())
+    if (!state->tree || entry.key_path.empty())
     {
         return;
     }
-    std::wstring display_path = entry.display_path.empty() ? entry.key_path : entry.display_path;
-    HTREEITEM key_item = EnsureKeyNode(tree, state, entry.key_path, display_path);
+    HTREEITEM key_item = EnsureKeyNode(state, entry.key_path, entry.display_path);
     std::wstring key_lower = ToLower(entry.key_path);
     if (state->key_entries.insert(key_lower).second)
     {
@@ -270,9 +242,9 @@ void AddEntry(HWND tree, TraceDialogState* state, const KeyValueDialogEntry& ent
     if (values.emplace(value_lower, entry.value_name).second)
     {
         state->value_count++;
-        if (key_item && (TreeView_GetItemState(tree, key_item, TVIS_EXPANDED) & TVIS_EXPANDED) && state->values_loaded[key_lower].insert(value_lower).second)
+        if (key_item && (TreeView_GetItemState(state->tree, key_item, TVIS_EXPANDED) & TVIS_EXPANDED) && state->values_loaded[key_lower].insert(value_lower).second)
         {
-            InsertValueNode(tree, state, key_item, entry.key_path, entry.value_name);
+            InsertValueNode(state, key_item, entry.key_path, entry.value_name);
         }
     }
 }
@@ -283,30 +255,24 @@ TraceNodeData* GetNodeData(HWND tree, HTREEITEM item)
     return win32ui::TreeItemData(tree, item, &data) ? reinterpret_cast<TraceNodeData*>(data) : nullptr;
 }
 
-void AppendCheckedNodes(HWND tree, HTREEITEM item, trace::Selection* selection, std::unordered_set<std::wstring>* seen_keys)
+void AppendCheckedNodes(HWND tree, HTREEITEM item, trace::Selection* selection, std::unordered_set<std::wstring>& seen_keys)
 {
     while (item)
     {
         TraceNodeData* data = GetNodeData(tree, item);
         if (data && TreeView_GetCheckState(tree, item))
         {
+            const std::wstring key_lower = ToLower(data->key_path);
+            if (seen_keys.insert(key_lower).second)
+            {
+                selection->key_paths.push_back(data->key_path);
+            }
             if (data->is_value)
             {
-                std::wstring key_lower = ToLower(data->key_path);
-                std::wstring value_lower = ToLower(data->value_name);
-                selection->values_by_key[key_lower].insert(value_lower);
-                if (seen_keys && seen_keys->insert(key_lower).second)
-                {
-                    selection->key_paths.push_back(data->key_path);
-                }
+                selection->values_by_key[key_lower].insert(ToLower(data->value_name));
             }
             else
             {
-                std::wstring key_lower = ToLower(data->key_path);
-                if (seen_keys && seen_keys->insert(key_lower).second)
-                {
-                    selection->key_paths.push_back(data->key_path);
-                }
                 for (HTREEITEM child = TreeView_GetChild(tree, item); child;
                      child = TreeView_GetNextSibling(tree, child))
                 {
@@ -358,7 +324,7 @@ void ProcessPendingEntries(HWND hwnd, TraceDialogState* state)
     size_t processed = 0;
     while (state->pending_index < state->pending_entries.size())
     {
-        AddEntry(state->tree, state, state->pending_entries[state->pending_index]);
+        AddEntry(state, state->pending_entries[state->pending_index]);
         ++state->pending_index;
         ++processed;
         if (processed >= kBatchSize)
@@ -404,11 +370,7 @@ void AcceptSelection(HWND hwnd, TraceDialogState* state, bool select_all)
     selection.select_all = false;
     selection.recursive = recursive;
     std::unordered_set<std::wstring> seen_keys;
-    HTREEITEM root = TreeView_GetRoot(state->tree);
-    if (root)
-    {
-        AppendCheckedNodes(state->tree, root, &selection, &seen_keys);
-    }
+    AppendCheckedNodes(state->tree, TreeView_GetRoot(state->tree), &selection, seen_keys);
     if (selection.key_paths.empty() && selection.values_by_key.empty())
     {
         ui::ShowWarning(hwnd, util::Tr(L"Select at least one key or value."));
@@ -488,7 +450,7 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
                     TraceNodeData* data = GetNodeData(state->tree, info->itemNew.hItem);
                     if (data && !data->is_value)
                     {
-                        EnsureValueNodes(state->tree, state, info->itemNew.hItem, data->key_path);
+                        EnsureValueNodes(state, info->itemNew.hItem, data->key_path);
                     }
                 }
             }

@@ -3,11 +3,11 @@
 
 #include "dialogs/hive_dialog.h"
 
+#include "dialogs/query_prompts.h"
+#include "resource.h"
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
 #include "win32/translation.h"
-
-#include "resource.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/dialog_window.h>
@@ -28,11 +28,6 @@ struct State
     LoadHiveResult value;
     bool accepted = false;
 };
-
-bool ChooseFile(HWND owner, std::wstring* path)
-{
-    return ui::ReportUnlessCancelled(owner, win32ui::ChooseFileToOpen(owner, {.filters = ui::kHiveFileFilter}, path));
-}
 
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
 {
@@ -56,7 +51,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     if (id == IDC_LOAD_HIVE_BROWSE && HIWORD(wparam) == BN_CLICKED)
     {
         std::wstring path = win32ui::DialogItemText(dialog, IDC_LOAD_HIVE_PATH);
-        if (ChooseFile(dialog, &path))
+        if (ui::ReportUnlessCancelled(dialog, win32ui::ChooseFileToOpen(dialog, {.filters = ui::kHiveFileFilter}, &path)))
         {
             SetDlgItemTextW(dialog, IDC_LOAD_HIVE_PATH, path.c_str());
             if (win32ui::DialogItemText(dialog, IDC_LOAD_HIVE_NAME).empty())
@@ -121,28 +116,17 @@ bool ChooseHiveToLoad(HWND owner, LoadHiveResult* result)
 namespace
 {
 
-struct SymbolicLinkDialogState
-{
-    SymbolicLinkResult* result = nullptr;
-    const BrowseKeyCallback* browse = nullptr;
-};
-
 INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lparam)
 {
-    auto* dialog = reinterpret_cast<SymbolicLinkDialogState*>(GetWindowLongPtrW(dlg, DWLP_USER));
-    SymbolicLinkResult* state = dialog ? dialog->result : nullptr;
+    auto* state = reinterpret_cast<SymbolicLinkResult*>(GetWindowLongPtrW(dlg, DWLP_USER));
     switch (msg)
     {
     case WM_INITDIALOG:
         {
-            dialog = reinterpret_cast<SymbolicLinkDialogState*>(lparam);
-            state = dialog ? dialog->result : nullptr;
-            SetWindowLongPtrW(dlg, DWLP_USER, static_cast<LONG_PTR>(lparam));
-            if (state)
-            {
-                SetDlgItemTextW(dlg, IDC_SYMLINK_NAME, state->name.c_str());
-                SetDlgItemTextW(dlg, IDC_SYMLINK_TARGET, state->target.c_str());
-            }
+            state = reinterpret_cast<SymbolicLinkResult*>(lparam);
+            SetWindowLongPtrW(dlg, DWLP_USER, lparam);
+            SetDlgItemTextW(dlg, IDC_SYMLINK_NAME, state->name.c_str());
+            SetDlgItemTextW(dlg, IDC_SYMLINK_TARGET, state->target.c_str());
             win32ui::AttachAutoComplete(GetDlgItem(dlg, IDC_SYMLINK_TARGET), appearance::SuggestKeys);
             return TRUE;
         }
@@ -172,7 +156,7 @@ INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARA
         case IDC_SYMLINK_BROWSE:
             {
                 std::wstring selected;
-                if (dialog && dialog->browse && (*dialog->browse)(dlg, &selected) && !selected.empty())
+                if (state && query_prompts::ShowRegistryKey(dlg, &selected) && !selected.empty())
                 {
                     SetDlgItemTextW(dlg, IDC_SYMLINK_TARGET, selected.c_str());
                 }
@@ -193,17 +177,14 @@ INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARA
 
 }
 
-bool PromptSymbolicLink(HWND owner, const std::wstring& suggested_name, const BrowseKeyCallback& browse, SymbolicLinkResult* result)
+bool PromptSymbolicLink(HWND owner, const std::wstring& suggested_name, SymbolicLinkResult* result)
 {
     if (!result)
     {
         return false;
     }
     result->name = suggested_name;
-    SymbolicLinkDialogState dialog;
-    dialog.result = result;
-    dialog.browse = &browse;
-    return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_NEW_SYMLINK), SymbolicLinkDialogProc, reinterpret_cast<LPARAM>(&dialog)) == IDOK;
+    return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_NEW_SYMLINK), SymbolicLinkDialogProc, reinterpret_cast<LPARAM>(result)) == IDOK;
 }
 
 }

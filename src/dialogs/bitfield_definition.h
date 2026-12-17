@@ -7,7 +7,6 @@
 
 #include <shtypes.h>
 
-#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -38,7 +37,6 @@ struct Field
     std::vector<unsigned> bits;
     std::wstring meaning;
     std::vector<State> states;
-    uint64_t mask = 0;
 
     uint64_t Extract(uint64_t value) const;
     uint64_t Apply(uint64_t value, uint64_t field_value) const;
@@ -54,7 +52,6 @@ struct Definition
     unsigned byte_offset = 0;
     std::wstring comment;
     std::vector<Field> fields;
-    std::array<signed char, 64> owner = {};
 
     const Field* FieldForBit(unsigned bit) const;
     int FieldIndexForBit(unsigned bit) const;
@@ -76,7 +73,6 @@ struct DefinitionFile
 std::wstring DisplayName(const Definition& definition);
 bool ValidWidth(unsigned bit_width);
 uint64_t WidthMask(unsigned bit_width);
-void BuildLookup(Definition* definition);
 
 bool Validate(Definition* definition, std::wstring* error);
 bool Validate(DefinitionFile* file, std::wstring* error);

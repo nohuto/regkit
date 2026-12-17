@@ -237,15 +237,11 @@ bool LoadHive(HWND owner, HKEY* root, std::wstring* error)
         return false;
     }
     const LONG result = RegLoadKeyW(*root, choice.key_name.c_str(), choice.file.c_str());
-    if (result != ERROR_SUCCESS)
+    if (result != ERROR_SUCCESS && error)
     {
-        if (error)
-        {
-            *error = FormatWin32Error(result);
-        }
-        return false;
+        *error = FormatWin32Error(result);
     }
-    return true;
+    return result == ERROR_SUCCESS;
 }
 
 bool UnloadHive(HWND owner, HKEY root, const std::wstring& subkey, std::wstring* error)
@@ -276,15 +272,11 @@ bool UnloadHive(HWND owner, HKEY root, const std::wstring& subkey, std::wstring*
         return false;
     }
     const LONG result = RegUnLoadKeyW(root, target.c_str());
-    if (result != ERROR_SUCCESS)
+    if (result != ERROR_SUCCESS && error)
     {
-        if (error)
-        {
-            *error = FormatWin32Error(result);
-        }
-        return false;
+        *error = FormatWin32Error(result);
     }
-    return true;
+    return result == ERROR_SUCCESS;
 }
 
 }

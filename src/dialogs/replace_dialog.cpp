@@ -3,7 +3,7 @@
 
 #include "dialogs/replace_dialog.h"
 
-#include "dialogs/query_dialog.h"
+#include "dialogs/query_prompts.h"
 #include "resource.h"
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
@@ -117,7 +117,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     case IDC_REPLACE_BROWSE:
         {
             std::wstring selected;
-            if (ShowBrowseKeyDialog(dialog, &selected) && !selected.empty())
+            if (query_prompts::ShowRegistryKey(dialog, &selected) && !selected.empty())
             {
                 SetDlgItemTextW(dialog, IDC_REPLACE_KEY, selected.c_str());
             }

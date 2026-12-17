@@ -46,7 +46,6 @@ struct SearchDialogState
     HWND dialog = nullptr;
     SearchDialogResult* out = nullptr;
     SearchSources sources;
-    bool recursive = true;
     win32ui::RecentList history{20};
     std::vector<std::wstring> root_names;
     std::vector<bool> root_selected;
@@ -365,11 +364,13 @@ void UpdateDialogEnableState(SearchDialogState* state)
 
 void LoadInitialState(SearchDialogState* state)
 {
+    const SearchDialogResult& initial = *state->out;
+    const auto& criteria = initial.criteria;
     state->history.Assign(LoadSearchHistory(state->dialog));
     win32ui::SetComboItems(Item(state, IDC_FIND_WHAT), state->history.items());
-    if (state->out && (!state->out->criteria.query.empty() || state->out->criteria.anomalies))
+    if (!criteria.query.empty() || criteria.anomalies)
     {
-        SetWindowTextW(Item(state, IDC_FIND_WHAT), state->out->criteria.query.c_str());
+        SetWindowTextW(Item(state, IDC_FIND_WHAT), criteria.query.c_str());
     }
     else if (!state->history.items().empty())
     {
@@ -385,12 +386,12 @@ void LoadInitialState(SearchDialogState* state)
         state->root_names.push_back(root.path_name);
     }
     state->root_selected.assign(state->root_names.size(), true);
-    if (state->out && !state->out->root_paths.empty())
+    if (!initial.root_paths.empty())
     {
         state->root_selected.assign(state->root_names.size(), false);
         for (size_t i = 0; i < state->root_names.size(); ++i)
         {
-            for (const auto& path : state->out->root_paths)
+            for (const auto& path : initial.root_paths)
             {
                 if (util::EqualsInsensitive(state->root_names[i], path))
                 {
@@ -402,83 +403,63 @@ void LoadInitialState(SearchDialogState* state)
     }
     UpdateScopeComboText(state);
 
-    if (state->out)
+    state->data_types = criteria.allowed_types;
+    SetChecked(Item(state, IDC_FIND_KEYS), criteria.search_keys);
+    SetChecked(Item(state, IDC_FIND_VALUES), criteria.search_values);
+    SetChecked(Item(state, IDC_FIND_DATA), criteria.search_data);
+    SetChecked(Item(state, IDC_FIND_COMMENTS), criteria.search_comments);
+    SetChecked(Item(state, IDC_FIND_CASE), criteria.match_case);
+    SetChecked(Item(state, IDC_FIND_WHOLE), criteria.match_whole);
+    SetChecked(Item(state, IDC_FIND_REGEX), criteria.use_regex);
+    SetChecked(Item(state, IDC_FIND_SKIP_LINKS), criteria.skip_links);
+    for (const auto& [id, kind] : kAnomalyBoxes)
     {
-        state->data_types = state->out->criteria.allowed_types;
-        state->recursive = state->out->criteria.recursive;
+        SetChecked(Item(state, id), state->sources.anomalies && (criteria.anomalies & kind) != 0);
     }
-    const SearchDialogResult* initial = state->out;
-    if (initial)
+    SetChecked(Item(state, IDC_FIND_MIN_SIZE), criteria.use_min_size);
+    SetChecked(Item(state, IDC_FIND_MAX_SIZE), criteria.use_max_size);
+    if (criteria.use_min_size || criteria.min_size)
     {
-        SetChecked(Item(state, IDC_FIND_KEYS), initial->criteria.search_keys);
-        SetChecked(Item(state, IDC_FIND_VALUES), initial->criteria.search_values);
-        SetChecked(Item(state, IDC_FIND_DATA), initial->criteria.search_data);
-        SetChecked(Item(state, IDC_FIND_COMMENTS), initial->criteria.search_comments);
-        SetChecked(Item(state, IDC_FIND_CASE), initial->criteria.match_case);
-        SetChecked(Item(state, IDC_FIND_WHOLE), initial->criteria.match_whole);
-        SetChecked(Item(state, IDC_FIND_REGEX), initial->criteria.use_regex);
-        SetChecked(Item(state, IDC_FIND_SKIP_LINKS), initial->criteria.skip_links);
-        for (const auto& [id, kind] : kAnomalyBoxes)
-        {
-            SetChecked(Item(state, id), state->sources.anomalies && (initial->criteria.anomalies & kind) != 0);
-        }
-        SetChecked(Item(state, IDC_FIND_MIN_SIZE), initial->criteria.use_min_size);
-        SetChecked(Item(state, IDC_FIND_MAX_SIZE), initial->criteria.use_max_size);
-        if (initial->criteria.use_min_size || initial->criteria.min_size)
-        {
-            SetWindowTextW(Item(state, IDC_FIND_MIN_SIZE_EDIT), std::to_wstring(initial->criteria.min_size).c_str());
-        }
-        if (initial->criteria.use_max_size || initial->criteria.max_size)
-        {
-            SetWindowTextW(Item(state, IDC_FIND_MAX_SIZE_EDIT), std::to_wstring(initial->criteria.max_size).c_str());
-        }
-        if (initial->criteria.use_modified_from)
-        {
-            SetDateTimeValue(Item(state, IDC_FIND_MODIFIED_FROM), initial->criteria.modified_from);
-        }
-        if (initial->criteria.use_modified_to)
-        {
-            SetDateTimeValue(Item(state, IDC_FIND_MODIFIED_TO), initial->criteria.modified_to);
-        }
-        SetChecked(Item(state, IDC_FIND_ROOT_KEYS), initial->search_standard_hives);
-        SetChecked(Item(state, IDC_FIND_REGISTRY), initial->search_registry_root && state->sources.registry_root);
-        SetChecked(Item(state, IDC_FIND_TRACE), initial->search_trace_values && state->sources.traces);
-        SetChecked(Item(state, IDC_FIND_DEFAULTS), initial->search_default_data && state->sources.defaults);
-        SetChecked(Item(state, IDC_FIND_OFFLINE), initial->search_offline_hives && state->sources.offline);
-        SetChecked(Item(state, IDC_FIND_REG_FILES), initial->search_reg_files && state->sources.reg_files);
-        SetChecked(Item(state, IDC_FIND_REMOTE), initial->search_remote_registry && state->sources.remote);
-        bool scope_top = initial->scope == SearchScope::kEntireRegistry;
-        SetChecked(Item(state, IDC_FIND_SCOPE_TOP), scope_top);
-        SetChecked(Item(state, IDC_FIND_SCOPE_KEY), !scope_top);
-        if (!initial->start_key.empty())
-        {
-            SetWindowTextW(Item(state, IDC_FIND_SCOPE_EDIT), initial->start_key.c_str());
-        }
-        bool new_tab = initial->result_mode == SearchResultMode::kNewTab;
-        SetChecked(Item(state, IDC_FIND_RESULT_REUSE), !new_tab);
-        SetChecked(Item(state, IDC_FIND_RESULT_NEW), new_tab);
-        SetChecked(Item(state, IDC_FIND_RESULT_TAB), initial->open_in_new_tab);
-        SetChecked(Item(state, IDC_FIND_EXCLUDE), initial->use_exclude);
-        SetWindowTextW(Item(state, IDC_FIND_EXCLUDE_EDIT), JoinExcludePaths(initial->criteria.exclude_paths).c_str());
-        const bool limited = initial->criteria.max_results > 0;
-        SetChecked(Item(state, IDC_FIND_LIMIT), limited);
-        SetWindowTextW(Item(state, IDC_FIND_LIMIT_EDIT), std::to_wstring(limited ? initial->criteria.max_results : 1000).c_str());
-        SendMessageW(Item(state, IDC_FIND_LIMIT_EDIT), EM_SETSEL, 0, 0);
-        EnableWindow(Item(state, IDC_FIND_LIMIT_EDIT), limited);
+        SetWindowTextW(Item(state, IDC_FIND_MIN_SIZE_EDIT), std::to_wstring(criteria.min_size).c_str());
     }
-    else
+    if (criteria.use_max_size || criteria.max_size)
     {
-        SetChecked(Item(state, IDC_FIND_KEYS), false);
-        SetChecked(Item(state, IDC_FIND_VALUES), true);
-        SetChecked(Item(state, IDC_FIND_DATA), true);
-        SetChecked(Item(state, IDC_FIND_ROOT_KEYS), true);
-        SetChecked(Item(state, IDC_FIND_REGISTRY), false);
-        SetChecked(Item(state, IDC_FIND_TRACE), state->sources.traces);
-        SetChecked(Item(state, IDC_FIND_SCOPE_TOP), true);
-        SetChecked(Item(state, IDC_FIND_RESULT_REUSE), true);
-        SetChecked(Item(state, IDC_FIND_LIMIT), true);
+        SetWindowTextW(Item(state, IDC_FIND_MAX_SIZE_EDIT), std::to_wstring(criteria.max_size).c_str());
     }
-    SetChecked(Item(state, IDC_FIND_RECURSIVE), state->recursive);
+    if (criteria.use_modified_from)
+    {
+        SetDateTimeValue(Item(state, IDC_FIND_MODIFIED_FROM), criteria.modified_from);
+    }
+    if (criteria.use_modified_to)
+    {
+        SetDateTimeValue(Item(state, IDC_FIND_MODIFIED_TO), criteria.modified_to);
+    }
+    SetChecked(Item(state, IDC_FIND_ROOT_KEYS), initial.search_standard_hives);
+    SetChecked(Item(state, IDC_FIND_REGISTRY), initial.search_registry_root && state->sources.registry_root);
+    SetChecked(Item(state, IDC_FIND_TRACE), initial.search_trace_values && state->sources.traces);
+    SetChecked(Item(state, IDC_FIND_DEFAULTS), initial.search_default_data && state->sources.defaults);
+    SetChecked(Item(state, IDC_FIND_OFFLINE), initial.search_offline_hives && state->sources.offline);
+    SetChecked(Item(state, IDC_FIND_REG_FILES), initial.search_reg_files && state->sources.reg_files);
+    SetChecked(Item(state, IDC_FIND_REMOTE), initial.search_remote_registry && state->sources.remote);
+    const bool scope_top = initial.scope == SearchScope::kEntireRegistry;
+    SetChecked(Item(state, IDC_FIND_SCOPE_TOP), scope_top);
+    SetChecked(Item(state, IDC_FIND_SCOPE_KEY), !scope_top);
+    if (!initial.start_key.empty())
+    {
+        SetWindowTextW(Item(state, IDC_FIND_SCOPE_EDIT), initial.start_key.c_str());
+    }
+    const bool new_tab = initial.result_mode == SearchResultMode::kNewTab;
+    SetChecked(Item(state, IDC_FIND_RESULT_REUSE), !new_tab);
+    SetChecked(Item(state, IDC_FIND_RESULT_NEW), new_tab);
+    SetChecked(Item(state, IDC_FIND_RESULT_TAB), initial.open_in_new_tab);
+    SetChecked(Item(state, IDC_FIND_EXCLUDE), initial.use_exclude);
+    SetWindowTextW(Item(state, IDC_FIND_EXCLUDE_EDIT), JoinExcludePaths(criteria.exclude_paths).c_str());
+    const bool limited = criteria.max_results > 0;
+    SetChecked(Item(state, IDC_FIND_LIMIT), limited);
+    SetWindowTextW(Item(state, IDC_FIND_LIMIT_EDIT), std::to_wstring(limited ? criteria.max_results : 1000).c_str());
+    SendMessageW(Item(state, IDC_FIND_LIMIT_EDIT), EM_SETSEL, 0, 0);
+    EnableWindow(Item(state, IDC_FIND_LIMIT_EDIT), limited);
+    SetChecked(Item(state, IDC_FIND_RECURSIVE), criteria.recursive);
 }
 
 bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* out)
@@ -581,8 +562,8 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
 
     bool scope_top = IsChecked(Item(state, IDC_FIND_SCOPE_TOP));
     result.scope = scope_top ? SearchScope::kEntireRegistry : SearchScope::kCurrentKey;
-    state->recursive = IsChecked(Item(state, IDC_FIND_RECURSIVE));
-    result.criteria.recursive = scope_top ? true : state->recursive;
+    const bool recursive = IsChecked(Item(state, IDC_FIND_RECURSIVE));
+    result.criteria.recursive = scope_top || recursive;
     result.result_mode = IsChecked(Item(state, IDC_FIND_RESULT_NEW)) ? SearchResultMode::kNewTab : SearchResultMode::kReuseTab;
     result.open_in_new_tab = IsChecked(Item(state, IDC_FIND_RESULT_TAB));
     if (IsChecked(Item(state, IDC_FIND_LIMIT)))
@@ -717,7 +698,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
             case IDC_FIND_BROWSE:
                 {
                     std::wstring selected;
-                    if (ShowBrowseKeyDialog(hwnd, &selected))
+                    if (query_prompts::ShowRegistryKey(hwnd, &selected))
                     {
                         if (!selected.empty())
                         {
@@ -739,7 +720,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
                         .title = util::Tr(L"Exclude Keys"),
                         .label = util::Tr(L"Each line should include one key."),
                         .multiline = true,
-                        .browse = [](void*, HWND owner, std::wstring* line) { return ShowBrowseKeyDialog(owner, line); },
+                        .browse = [](void*, HWND owner, std::wstring* line) { return query_prompts::ShowRegistryKey(owner, line); },
                     };
                     if (win32ui::PromptText(hwnd, prompt, &keys) == 0)
                     {
@@ -777,11 +758,6 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
 
 }
 
-bool ShowBrowseKeyDialog(HWND owner, std::wstring* selected_path)
-{
-    return query_prompts::ShowRegistryKey(owner, selected_path);
-}
-
 bool ShowSearchDialog(HWND owner, SearchDialogResult* result, const SearchSources& available)
 {
     SearchDialogState state;
@@ -793,40 +769,28 @@ bool ShowSearchDialog(HWND owner, SearchDialogResult* result, const SearchSource
 void SearchDialogFields(workspace::DialogFields& fields, SearchDialogResult* result)
 {
     search::Criteria& criteria = result->criteria;
-    constexpr std::pair<const wchar_t*, bool search::Criteria::*> kCriteriaChecks[] = {
-        {L"find_keys", &search::Criteria::search_keys},
-        {L"find_values", &search::Criteria::search_values},
-        {L"find_data", &search::Criteria::search_data},
-        {L"find_comments", &search::Criteria::search_comments},
-        {L"find_match_case", &search::Criteria::match_case},
-        {L"find_match_whole", &search::Criteria::match_whole},
-        {L"find_regex", &search::Criteria::use_regex},
-        {L"find_recursive", &search::Criteria::recursive},
-        {L"find_skip_links", &search::Criteria::skip_links},
-        {L"find_use_min_size", &search::Criteria::use_min_size},
-        {L"find_use_max_size", &search::Criteria::use_max_size},
-        {L"find_use_modified_from", &search::Criteria::use_modified_from},
-        {L"find_use_modified_to", &search::Criteria::use_modified_to},
-    };
-    constexpr std::pair<const wchar_t*, bool SearchDialogResult::*> kChecks[] = {
-        {L"find_root_keys", &SearchDialogResult::search_standard_hives},
-        {L"find_registry", &SearchDialogResult::search_registry_root},
-        {L"find_trace_values", &SearchDialogResult::search_trace_values},
-        {L"find_default_data", &SearchDialogResult::search_default_data},
-        {L"find_offline_hives", &SearchDialogResult::search_offline_hives},
-        {L"find_reg_files", &SearchDialogResult::search_reg_files},
-        {L"find_network", &SearchDialogResult::search_remote_registry},
-        {L"find_result_in_new_tab", &SearchDialogResult::open_in_new_tab},
-        {L"find_use_exclude", &SearchDialogResult::use_exclude},
-    };
-    for (const auto& [key, member] : kCriteriaChecks)
-    {
-        fields.Field(key, &(criteria.*member));
-    }
-    for (const auto& [key, member] : kChecks)
-    {
-        fields.Field(key, &(result->*member));
-    }
+    fields.Field(L"find_keys", &criteria.search_keys);
+    fields.Field(L"find_values", &criteria.search_values);
+    fields.Field(L"find_data", &criteria.search_data);
+    fields.Field(L"find_comments", &criteria.search_comments);
+    fields.Field(L"find_match_case", &criteria.match_case);
+    fields.Field(L"find_match_whole", &criteria.match_whole);
+    fields.Field(L"find_regex", &criteria.use_regex);
+    fields.Field(L"find_recursive", &criteria.recursive);
+    fields.Field(L"find_skip_links", &criteria.skip_links);
+    fields.Field(L"find_use_min_size", &criteria.use_min_size);
+    fields.Field(L"find_use_max_size", &criteria.use_max_size);
+    fields.Field(L"find_use_modified_from", &criteria.use_modified_from);
+    fields.Field(L"find_use_modified_to", &criteria.use_modified_to);
+    fields.Field(L"find_root_keys", &result->search_standard_hives);
+    fields.Field(L"find_registry", &result->search_registry_root);
+    fields.Field(L"find_trace_values", &result->search_trace_values);
+    fields.Field(L"find_default_data", &result->search_default_data);
+    fields.Field(L"find_offline_hives", &result->search_offline_hives);
+    fields.Field(L"find_reg_files", &result->search_reg_files);
+    fields.Field(L"find_network", &result->search_remote_registry);
+    fields.Field(L"find_result_in_new_tab", &result->open_in_new_tab);
+    fields.Field(L"find_use_exclude", &result->use_exclude);
     fields.Field(L"find_min_size", &criteria.min_size);
     fields.Field(L"find_max_size", &criteria.max_size);
     fields.Field(L"find_max_results", &criteria.max_results);

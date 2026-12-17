@@ -3,16 +3,16 @@
 
 #pragma once
 
+#include "registry/registry_store.h"
+#include "search/regex.h"
+#include "win32/text_transform.h"
+
 #include <atomic>
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include "registry/registry_store.h"
-#include "search/regex.h"
-#include "win32/text_transform.h"
 
 namespace regkit::search
 {

@@ -5,13 +5,10 @@
 
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
-#include "win32/registry_native.h"
-#include "win32/registry_view.h"
 #include "win32/shell_paths.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
-#include <win32ui/handle_owner.h>
 #include <win32ui/system/date_time.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/system/worker.h>
@@ -332,91 +329,12 @@ void SortResults(std::vector<Result>* results, int column, bool ascending, const
 namespace
 {
 
-struct RootContext
-{
-    HKEY root = nullptr;
-    REGSAM view = 0;
-    uint16_t source = 0;
-    std::wstring root_name;
-    std::wstring display_root;
-    std::wstring base_subkey;
-    std::wstring mirror_root;
-    std::wstring mirror_prefix;
-    bool machine_classes = false;
-};
-
 struct NodeTask
 {
-    std::reference_wrapper<const RootContext> context;
-    std::wstring subkey;
+    RegistryNode node;
+    uint16_t source;
     bool no_store_copy = false;
 };
-
-std::wstring BuildDisplayPath(const NodeTask& task)
-{
-    return registry_path::JoinSubkey(task.context.get().display_root, registry_path::DisplayName(task.subkey));
-}
-
-std::wstring_view TaskLeaf(const NodeTask& task)
-{
-    if (task.subkey.empty())
-    {
-        return task.context.get().display_root;
-    }
-    const size_t slash = task.subkey.find_last_of(L'\\');
-    if (slash == std::wstring::npos)
-    {
-        return std::wstring_view(task.subkey);
-    }
-    return std::wstring_view(task.subkey).substr(slash + 1);
-}
-
-std::wstring BuildMirrorPath(const NodeTask& task)
-{
-    const RootContext& context = task.context;
-    if (context.mirror_root.empty())
-    {
-        return std::wstring();
-    }
-    const std::wstring& prefix = context.mirror_prefix;
-    const std::wstring& subkey = task.subkey;
-    if (!util::StartsWithInsensitive(subkey, prefix) ||
-        (subkey.size() > prefix.size() && subkey[prefix.size()] != L'\\'))
-    {
-        return std::wstring();
-    }
-    std::wstring path = context.mirror_root;
-    if (subkey.size() > prefix.size())
-    {
-        path.push_back(L'\\');
-        path.append(registry_path::DisplayName(std::wstring_view(subkey).substr(prefix.size() + 1)));
-    }
-    return path;
-}
-
-bool UserClassesOverrides(const std::wstring& relative, const std::wstring* value_name)
-{
-    const std::wstring path = registry_path::JoinSubkey(L"SOFTWARE\\Classes", relative);
-    win32ui::UniqueHKey key;
-    if (util::OpenRegistryPath(HKEY_CURRENT_USER, path, KEY_QUERY_VALUE | win32::kDefaultRegistryView, false, &key) !=
-        ERROR_SUCCESS)
-    {
-        return false;
-    }
-    return !value_name ||
-           RegQueryValueExW(key.get(), value_name->c_str(), nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
-}
-
-RegistryNode TaskNode(const NodeTask& task)
-{
-    const RootContext& context = task.context;
-    return {
-        .root = context.root,
-        .subkey = registry_path::JoinSubkey(context.base_subkey, task.subkey),
-        .root_name = context.root_name,
-        .view = context.view,
-    };
-}
 
 std::vector<BYTE> ParseHexQuery(std::wstring_view query)
 {
@@ -470,7 +388,7 @@ struct DataMatch
     std::wstring data_text;
 };
 
-DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_query, DWORD type, const BYTE* data, DWORD size, std::wstring* scratch)
+DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_query, bool whole, DWORD type, const BYTE* data, DWORD size, std::wstring* scratch)
 {
     DataMatch result;
     if (!data && size != 0)
@@ -541,7 +459,7 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
         if (!hex_query.empty())
         {
             const size_t needle = hex_query.size();
-            if (needle <= size)
+            if (whole ? needle == size : needle <= size)
             {
                 const BYTE* begin = data;
                 const BYTE* end = data + size;
@@ -572,7 +490,6 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
             }
         };
 
-        // trim trailing NULs from views, matching string value behavior
         DWORD bytes = size;
         while (bytes > 0 && data[bytes - 1] == 0)
         {
@@ -784,116 +701,29 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
     const bool want_values = criteria.search_values || criteria.search_data || criteria.comment_text || criteria.default_text || value_anomalies || watch_links;
     const bool want_data = criteria.search_data || (criteria.anomalies & kDataAnomalies);
     const bool want_subkeys = criteria.recursive;
-    // values above the size limit need metadata only
     const DWORD enum_max_data =
         criteria.use_max_size && criteria.max_size < MAXDWORD ? static_cast<DWORD>(criteria.max_size) : MAXDWORD;
 
-    std::vector<std::unique_ptr<RootContext>> contexts;
-    contexts.reserve(criteria.start_nodes.size());
     std::mutex mutex;
     std::condition_variable cv;
     std::vector<NodeTask> stack;
     stack.reserve(criteria.start_nodes.size());
-
-    const wchar_t kClassesSubkey[] = L"SOFTWARE\\Classes";
-    std::wstring merged_classes_root;
-    bool machine_in_scope = false;
-    bool user_in_scope = false;
-    if (criteria.provider == Provider::kLocal)
+    for (auto start = criteria.start_nodes.rbegin(); start != criteria.start_nodes.rend(); ++start)
     {
-        for (const auto& start : criteria.start_nodes)
-        {
-            const RegistryNode& node = start.node;
-            if (!node.subkey.empty())
-            {
-                continue;
-            }
-            if (node.root == HKEY_CLASSES_ROOT)
-            {
-                RegistryNode root_only = node;
-                merged_classes_root = registry_path::Build(root_only);
-            }
-            else if (node.root == HKEY_LOCAL_MACHINE)
-            {
-                machine_in_scope = true;
-            }
-            else if (node.root == HKEY_CURRENT_USER)
-            {
-                user_in_scope = true;
-            }
-        }
+        stack.push_back({start->node, start->source});
     }
-    const bool mirror_classes = !merged_classes_root.empty();
-
-    for (const auto& start : criteria.start_nodes)
-    {
-        const RegistryNode& node = start.node;
-        RegistryNode root_only = node;
-        root_only.subkey.clear();
-        const std::wstring display_root = registry_path::Build(root_only);
-        const bool whole_root = node.subkey.empty();
-
-        struct Store
-        {
-            HKEY root;
-            const wchar_t* base;
-        };
-        Store stores[2] = {{node.root, nullptr}, {nullptr, nullptr}};
-        size_t store_count = 1;
-        // search HKCR through backing stores not already covered by another root
-        if (mirror_classes && whole_root && node.root == HKEY_CLASSES_ROOT)
-        {
-            store_count = 0;
-            if (!machine_in_scope)
-            {
-                stores[store_count++] = {HKEY_LOCAL_MACHINE, kClassesSubkey};
-            }
-            if (!user_in_scope)
-            {
-                stores[store_count++] = {HKEY_CURRENT_USER, kClassesSubkey};
-            }
-        }
-
-        for (size_t i = 0; i < store_count; ++i)
-        {
-            auto context = std::make_unique<RootContext>();
-            context->root = stores[i].root;
-            context->view = node.view;
-            context->source = start.source;
-            context->display_root = display_root;
-            if (stores[i].base)
-            {
-                context->base_subkey = stores[i].base;
-                context->machine_classes = stores[i].root == HKEY_LOCAL_MACHINE;
-            }
-            else
-            {
-                context->root_name = node.root_name;
-                if (mirror_classes && whole_root && (node.root == HKEY_LOCAL_MACHINE || node.root == HKEY_CURRENT_USER))
-                {
-                    context->mirror_root = merged_classes_root;
-                    context->mirror_prefix = kClassesSubkey;
-                    context->machine_classes = node.root == HKEY_LOCAL_MACHINE;
-                }
-            }
-            stack.push_back({*context, node.subkey});
-            contexts.push_back(std::move(context));
-        }
-    }
-
-    std::reverse(stack.begin(), stack.end());
     std::atomic<uint64_t> searched_keys(0);
     std::atomic<uint64_t> total_keys(stack.size());
     std::atomic<uint64_t> last_reported(0);
     std::atomic<uint64_t> last_reported_tick(0);
     int active = 0;
-    bool done = false;
     std::atomic_bool stop(false);
     std::mutex publish_mutex;
 
     auto should_stop = [&]() -> bool { return stop.load() || (cancel_flag && cancel_flag->load()); };
 
     auto request_stop = [&]() {
+        std::lock_guard lock(mutex);
         stop.store(true);
         cv.notify_all();
     };
@@ -977,7 +807,6 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
     };
 
     auto worker = [&]() {
-        // one match session per worker
         const Matcher matcher(base_matcher);
         auto record_status = [&](regex::Status found) {
             if (found != regex::Status::kMatch && found != regex::Status::kNoMatch)
@@ -989,7 +818,6 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                 }
             }
         };
-        // reuse worker buffers across keys
         EnumerationScratch scratch;
         std::wstring widen_scratch;
         ResultBatch batch;
@@ -1019,24 +847,34 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
 
         for (;;)
         {
-            if (local.empty())
             {
                 std::unique_lock<std::mutex> lock(mutex);
-                cv.wait(lock, [&]() { return done || should_stop() || !stack.empty(); });
-                if (done || should_stop())
+                cv.wait(lock, [&]() { return should_stop() || !stack.empty() || active == 0; });
+                if (should_stop() || stack.empty())
                 {
                     break;
-                }
-                if (stack.empty())
-                {
-                    continue;
                 }
 
                 const size_t take = std::min(kNodeChunkSize, stack.size());
                 local.insert(local.end(), std::make_move_iterator(stack.end() - take), std::make_move_iterator(stack.end()));
                 stack.erase(stack.end() - take, stack.end());
-                active += 1;
+                ++active;
             }
+            struct ActiveChunk
+            {
+                int& count;
+                std::mutex& mutex;
+                std::condition_variable& cv;
+
+                ~ActiveChunk()
+                {
+                    std::lock_guard lock(mutex);
+                    if (--count == 0)
+                    {
+                        cv.notify_all();
+                    }
+                }
+            } chunk{active, mutex, cv};
 
             while (!local.empty() && !should_stop())
             {
@@ -1045,47 +883,14 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                 ++local_searched;
                 flush_progress(false);
 
+                const RegistryNode& node = entry.node;
                 std::wstring display_path;
-                // build display paths only for filters and matches
                 auto path_text = [&]() -> const std::wstring& {
                     if (display_path.empty())
                     {
-                        display_path = BuildDisplayPath(entry);
+                        display_path = registry_path::Build(node);
                     }
                     return display_path;
-                };
-
-                const RootContext& context = entry.context;
-                const bool classes_direct = context.machine_classes && !context.base_subkey.empty();
-                auto classes_shadowed = [&](const std::wstring* value_name) -> bool {
-                    if (!context.machine_classes)
-                    {
-                        return false;
-                    }
-                    if (classes_direct)
-                    {
-                        return UserClassesOverrides(entry.subkey, value_name);
-                    }
-                    const size_t prefix = context.mirror_prefix.size();
-                    return UserClassesOverrides(
-                        entry.subkey.size() > prefix ? entry.subkey.substr(prefix + 1) : std::wstring(),
-                        value_name
-                    );
-                };
-
-                std::wstring mirror_path;
-                bool mirror_built = false;
-                auto mirror_text = [&]() -> const std::wstring& {
-                    if (!mirror_built)
-                    {
-                        mirror_built = true;
-                        mirror_path = BuildMirrorPath(entry);
-                        if (!mirror_path.empty() && has_excludes && IsExcludedPath(mirror_path, criteria.exclude_paths))
-                        {
-                            mirror_path.clear();
-                        }
-                    }
-                    return mirror_path;
                 };
 
                 if (has_excludes && IsExcludedPath(path_text(), criteria.exclude_paths))
@@ -1098,8 +903,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     local_cutoff = cutoff_path;
                     local_cutoff_version = cutoff_version.load();
                 }
-                if (!local_cutoff.empty() && util::CompareListText(path_text(), local_cutoff) > 0 &&
-                    (mirror_text().empty() || util::CompareListText(mirror_text(), local_cutoff) > 0))
+                if (!local_cutoff.empty() && util::CompareListText(path_text(), local_cutoff) > 0)
                 {
                     continue;
                 }
@@ -1152,10 +956,9 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     }
 
                     DataMatch data_match;
-                    // matching names need no data search
                     if (!name_match.matched && criteria.search_data && !match_all)
                     {
-                        data_match = MatchValueData(matcher, hex_query, value.type, data, data_size, &widen_scratch);
+                        data_match = MatchValueData(matcher, hex_query, criteria.match_whole, value.type, data, data_size, &widen_scratch);
                         record_status(data_match.match.status);
                     }
                     MatchField extra_field = MatchField::kNone;
@@ -1181,7 +984,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     }
 
                     Result result;
-                    result.source = context.source;
+                    result.source = entry.source;
                     result.key_path = path_text();
                     result.value_name = value.name;
                     result.type = value.type;
@@ -1204,7 +1007,6 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     }
                     else
                     {
-                        // defer loading name match data until requested by the UI
                         result.data_state = DataState::kNotLoaded;
                         result.match_field = extra_field;
                     }
@@ -1226,17 +1028,6 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                         result.data_state = DataState::kLoaded;
                     }
 
-                    const bool shadowed = (classes_direct || !mirror_text().empty()) && classes_shadowed(&value.name);
-                    if (shadowed && classes_direct)
-                    {
-                        return true;
-                    }
-                    if (!shadowed && !mirror_text().empty())
-                    {
-                        Result merged = result;
-                        merged.key_path = mirror_text();
-                        batch.push_back(std::move(merged));
-                    }
                     batch.push_back(std::move(result));
                     if (batch.size() >= kResultBatchSize && !publish_batch(batch))
                     {
@@ -1250,19 +1041,10 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     {
                         return false;
                     }
-                    NodeTask child{entry.context, {}};
-                    child.subkey.reserve(entry.subkey.size() + name.size() + 1);
-                    child.subkey.append(entry.subkey);
-                    if (!entry.subkey.empty())
-                    {
-                        child.subkey.push_back(L'\\');
-                    }
-                    child.subkey.append(name);
-                    children.push_back(std::move(child));
+                    children.push_back({registry_path::ChildNode(node, name), entry.source});
                     return true;
                 };
 
-                const RegistryNode node = TaskNode(entry);
                 const bool enumerated = RegistryStore::EnumKeyStreaming(
                     node,
                     want_values,
@@ -1278,6 +1060,8 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     criteria.skip_links
                 );
 
+                const std::wstring_view subkey = node.subkey;
+                const std::wstring_view name = subkey.empty() ? std::wstring_view(path_text()) : subkey.substr(subkey.rfind(L'\\') + 1);
                 std::wstring key_anomaly;
                 if (key_anomalies)
                 {
@@ -1297,7 +1081,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                             key_anomaly = util::TrLabel(L"Virtual store copy", store);
                         }
                     }
-                    const std::wstring name_anomaly = NameAnomaly(key_anomalies, TaskLeaf(entry));
+                    const std::wstring name_anomaly = NameAnomaly(key_anomalies, name);
                     std::wstring target;
                     if (!name_anomaly.empty())
                     {
@@ -1311,7 +1095,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                 const bool key_wanted = criteria.anomalies ? !key_anomaly.empty() : enumerated && enum_result.info_valid;
                 if (key_wanted && (criteria.search_keys || criteria.comment_text || match_all) && is_key_in_range())
                 {
-                    const std::wstring leaf = registry_path::DisplayName(TaskLeaf(entry));
+                    const std::wstring leaf = registry_path::DisplayName(name);
                     Match key_match;
                     if (criteria.search_keys && !match_all)
                     {
@@ -1327,7 +1111,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                     if (key_match.matched || comment_match.matched || match_all)
                     {
                         Result result;
-                        result.source = context.source;
+                        result.source = entry.source;
                         result.key_path = path_text();
                         result.kind = ResultKind::kKey;
                         result.data_state = DataState::kNotApplicable;
@@ -1340,20 +1124,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                         result.match_start = key_match.matched ? static_cast<uint32_t>(path_start + key_match.start) : 0u;
                         result.match_length = static_cast<uint32_t>(key_match.length);
 
-                        const bool shadowed = (classes_direct || !mirror_text().empty()) && classes_shadowed(nullptr);
-                        if (!shadowed && !mirror_text().empty())
-                        {
-                            Result merged = result;
-                            merged.key_path = mirror_text();
-                            const size_t merged_start =
-                                merged.key_path.size() >= leaf.size() ? merged.key_path.size() - leaf.size() : 0;
-                            merged.match_start = key_match.matched ? static_cast<uint32_t>(merged_start + key_match.start) : 0u;
-                            batch.push_back(std::move(merged));
-                        }
-                        if (!shadowed || !classes_direct)
-                        {
-                            batch.push_back(std::move(result));
-                        }
+                        batch.push_back(std::move(result));
                         if (batch.size() >= kResultBatchSize && !publish_batch(batch))
                         {
                             break;
@@ -1372,20 +1143,6 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
 
             publish_batch(batch);
             flush_progress(false);
-
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                active -= 1;
-                if (stack.empty() && active == 0)
-                {
-                    done = true;
-                    cv.notify_all();
-                }
-            }
-            if (should_stop())
-            {
-                break;
-            }
         }
 
         publish_batch(batch);
@@ -1415,7 +1172,6 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
         {
             win32ui::NameThread(workers.emplace_back(guarded_worker).native_handle(), L"SearchWorkerThread");
         }
-        // existing workers can finish if a thread fails to start
         catch (const std::exception&)
         {
             break;

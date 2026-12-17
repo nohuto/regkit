@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "search/compare.h"
-#include "records/escaped_fields.h"
-#include "win32/file_text.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 
+#include "records/escaped_fields.h"
 #include "regfile/reg_file.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
+#include "win32/file_text.h"
+#include "win32/registry_native.h"
+#include "win32/shell_paths.h"
+#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <algorithm>
@@ -55,6 +56,32 @@ std::wstring EntryText(const Value* value)
     const std::wstring type = value_format::TypeName(value->type);
     const std::wstring data = DataText(*value);
     return data.empty() ? type : type + L": " + data;
+}
+
+void IdentifyLink(Key* key, const RegistryNode* node)
+{
+    if (key->values.empty())
+    {
+        key->link = node && RegistryStore::ReadKeyLink(*node, nullptr);
+        key->broken = key->link;
+        return;
+    }
+    const auto& [name, value] = *key->values.begin();
+    if (key->values.size() != 1 || name != L"symboliclinkvalue" || value.type != REG_LINK)
+    {
+        return;
+    }
+    if (node && !RegistryStore::IsOfflineRoot(node->root) && !RegistryStore::IsVirtualRoot(node->root) && !RegistryStore::ReadKeyLink(*node, nullptr))
+    {
+        return;
+    }
+    key->link = true;
+    key->broken = value.data.empty();
+    if (!key->broken && node && util::IsLocalRoot(node->root))
+    {
+        std::wstring target;
+        key->broken = RegistryStore::IsBrokenLink(*node, &target);
+    }
 }
 
 template <typename Map>
@@ -132,24 +159,32 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
                 children.push_back(name);
                 return true;
             })
-                      : RegistryStore::SubkeyStreamCallback()
+                      : RegistryStore::SubkeyStreamCallback(),
+            MAXDWORD,
+            nullptr,
+            true,
+            true
         );
         if (Cancelled(cancel))
         {
             return false;
         }
-        if (!enumerated && !relative.empty())
+        if (!enumerated || enumeration.error != ERROR_SUCCESS)
         {
-            snapshot->unreadable.push_back(std::move(relative));
-            continue;
-        }
-        if (!enumerated)
-        {
+            if (!relative.empty())
+            {
+                snapshot->unreadable.push_back(std::move(relative));
+                continue;
+            }
             if (error)
             {
                 *error = util::TrDetail(L"Couldn't read the registry key.", base_path);
             }
             return false;
+        }
+        if (children.empty())
+        {
+            IdentifyLink(&key, &node);
         }
         snapshot->keys[util::ToLower(relative)] = std::move(key);
 
@@ -212,7 +247,9 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
             relative = normalized.substr(base_path.size() + 1);
         }
         const auto& source = document.keys.at(util::ToLower(original_path));
-        snapshot->keys[util::ToLower(relative)] = {relative, source.values};
+        Key key{relative, source.values};
+        IdentifyLink(&key, nullptr);
+        snapshot->keys[util::ToLower(relative)] = std::move(key);
         // importing the file creates the keys above each listed one
         for (std::wstring parent = relative; !parent.empty();)
         {
@@ -283,18 +320,41 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
         return util::CompareInsensitive(*left.second, *right.second) < 0;
     });
 
-    auto unread = [&](const std::wstring& key_name) {
-        for (const Snapshot* side : {&first, &second})
+    std::vector<std::wstring_view> unreadable;
+    for (const Snapshot* side : {&first, &second})
+    {
+        unreadable.insert(unreadable.end(), side->unreadable.begin(), side->unreadable.end());
+    }
+    const auto less = [](std::wstring_view left, std::wstring_view right) {
+        return util::CompareInsensitive(left, right) < 0;
+    };
+    std::sort(unreadable.begin(), unreadable.end(), less);
+    auto unread = [&](std::wstring_view path) {
+        while (!unreadable.empty())
         {
-            for (const std::wstring& path : side->unreadable)
+            if (std::binary_search(unreadable.begin(), unreadable.end(), path, less))
             {
-                if (IsWithin(key_name, path, true))
-                {
-                    return true;
-                }
+                return true;
             }
+            const size_t slash = path.rfind(L'\\');
+            if (slash == path.npos)
+            {
+                break;
+            }
+            path = path.substr(0, slash);
         }
         return false;
+    };
+    const auto key_text = [](const Key* key) -> std::wstring {
+        if (!key)
+        {
+            return util::Tr(L"(Missing)");
+        }
+        if (key->broken)
+        {
+            return util::Tr(L"Link target missing");
+        }
+        return key->link ? EntryText(&key->values.begin()->second) : util::Tr(L"Present");
     };
     std::vector<Row> results;
     for (const auto& [name, display] : keys)
@@ -317,20 +377,27 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
         const std::wstring second_path = Combine(second.base_path, relative);
 
         const bool both_keys = first_key && second_key;
-        if (both_keys ? include_matches : include_differences)
+        const bool link = (first_key && first_key->link) || (second_key && second_key->link);
+        bool keys_match = both_keys;
+        if (both_keys && link)
+        {
+            keys_match = first_key->link && second_key->link && !first_key->broken && !second_key->broken &&
+                         first_key->values.begin()->second.data == second_key->values.begin()->second.data;
+        }
+        if (keys_match ? include_matches : include_differences)
         {
             Row result;
             result.is_key = true;
-            result.matches = both_keys;
+            result.matches = keys_match;
             result.key_path = first_key ? first_path : second_path;
             result.first_key_path = first_key ? first_path : std::wstring();
             result.second_key_path = second_key ? second_path : std::wstring();
-            result.first_text = first_key ? util::Tr(L"Present") : util::Tr(L"(Missing)");
-            result.second_text = second_key ? util::Tr(L"Present") : util::Tr(L"(Missing)");
+            result.first_text = key_text(first_key);
+            result.second_text = key_text(second_key);
             result.first_missing = !first_key;
             results.push_back(std::move(result));
         }
-        if (!both_keys)
+        if (!both_keys || link)
         {
             continue;
         }
@@ -404,7 +471,6 @@ bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring
         auto fields = record_fields::DecodeRecord(line, 9);
         if (fields.size() != 9)
         {
-            // rebuild eight field caches because they lack side presence
             if (error && fields.size() != 8)
             {
                 *error = util::BadLineReason(line_number);

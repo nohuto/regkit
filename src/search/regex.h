@@ -23,7 +23,6 @@ enum class Status : uint8_t
 {
     kMatch,
     kNoMatch,
-    kCancelled,
     kLimit,
     kInvalidSubject,
     kFailed,

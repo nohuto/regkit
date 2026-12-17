@@ -5,7 +5,6 @@
 
 #include <windows.h>
 
-#include <functional>
 #include <string>
 
 namespace regkit::editors
@@ -26,8 +25,6 @@ struct SymbolicLinkResult
     std::wstring target;
 };
 
-using BrowseKeyCallback = std::function<bool(HWND, std::wstring*)>;
-
-bool PromptSymbolicLink(HWND owner, const std::wstring& suggested_name, const BrowseKeyCallback& browse, SymbolicLinkResult* result);
+bool PromptSymbolicLink(HWND owner, const std::wstring& suggested_name, SymbolicLinkResult* result);
 
 }

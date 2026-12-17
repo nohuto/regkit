@@ -39,7 +39,6 @@
 
 #include <algorithm>
 #include <cwctype>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -64,24 +63,18 @@ constexpr wchar_t kUninstallRegEditReplacementArg[] = L"--uninstall-regedit-repl
 constexpr wchar_t kOverrideArg[] = L"--override";
 constexpr wchar_t kSettingArg[] = L"--setting";
 
-constexpr const wchar_t* kRegEditNames[] = {L"regedit.exe", L"regedit", L"regedt32.exe", L"regedt32"};
-
-void ApplyDataDirOverride(const std::vector<std::wstring>& args)
+bool ApplyDataDirOverride(const std::wstring& dir)
 {
-    const std::wstring dir = win32::RestartDataDir(args);
     if (dir.empty())
     {
-        return;
+        return false;
     }
     win32ui::EnsureDirectory(dir.c_str());
     const std::wstring probe = util::JoinPath(dir, L"session" + util::RandomFileSuffix(L".probe"));
     const win32ui::UniqueHandle handle(
         CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)
     );
-    if (handle)
-    {
-        SetEnvironmentVariableW(L"REGKIT_DATA_DIR", dir.c_str());
-    }
+    return handle && SetEnvironmentVariableW(L"REGKIT_DATA_DIR", dir.c_str());
 }
 
 bool HasCommandLineArg(const std::vector<std::wstring>& args, const wchar_t* arg)
@@ -95,16 +88,7 @@ bool IsRegEditLaunchArg(const std::wstring& arg)
     const bool unc_absolute =
         arg.size() >= 3 && ((arg[0] == L'\\' && arg[1] == L'\\') || (arg[0] == L'/' && arg[1] == L'/'));
     const std::wstring name = util::FileName(arg);
-    return (drive_absolute || unc_absolute) &&
-           std::any_of(std::begin(kRegEditNames), std::end(kRegEditNames), [&](const wchar_t* regedit) { return util::EqualsInsensitive(name, regedit); });
-}
-
-std::vector<std::wstring> StripRegEditLaunchArg(const std::vector<std::wstring>& args)
-{
-    std::vector<std::wstring> stripped;
-    stripped.reserve(args.size());
-    std::remove_copy_if(args.begin(), args.end(), std::back_inserter(stripped), IsRegEditLaunchArg);
-    return stripped;
+    return (drive_absolute || unc_absolute) && (util::EqualsInsensitive(name, L"regedit.exe") || util::EqualsInsensitive(name, L"regedit"));
 }
 
 bool LooksLikeRegistryPath(const std::wstring& arg)
@@ -157,7 +141,7 @@ LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args)
         {
             continue;
         }
-        if (IsRegEditLaunchArg(arg))
+        if (index == 0 && IsRegEditLaunchArg(arg))
         {
             intercepted_regedit = true;
             continue;
@@ -202,7 +186,11 @@ LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args)
         }
         if (!launch.jump_target.empty())
         {
-            unquoted = (unquoted.empty() ? launch.jump_target : unquoted) + L" " + arg;
+            if (unquoted.empty())
+            {
+                unquoted = launch.jump_target;
+            }
+            unquoted.append(L" ").append(arg);
             continue;
         }
         launch.error = util::StartsWithInsensitive(arg, L"HK")                      ? util::TrDetail(L"Registry path not found.", arg)
@@ -345,10 +333,14 @@ bool RestartAs(const RestartTarget& target, const win32::RestartParent& parent, 
 
 std::optional<int> RunShellIntegrationCommand(const std::vector<std::wstring>& args)
 {
-    const bool install_menu = HasCommandLineArg(args, kInstallEditContextMenuArg);
-    const bool uninstall_menu = HasCommandLineArg(args, kUninstallEditContextMenuArg);
-    const bool install_replacement = HasCommandLineArg(args, kInstallRegEditReplacementArg);
-    if (!install_menu && !uninstall_menu && !install_replacement && !HasCommandLineArg(args, kUninstallRegEditReplacementArg))
+    if (args.empty())
+    {
+        return std::nullopt;
+    }
+    const bool install_menu = util::EqualsInsensitive(args.front(), kInstallEditContextMenuArg);
+    const bool uninstall_menu = util::EqualsInsensitive(args.front(), kUninstallEditContextMenuArg);
+    const bool install_replacement = util::EqualsInsensitive(args.front(), kInstallRegEditReplacementArg);
+    if (!install_menu && !uninstall_menu && !install_replacement && !util::EqualsInsensitive(args.front(), kUninstallRegEditReplacementArg))
     {
         return std::nullopt;
     }
@@ -380,17 +372,35 @@ std::optional<int> RunShellIntegrationCommand(const std::vector<std::wstring>& a
 
 std::optional<int> RunSettingCommand(const std::vector<std::wstring>& args)
 {
-    std::wstring lines;
-    for (size_t index = 0; index + 1 < args.size(); ++index)
-    {
-        if (util::EqualsInsensitive(args[index], kSettingArg))
-        {
-            lines.append(args[++index]).append(L"\n");
-        }
-    }
-    if (lines.empty())
+    const size_t first = !args.empty() && util::EqualsInsensitive(args.front(), win32::kRestartDataDirArg) ? 2 : 0;
+    if (first >= args.size() || !util::EqualsInsensitive(args[first], kSettingArg))
     {
         return std::nullopt;
+    }
+    std::wstring lines;
+    std::wstring dir;
+    for (size_t index = 0; index < args.size(); index += 2)
+    {
+        if (index + 1 == args.size() || args[index + 1].empty())
+        {
+            return 1;
+        }
+        if (util::EqualsInsensitive(args[index], kSettingArg))
+        {
+            lines.append(args[index + 1]).append(L"\n");
+        }
+        else if (dir.empty() && util::EqualsInsensitive(args[index], win32::kRestartDataDirArg))
+        {
+            dir = args[index + 1];
+        }
+        else
+        {
+            return 1;
+        }
+    }
+    if (!dir.empty() && !ApplyDataDirOverride(dir))
+    {
+        return 1;
     }
     const std::wstring folder = util::GetAppDataFolder();
     if (folder.empty())
@@ -400,7 +410,6 @@ std::optional<int> RunSettingCommand(const std::vector<std::wstring>& args)
     const std::wstring path = util::JoinPath(folder, L"settings.ini");
     workspace::Settings settings;
     std::wstring error;
-    // preserve settings when loading reports an error
     if (!workspace::LoadSettings(path, &settings, &error) && !error.empty())
     {
         return 1;
@@ -431,8 +440,8 @@ int MergeRegFiles(const std::vector<std::wstring>& reg_files)
     return 0;
 }
 
-// the instance a restart replaces is never a target, its window can still be open
-bool HandOffToRunningInstance(const std::wstring& jump_target, const std::vector<std::wstring>& edit_files, const win32::RestartParent& replaced, DWORD wait_ms)
+// outgoing window can still be open during restart
+bool HandOffToRunningInstance(std::wstring* jump_target, std::vector<std::wstring>* edit_files, const win32::RestartParent& replaced, DWORD wait_ms)
 {
     const HWND existing = win32ui::FindInstanceWindow(kRegKitWindowProperty, wait_ms, replaced.pid, replaced.created);
     if (!existing)
@@ -440,17 +449,22 @@ bool HandOffToRunningInstance(const std::wstring& jump_target, const std::vector
         return false;
     }
     constexpr DWORD kSendTimeoutMs = 1500;
-    bool handed_off = jump_target.empty() || win32ui::SendInstanceText(existing, kExternalJumpCopyDataId, jump_target, kSendTimeoutMs) == ERROR_SUCCESS;
-    for (const auto& path : edit_files)
+    if (!jump_target->empty() && win32ui::SendInstanceText(existing, kExternalJumpCopyDataId, *jump_target, kSendTimeoutMs) != ERROR_SUCCESS)
+    {
+        return false;
+    }
+    jump_target->clear();
+    for (auto file = edit_files->begin(); file != edit_files->end(); ++file)
     {
         // other instance has its own current directory
-        handed_off = win32ui::SendInstanceText(existing, kEditRegFileCopyDataId, win32ui::FullPath(path.c_str()), kSendTimeoutMs) == ERROR_SUCCESS && handed_off;
+        if (win32ui::SendInstanceText(existing, kEditRegFileCopyDataId, win32ui::FullPath(file->c_str()), kSendTimeoutMs) != ERROR_SUCCESS)
+        {
+            edit_files->erase(edit_files->begin(), file);
+            return false;
+        }
     }
-    if (handed_off)
-    {
-        win32ui::BringToFront(existing);
-    }
-    return handed_off;
+    win32ui::BringToFront(existing);
+    return true;
 }
 
 int RunMessageLoop(MainWindow& window)
@@ -488,18 +502,19 @@ int Run(HINSTANCE instance, int cmd_show)
     const win32ui::GuiRuntime runtime;
     if (!runtime.com_ok())
     {
-        ShowStartupError(L"COM initialization failed.");
+        ShowStartupError(util::Tr(L"COM initialization failed."));
         return 1;
     }
     win32ui::RegisterDialogClass(instance, L"RegKit.Dialog", appearance::DialogThemeHooks(), IDI_APPICON);
     win32ui::SetListGridIcons(IDI_ICON_DARK_GRID, IDI_ICON_LIGHT_GRID);
 
-    ApplyDataDirOverride(args);
     int cli_exit = 0;
-    if (cli::Execute(StripRegEditLaunchArg(args), &cli_exit))
+    const bool intercepted = !args.empty() && IsRegEditLaunchArg(args.front());
+    if (intercepted ? cli::Execute({args.begin() + 1, args.end()}, &cli_exit) : cli::Execute(args, &cli_exit))
     {
         return cli_exit;
     }
+    ApplyDataDirOverride(win32::RestartDataDir(args));
     const workspace::Settings startup_settings = LoadStartupSettings();
     if (util::LoadLanguage(startup_settings.language))
     {
@@ -510,12 +525,6 @@ int Run(HINSTANCE instance, int cmd_show)
     if (!launch.error.empty())
     {
         ShowStartupError(launch.error);
-        return 1;
-    }
-    // without a terminal, window offers the nearest key instead
-    if (!launch.jump_target.empty() && !JumpTargetFound(launch.jump_target) &&
-        cli::PrintErrorToTerminal(util::TrDetail(L"Registry path not found.", launch.jump_target)))
-    {
         return 1;
     }
     const bool stay_as_user = HasCommandLineArg(args, kRestartUserArg);
@@ -554,6 +563,12 @@ int Run(HINSTANCE instance, int cmd_show)
         }
     }
 
+    // without a terminal, window offers the nearest key instead
+    if (!launch.jump_target.empty() && !JumpTargetFound(launch.jump_target) &&
+        cli::PrintErrorToTerminal(util::TrDetail(L"Registry path not found.", launch.jump_target)))
+    {
+        return 1;
+    }
     if (!launch.edit_reg && !launch.reg_files.empty())
     {
         return MergeRegFiles(launch.reg_files);
@@ -583,7 +598,7 @@ int Run(HINSTANCE instance, int cmd_show)
         const DWORD mutex_error = GetLastError();
         // first instance started at the same time holds the mutex before its window exists
         if ((mutex_error == ERROR_ALREADY_EXISTS || mutex_error == ERROR_ACCESS_DENIED) &&
-            HandOffToRunningInstance(launch.jump_target, edit_files, restart_parent, restart_parent.pid == 0 ? 3000 : 0))
+            HandOffToRunningInstance(&launch.jump_target, &edit_files, restart_parent, restart_parent.pid == 0 ? 3000 : 0))
         {
             return 0;
         }
@@ -613,7 +628,7 @@ int Run(HINSTANCE instance, int cmd_show)
 }
 }
 
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int cmd_show)
+_Use_decl_annotations_ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int cmd_show)
 {
     return regkit::Run(instance, cmd_show);
 }

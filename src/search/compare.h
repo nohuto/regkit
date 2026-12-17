@@ -35,6 +35,8 @@ struct Key
 {
     std::wstring relative_path;
     std::unordered_map<std::wstring, Value> values;
+    bool link = false;
+    bool broken = false;
 };
 
 struct Snapshot
@@ -54,17 +56,17 @@ enum class RowFilter
 
 using NormalizePath = std::function<std::wstring(const std::wstring& path)>;
 
-bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_node, bool recursive, Snapshot* snapshot, std::wstring* error = nullptr, std::atomic_bool* cancel = nullptr);
+bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_node, bool recursive, Snapshot* snapshot, std::wstring* error, std::atomic_bool* cancel);
 
-bool LoadRegFile(const std::wstring& file_path, const regfile::Document& document, const std::wstring& base_path, bool recursive, const NormalizePath& normalize, Snapshot* snapshot, std::wstring* error, std::atomic_bool* cancel = nullptr);
+bool LoadRegFile(const std::wstring& file_path, const regfile::Document& document, const std::wstring& base_path, bool recursive, const NormalizePath& normalize, Snapshot* snapshot, std::wstring* error, std::atomic_bool* cancel);
 
 void SortRows(std::vector<Row>* rows, int column, bool ascending, const util::SortKeys& earlier);
 
-std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFilter filter = RowFilter::kDifferences, std::atomic_bool* cancel = nullptr);
+std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFilter filter, std::atomic_bool* cancel);
 
 std::wstring SerializeRows(const std::vector<Row>& rows);
 bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring* error = nullptr);
 bool SaveRows(const std::wstring& path, const std::vector<Row>& rows);
-bool LoadRows(const std::wstring& path, std::vector<Row>* rows, std::wstring* error = nullptr);
+bool LoadRows(const std::wstring& path, std::vector<Row>* rows, std::wstring* error);
 
 }

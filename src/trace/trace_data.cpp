@@ -19,7 +19,7 @@ namespace
 
 bool IsChild(const std::wstring& path, const std::wstring& parent)
 {
-    return path.size() > parent.size() && path.compare(0, parent.size(), parent) == 0 && path[parent.size()] == L'\\';
+    return path.size() > parent.size() && path.starts_with(parent) && path[parent.size()] == L'\\';
 }
 
 }
@@ -47,11 +47,7 @@ bool IncludesKey(const Selection& selection, const std::wstring& key_lower)
         }
         return false;
     }
-    if (!selection.values_by_key.empty())
-    {
-        return selection.values_by_key.find(key_lower) != selection.values_by_key.end();
-    }
-    return true;
+    return selection.values_by_key.contains(key_lower);
 }
 
 bool IncludesValue(const Selection& selection, const std::wstring& key_lower, const std::wstring& value_lower)
@@ -108,10 +104,6 @@ void NormalizeSelection(const Data& data, Selection* selection)
 
     selection->key_paths = std::move(normalized_keys);
     selection->values_by_key = std::move(normalized_values);
-    if (selection->key_paths.empty() && selection->values_by_key.empty())
-    {
-        selection->select_all = true;
-    }
 }
 
 void AddEntry(Data* data, const Entry& entry, std::unordered_set<std::wstring>* affected_keys)

@@ -234,8 +234,6 @@ std::wstring StatusText(Status status)
 {
     switch (status)
     {
-    case Status::kCancelled:
-        return util::Tr(L"The search was cancelled.");
     case Status::kLimit:
         return util::Tr(L"The pattern needed too many steps or too much memory.");
     case Status::kInvalidSubject:

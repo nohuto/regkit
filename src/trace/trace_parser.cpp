@@ -4,6 +4,7 @@
 #include "trace/trace_parser.h"
 
 #include "registry/registry_path.h"
+#include "registry/registry_store.h"
 #include "win32/file_text.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
@@ -70,9 +71,11 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
     }
 
     bool saw_entry = false;
+    size_t line_number = 0;
     size_t start = 0;
     while (start < content.size())
     {
+        ++line_number;
         if (Cancelled(cancel))
         {
             return false;
@@ -84,45 +87,40 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
         {
             line.remove_suffix(1);
         }
-        // trailing spaces can be part of a registry value name
         if (util::IsBlank(line))
         {
             continue;
         }
 
-        size_t separator = line.rfind(L" : ");
-        size_t separator_size = 3;
-        if (separator == std::wstring::npos)
-        {
-            separator = line.rfind(L':');
-            separator_size = 1;
-        }
-        if (separator == std::wstring::npos)
-        {
-            continue;
-        }
-
-        const std::wstring source_key = util::TrimWhitespace(line.substr(0, separator));
-        if (source_key.empty())
-        {
-            continue;
-        }
+        const std::wstring_view delimiter = line.find(L" : ") == line.npos ? L":" : L" : ";
         Entry entry;
-        entry.display_path = normalizers.display(source_key);
-        if (entry.display_path.empty())
+        for (size_t pos = line.find(delimiter); pos != line.npos; pos = line.find(delimiter, pos + 1))
         {
-            continue;
+            const std::wstring source = util::TrimWhitespace(line.substr(0, pos));
+            std::wstring path = normalizers.key(source);
+            RegistryNode node;
+            if (!registry_path::ParseRoot(path, &node))
+            {
+                continue;
+            }
+            if (entry.has_value)
+            {
+                entry.has_value = false;
+                break;
+            }
+            entry.key_path = std::move(path);
+            entry.display_path = normalizers.display(source);
+            // trailing spaces belong to the value name
+            entry.value_name = line.substr(pos + delimiter.size());
+            entry.has_value = true;
         }
-        entry.key_path = normalizers.key(source_key);
-        if (entry.key_path.empty())
+        if (!entry.has_value || entry.display_path.empty() || util::EqualsInsensitive(entry.value_name, L"(Default)"))
         {
-            entry.key_path = entry.display_path;
-        }
-        entry.value_name = line.substr(separator + separator_size);
-        entry.has_value = true;
-        if (util::EqualsInsensitive(entry.value_name, L"(Default)"))
-        {
-            entry.value_name.clear();
+            if (error)
+            {
+                *error = util::TrDetail(L"Invalid or ambiguous trace entry.", util::BadLineReason(line_number));
+            }
+            return false;
         }
         saw_entry = true;
         if (!callback(std::move(entry)))

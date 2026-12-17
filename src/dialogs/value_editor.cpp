@@ -2,29 +2,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "dialogs/value_editor.h"
-#include "win32/text_transform.h"
 
+#include "dialogs/binary_editor.h"
 #include "dialogs/bitfield_editor.h"
+#include "registry/registry_path.h"
+#include "registry/value_format.h"
+#include "resource.h"
 #include "ui/dialog_layout.h"
+#include "ui/feedback.h"
+#include "win32/text_transform.h"
+#include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/edit.h>
 #include <win32ui/gdi/fonts.h>
 
-#include <algorithm>
-#include <cerrno>
 #include <commctrl.h>
-#include <cstdlib>
 #include <cwchar>
 #include <cwctype>
+
+#include <algorithm>
+#include <charconv>
 #include <initializer_list>
 #include <limits>
-
-#include "ui/feedback.h"
-#include "registry/registry_path.h"
-#include "registry/value_format.h"
-#include "win32/translation.h"
-#include "resource.h"
+#include <span>
 
 namespace regkit::editors
 {
@@ -37,13 +38,6 @@ bool IsMultilineEdit(HWND dialog, int id)
     HWND edit = GetDlgItem(dialog, id);
     return edit && (GetWindowLongPtrW(edit, GWL_STYLE) & ES_MULTILINE) != 0;
 }
-
-struct BinaryGroupState
-{
-    int group_bytes = 1;
-    bool unicode = false;
-    bool updating = false;
-};
 
 struct TraceValueDialogState
 {
@@ -58,8 +52,8 @@ struct TraceValueDialogState
     bool read_only = false;
     int dword_base = 16;
     int qword_base = 16;
-    BinaryGroupState binary;
-    BinaryGroupState none;
+    BinaryGroupState binary{IDC_REG_BINARY_EDIT, IDC_REG_BINARY_PREVIEW, IDC_REG_BINARY_FORMAT_BYTE, IDC_REG_BINARY_FORMAT_QWORD, IDC_REG_BINARY_TEXT_ANSI, IDC_REG_BINARY_TEXT_UNICODE};
+    BinaryGroupState none{IDC_REG_NONE_EDIT, IDC_REG_NONE_PREVIEW, IDC_REG_NONE_FORMAT_BYTE, IDC_REG_NONE_FORMAT_QWORD, IDC_REG_NONE_TEXT_ANSI, IDC_REG_NONE_TEXT_UNICODE};
     win32ui::UniqueFont mono_font;
 };
 
@@ -120,21 +114,6 @@ void ConfigureReadOnlyControls(HWND dialog, std::initializer_list<int> edit_ids,
     }
 }
 
-struct BinaryGroupIds
-{
-    int edit_id = 0;
-    int preview_id = 0;
-    int format_byte_id = 0;
-    int format_word_id = 0;
-    int format_dword_id = 0;
-    int format_qword_id = 0;
-    int text_ansi_id = 0;
-    int text_unicode_id = 0;
-};
-
-const BinaryGroupIds kBinaryIds = {IDC_REG_BINARY_EDIT, IDC_REG_BINARY_PREVIEW, IDC_REG_BINARY_FORMAT_BYTE, IDC_REG_BINARY_FORMAT_WORD, IDC_REG_BINARY_FORMAT_DWORD, IDC_REG_BINARY_FORMAT_QWORD, IDC_REG_BINARY_TEXT_ANSI, IDC_REG_BINARY_TEXT_UNICODE};
-const BinaryGroupIds kNoneIds = {IDC_REG_NONE_EDIT, IDC_REG_NONE_PREVIEW, IDC_REG_NONE_FORMAT_BYTE, IDC_REG_NONE_FORMAT_WORD, IDC_REG_NONE_FORMAT_DWORD, IDC_REG_NONE_FORMAT_QWORD, IDC_REG_NONE_TEXT_ANSI, IDC_REG_NONE_TEXT_UNICODE};
-
 int TypeToComboIndex(DWORD type)
 {
     const auto types = value_format::TypeLabels();
@@ -164,16 +143,12 @@ void PopulateTraceTypeCombo(HWND dlg)
     }
 }
 
-void SetGroupVisibility(HWND dlg, const int* ids, size_t count, bool visible)
+void SetGroupVisibility(HWND dlg, std::span<const int> ids, bool visible)
 {
-    if (!dlg || !ids)
-    {
-        return;
-    }
     int cmd = visible ? SW_SHOW : SW_HIDE;
-    for (size_t i = 0; i < count; ++i)
+    for (const int id : ids)
     {
-        HWND ctrl = GetDlgItem(dlg, ids[i]);
+        HWND ctrl = GetDlgItem(dlg, id);
         if (ctrl)
         {
             ShowWindow(ctrl, cmd);
@@ -192,23 +167,22 @@ const int kRegNoneGroupIds[] = {IDC_GROUP_REG_NONE, IDC_REG_NONE_LABEL_HEX, IDC_
 struct TraceTypeGroup
 {
     DWORD type = REG_SZ;
-    const int* ids = nullptr;
-    size_t count = 0;
+    std::span<const int> ids;
 };
 
 const TraceTypeGroup kTraceTypeGroups[] = {
-    {REG_SZ, kRegSzGroupIds, _countof(kRegSzGroupIds)},
-    {REG_EXPAND_SZ, kRegExpandGroupIds, _countof(kRegExpandGroupIds)},
-    {REG_MULTI_SZ, kRegMultiGroupIds, _countof(kRegMultiGroupIds)},
-    {REG_LINK, kRegSzGroupIds, _countof(kRegSzGroupIds)},
-    {REG_DWORD, kRegDwordGroupIds, _countof(kRegDwordGroupIds)},
-    {REG_DWORD_BIG_ENDIAN, kRegDwordGroupIds, _countof(kRegDwordGroupIds)},
-    {REG_QWORD, kRegQwordGroupIds, _countof(kRegQwordGroupIds)},
-    {REG_BINARY, kRegBinaryGroupIds, _countof(kRegBinaryGroupIds)},
-    {REG_RESOURCE_LIST, kRegBinaryGroupIds, _countof(kRegBinaryGroupIds)},
-    {REG_FULL_RESOURCE_DESCRIPTOR, kRegBinaryGroupIds, _countof(kRegBinaryGroupIds)},
-    {REG_RESOURCE_REQUIREMENTS_LIST, kRegBinaryGroupIds, _countof(kRegBinaryGroupIds)},
-    {REG_NONE, kRegNoneGroupIds, _countof(kRegNoneGroupIds)},
+    {REG_SZ, kRegSzGroupIds},
+    {REG_EXPAND_SZ, kRegExpandGroupIds},
+    {REG_MULTI_SZ, kRegMultiGroupIds},
+    {REG_LINK, kRegSzGroupIds},
+    {REG_DWORD, kRegDwordGroupIds},
+    {REG_DWORD_BIG_ENDIAN, kRegDwordGroupIds},
+    {REG_QWORD, kRegQwordGroupIds},
+    {REG_BINARY, kRegBinaryGroupIds},
+    {REG_RESOURCE_LIST, kRegBinaryGroupIds},
+    {REG_FULL_RESOURCE_DESCRIPTOR, kRegBinaryGroupIds},
+    {REG_RESOURCE_REQUIREMENTS_LIST, kRegBinaryGroupIds},
+    {REG_NONE, kRegNoneGroupIds},
 };
 
 const wchar_t* TraceTypeLabel(DWORD type)
@@ -241,18 +215,13 @@ void ShowTraceTypeGroup(HWND dlg, DWORD type)
 {
     for (const auto& group : kTraceTypeGroups)
     {
-        SetGroupVisibility(dlg, group.ids, group.count, false);
-    }
-    if (IsBinaryGroupType(type))
-    {
-        SetGroupVisibility(dlg, kRegBinaryGroupIds, _countof(kRegBinaryGroupIds), true);
-        return;
+        SetGroupVisibility(dlg, group.ids, false);
     }
     for (const auto& group : kTraceTypeGroups)
     {
         if (group.type == type)
         {
-            SetGroupVisibility(dlg, group.ids, group.count, true);
+            SetGroupVisibility(dlg, group.ids, true);
             break;
         }
     }
@@ -308,108 +277,41 @@ DWORD ReadTraceType(HWND dlg, TraceValueDialogState* state)
     return ComboIndexToType(index);
 }
 
-void SetBinaryGroupSelection(HWND dlg, const BinaryGroupIds& ids, int control_id)
-{
-    if (!dlg)
-    {
-        return;
-    }
-    CheckDlgButton(dlg, ids.format_byte_id, control_id == ids.format_byte_id ? BST_CHECKED : BST_UNCHECKED);
-    CheckDlgButton(dlg, ids.format_word_id, control_id == ids.format_word_id ? BST_CHECKED : BST_UNCHECKED);
-    CheckDlgButton(dlg, ids.format_dword_id, control_id == ids.format_dword_id ? BST_CHECKED : BST_UNCHECKED);
-    CheckDlgButton(dlg, ids.format_qword_id, control_id == ids.format_qword_id ? BST_CHECKED : BST_UNCHECKED);
-}
-
-void SetBinaryTextSelection(HWND dlg, const BinaryGroupIds& ids, int control_id)
-{
-    if (!dlg)
-    {
-        return;
-    }
-    CheckDlgButton(dlg, ids.text_ansi_id, control_id == ids.text_ansi_id ? BST_CHECKED : BST_UNCHECKED);
-    CheckDlgButton(dlg, ids.text_unicode_id, control_id == ids.text_unicode_id ? BST_CHECKED : BST_UNCHECKED);
-}
-
-void UpdateBinaryPreviewEx(HWND dlg, BinaryGroupState* state, const BinaryGroupIds& ids)
-{
-    if (!dlg || !state || state->updating)
-    {
-        return;
-    }
-    std::wstring text = util::DialogItemText(dlg, ids.edit_id);
-    std::vector<BYTE> parsed;
-    if (!win32ui::ParseHexBytes(text, &parsed))
-    {
-        SetDlgItemTextW(dlg, ids.preview_id, util::Tr(L"Invalid hex input."));
-        return;
-    }
-    std::wstring preview = win32ui::HexDump(parsed, state->group_bytes, state->unicode);
-    SetDlgItemTextW(dlg, ids.preview_id, preview.c_str());
-}
-
-void SelectBinaryMode(HWND dlg, BinaryGroupState* state, const BinaryGroupIds& ids, int control_id)
-{
-    if (control_id == ids.text_ansi_id || control_id == ids.text_unicode_id)
-    {
-        const bool unicode = control_id == ids.text_unicode_id;
-        if (state->unicode == unicode)
-        {
-            return;
-        }
-        state->unicode = unicode;
-        SetBinaryTextSelection(dlg, ids, control_id);
-    }
-    else
-    {
-        const int group = control_id == ids.format_word_id ? 2 : control_id == ids.format_dword_id ? 4
-                                                             : control_id == ids.format_qword_id   ? 8
-                                                                                                   : 1;
-        if (state->group_bytes == group)
-        {
-            return;
-        }
-        state->group_bytes = group;
-        SetBinaryGroupSelection(dlg, ids, control_id);
-    }
-    UpdateBinaryPreviewEx(dlg, state, ids);
-}
-
 std::wstring FormatNumberValue(unsigned long long value, int base)
 {
-    wchar_t buffer[64] = {};
     if (base == 16)
     {
+        wchar_t buffer[17];
         swprintf_s(buffer, L"%llX", value);
-        return buffer;
-    }
-    if (base == 10)
-    {
-        swprintf_s(buffer, L"%llu", value);
         return buffer;
     }
     if (base == 2)
     {
-        if (value == 0)
-        {
-            return L"0";
-        }
-        std::wstring out;
-        while (value > 0)
-        {
-            out.push_back((value & 1ULL) ? L'1' : L'0');
-            value >>= 1;
-        }
-        std::reverse(out.begin(), out.end());
-        return out;
+        char buffer[std::numeric_limits<unsigned long long>::digits];
+        const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value, 2);
+        return std::wstring(buffer, result.ptr);
     }
-    swprintf_s(buffer, L"%llu", value);
-    return buffer;
+    return std::to_wstring(value);
 }
 
-unsigned long long ReadNumberWithFallback(HWND dlg, int edit_id, int base, unsigned long long fallback)
+void ChangeNumberBase(HWND dlg, int edit_id, int selected, int hex_id, int dec_id, int bin_id, uint64_t fallback, int* base)
 {
     // keep base switching usable when current text is incomplete
-    return win32ui::ParseUnsigned(util::DialogItemText(dlg, edit_id), base, true).value_or(fallback);
+    const uint64_t value = win32ui::ParseUnsigned(util::DialogItemText(dlg, edit_id), *base, true).value_or(fallback);
+    if (selected == hex_id)
+    {
+        *base = 16;
+    }
+    else
+    {
+        *base = selected == bin_id ? 2 : 10;
+    }
+    for (const int id : {hex_id, dec_id, bin_id})
+    {
+        CheckDlgButton(dlg, id, id == selected ? BST_CHECKED : BST_UNCHECKED);
+    }
+    SetDlgItemTextW(dlg, edit_id, FormatNumberValue(value, *base).c_str());
+    SendDlgItemMessageW(dlg, edit_id, EM_SETSEL, 0, -1);
 }
 
 void RunBitfieldEditor(HWND dlg, const std::wstring& value_name, const std::wstring& key_path, int edit_id, int base, unsigned bit_count, bool read_only)
@@ -483,21 +385,14 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD to, std::
         {
             return false;
         }
-        const unsigned long long value = src == REG_DWORD_BIG_ENDIAN ? value_format::ReadUnsigned(data, src_size, true)
-                                                                     : value_format::ReadUnsigned(data, src_size);
+        const uint64_t value = value_format::ReadUnsigned(data, src_size, src == REG_DWORD_BIG_ENDIAN);
         // reject narrowing conversions that would truncate the value
         if (dst != REG_QWORD && value > std::numeric_limits<DWORD>::max())
         {
             return false;
         }
-        if (dst == REG_DWORD_BIG_ENDIAN)
-        {
-            *out = value_format::UnsignedBytes(value, sizeof(DWORD), true);
-            return true;
-        }
         const size_t dst_size = dst == REG_QWORD ? sizeof(unsigned long long) : sizeof(DWORD);
-        out->assign(dst_size, 0);
-        std::memcpy(out->data(), &value, dst_size);
+        *out = value_format::UnsignedBytes(value, dst_size, dst == REG_DWORD_BIG_ENDIAN);
         return true;
     }
     if (is_raw(dst))
@@ -547,7 +442,8 @@ void PopulateTraceValueEditors(HWND dlg, TraceValueDialogState* state)
     }
     const std::vector<BYTE>& data = state->data;
     const bool filled = !data.empty();
-    switch (value_format::NormalizeType(state->type))
+    const DWORD type = value_format::NormalizeType(state->type);
+    switch (type)
     {
     case REG_SZ:
     case REG_LINK:
@@ -560,36 +456,27 @@ void PopulateTraceValueEditors(HWND dlg, TraceValueDialogState* state)
         SetDlgItemTextW(dlg, IDC_REG_MULTI_EDIT, filled ? value_format::MultiStringText(data).c_str() : L"");
         break;
     case REG_DWORD:
-        SetDlgItemTextW(
-            dlg,
-            IDC_REG_DWORD_EDIT,
-            filled ? FormatNumberValue(value_format::ReadUnsigned(data, sizeof(DWORD)), state->dword_base).c_str() : L""
-        );
-        break;
     case REG_DWORD_BIG_ENDIAN:
-        SetDlgItemTextW(
-            dlg,
-            IDC_REG_DWORD_EDIT,
-            filled ? FormatNumberValue(value_format::ReadUnsigned(data, sizeof(DWORD), true), state->dword_base).c_str()
-                   : L""
-        );
-        break;
     case REG_QWORD:
-        SetDlgItemTextW(
-            dlg,
-            IDC_REG_QWORD_EDIT,
-            filled
-                ? FormatNumberValue(value_format::ReadUnsigned(data, sizeof(unsigned long long)), state->qword_base).c_str()
-                : L""
-        );
-        break;
+        {
+            std::wstring text;
+            if (filled)
+            {
+                const bool qword = type == REG_QWORD;
+                const size_t width = qword ? sizeof(uint64_t) : sizeof(DWORD);
+                const uint64_t value = value_format::ReadUnsigned(data, width, type == REG_DWORD_BIG_ENDIAN);
+                text = FormatNumberValue(value, qword ? state->qword_base : state->dword_base);
+            }
+            SetDlgItemTextW(dlg, TraceEditorId(type), text.c_str());
+            break;
+        }
     case REG_NONE:
         SetDlgItemTextW(dlg, IDC_REG_NONE_EDIT, win32ui::HexByteLines(data).c_str());
-        UpdateBinaryPreviewEx(dlg, &state->none, kNoneIds);
+        state->none.UpdatePreview(dlg);
         break;
     default:
         SetDlgItemTextW(dlg, IDC_REG_BINARY_EDIT, win32ui::HexByteLines(data).c_str());
-        UpdateBinaryPreviewEx(dlg, &state->binary, kBinaryIds);
+        state->binary.UpdatePreview(dlg);
         break;
     }
     state->shown_text = util::DialogItemText(dlg, TraceEditorId(state->type));
@@ -650,45 +537,22 @@ bool SerializeTraceEditor(HWND dlg, TraceValueDialogState* state, DWORD type, st
             break;
         }
     case REG_DWORD:
-        {
-            const std::optional<uint64_t> value = win32ui::ParseUnsigned(util::DialogItemText(dlg, IDC_REG_DWORD_EDIT), state->dword_base, true);
-            if (!value || *value > std::numeric_limits<DWORD>::max())
-            {
-                ok = false;
-            }
-            else
-            {
-                data.resize(sizeof(DWORD));
-                DWORD v32 = static_cast<DWORD>(*value);
-                memcpy(data.data(), &v32, sizeof(DWORD));
-            }
-            break;
-        }
     case REG_DWORD_BIG_ENDIAN:
-        {
-            const std::optional<uint64_t> value = win32ui::ParseUnsigned(util::DialogItemText(dlg, IDC_REG_DWORD_EDIT), state->dword_base, true);
-            if (!value || *value > std::numeric_limits<DWORD>::max())
-            {
-                ok = false;
-            }
-            else
-            {
-                data = value_format::UnsignedBytes(*value, sizeof(DWORD), true);
-            }
-            break;
-        }
     case REG_QWORD:
         {
-            const std::optional<uint64_t> value = win32ui::ParseUnsigned(util::DialogItemText(dlg, IDC_REG_QWORD_EDIT), state->qword_base, true);
+            const bool qword = type == REG_QWORD;
+            const int base = qword ? state->qword_base : state->dword_base;
+            const auto value = win32ui::ParseUnsigned(util::DialogItemText(dlg, TraceEditorId(type)), base, true);
             if (!value)
             {
-                ok = false;
+                return false;
             }
-            else
+            if (!qword && *value > std::numeric_limits<DWORD>::max())
             {
-                data.resize(sizeof(unsigned long long));
-                memcpy(data.data(), &*value, sizeof(unsigned long long));
+                return false;
             }
+            const size_t width = qword ? sizeof(uint64_t) : sizeof(DWORD);
+            data = value_format::UnsignedBytes(*value, width, type == REG_DWORD_BIG_ENDIAN);
             break;
         }
     case REG_BINARY:
@@ -733,18 +597,9 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
             state = reinterpret_cast<TraceValueDialogState*>(lparam);
             SetWindowLongPtrW(dlg, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
             PopulateTraceTypeCombo(dlg);
-            if (state)
-            {
-                ConfigureReadOnlyNameField(dlg, state->value_name);
-                SelectTraceType(dlg, state, state->type);
-                PopulateTraceValueEditors(dlg, state);
-            }
-            else
-            {
-                ConfigureReadOnlyNameField(dlg, L"");
-                TraceValueDialogState temp;
-                SelectTraceType(dlg, &temp, REG_SZ);
-            }
+            ConfigureReadOnlyNameField(dlg, state->value_name);
+            SelectTraceType(dlg, state, state->type);
+            PopulateTraceValueEditors(dlg, state);
 
             CheckDlgButton(dlg, IDC_REG_DWORD_HEX, BST_CHECKED);
             CheckDlgButton(dlg, IDC_REG_DWORD_DEC, BST_UNCHECKED);
@@ -752,24 +607,9 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
             CheckDlgButton(dlg, IDC_REG_QWORD_HEX, BST_CHECKED);
             CheckDlgButton(dlg, IDC_REG_QWORD_DEC, BST_UNCHECKED);
             CheckDlgButton(dlg, IDC_REG_QWORD_BIN, BST_UNCHECKED);
-            if (state)
-            {
-                state->dword_base = 16;
-                state->qword_base = 16;
-                state->binary.group_bytes = 1;
-                state->binary.unicode = false;
-                state->none.group_bytes = 1;
-                state->none.unicode = false;
-            }
-            SetBinaryGroupSelection(dlg, kBinaryIds, IDC_REG_BINARY_FORMAT_BYTE);
-            SetBinaryTextSelection(dlg, kBinaryIds, IDC_REG_BINARY_TEXT_ANSI);
-            SetBinaryGroupSelection(dlg, kNoneIds, IDC_REG_NONE_FORMAT_BYTE);
-            SetBinaryTextSelection(dlg, kNoneIds, IDC_REG_NONE_TEXT_ANSI);
+            state->binary.CheckDefaults(dlg);
+            state->none.CheckDefaults(dlg);
 
-            if (!state)
-            {
-                return FALSE;
-            }
             if (state->read_only)
             {
                 ConfigureReadOnlyControls(dlg, {IDC_REG_SZ_EDIT, IDC_REG_EXPAND_EDIT, IDC_REG_MULTI_EDIT, IDC_REG_DWORD_EDIT, IDC_REG_QWORD_EDIT, IDC_REG_BINARY_EDIT, IDC_REG_NONE_EDIT}, {IDC_TYPE_COMBO, IDC_REG_DWORD_HEX, IDC_REG_DWORD_DEC, IDC_REG_DWORD_BIN, IDC_REG_QWORD_HEX, IDC_REG_QWORD_DEC, IDC_REG_QWORD_BIN, IDC_REG_BINARY_FORMAT_BYTE, IDC_REG_BINARY_FORMAT_WORD, IDC_REG_BINARY_FORMAT_DWORD, IDC_REG_BINARY_FORMAT_QWORD, IDC_REG_BINARY_TEXT_ANSI, IDC_REG_BINARY_TEXT_UNICODE, IDC_REG_NONE_FORMAT_BYTE, IDC_REG_NONE_FORMAT_WORD, IDC_REG_NONE_FORMAT_DWORD, IDC_REG_NONE_FORMAT_QWORD, IDC_REG_NONE_TEXT_ANSI, IDC_REG_NONE_TEXT_UNICODE});
@@ -814,12 +654,9 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
                                                    {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                });
-            if (state)
-            {
-                win32ui::SetMonoFont(dlg, {IDC_REG_BINARY_EDIT, IDC_REG_BINARY_PREVIEW, IDC_REG_NONE_EDIT, IDC_REG_NONE_PREVIEW}, nullptr, &state->mono_font);
-            }
-            UpdateBinaryPreviewEx(dlg, state ? &state->binary : nullptr, kBinaryIds);
-            UpdateBinaryPreviewEx(dlg, state ? &state->none : nullptr, kNoneIds);
+            win32ui::SetMonoFont(dlg, {IDC_REG_BINARY_EDIT, IDC_REG_BINARY_PREVIEW, IDC_REG_NONE_EDIT, IDC_REG_NONE_PREVIEW}, nullptr, &state->mono_font);
+            state->binary.UpdatePreview(dlg);
+            state->none.UpdatePreview(dlg);
             return TRUE;
         }
     case WM_SETFONT:
@@ -849,41 +686,26 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
                 }
                 const bool untouched = TraceEditorUntouched(dlg, *state, previous);
                 const bool empty_editor = !untouched && util::DialogItemText(dlg, TraceEditorId(previous)).empty();
-                std::vector<BYTE> current = state->data;
-                if (!untouched && !empty_editor && !SerializeTraceEditor(dlg, state, previous, &current))
+                std::vector<BYTE> edited;
+                if (!untouched && !empty_editor && !SerializeTraceEditor(dlg, state, previous, &edited))
                 {
                     ui::ShowError(dlg, util::Tr(L"The current data isn't valid, so the type can't be changed."));
                     SelectTraceType(dlg, state, previous);
                     return TRUE;
                 }
-                if (empty_editor || current.empty())
-                {
-                    state->type = type;
-                    state->data.clear();
-                    SelectTraceType(dlg, state, type);
-                    PopulateTraceValueEditors(dlg, state);
-                    return TRUE;
-                }
+                const auto& current = untouched ? state->data : edited;
                 std::vector<BYTE> carried;
-                // carry data only when the new type can represent it without loss
-                if (ConvertValueData(previous, current, type, &carried))
+                if (!current.empty() && !ConvertValueData(previous, current, type, &carried))
                 {
-                    state->type = type;
-                    state->data = std::move(carried);
-                    SelectTraceType(dlg, state, type);
-                    PopulateTraceValueEditors(dlg, state);
-                    return TRUE;
+                    const int choice =
+                        ui::PromptKeyChoice(dlg, util::Tr(L"The current data can't be represented in this type. Continue and start with an empty value?"), value_format::TypeName(type), util::Tr(L"Change Data Type"), util::Tr(L"Continue"), util::Tr(L"Cancel"), L"", {85, 70, 70});
+                    if (choice != IDYES)
+                    {
+                        SelectTraceType(dlg, state, previous);
+                        return TRUE;
+                    }
                 }
-                // require confirmation before clearing data that cant be converted
-                const int choice =
-                    ui::PromptKeyChoice(dlg, util::Tr(L"The current data can't be represented in this type. Continue and start with an empty value?"), value_format::TypeName(type), util::Tr(L"Change Data Type"), util::Tr(L"Continue"), util::Tr(L"Cancel"), L"", {85, 70, 70});
-                if (choice != IDYES)
-                {
-                    SelectTraceType(dlg, state, previous);
-                    return TRUE;
-                }
-                state->type = type;
-                state->data.clear();
+                state->data = std::move(carried);
                 SelectTraceType(dlg, state, type);
                 PopulateTraceValueEditors(dlg, state);
                 return TRUE;
@@ -894,82 +716,34 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
                 switch (id)
                 {
                 case IDC_REG_DWORD_BITS:
-                    if (state)
-                    {
-                        RunBitfieldEditor(dlg, state->value_name, state->key_path, IDC_REG_DWORD_EDIT, state->dword_base, 32u, state->read_only);
-                    }
+                    RunBitfieldEditor(dlg, state->value_name, state->key_path, IDC_REG_DWORD_EDIT, state->dword_base, 32u, state->read_only);
                     return TRUE;
                 case IDC_REG_QWORD_BITS:
-                    if (state)
-                    {
-                        RunBitfieldEditor(dlg, state->value_name, state->key_path, IDC_REG_QWORD_EDIT, state->qword_base, 64u, state->read_only);
-                    }
+                    RunBitfieldEditor(dlg, state->value_name, state->key_path, IDC_REG_QWORD_EDIT, state->qword_base, 64u, state->read_only);
                     return TRUE;
                 case IDC_REG_DWORD_HEX:
                 case IDC_REG_DWORD_DEC:
                 case IDC_REG_DWORD_BIN:
-                    if (state)
                     {
-                        unsigned long long fallback = state->type == REG_DWORD_BIG_ENDIAN
-                                                          ? value_format::ReadUnsigned(state->data, sizeof(DWORD), true)
-                                                          : value_format::ReadUnsigned(state->data, sizeof(DWORD));
-                        unsigned long long value =
-                            ReadNumberWithFallback(dlg, IDC_REG_DWORD_EDIT, state->dword_base, fallback);
-                        if (id == IDC_REG_DWORD_HEX)
-                        {
-                            state->dword_base = 16;
-                        }
-                        else if (id == IDC_REG_DWORD_BIN)
-                        {
-                            state->dword_base = 2;
-                        }
-                        else
-                        {
-                            state->dword_base = 10;
-                        }
-                        CheckDlgButton(dlg, IDC_REG_DWORD_HEX, state->dword_base == 16 ? BST_CHECKED : BST_UNCHECKED);
-                        CheckDlgButton(dlg, IDC_REG_DWORD_DEC, state->dword_base == 10 ? BST_CHECKED : BST_UNCHECKED);
-                        CheckDlgButton(dlg, IDC_REG_DWORD_BIN, state->dword_base == 2 ? BST_CHECKED : BST_UNCHECKED);
-                        std::wstring formatted = FormatNumberValue(value, state->dword_base);
-                        SetDlgItemTextW(dlg, IDC_REG_DWORD_EDIT, formatted.c_str());
-                        SendDlgItemMessageW(dlg, IDC_REG_DWORD_EDIT, EM_SETSEL, 0, -1);
+                        const uint64_t fallback = value_format::ReadUnsigned(state->data, sizeof(DWORD), state->type == REG_DWORD_BIG_ENDIAN);
+                        ChangeNumberBase(dlg, IDC_REG_DWORD_EDIT, id, IDC_REG_DWORD_HEX, IDC_REG_DWORD_DEC, IDC_REG_DWORD_BIN, fallback, &state->dword_base);
+                        return TRUE;
                     }
-                    return TRUE;
                 case IDC_REG_QWORD_HEX:
                 case IDC_REG_QWORD_DEC:
                 case IDC_REG_QWORD_BIN:
-                    if (state)
                     {
-                        int old_base = state->qword_base;
-                        unsigned long long fallback = value_format::ReadUnsigned(state->data, sizeof(unsigned long long));
-                        unsigned long long value = ReadNumberWithFallback(dlg, IDC_REG_QWORD_EDIT, old_base, fallback);
-                        if (id == IDC_REG_QWORD_HEX)
-                        {
-                            state->qword_base = 16;
-                        }
-                        else if (id == IDC_REG_QWORD_BIN)
-                        {
-                            state->qword_base = 2;
-                        }
-                        else
-                        {
-                            state->qword_base = 10;
-                        }
-                        CheckDlgButton(dlg, IDC_REG_QWORD_HEX, state->qword_base == 16 ? BST_CHECKED : BST_UNCHECKED);
-                        CheckDlgButton(dlg, IDC_REG_QWORD_DEC, state->qword_base == 10 ? BST_CHECKED : BST_UNCHECKED);
-                        CheckDlgButton(dlg, IDC_REG_QWORD_BIN, state->qword_base == 2 ? BST_CHECKED : BST_UNCHECKED);
-                        std::wstring formatted = FormatNumberValue(value, state->qword_base);
-                        SetDlgItemTextW(dlg, IDC_REG_QWORD_EDIT, formatted.c_str());
-                        SendDlgItemMessageW(dlg, IDC_REG_QWORD_EDIT, EM_SETSEL, 0, -1);
+                        const uint64_t fallback = value_format::ReadUnsigned(state->data, sizeof(uint64_t));
+                        ChangeNumberBase(dlg, IDC_REG_QWORD_EDIT, id, IDC_REG_QWORD_HEX, IDC_REG_QWORD_DEC, IDC_REG_QWORD_BIN, fallback, &state->qword_base);
+                        return TRUE;
                     }
-                    return TRUE;
                 case IDC_REG_BINARY_FORMAT_BYTE:
                 case IDC_REG_BINARY_FORMAT_WORD:
                 case IDC_REG_BINARY_FORMAT_DWORD:
                 case IDC_REG_BINARY_FORMAT_QWORD:
                 case IDC_REG_BINARY_TEXT_ANSI:
                 case IDC_REG_BINARY_TEXT_UNICODE:
-                    SelectBinaryMode(dlg, &state->binary, kBinaryIds, id);
+                    state->binary.SelectMode(dlg, id);
                     return TRUE;
                 case IDC_REG_NONE_FORMAT_BYTE:
                 case IDC_REG_NONE_FORMAT_WORD:
@@ -977,7 +751,7 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
                 case IDC_REG_NONE_FORMAT_QWORD:
                 case IDC_REG_NONE_TEXT_ANSI:
                 case IDC_REG_NONE_TEXT_UNICODE:
-                    SelectBinaryMode(dlg, &state->none, kNoneIds, id);
+                    state->none.SelectMode(dlg, id);
                     return TRUE;
                 default:
                     break;
@@ -988,12 +762,12 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
             {
                 if (id == IDC_REG_BINARY_EDIT)
                 {
-                    UpdateBinaryPreviewEx(dlg, &state->binary, kBinaryIds);
+                    state->binary.UpdatePreview(dlg);
                     return TRUE;
                 }
                 if (id == IDC_REG_NONE_EDIT)
                 {
-                    UpdateBinaryPreviewEx(dlg, &state->none, kNoneIds);
+                    state->none.UpdatePreview(dlg);
                     return TRUE;
                 }
             }
@@ -1001,14 +775,12 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
             if (id == IDOK)
             {
                 DWORD type = ReadTraceType(dlg, state);
-                std::vector<BYTE> data = state->data;
-                if (!TraceEditorUntouched(dlg, *state, type) && !SerializeTraceEditor(dlg, state, type, &data))
+                if (!TraceEditorUntouched(dlg, *state, type) && !SerializeTraceEditor(dlg, state, type, &state->data))
                 {
                     ui::ShowError(dlg, util::Tr(L"Invalid value data."));
                     return TRUE;
                 }
                 state->type = type;
-                state->data = std::move(data);
                 state->accepted = true;
                 win32ui::EndDialogWindow(dlg, IDOK);
                 return TRUE;
@@ -1036,23 +808,15 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
         {
             state = reinterpret_cast<ExtendedValueDialogState*>(lparam);
             SetWindowLongPtrW(dlg, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
-            if (state)
-            {
-                SetDlgItemTextW(dlg, IDC_EDIT, state->initial_text.c_str());
-                state->initial_text = util::DialogItemText(dlg, IDC_EDIT);
-                ConfigureReadOnlyNameField(dlg, state->value_name);
-            }
+            SetDlgItemTextW(dlg, IDC_EDIT, state->initial_text.c_str());
+            state->initial_text = util::DialogItemText(dlg, IDC_EDIT);
+            ConfigureReadOnlyNameField(dlg, state->value_name);
 
-            if (state && (state->base_type == REG_DWORD || state->base_type == REG_DWORD_BIG_ENDIAN ||
-                          state->base_type == REG_QWORD))
+            if (state->base_type == REG_DWORD || state->base_type == REG_DWORD_BIG_ENDIAN || state->base_type == REG_QWORD)
             {
                 CheckDlgButton(dlg, IDC_HEX, state->number_base == 16 ? BST_CHECKED : BST_UNCHECKED);
                 CheckDlgButton(dlg, IDC_DEC, state->number_base == 10 ? BST_CHECKED : BST_UNCHECKED);
                 CheckDlgButton(dlg, IDC_BIN, state->number_base == 2 ? BST_CHECKED : BST_UNCHECKED);
-            }
-            if (!state)
-            {
-                return FALSE;
             }
             if (state->read_only)
             {
@@ -1088,50 +852,25 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
                 switch (id)
                 {
                 case IDC_BITS:
-                    if (state)
-                    {
-                        RunBitfieldEditor(dlg, state->value_name, state->key_path, IDC_EDIT, state->number_base, state->base_type == REG_QWORD ? 64u : 32u, state->read_only);
-                    }
+                    RunBitfieldEditor(dlg, state->value_name, state->key_path, IDC_EDIT, state->number_base, state->base_type == REG_QWORD ? 64u : 32u, state->read_only);
                     return TRUE;
                 case IDC_HEX:
                 case IDC_DEC:
                 case IDC_BIN:
-                    if (state)
                     {
-                        unsigned long long fallback = 0;
-                        if (state->base_type == REG_DWORD)
+                        size_t width = 0;
+                        if (state->base_type == REG_DWORD || state->base_type == REG_DWORD_BIG_ENDIAN)
                         {
-                            fallback = value_format::ReadUnsigned(state->initial_data, sizeof(DWORD));
-                        }
-                        else if (state->base_type == REG_DWORD_BIG_ENDIAN)
-                        {
-                            fallback = value_format::ReadUnsigned(state->initial_data, sizeof(DWORD), true);
+                            width = sizeof(DWORD);
                         }
                         else if (state->base_type == REG_QWORD)
                         {
-                            fallback = value_format::ReadUnsigned(state->initial_data, sizeof(unsigned long long));
+                            width = sizeof(uint64_t);
                         }
-                        unsigned long long value = ReadNumberWithFallback(dlg, IDC_EDIT, state->number_base, fallback);
-                        if (id == IDC_HEX)
-                        {
-                            state->number_base = 16;
-                        }
-                        else if (id == IDC_BIN)
-                        {
-                            state->number_base = 2;
-                        }
-                        else
-                        {
-                            state->number_base = 10;
-                        }
-                        CheckDlgButton(dlg, IDC_HEX, state->number_base == 16 ? BST_CHECKED : BST_UNCHECKED);
-                        CheckDlgButton(dlg, IDC_DEC, state->number_base == 10 ? BST_CHECKED : BST_UNCHECKED);
-                        CheckDlgButton(dlg, IDC_BIN, state->number_base == 2 ? BST_CHECKED : BST_UNCHECKED);
-                        std::wstring formatted = FormatNumberValue(value, state->number_base);
-                        SetDlgItemTextW(dlg, IDC_EDIT, formatted.c_str());
-                        SendDlgItemMessageW(dlg, IDC_EDIT, EM_SETSEL, 0, -1);
+                        const uint64_t fallback = value_format::ReadUnsigned(state->initial_data, width, state->base_type == REG_DWORD_BIG_ENDIAN);
+                        ChangeNumberBase(dlg, IDC_EDIT, id, IDC_HEX, IDC_DEC, IDC_BIN, fallback, &state->number_base);
+                        return TRUE;
                     }
-                    return TRUE;
                 default:
                     break;
                 }
@@ -1171,28 +910,14 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
                                 ui::ShowError(dlg, util::Tr(L"Invalid number."));
                                 return TRUE;
                             }
-                            const unsigned long long value = *parsed;
-                            if ((state->base_type == REG_DWORD || state->base_type == REG_DWORD_BIG_ENDIAN) &&
-                                value > std::numeric_limits<DWORD>::max())
+                            const bool qword = state->base_type == REG_QWORD;
+                            if (!qword && *parsed > std::numeric_limits<DWORD>::max())
                             {
                                 ui::ShowError(dlg, util::Tr(L"Number is out of range."));
                                 return TRUE;
                             }
-                            if (state->base_type == REG_DWORD)
-                            {
-                                DWORD v32 = static_cast<DWORD>(value);
-                                base_data.resize(sizeof(DWORD));
-                                memcpy(base_data.data(), &v32, sizeof(DWORD));
-                            }
-                            else if (state->base_type == REG_DWORD_BIG_ENDIAN)
-                            {
-                                base_data = value_format::UnsignedBytes(value, sizeof(DWORD), true);
-                            }
-                            else
-                            {
-                                base_data.resize(sizeof(unsigned long long));
-                                memcpy(base_data.data(), &value, sizeof(unsigned long long));
-                            }
+                            const size_t width = qword ? sizeof(uint64_t) : sizeof(DWORD);
+                            base_data = value_format::UnsignedBytes(*parsed, width, state->base_type == REG_DWORD_BIG_ENDIAN);
                             break;
                         }
                     default:
@@ -1231,22 +956,18 @@ bool EditValueBits(HWND owner, const BitsRequest& request, std::vector<BYTE>* da
     bits.value_name = request.value_name;
     bits.key_path = request.key_path;
     bits.read_only = request.read_only;
-    std::vector<BYTE> source(request.data.begin(), request.data.end());
+    const std::span<const BYTE> source = request.data;
+    const bool big_endian = request.base_type == REG_DWORD_BIG_ENDIAN;
 
-    if (request.base_type == REG_DWORD && source.size() == sizeof(DWORD))
+    if ((request.base_type == REG_DWORD || big_endian) && source.size() == sizeof(DWORD))
     {
         bits.bit_count = 32;
-        bits.value = value_format::ReadUnsigned(source, sizeof(DWORD));
+        bits.value = value_format::ReadUnsigned(source, sizeof(DWORD), big_endian);
     }
-    else if (request.base_type == REG_QWORD && source.size() == sizeof(unsigned long long))
+    else if (request.base_type == REG_QWORD && source.size() == sizeof(uint64_t))
     {
         bits.bit_count = 64;
-        bits.value = value_format::ReadUnsigned(source, sizeof(unsigned long long));
-    }
-    else if (request.base_type == REG_DWORD_BIG_ENDIAN && source.size() == sizeof(DWORD))
-    {
-        bits.bit_count = 32;
-        bits.value = value_format::ReadUnsigned(source, sizeof(DWORD), true);
+        bits.value = value_format::ReadUnsigned(source, sizeof(uint64_t));
     }
     else
     {
@@ -1268,15 +989,7 @@ bool EditValueBits(HWND owner, const BitsRequest& request, std::vector<BYTE>* da
         *data = std::move(result.data);
         return true;
     }
-    if (request.base_type == REG_DWORD_BIG_ENDIAN)
-    {
-        // restore registry type big endian byte order after editing
-        *data = value_format::UnsignedBytes(result.value, sizeof(DWORD), true);
-        return true;
-    }
-    const size_t width = bits.bit_count / 8;
-    data->assign(width, 0);
-    memcpy(data->data(), &result.value, width);
+    *data = value_format::UnsignedBytes(result.value, bits.bit_count / 8, big_endian);
     return true;
 }
 
@@ -1314,8 +1027,6 @@ bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, FlaggedVal
     state.key_path = request.key_path;
     state.initial_data.assign(request.data.begin(), request.data.end());
     state.read_only = request.read_only;
-    state.number_base = 16;
-    state.initial_number_base = state.number_base;
 
     switch (request.base_type)
     {
@@ -1323,32 +1034,11 @@ bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, FlaggedVal
         state.initial_text = value_format::MultiStringText(state.initial_data);
         break;
     case REG_DWORD:
-        {
-            DWORD value = 0;
-            if (request.data.size() >= sizeof(DWORD))
-            {
-                memcpy(&value, request.data.data(), sizeof(value));
-            }
-            state.initial_text = FormatNumberValue(value, state.number_base);
-            break;
-        }
     case REG_DWORD_BIG_ENDIAN:
-        {
-            DWORD value = 0;
-            if (request.data.size() >= sizeof(DWORD))
-            {
-                value = static_cast<DWORD>(value_format::ReadUnsigned(state.initial_data, sizeof(DWORD), true));
-            }
-            state.initial_text = FormatNumberValue(value, state.number_base);
-            break;
-        }
     case REG_QWORD:
         {
-            unsigned long long value = 0;
-            if (request.data.size() >= sizeof(unsigned long long))
-            {
-                memcpy(&value, request.data.data(), sizeof(value));
-            }
+            const size_t width = state.base_type == REG_QWORD ? sizeof(uint64_t) : sizeof(DWORD);
+            const uint64_t value = value_format::ReadUnsigned(state.initial_data, width, state.base_type == REG_DWORD_BIG_ENDIAN);
             state.initial_text = FormatNumberValue(value, state.number_base);
             break;
         }

@@ -658,8 +658,9 @@ void RefreshDefinitionCombo(HWND dialog, Editor* state)
     state->updating_combo = false;
 }
 
-bool CollectDefinition(HWND dialog, Editor* state, Definition* out)
+bool CommitDefinition(HWND dialog, Editor* state)
 {
+    // validate a copy so rejected edits leave the definition unchanged
     Definition draft = state->definition();
     draft.value_name = win32ui::DialogItemText(dialog, IDC_DEF_VALUE_NAME);
     draft.key_paths = util::SplitLines(win32ui::DialogItemText(dialog, IDC_DEF_KEY_PATHS));
@@ -674,18 +675,6 @@ bool CollectDefinition(HWND dialog, Editor* state, Definition* out)
     if (!bitfield::Validate(&draft, &error))
     {
         ui::ShowError(dialog, error);
-        return false;
-    }
-    *out = std::move(draft);
-    return true;
-}
-
-bool CommitDefinition(HWND dialog, Editor* state)
-{
-    // validate a copy so rejected edits leave the definition unchanged
-    Definition draft;
-    if (!CollectDefinition(dialog, state, &draft))
-    {
         return false;
     }
     state->definition() = std::move(draft);
@@ -745,19 +734,16 @@ bool DiscardChanges(HWND dialog, Editor* state)
     return true;
 }
 
-void LoadIntoEditor(HWND dialog, Editor* state, const std::wstring& preset)
+void LoadIntoEditor(HWND dialog, Editor* state)
 {
     if (!DiscardChanges(dialog, state))
     {
         return;
     }
-    std::wstring path = preset;
-    if (path.empty())
+    std::wstring path;
+    if (!ui::ReportUnlessCancelled(dialog, win32ui::ChooseFileToOpen(dialog, {.filters = bitfield::FileFilter()}, &path)))
     {
-        if (!ui::ReportUnlessCancelled(dialog, win32ui::ChooseFileToOpen(dialog, {.filters = bitfield::FileFilter()}, &path)))
-        {
-            return;
-        }
+        return;
     }
     DefinitionFile loaded;
     std::wstring error;
@@ -804,7 +790,6 @@ void ChangeWidth(HWND dialog, Editor* state)
             SelectWidth(dialog, definition.bit_width);
             return;
         }
-        // new widths can remove bits, oversized states and fields left empty
         for (Field& field : definition.fields)
         {
             std::erase_if(field.bits, [width](unsigned bit) { return bit >= width; });
@@ -815,7 +800,6 @@ void ChangeWidth(HWND dialog, Editor* state)
         RefreshFieldList(dialog, state);
     }
     definition.bit_width = width;
-    bitfield::BuildLookup(&definition);
     state->dirty = true;
 }
 
@@ -833,26 +817,10 @@ void AddOrEditField(HWND dialog, Editor* state, bool create)
     {
         field = definition.fields[static_cast<size_t>(selected)];
     }
-    if (!EditBitfieldField(dialog, definition, selected, &field))
+    if (!EditBitfieldField(dialog, &definition, selected, std::move(field)))
     {
         return;
     }
-    Definition draft = definition;
-    if (create)
-    {
-        draft.fields.push_back(std::move(field));
-    }
-    else
-    {
-        draft.fields[static_cast<size_t>(selected)] = std::move(field);
-    }
-    std::wstring error;
-    if (!bitfield::Validate(&draft, &error))
-    {
-        ui::ShowError(dialog, error);
-        return;
-    }
-    definition = std::move(draft);
     state->dirty = true;
     RefreshFieldList(dialog, state);
 }
@@ -867,7 +835,6 @@ void RemoveField(HWND dialog, Editor* state)
     }
     Definition& definition = state->definition();
     definition.fields.erase(definition.fields.begin() + selected);
-    bitfield::BuildLookup(&definition);
     state->dirty = true;
     RefreshFieldList(dialog, state);
 }
@@ -879,7 +846,6 @@ void AddDefinition(HWND dialog, Editor* state)
         return;
     }
     Definition fresh;
-    fresh.owner.fill(-1);
     fresh.bit_width = state->definition().bit_width;
     fresh.name = L"New definition";
     state->file.definitions.push_back(std::move(fresh));
@@ -1062,7 +1028,7 @@ INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, 
         RemoveDefinition(dialog, state);
         return TRUE;
     case IDC_DEF_OPEN:
-        LoadIntoEditor(dialog, state, std::wstring());
+        LoadIntoEditor(dialog, state);
         return TRUE;
     case IDC_DEF_SAVE_AS:
         if (state->filtering)
@@ -1101,18 +1067,33 @@ INT_PTR RunDefinitionDialog(HWND owner, Editor* state)
 
 }
 
-bool EditBitfieldField(HWND owner, const Definition& parent, int editing, Field* field)
+bool EditBitfieldField(HWND owner, Definition* parent, int editing, Field field)
 {
     FieldEditor state;
-    state.parent = &parent;
+    state.parent = parent;
     state.editing = editing;
-    state.field = *field;
+    state.field = std::move(field);
     const INT_PTR outcome = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_BITFIELD_FIELD), FieldDialogProc, reinterpret_cast<LPARAM>(&state));
     if (outcome != IDOK || !state.accepted)
     {
         return false;
     }
-    *field = std::move(state.field);
+    Definition draft = *parent;
+    if (editing < 0)
+    {
+        draft.fields.push_back(std::move(state.field));
+    }
+    else
+    {
+        draft.fields[static_cast<size_t>(editing)] = std::move(state.field);
+    }
+    std::wstring error;
+    if (!bitfield::Validate(&draft, &error))
+    {
+        ui::ShowError(owner, error);
+        return false;
+    }
+    *parent = std::move(draft);
     return true;
 }
 
@@ -1131,7 +1112,6 @@ bool EditBitfieldDefinition(HWND owner, Definition* definition, bool lock_width)
     {
         working.bit_width = 32;
     }
-    bitfield::BuildLookup(&working);
     if (RunDefinitionDialog(owner, &state) != IDOK || !state.accepted)
     {
         return false;
@@ -1155,9 +1135,7 @@ void ShowBitfieldDefinitionEditor(HWND owner, const std::wstring& path)
     }
     else
     {
-        Definition fresh;
-        fresh.owner.fill(-1);
-        state.file.definitions.push_back(std::move(fresh));
+        state.file.definitions.emplace_back();
     }
     if (RunDefinitionDialog(owner, &state) == IDOK && state.accepted && (!state.saved || state.dirty))
     {

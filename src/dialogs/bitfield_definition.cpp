@@ -13,6 +13,7 @@
 #include <win32ui/system/paths.h>
 
 #include <algorithm>
+#include <array>
 
 namespace regkit::editors::bitfield
 {
@@ -327,12 +328,15 @@ int Definition::FieldIndexForBit(unsigned bit) const
     {
         return -1;
     }
-    const signed char index = owner[bit];
-    if (index < 0 || static_cast<size_t>(index) >= fields.size())
+    for (size_t index = 0; index < fields.size(); ++index)
     {
-        return -1;
+        const auto& bits = fields[index].bits;
+        if (std::ranges::find(bits, bit) != bits.end())
+        {
+            return static_cast<int>(index);
+        }
     }
-    return index;
+    return -1;
 }
 
 const Field* Definition::FieldForBit(unsigned bit) const
@@ -382,24 +386,6 @@ uint64_t WidthMask(unsigned bit_width)
         return ~0ull;
     }
     return (1ull << bit_width) - 1ull;
-}
-
-void BuildLookup(Definition* definition)
-{
-    definition->owner.fill(-1);
-    for (size_t i = 0; i < definition->fields.size(); ++i)
-    {
-        Field& field = definition->fields[i];
-        field.mask = 0;
-        for (const unsigned bit : field.bits)
-        {
-            if (bit < 64)
-            {
-                field.mask |= 1ull << bit;
-                definition->owner[bit] = static_cast<signed char>(i);
-            }
-        }
-    }
 }
 
 bool Validate(Definition* definition, std::wstring* error)
@@ -520,7 +506,6 @@ bool Validate(Definition* definition, std::wstring* error)
     {
         std::stable_sort(field.states.begin(), field.states.end(), [](const State& left, const State& right) { return left.value < right.value; });
     }
-    BuildLookup(definition);
     return true;
 }
 

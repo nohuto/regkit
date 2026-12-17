@@ -41,6 +41,11 @@ bool Load(const std::wstring& path, const NormalizePath& normalize, Data* data, 
         {
             return false;
         }
+        const auto& source = document.keys.at(util::ToLower(source_path));
+        if (source.removed && !source.recreated)
+        {
+            continue;
+        }
         std::wstring key_path = normalize(source_path);
         if (key_path.empty())
         {
@@ -50,7 +55,6 @@ bool Load(const std::wstring& path, const NormalizePath& normalize, Data* data, 
         {
             continue;
         }
-        const auto& source = document.keys.at(util::ToLower(source_path));
         saw_key = true;
         Key* target = nullptr;
         if (data)

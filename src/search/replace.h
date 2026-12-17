@@ -3,9 +3,9 @@
 
 #pragma once
 
-#include <string>
-
 #include "search/search.h"
+
+#include <string>
 
 namespace regkit::search
 {

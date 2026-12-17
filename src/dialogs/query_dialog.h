@@ -62,6 +62,5 @@ struct SearchDialogResult
 
 bool ShowSearchDialog(HWND owner, SearchDialogResult* result, const SearchSources& available);
 void SearchDialogFields(workspace::DialogFields& fields, SearchDialogResult* result);
-bool ShowBrowseKeyDialog(HWND owner, std::wstring* selected_path);
 
 }

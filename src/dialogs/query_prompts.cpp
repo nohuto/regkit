@@ -25,34 +25,6 @@
 namespace regkit::query_prompts
 {
 
-struct DataTypeItem
-{
-    DWORD type = 0;
-    std::wstring label;
-};
-
-constexpr DWORD kExtendedTypeFlags[] = {0x20000, 0x40000};
-
-std::vector<DataTypeItem> BuildDataTypeItems()
-{
-    std::vector<DataTypeItem> items;
-    const auto base_types = value_format::TypeLabels();
-    items.reserve(base_types.size() * (1 + _countof(kExtendedTypeFlags)));
-    for (const auto& entry : base_types)
-    {
-        items.push_back({entry.type, entry.name});
-    }
-    for (DWORD flag : kExtendedTypeFlags)
-    {
-        for (const auto& entry : base_types)
-        {
-            DWORD type = flag | entry.type;
-            items.push_back({type, value_format::TypeName(type)});
-        }
-    }
-    return items;
-}
-
 bool RequireOneType(void*, HWND dialog, const std::vector<size_t>& checked)
 {
     if (checked.empty())
@@ -69,16 +41,22 @@ bool ShowDataTypes(HWND owner, std::vector<DWORD>* types)
     {
         return false;
     }
-    const std::vector<DataTypeItem> items = BuildDataTypeItems();
+    constexpr DWORD flags[] = {0, 0x20000, 0x40000};
+    const auto base_types = value_format::TypeLabels();
+    std::vector<DWORD> items;
     std::vector<std::wstring> labels;
     std::vector<size_t> checked;
-    for (size_t index = 0; index < items.size(); ++index)
+    for (const DWORD flag : flags)
     {
-        labels.push_back(items[index].label);
-        // no saved types means all
-        if (types->empty() || std::find(types->begin(), types->end(), items[index].type) != types->end())
+        for (const auto& entry : base_types)
         {
-            checked.push_back(index);
+            const DWORD type = flag | entry.type;
+            if (types->empty() || std::ranges::find(*types, type) != types->end())
+            {
+                checked.push_back(items.size());
+            }
+            items.push_back(type);
+            labels.push_back(value_format::TypeName(type));
         }
     }
     if (!ui::ReportUnlessCancelled(owner, win32ui::PickChecks(owner, {.title = util::Tr(L"Data Types"), .labels = labels, .accept = RequireOneType}, &checked)))
@@ -88,12 +66,11 @@ bool ShowDataTypes(HWND owner, std::vector<DWORD>* types)
     types->clear();
     for (const size_t index : checked)
     {
-        types->push_back(items[index].type);
+        types->push_back(items[index]);
     }
     return true;
 }
 
-// registry tree is created at runtime
 class BrowseKeyDialog final : public win32ui::DialogWindow
 {
   public:
@@ -105,7 +82,7 @@ class BrowseKeyDialog final : public win32ui::DialogWindow
   protected:
     void OnCreate() override
     {
-        // keep outer size at 420 by 420 DIPs regardless of frame metrics, opening size is the resize minimum
+        // keep the opening size independent of frame metrics
         SetWindowPos(hwnd(), nullptr, 0, 0, Px(420), Px(420), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         ok_button_ = GetDlgItem(hwnd(), IDOK);
         cancel_button_ = GetDlgItem(hwnd(), IDCANCEL);
