@@ -805,7 +805,7 @@ bool MainWindow::Impl::SwitchToOfflineRegistry()
     DWORD error = ERROR_SUCCESS;
     if (choice == IDYES)
     {
-        error = win32ui::ChooseFileToOpen(hwnd_, {.filter = kOfflineHiveFilter}, &hive_path);
+        error = win32ui::ChooseFileToOpen(hwnd_, {.filters = kOfflineHiveFilter}, &hive_path);
     }
     else if (choice == IDNO)
     {

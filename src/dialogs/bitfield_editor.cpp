@@ -367,7 +367,7 @@ bool AcceptDefinition(HWND dialog, const Editor& editor, const Definition& defin
 void LoadFromFile(HWND dialog, Editor* editor)
 {
     std::wstring path;
-    if (!ui::ReportFileDialogResult(dialog, win32ui::ChooseFileToOpen(dialog, {.filter = bitfield::FileFilter()}, &path)))
+    if (!ui::ReportFileDialogResult(dialog, win32ui::ChooseFileToOpen(dialog, {.filters = bitfield::FileFilter()}, &path)))
     {
         return;
     }

@@ -4,9 +4,11 @@
 #pragma once
 
 #include <windows.h>
+#include <shtypes.h>
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -85,6 +87,6 @@ bool Save(const std::wstring& path, const DefinitionFile& file, std::wstring* er
 const std::vector<DefinitionFile>& BundledFiles();
 std::vector<Definition> Matching(const std::wstring& key_path, const std::wstring& value_name);
 std::wstring SuggestedFileName(const std::wstring& value_name);
-const wchar_t* FileFilter();
+std::span<const COMDLG_FILTERSPEC> FileFilter();
 
 }

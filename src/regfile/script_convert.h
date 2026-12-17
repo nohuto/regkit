@@ -4,6 +4,10 @@
 #pragma once
 
 #include "regfile/reg_file.h"
+#include "win32/translation.h"
+
+#include <windows.h>
+#include <shtypes.h>
 
 #include <string>
 #include <string_view>
@@ -20,13 +24,18 @@ enum class Format
 };
 
 // indexed by Format
-inline constexpr const wchar_t* kFormatFilters[] = {
-    L"Registry Files (*.reg)\0*.reg\0",
-    L"Batch Files (*.bat;*.cmd)\0*.bat;*.cmd\0",
-    L"PowerShell Scripts (*.ps1)\0*.ps1\0",
+inline constexpr COMDLG_FILTERSPEC kFormatFilters[] = {
+    {util::TrNoop(L"Registry Files (*.reg)"), L"*.reg"},
+    {util::TrNoop(L"Batch Files (*.bat;*.cmd)"), L"*.bat;*.cmd"},
+    {util::TrNoop(L"PowerShell Scripts (*.ps1)"), L"*.ps1"},
 };
-inline constexpr wchar_t kConvertFilter[] =
-    L"Registry Scripts (*.reg;*.bat;*.cmd;*.ps1)\0*.reg;*.bat;*.cmd;*.ps1\0Registry Files (*.reg)\0*.reg\0Batch Files (*.bat;*.cmd)\0*.bat;*.cmd\0PowerShell Scripts (*.ps1)\0*.ps1\0All Files (*.*)\0*.*\0";
+inline constexpr COMDLG_FILTERSPEC kConvertFilter[] = {
+    {util::TrNoop(L"Registry Scripts (*.reg;*.bat;*.cmd;*.ps1)"), L"*.reg;*.bat;*.cmd;*.ps1"},
+    kFormatFilters[0],
+    kFormatFilters[1],
+    kFormatFilters[2],
+    {util::TrNoop(L"All Files (*.*)"), L"*.*"},
+};
 
 bool FormatFromPath(std::wstring_view path, Format* format);
 const wchar_t* FormatExtension(Format format);

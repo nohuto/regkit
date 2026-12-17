@@ -237,7 +237,8 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                     SetDlgItemTextW(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE, path.c_str());
                     return TRUE;
                 }
-                if (!ui::PromptOpenFile(dlg, browse_type == CompareSourceType::kOfflineHive ? L"Registry Hive Files\0*.*\0\0" : ui::kRegFileFilter, &path))
+                static constexpr COMDLG_FILTERSPEC kHives[] = {{util::TrNoop(L"Registry Hive Files"), L"*.*"}};
+                if (!ui::PromptOpenFile(dlg, browse_type == CompareSourceType::kOfflineHive ? std::span<const COMDLG_FILTERSPEC>(kHives) : ui::kRegFileFilter, &path))
                 {
                     return TRUE;
                 }

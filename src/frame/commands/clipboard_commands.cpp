@@ -18,6 +18,7 @@ void MainWindow::Impl::ShowFavoritesImported(size_t imported)
 
 bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
 {
+    static constexpr COMDLG_FILTERSPEC kFavoritesFilter[] = {{util::TrNoop(L"Favorites Files (*.txt)"), L"*.txt"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
     switch (command_id)
     {
     case cmd::kFavoritesAdd:
@@ -65,7 +66,7 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
     case cmd::kFavoritesImport:
         {
             std::wstring path;
-            if (!ui::PromptOpenFile(hwnd_, L"Favorites Files (*.txt)\0*.txt\0All Files (*.*)\0*.*\0\0", &path))
+            if (!ui::PromptOpenFile(hwnd_, kFavoritesFilter, &path))
             {
                 return true;
             }
@@ -101,7 +102,7 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
         {
             std::wstring path;
             win32::OpenAfter open_after = win32::OpenAfter::kNone;
-            if (!ui::PromptSaveFile(hwnd_, L"Favorites Files (*.txt)\0*.txt\0All Files (*.*)\0*.*\0\0", &path, &open_after))
+            if (!ui::PromptSaveFile(hwnd_, kFavoritesFilter, &path, &open_after))
             {
                 return true;
             }

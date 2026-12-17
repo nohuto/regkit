@@ -326,7 +326,8 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
     case cmd::kFileImportComments:
         {
             std::wstring path;
-            if (!ui::PromptOpenFile(hwnd_, L"RegKit Comment Files (*.jsonc)\0*.jsonc;*.json\0All Files (*.*)\0*.*\0\0", &path))
+            static constexpr COMDLG_FILTERSPEC kCommentFilter[] = {{util::TrNoop(L"RegKit Comment Files (*.jsonc)"), L"*.jsonc;*.json"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
+            if (!ui::PromptOpenFile(hwnd_, kCommentFilter, &path))
             {
                 return true;
             }
@@ -347,7 +348,8 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
         {
             std::wstring path;
             win32::OpenAfter open_after = win32::OpenAfter::kNone;
-            if (!ui::PromptSaveFile(hwnd_, L"RegKit Comment Files (*.jsonc)\0*.jsonc\0All Files (*.*)\0*.*\0\0", &path, &open_after))
+            static constexpr COMDLG_FILTERSPEC kCommentFilter[] = {{util::TrNoop(L"RegKit Comment Files (*.jsonc)"), L"*.jsonc"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
+            if (!ui::PromptSaveFile(hwnd_, kCommentFilter, &path, &open_after))
             {
                 return true;
             }
@@ -681,7 +683,7 @@ bool MainWindow::Impl::HandleViewCommand(int command_id)
         {
             const LOGFONTW default_font = win32ui::MessageFontLogFont(0);
             win32ui::FontChoice result;
-            if (win32ui::ChooseUiFont(hwnd_, settings_.use_custom_font ? custom_font_ : default_font, default_font, &result) == ERROR_SUCCESS)
+            if (ui::ReportFileDialogResult(hwnd_, win32ui::ChooseUiFont(hwnd_, settings_.use_custom_font ? custom_font_ : default_font, default_font, &result)))
             {
                 settings_.use_custom_font = !result.use_default;
                 custom_font_ = result.font;

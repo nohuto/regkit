@@ -126,7 +126,7 @@ void ShowAbout(HWND owner)
         util::TrLabel(L"Email", L"<a href=\"mailto:contact@noverse.dev\">contact@noverse.dev</a>")
     };
     spec.ok_text = util::Tr(L"OK");
-    win32ui::ShowAbout(owner, spec);
+    ReportFileDialogResult(owner, win32ui::ShowAbout(owner, spec));
 }
 
 bool ConfirmRegFileMerge(HWND owner, const std::wstring& path)
@@ -245,14 +245,14 @@ bool ConfirmPrivilegedRestart(HWND owner, const std::wstring& title)
            ) == IDYES;
 }
 
-bool PromptOpenFile(HWND owner, const wchar_t* filter, std::wstring* path)
+bool PromptOpenFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path)
 {
-    return ReportFileDialogResult(owner, win32ui::ChooseFileToOpen(owner, {.filter = filter}, path));
+    return ReportFileDialogResult(owner, win32ui::ChooseFileToOpen(owner, {.filters = filters}, path));
 }
 
-bool PromptSaveFile(HWND owner, const wchar_t* filter, std::wstring* path, win32::OpenAfter* open_after, bool regkit)
+bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after, bool regkit)
 {
-    return ReportFileDialogResult(owner, win32::ChooseFileToSave(owner, filter, nullptr, path, open_after, regkit));
+    return ReportFileDialogResult(owner, win32::ChooseFileToSave(owner, filters, nullptr, path, open_after, regkit));
 }
 
 bool ReportFileDialogResult(HWND owner, DWORD error)

@@ -81,7 +81,7 @@ bool ShowDataTypes(HWND owner, std::vector<DWORD>* types)
             checked.push_back(index);
         }
     }
-    if (win32ui::PickChecks(owner, {.title = util::Tr(L"Data Types"), .labels = labels, .accept = RequireOneType}, &checked) != 0)
+    if (!ui::ReportFileDialogResult(owner, win32ui::PickChecks(owner, {.title = util::Tr(L"Data Types"), .labels = labels, .accept = RequireOneType}, &checked)))
     {
         return false;
     }

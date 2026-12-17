@@ -31,7 +31,7 @@ struct State
 
 bool ChooseFile(HWND owner, std::wstring* path)
 {
-    return ui::ReportFileDialogResult(owner, win32ui::ChooseFileToOpen(owner, {.filter = ui::kHiveFileFilter}, path));
+    return ui::ReportFileDialogResult(owner, win32ui::ChooseFileToOpen(owner, {.filters = ui::kHiveFileFilter}, path));
 }
 
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)

@@ -776,10 +776,13 @@ std::wstring SuggestedFileName(const std::wstring& value_name)
     return (safe.empty() ? std::wstring(L"Default") : safe) + kExtension;
 }
 
-const wchar_t* FileFilter()
+std::span<const COMDLG_FILTERSPEC> FileFilter()
 {
-    return L"RegKit bitfield definitions (*.regkit-bitfield.jsonc)\0*.regkit-bitfield.jsonc\0JSON files "
-           L"(*.jsonc;*.json)\0*.jsonc;*.json\0";
+    static constexpr COMDLG_FILTERSPEC kFilters[] = {
+        {util::TrNoop(L"RegKit bitfield definitions (*.regkit-bitfield.jsonc)"), L"*.regkit-bitfield.jsonc"},
+        {util::TrNoop(L"JSON files (*.jsonc;*.json)"), L"*.jsonc;*.json"},
+    };
+    return kFilters;
 }
 
 }

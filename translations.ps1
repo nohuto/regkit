@@ -42,29 +42,6 @@ function addRcTexts($texts) {
     }
 }
 
-# extract labels from NUL separated file filters
-function addFilterTexts($texts, $files) {
-    foreach ($file in $files) {
-        $content = [IO.File]::ReadAllText($file)
-        if (!$content.Contains('\0')) { continue }
-        $groups = New-Object Collections.Generic.List[object]
-        $end = -1
-        foreach ($match in [regex]::Matches($content, 'L"((?:[^"\\\r\n]|\\.)*)"')) {
-            if ($groups.Count -and [string]::IsNullOrWhiteSpace($content.Substring($end, $match.Index - $end))) { $groups[$groups.Count - 1].text += $match.Groups[1].Value }
-            else { $groups.Add([pscustomobject]@{ start = $match.Index; text = $match.Groups[1].Value }) }
-            $end = $match.Index + $match.Length
-        }
-        $path = $file.Substring($src.Length + 1).Replace('\', '/')
-        foreach ($group in $groups | ? { $_.text.Contains('\0') }) {
-            $reference = $path
-            $parts = $group.text -split '\\0'
-            for ($i = 0; $i -lt $parts.Count; $i += 2) {
-                if (($parts[$i] -replace '\\.', '') -match '[A-Za-z]') { addText $texts $parts[$i] $reference }
-            }
-        }
-    }
-}
-
 function updateTemplate {
     $files = (gci $src -Recurse -Include *.cpp, *.h -ErrorAction Stop).FullName
     [IO.File]::WriteAllLines("$temp\files.txt", [string[]]($files | % { $_.Substring($src.Length + 1).Replace('\', '/') }), $utf8)
@@ -76,7 +53,6 @@ function updateTemplate {
 
     $texts = [ordered]@{}
     addRcTexts $texts
-    addFilterTexts $texts $files
     $lines = [Collections.Generic.List[string]]@('msgid ""', 'msgstr ""', '"Content-Type: text/plain; charset=UTF-8\n"', '')
     foreach ($entry in $texts.GetEnumerator()) { $lines.AddRange([string[]]@("#: $($entry.Value -join ' ')", "msgid `"$($entry.Key)`"", 'msgstr ""', '')) }
     [IO.File]::WriteAllLines("$temp\extra.pot", $lines, $utf8)

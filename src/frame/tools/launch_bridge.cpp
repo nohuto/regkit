@@ -273,7 +273,7 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
     }
     spec.tables = tables;
     spec.action = settings_.read_only || RegistryStore::IsVirtualRoot(node.root) ? nullptr : OpenKeyPermissions;
-    win32ui::ShowTables(hwnd_, spec);
+    ui::ReportFileDialogResult(hwnd_, win32ui::ShowTables(hwnd_, spec));
     if (context.security_changed)
     {
         MarkOfflineDirty();
@@ -286,7 +286,7 @@ bool MainWindow::Impl::ShowResourceList(const RegistryValue& value)
     auto decoded = resource_list::Decode(value_format::NormalizeType(value.type), value.data.data(), value.data.size(), util::EndsWithInsensitive(value.name, L".Translated"));
     const std::vector<win32ui::TextTable> tables = decoded ? std::move(*decoded) : std::vector<win32ui::TextTable>{{util::Tr(L"Error"), {util::Tr(L"Error")}, {{util::Tr(L"The resource data is malformed.")}}}};
     bool edit_binary = false;
-    win32ui::ShowTables(hwnd_, {.title = util::Tr(L"Edit Value"), .identifier = identifier, .tables = tables, .action_label = util::Tr(L"Edit Binary..."), .action = EditResourceBinary, .context = &edit_binary});
+    ui::ReportFileDialogResult(hwnd_, win32ui::ShowTables(hwnd_, {.title = util::Tr(L"Edit Value"), .identifier = identifier, .tables = tables, .action_label = util::Tr(L"Edit Binary..."), .action = EditResourceBinary, .context = &edit_binary}));
     return edit_binary;
 }
 

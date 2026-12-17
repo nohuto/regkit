@@ -4,11 +4,14 @@
 #pragma once
 
 #include "win32/file_dialog.h"
+#include "win32/translation.h"
 
 #include <windows.h>
 
 #include <commctrl.h>
+#include <shtypes.h>
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,12 +49,16 @@ int PromptKeyChoice(HWND owner, const std::wstring& message, const std::wstring&
 int PromptChoice(HWND owner, const std::wstring& message, const std::wstring& title, const std::wstring& yes_label, const std::wstring& no_label, const std::wstring& cancel_label, ChoiceButtonWidths widths = {}, int width = 420);
 bool ConfirmPrivilegedRestart(HWND owner, const std::wstring& title);
 bool ReportFileDialogResult(HWND owner, DWORD error);
-bool PromptOpenFile(HWND owner, const wchar_t* filter, std::wstring* path);
-bool PromptSaveFile(HWND owner, const wchar_t* filter, std::wstring* path, win32::OpenAfter* open_after = nullptr, bool regkit = false);
+bool PromptOpenFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path);
+bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after = nullptr, bool regkit = false);
 
-inline constexpr wchar_t kRegFileFilter[] = L"Registry Files (*.reg)\0*.reg\0All Files (*.*)\0*.*\0\0";
-inline constexpr wchar_t kHiveFileFilter[] = L"Hive Files (*.*)\0*.*\0";
-inline constexpr wchar_t kImportFileFilter[] = L"Registry Files (*.reg)\0*.reg\0Registry Hive Files\0*.dat;*.hiv;*.hive;*.sav\0All Files (*.*)\0*.*\0\0";
+inline constexpr COMDLG_FILTERSPEC kRegFileFilter[] = {{util::TrNoop(L"Registry Files (*.reg)"), L"*.reg"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
+inline constexpr COMDLG_FILTERSPEC kHiveFileFilter[] = {{util::TrNoop(L"Hive Files (*.*)"), L"*.*"}};
+inline constexpr COMDLG_FILTERSPEC kImportFileFilter[] = {
+    {util::TrNoop(L"Registry Files (*.reg)"), L"*.reg"},
+    {util::TrNoop(L"Registry Hive Files"), L"*.dat;*.hiv;*.hive;*.sav"},
+    {util::TrNoop(L"All Files (*.*)"), L"*.*"},
+};
 DWORD LaunchNewInstance(HWND owner, const std::wstring& arguments = std::wstring());
 
 }

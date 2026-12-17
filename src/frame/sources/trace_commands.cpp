@@ -355,7 +355,8 @@ bool MainWindow::Impl::LoadTraceFromFile(const std::wstring& label, const std::w
 bool MainWindow::Impl::LoadTraceFromPrompt()
 {
     std::wstring path;
-    if (!ui::PromptOpenFile(hwnd_, L"Trace Files (*.txt)\0*.txt\0All Files (*.*)\0*.*\0\0", &path))
+    static constexpr COMDLG_FILTERSPEC kTraceFilter[] = {{util::TrNoop(L"Trace Files (*.txt)"), L"*.txt"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
+    if (!ui::PromptOpenFile(hwnd_, kTraceFilter, &path))
     {
         return false;
     }

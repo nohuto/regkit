@@ -754,7 +754,7 @@ void LoadIntoEditor(HWND dialog, Editor* state, const std::wstring& preset)
     std::wstring path = preset;
     if (path.empty())
     {
-        if (!ui::ReportFileDialogResult(dialog, win32ui::ChooseFileToOpen(dialog, {.filter = bitfield::FileFilter()}, &path)))
+        if (!ui::ReportFileDialogResult(dialog, win32ui::ChooseFileToOpen(dialog, {.filters = bitfield::FileFilter()}, &path)))
         {
             return;
         }

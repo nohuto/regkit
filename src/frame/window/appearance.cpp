@@ -18,7 +18,7 @@ namespace regkit
 namespace
 {
 
-constexpr wchar_t kThemeFilter[] = L"RegKit Theme Presets (*.rktheme)\0*.rktheme\0All Files (*.*)\0*.*\0";
+constexpr COMDLG_FILTERSPEC kThemeFilter[] = {{util::TrNoop(L"RegKit Theme Presets (*.rktheme)"), L"*.rktheme"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
 
 }
 
@@ -82,7 +82,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
         static_cast<MainWindow::Impl*>(context)->UpdateThemePresets(presets, active_name, true);
     };
     hooks.context = this;
-    win32ui::ShowThemePresetEditor(hwnd_, theme_presets_, settings_.theme_preset, &hooks);
+    ui::ReportFileDialogResult(hwnd_, win32ui::ShowThemePresetEditor(hwnd_, theme_presets_, settings_.theme_preset, &hooks));
 }
 
 }

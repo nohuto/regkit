@@ -67,9 +67,10 @@ bool IsKnownIconSetName(const std::wstring& value);
 
 std::wstring AssetsIconsRoot();
 
-constexpr wchar_t kOfflineHiveFilter[] =
-    L"Registry Hive Files\0*.dat;*.hiv;*.hive;*.sav;SYSTEM;SOFTWARE;SAM;SECURITY;DEFAULT;NTUSER.DAT;USRCLASS.DAT\0All "
-    L"Files (*.*)\0*.*\0";
+constexpr COMDLG_FILTERSPEC kOfflineHiveFilter[] = {
+    {util::TrNoop(L"Registry Hive Files"), L"*.dat;*.hiv;*.hive;*.sav;SYSTEM;SOFTWARE;SAM;SECURITY;DEFAULT;NTUSER.DAT;USRCLASS.DAT"},
+    {util::TrNoop(L"All Files (*.*)"), L"*.*"},
+};
 
 std::wstring NormalizeMachineName(const std::wstring& text);
 

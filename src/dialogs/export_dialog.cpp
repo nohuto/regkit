@@ -116,7 +116,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     if (id == IDC_EXPORT_BROWSE && HIWORD(wparam) == BN_CLICKED)
     {
         std::wstring path = win32ui::DialogItemText(dialog, IDC_EXPORT_PATH);
-        if (ui::ReportFileDialogResult(dialog, win32::ChooseFileToSave(dialog, HiveSelected(dialog) ? ui::kHiveFileFilter : regfile::kFormatFilters[static_cast<int>(TextFormat(dialog))], path.empty() ? nullptr : path.c_str(), &path)))
+        if (ui::ReportFileDialogResult(dialog, win32::ChooseFileToSave(dialog, HiveSelected(dialog) ? std::span<const COMDLG_FILTERSPEC>(ui::kHiveFileFilter) : std::span(regfile::kFormatFilters).subspan(static_cast<size_t>(TextFormat(dialog)), 1), path.empty() ? nullptr : path.c_str(), &path)))
         {
             state->confirmed_path = path;
             SetDlgItemTextW(dialog, IDC_EXPORT_PATH, path.c_str());
