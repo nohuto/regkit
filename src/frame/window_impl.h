@@ -498,7 +498,7 @@ class MainWindow::Impl
     bool IsCompareTabSelected() const;
     void StartCompareRegistries();
     void ApplyComparePayload(std::unique_ptr<ComparePayload> payload);
-    static std::wstring OfflineSourcePath(const RegistrySession& session, std::wstring path, const std::wstring& hive_path);
+    static std::wstring OfflineSourcePath(const RegistrySession& session, std::wstring path, std::wstring_view hive_path);
     bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab);
     int FindSourceTab(const search::Source& source) const;
     bool AppendHistoryCache(const std::vector<HistoryEntry>& entries);
@@ -623,7 +623,7 @@ class MainWindow::Impl
         kUnchanged,
         kPartial,
     };
-    ReplayResult ApplyUndoOperation(const changes::UndoOperation& operation, bool redo, size_t* replayed = nullptr, bool* left_both_names = nullptr);
+    ReplayResult ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names);
     bool SameNode(const RegistryNode& left, const RegistryNode& right) const;
     bool EnsureSameTarget(const RegistrySession* session, const RegistryTree* tree, const RegistryNode* node);
     std::optional<std::wstring> MakeUniqueValueName(const RegistryNode& node, std::wstring_view base) const;

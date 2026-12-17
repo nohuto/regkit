@@ -168,10 +168,10 @@ bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool includ
     return key && EnumerateKey(key, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
 }
 
-bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out)
+bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)
 {
     LiveKey key(node, KEY_QUERY_VALUE);
-    return key && registry_backend::QueryValue(key, value_name, out);
+    return key && registry_backend::QueryValue(key, value_name, out, missing);
 }
 
 bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link)
@@ -244,11 +244,11 @@ bool CreateRegistryLink(const RegistryNode& node, const std::wstring& name, cons
     return result == ERROR_SUCCESS;
 }
 
-// a link whose target cant be read reports an empty target
+// opened directly like the capture listing, a parent denying queries cant hide the link
 bool ReadKeyLink(const RegistryNode& node, std::wstring* target)
 {
     std::wstring value;
-    const LiveKey link = OpenChild(node, kKeyReadAccess, KEY_QUERY_VALUE, true);
+    const LiveKey link(node, KEY_QUERY_VALUE, true);
     const std::optional<ULONG> flags = link ? util::QueryKeyFlags(link.get()) : std::nullopt;
     const bool read = link && (!flags || (*flags & util::kKeyFlagLink)) && ReadLinkTarget(link, &value);
     if (flags ? !(*flags & util::kKeyFlagLink) : !read)

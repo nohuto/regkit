@@ -26,7 +26,7 @@ namespace regkit
 namespace
 {
 
-// the key at the path itself, a link put there is never followed
+// a link at the path itself is refused, never followed
 LONG OpenKeyItself(HKEY root, const std::wstring& subkey, REGSAM access, win32ui::UniqueHKey* key)
 {
     const LONG status = util::OpenRegistryPath(root, subkey, access | KEY_QUERY_VALUE, true, key);
@@ -297,7 +297,7 @@ LONG SaveKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, win32ui::Un
     return status;
 }
 
-LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE file)
+LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE file, std::wstring* native_name)
 {
     const util::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
     if (!privileges.held())
@@ -306,7 +306,21 @@ LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE f
     }
     win32ui::UniqueHKey handle;
     const LONG status = OpenKeyItself(root, subkey, KEY_WRITE | view, &handle);
-    return status == ERROR_SUCCESS ? util::RestoreKeyFromFile(handle.get(), file, REG_FORCE_RESTORE) : status;
+    if (status != ERROR_SUCCESS)
+    {
+        return status;
+    }
+    // ancestors are followed on open, a link put above the key leads elsewhere
+    const std::wstring name = util::QueryKeyName(handle.get());
+    if (native_name->empty())
+    {
+        *native_name = name;
+    }
+    else if (!util::EqualsInsensitive(name, *native_name))
+    {
+        return ERROR_NOT_SUPPORTED;
+    }
+    return util::RestoreKeyFromFile(handle.get(), file, REG_FORCE_RESTORE);
 }
 
 std::wstring HiveTransferError(LONG status, const std::wstring& path)

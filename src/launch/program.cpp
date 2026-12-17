@@ -573,7 +573,7 @@ int Run(HINSTANCE instance, int cmd_show)
         return MergeRegFiles(launch.reg_files);
     }
 
-    // without its creation time the id may name another process by now
+    // without its creation time a reused id can name another process
     if (restart_parent.created != 0)
     {
         const DWORD error = win32ui::WaitForProcessExit(restart_parent.pid, restart_parent.created, 30000);

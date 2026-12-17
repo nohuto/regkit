@@ -83,12 +83,19 @@ using util::ToLower;
 using util::TrimWhitespace;
 using win32ui::MenuName;
 
-inline void AppendSubmenu(HMENU menu, UINT flags, HMENU submenu, const wchar_t* text)
+// a submenu that couldnt be attached is destroyed
+inline bool AppendSubmenu(HMENU menu, HMENU submenu, const wchar_t* text, UINT flags = 0)
 {
-    if (submenu && !AppendMenuW(menu, MF_POPUP | flags, reinterpret_cast<UINT_PTR>(submenu), text))
+    if (!submenu)
+    {
+        return false;
+    }
+    if (!AppendMenuW(menu, MF_POPUP | flags, reinterpret_cast<UINT_PTR>(submenu), text))
     {
         DestroyMenu(submenu);
+        return false;
     }
+    return true;
 }
 
 inline HMENU BuildCopyKeyPathMenu()
@@ -161,19 +168,12 @@ inline std::vector<const ListRow*> SelectedListRows(const ValueList& list)
 // absent tells a missing value from a failed read, an unset default reads as an empty REG_SZ
 inline bool GetValueEntry(const RegistryNode& node, const std::wstring& name, RegistryValue* out, bool* absent = nullptr)
 {
-    if (RegistryStore::QueryValue(node, name, out))
+    bool missing = false;
+    if (RegistryStore::QueryValue(node, name, out, &missing))
     {
         return true;
     }
-    // a read also fails on a value growing meanwhile, only a listing without the name proves it missing
-    bool listed = false;
-    RegistryStore::KeyEnumResult result;
-    const bool enumerated = RegistryStore::EnumKeyStreaming(node, true, false, false, &result, [&](const ValueInfo& value, const BYTE*, DWORD) {
-        listed = EqualsInsensitive(value.name, name);
-        return !listed;
-    },
-                                                            {});
-    if (!enumerated || result.error != ERROR_SUCCESS || listed)
+    if (!missing)
     {
         return false;
     }

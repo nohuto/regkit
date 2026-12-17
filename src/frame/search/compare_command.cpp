@@ -398,7 +398,7 @@ int MainWindow::Impl::FindSourceTab(const search::Source& source) const
 }
 
 // paths start with the full mount, the bare mount or the hive file name
-std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session, std::wstring path, const std::wstring& hive_path)
+std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session, std::wstring path, std::wstring_view hive_path)
 {
     if (session.offline_mount.empty())
     {

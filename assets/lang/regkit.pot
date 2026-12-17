@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 15:07+0100\n"
+"POT-Creation-Date: 2026-12-17 16:54+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -783,11 +783,15 @@ msgstr ""
 msgid "Failed to paste key."
 msgstr ""
 
-#: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
+#: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
+msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
+msgstr ""
+
+#: frame/commands/clipboard_commands.cpp
 msgid "The change couldn't be redone."
 msgstr ""
 
-#: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
+#: frame/commands/clipboard_commands.cpp
 msgid "The change couldn't be undone."
 msgstr ""
 
@@ -988,6 +992,11 @@ msgstr ""
 msgid "Failed to open history target."
 msgstr ""
 
+#: frame/commands/context_menus.cpp frame/views/value_loading.cpp
+#: frame/window/menu_bar.cpp search/compare.cpp
+msgid "(Missing)"
+msgstr ""
+
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
 msgstr ""
@@ -1034,6 +1043,10 @@ msgstr ""
 
 #: frame/commands/file_view_commands.cpp
 msgid "Restore"
+msgstr ""
+
+#: frame/commands/file_view_commands.cpp
+msgid "The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."
 msgstr ""
 
 #: frame/commands/file_view_commands.cpp
@@ -1136,6 +1149,10 @@ msgstr ""
 msgid "Failed to set value."
 msgstr ""
 
+#: frame/commands/mutation_commands.cpp frame/commands/undo.cpp
+msgid "The selected key changed while the dialog was open. Nothing was changed."
+msgstr ""
+
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to update value."
 msgstr ""
@@ -1178,14 +1195,6 @@ msgstr ""
 
 #: frame/commands/tools_commands.cpp
 msgid "The key couldn't be found."
-msgstr ""
-
-#: frame/commands/undo.cpp frame/window/notifications.cpp
-msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
-msgstr ""
-
-#: frame/commands/undo.cpp
-msgid "The selected key changed while the dialog was open. Nothing was changed."
 msgstr ""
 
 #: frame/commands/workspace_commands.cpp
@@ -2272,10 +2281,6 @@ msgstr ""
 
 #: frame/views/value_loading.cpp frame/window/menu_bar.cpp
 msgid "Trace"
-msgstr ""
-
-#: frame/views/value_loading.cpp frame/window/menu_bar.cpp search/compare.cpp
-msgid "(Missing)"
 msgstr ""
 
 #: frame/views/value_loading.cpp
@@ -4316,6 +4321,10 @@ msgstr ""
 
 #: win32ui/theme/theme_presets.cpp
 msgid "A preset has no name."
+msgstr ""
+
+#: win32ui/theme/theme_presets.cpp
+msgid "Two presets have the same name."
 msgstr ""
 
 #: win32ui/theme/theme_presets.cpp

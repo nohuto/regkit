@@ -421,10 +421,10 @@ bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool includ
     return key && EnumerateKey(key, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
 }
 
-bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out)
+bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)
 {
     const OfflineKey key(node);
-    return key && registry_backend::QueryValue(key, value_name, out);
+    return key && registry_backend::QueryValue(key, value_name, out, missing);
 }
 
 bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details)

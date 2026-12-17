@@ -30,7 +30,6 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
         ui::ShowError(hwnd_, util::Tr(L"Hive files can only be restored into the local registry, outside HKEY_CLASSES_ROOT."));
         return;
     }
-    // the transfer refuses links too, this names the reason before the prompt
     if (RegistryStore::InspectKey(node, false).link)
     {
         ui::ShowError(hwnd_, util::TrDetail(L"Hive files can't be restored into a symbolic link. Select the key it points to instead.", registry_path::Build(node)));
@@ -46,31 +45,45 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
     {
         return;
     }
-    // the CLI restore follows links like reg.exe, the GUI restores into the selected key itself
+    // the prompt named the selected key, a link put there since is refused, not followed
     const win32ui::UniqueFile file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr));
-    const LONG status = file ? RestoreKeyCopy(node.root, node.subkey, ViewOf(node), file.get()) : static_cast<LONG>(GetLastError());
+    std::wstring native_name;
+    const LONG status = file ? RestoreKeyCopy(node.root, node.subkey, ViewOf(node), file.get(), &native_name) : static_cast<LONG>(GetLastError());
     if (status != ERROR_SUCCESS)
     {
         ui::ShowError(hwnd_, HiveTransferError(status, path));
         return;
     }
     AppendHistoryEntry(L"Restore key from hive file " + util::FileName(path), L"", path);
+    bool redo_lost = false;
     if (can_undo)
     {
         changes::UndoOperation op;
         op.type = changes::UndoOperation::Type::kReplaceKey;
         op.node = node;
         op.hive_before = std::move(before);
+        op.native_name = std::move(native_name);
         auto after = std::make_shared<win32ui::UniqueFile>();
-        if (SaveKeyCopy(node.root, node.subkey, ViewOf(node), after.get()) == ERROR_SUCCESS)
+        redo_lost = SaveKeyCopy(node.root, node.subkey, ViewOf(node), after.get()) != ERROR_SUCCESS;
+        if (!redo_lost)
         {
             op.hive_after = std::move(after);
         }
         op.volatile_keys = std::move(volatile_keys);
         PushUndo(std::move(op));
     }
+    else
+    {
+        // older entries would replay over the restored content
+        session_->undo = changes::UndoStack();
+        UpdateToolbarStates();
+    }
     RefreshTreeSelection();
     UpdateValueListForNode(browse_.current_node());
+    if (redo_lost)
+    {
+        ui::ShowWarning(hwnd_, util::Tr(L"The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."));
+    }
 }
 
 bool MainWindow::Impl::HandleDynamicCommand(int command_id)
@@ -401,7 +414,10 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 ui::ShowError(hwnd_, util::Tr(L"Select a hive you loaded under HKEY_LOCAL_MACHINE or HKEY_USERS first."));
                 return true;
             }
-            if (ui::PromptKeyChoice(hwnd_, util::Tr(L"Unload this key and all of its subkeys?"), subkey, util::Tr(L"Unload Hive"), util::Tr(L"Unload"), L"", util::Tr(L"Cancel")) != IDYES)
+            const RegistrySession* session = session_.get();
+            const RegistryTree* tree = &browse_.tree();
+            if (ui::PromptKeyChoice(hwnd_, util::Tr(L"Unload this key and all of its subkeys?"), subkey, util::Tr(L"Unload Hive"), util::Tr(L"Unload"), L"", util::Tr(L"Cancel")) != IDYES ||
+                !EnsureSameTarget(session, tree, nullptr))
             {
                 return true;
             }

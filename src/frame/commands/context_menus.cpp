@@ -70,7 +70,7 @@ void AppendKeyMenu(HMENU menu, const KeyMenu& key)
     const bool writable = key.has_node && key.can_modify;
     frame::AppendCommand(menu, flags(key.has_node), cmd::kEditCopyKey, util::Tr(L"&Copy Key Name"));
     frame::AppendCommand(menu, flags(key.has_node), cmd::kEditCopyKeyPath, util::Tr(L"Copy Key &Path"));
-    AppendSubmenu(menu, key.has_node ? 0u : MF_GRAYED, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"));
+    AppendSubmenu(menu, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"), key.has_node ? 0u : MF_GRAYED);
     frame::AppendCommand(menu, flags(key.can_comment), cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
     if (key.source_hive)
     {
@@ -91,7 +91,7 @@ void AppendKeyMenu(HMENU menu, const KeyMenu& key)
         frame::AppendCommand(menu, MF_STRING, cmd::kViewRefresh, util::Tr(L"&Refresh"));
         return;
     }
-    AppendSubmenu(menu, writable ? 0u : MF_GRAYED, BuildNewMenu(), util::Tr(L"Ne&w"));
+    AppendSubmenu(menu, BuildNewMenu(), util::Tr(L"Ne&w"), writable ? 0u : MF_GRAYED);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     frame::AppendCommand(menu, flags(key.has_node), cmd::kFileExport, util::Tr(L"&Export..."));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -294,7 +294,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
             {
                 AppendMenuW(link_menu, MF_STRING, cmd::kOpenLinkBase + link, win32ui::MenuName(links[link], 96).c_str());
             }
-            AppendSubmenu(menu, 0, link_menu, util::Tr(L"&Open Link"));
+            AppendSubmenu(menu, link_menu, util::Tr(L"&Open Link"));
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         frame::AppendCommand(menu, export_flags, cmd::kFileExport, util::Tr(L"&Export..."));
@@ -310,7 +310,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         UINT modify_flags = MF_STRING | ((browse_.current_node() && can_modify) ? 0 : MF_GRAYED);
         frame::AppendCommand(menu, edit_flags, cmd::kEditCopyKey, util::Tr(L"&Copy Key Name"));
         frame::AppendCommand(menu, edit_flags, cmd::kEditCopyKeyPath, util::Tr(L"Copy Key &Path"));
-        AppendSubmenu(menu, browse_.current_node() ? 0 : MF_GRAYED, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"));
+        AppendSubmenu(menu, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"), browse_.current_node() ? 0 : MF_GRAYED);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         if (is_simulated)
         {
@@ -318,7 +318,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         }
         else
         {
-            AppendSubmenu(menu, (browse_.current_node() && can_modify) ? 0 : MF_GRAYED, BuildNewMenu(), util::Tr(L"Ne&w"));
+            AppendSubmenu(menu, BuildNewMenu(), util::Tr(L"Ne&w"), (browse_.current_node() && can_modify) ? 0 : MF_GRAYED);
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         if (!is_simulated)
@@ -439,6 +439,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     search::Source second_source;
     const bool compare_row = IsCompareTabSelected();
     bool is_key_row = true;
+    bool value_on_second = false;
     if (compare_row)
     {
         const SearchTab& compare_tab = search_tabs_[static_cast<size_t>(search_index)];
@@ -459,6 +460,8 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
             if (!row.is_key)
             {
                 row_value_name = row.value_name;
+                // the row as compared, not a live read, picks the side a value command edits
+                value_on_second = row.first_text == util::Tr(L"(Missing)");
             }
         }
     }
@@ -500,9 +503,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     RegistryNode node;
     if (compare_row)
     {
-        // value rows carry both key paths, the side holding the value is the target
-        RegistryValue value;
-        const bool second_side = first_key_path.empty() || (!is_key_row && !second_key_path.empty() && !(resolve(0, first_key_path, &node) && RegistryStore::QueryValue(node, row_value_name, &value)));
+        const bool second_side = first_key_path.empty() || value_on_second;
         target_source = second_side ? second_source : first_source;
         target_path = second_side ? second_key_path : first_key_path;
         source_index = second_side ? 1 : 0;
@@ -566,7 +567,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
     AppendMenuW(menu, MF_STRING, kSearchCopyKeyName, util::Tr(L"&Copy Key Name"));
     AppendMenuW(menu, MF_STRING, kSearchCopyKeyPath, util::Tr(L"Copy Key &Path"));
-    AppendSubmenu(menu, 0, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"));
+    AppendSubmenu(menu, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"));
     UINT open_hive_flags = MF_STRING | (can_open_hive ? 0 : MF_GRAYED);
     AppendMenuW(menu, open_hive_flags, kSearchOpenHive, util::Tr(L"On-Disk &Hive File"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -602,7 +603,9 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         return true;
     };
     auto run_on_value = [&](int command) {
-        if (is_key_row || !open_key(false))
+        RegistryValue value;
+        // a compared value gone since then would be created by Modify
+        if (is_key_row || (compare_row && !RegistryStore::QueryValue(node, row_value_name, &value)) || !open_key(false))
         {
             return;
         }
@@ -640,11 +643,17 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     switch (command)
     {
     case kSearchOpenKey:
-        open_key(SearchResultOpensInNewTab());
-        return;
     case kSearchOpenKeyNewTab:
-        open_key(true);
-        return;
+        {
+            const bool new_tab = command == kSearchOpenKeyNewTab || SearchResultOpensInNewTab();
+            if (compare_row)
+            {
+                OpenSourceEntry(first_source, first_key_path, row_value_name, new_tab);
+                return;
+            }
+            open_key(new_tab);
+            return;
+        }
     case kSearchOpenSecondKey:
         OpenSourceEntry(second_source, second_key_path, row_value_name, SearchResultOpensInNewTab());
         return;

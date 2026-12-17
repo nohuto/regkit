@@ -238,8 +238,19 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     {
         return false;
     }
+    const RegistrySession* session = session_.get();
+    const RegistryTree* tree = &browse_.tree();
     if (util::IsProcessPrivileged() &&
         ui::PromptKeyChoice(hwnd_, util::Tr(L"Revert this change with elevated rights?"), prepared.value_name.empty() ? prepared.key_path : prepared.key_path + L"\\" + prepared.value_name, util::Tr(L"Revert"), util::Tr(L"Revert"), L"", util::Tr(L"Cancel")) != IDYES)
+    {
+        return false;
+    }
+    if (prepared.revert_kind == HistoryEntry::RevertKind::kDeleteKey &&
+        !ui::ConfirmDelete(hwnd_, util::Tr(L"Revert Key Creation"), registry_path::DisplayName(registry_path::Leaf(prepared.key_path))))
+    {
+        return false;
+    }
+    if (!EnsureSameTarget(session, tree, nullptr))
     {
         return false;
     }
@@ -278,14 +289,10 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     case HistoryEntry::RevertKind::kDeleteKey:
         {
             RegistryNode node;
-            if (ResolvePathToNode(prepared.key_path, &node))
+            if (ResolvePathToNode(prepared.key_path, &node) && !node.subkey.empty())
             {
-                std::wstring name = LeafName(node);
-                if (!name.empty() && ui::ConfirmDelete(hwnd_, util::Tr(L"Revert Key Creation"), registry_path::DisplayName(name)))
-                {
-                    ok = RegistryStore::DeleteKey(node);
-                    revert_entry.old_data = std::move(name);
-                }
+                ok = RegistryStore::DeleteKey(node);
+                revert_entry.old_data = LeafName(node);
             }
             break;
         }

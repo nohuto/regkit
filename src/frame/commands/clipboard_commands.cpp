@@ -538,21 +538,20 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             workspace::DialogState state = LoadDialogState();
             workspace::DialogFields last(&state, false);
             ReplaceDialogFields(last, &options);
-            if (options.start_key.empty() && browse_.current_node())
+            const std::optional<RegistryNode> selected = browse_.current_node() ? std::optional<RegistryNode>(*browse_.current_node()) : std::nullopt;
+            if (options.start_key.empty() && selected)
             {
-                options.start_key = registry_path::Build(*browse_.current_node());
+                options.start_key = registry_path::Build(*selected);
             }
             const RegistrySession* session = session_.get();
             const RegistryTree* tree = &browse_.tree();
-            if (ShowReplaceDialog(hwnd_, &options))
+            // a blank starting key replaces below the selection, the one shown when the dialog opened
+            if (ShowReplaceDialog(hwnd_, &options) && EnsureSameTarget(session, tree, options.start_key.empty() && selected ? &*selected : nullptr))
             {
                 workspace::DialogFields store(&state, true);
                 ReplaceDialogFields(store, &options);
                 ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
-                if (EnsureSameTarget(session, tree, nullptr))
-                {
-                    StartReplace(options);
-                }
+                StartReplace(options);
             }
             return true;
         }
@@ -564,7 +563,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 return true;
             }
             const bool redo = command_id == cmd::kEditRedo;
-            // error dialogs during the replay can switch tabs, the operation goes back to its own stack
+            // the stack transition comes before the error dialog, its modal loop can switch tabs or push newer operations
             const std::shared_ptr<RegistrySession> session = session_;
             auto operation = redo ? session->undo.TakeRedo() : session->undo.TakeUndo();
             if (!operation)
@@ -589,11 +588,16 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             {
                 session->undo.CompleteUndo(std::move(*operation));
             }
-            if (result == ReplayResult::kUnchanged)
+            UpdateToolbarStates();
+            if (left_both_names)
+            {
+                ui::ShowError(hwnd_, util::Tr(L"The value was copied to the new name but the old name "
+                                              L"couldn't be removed. Both names now exist."));
+            }
+            else if (result != ReplayResult::kSuccess)
             {
                 ui::ShowError(hwnd_, redo ? util::Tr(L"The change couldn't be redone.") : util::Tr(L"The change couldn't be undone."));
             }
-            UpdateToolbarStates();
             return true;
         }
     default:

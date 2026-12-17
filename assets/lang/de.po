@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 15:07+0100\n"
-"PO-Revision-Date: 2026-12-17 15:08+0100\n"
+"POT-Creation-Date: 2026-12-17 16:54+0100\n"
+"PO-Revision-Date: 2026-12-17 16:55+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: de\n"
@@ -789,11 +789,15 @@ msgstr "Die Schlüsselinformationen konnten nicht gelesen werden."
 msgid "Failed to paste key."
 msgstr "Der Schlüssel konnte nicht eingefügt werden."
 
-#: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
+#: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
+msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
+msgstr "Der Wert wurde unter dem neuen Namen gespeichert, aber der alte Name konnte nicht entfernt werden. Beide Namen sind jetzt vorhanden."
+
+#: frame/commands/clipboard_commands.cpp
 msgid "The change couldn't be redone."
 msgstr "Die Änderung konnte nicht wiederholt werden."
 
-#: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
+#: frame/commands/clipboard_commands.cpp
 msgid "The change couldn't be undone."
 msgstr "Die Änderung konnte nicht rückgängig gemacht werden."
 
@@ -994,6 +998,11 @@ msgstr "&Verlauf löschen"
 msgid "Failed to open history target."
 msgstr "Das Ziel des Verlaufseintrags konnte nicht geöffnet werden."
 
+#: frame/commands/context_menus.cpp frame/views/value_loading.cpp
+#: frame/window/menu_bar.cpp search/compare.cpp
+msgid "(Missing)"
+msgstr "(Fehlt)"
+
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
 msgstr "&Ersten Eintrag öffnen"
@@ -1041,6 +1050,10 @@ msgstr "Schlüssel wiederherstellen"
 #: frame/commands/file_view_commands.cpp
 msgid "Restore"
 msgstr "Wiederherstellen"
+
+#: frame/commands/file_view_commands.cpp
+msgid "The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."
+msgstr "Der Schlüssel wurde wiederhergestellt, aber sein neuer Inhalt konnte nicht gespeichert werden. Diese Wiederherstellung kann daher nach dem Rückgängigmachen nicht wiederholt werden."
 
 #: frame/commands/file_view_commands.cpp
 msgid "RegKit Comment Files (*.jsonc)"
@@ -1142,6 +1155,10 @@ msgstr "Ein flüchtiger Schlüssel wurde erstellt, weil sein übergeordneter Sch
 msgid "Failed to set value."
 msgstr "Der Wert konnte nicht festgelegt werden."
 
+#: frame/commands/mutation_commands.cpp frame/commands/undo.cpp
+msgid "The selected key changed while the dialog was open. Nothing was changed."
+msgstr "Der ausgewählte Schlüssel hat sich geändert, während der Dialog geöffnet war. Es wurde nichts geändert."
+
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to update value."
 msgstr "Der Wert konnte nicht aktualisiert werden."
@@ -1185,14 +1202,6 @@ msgstr "Einige der ausgewählten Werte konnten nicht gelöscht werden."
 #: frame/commands/tools_commands.cpp
 msgid "The key couldn't be found."
 msgstr "Der Schlüssel konnte nicht gefunden werden."
-
-#: frame/commands/undo.cpp frame/window/notifications.cpp
-msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
-msgstr "Der Wert wurde unter dem neuen Namen gespeichert, aber der alte Name konnte nicht entfernt werden. Beide Namen sind jetzt vorhanden."
-
-#: frame/commands/undo.cpp
-msgid "The selected key changed while the dialog was open. Nothing was changed."
-msgstr "Der ausgewählte Schlüssel hat sich geändert, während der Dialog geöffnet war. Es wurde nichts geändert."
 
 #: frame/commands/workspace_commands.cpp
 msgid "Restart RegKit now to apply the language?"
@@ -2296,10 +2305,6 @@ msgstr ""
 #: frame/views/value_loading.cpp frame/window/menu_bar.cpp
 msgid "Trace"
 msgstr "Trace"
-
-#: frame/views/value_loading.cpp frame/window/menu_bar.cpp search/compare.cpp
-msgid "(Missing)"
-msgstr "(Fehlt)"
 
 #: frame/views/value_loading.cpp
 msgid "Link"
@@ -4351,6 +4356,10 @@ msgstr "Die Datei konnte nicht gelesen werden."
 #: win32ui/theme/theme_presets.cpp
 msgid "A preset has no name."
 msgstr "Eine Voreinstellung hat keinen Namen."
+
+#: win32ui/theme/theme_presets.cpp
+msgid "Two presets have the same name."
+msgstr "Zwei Voreinstellungen haben denselben Namen."
 
 #: win32ui/theme/theme_presets.cpp
 msgid "A line is not a valid entry."

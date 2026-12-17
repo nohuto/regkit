@@ -39,7 +39,6 @@ void UndoStack::CompletePartial(UndoOperation group, size_t replayed, bool redo,
     done.type = UndoOperation::Type::kGroup;
     done.steps.assign(std::make_move_iterator(first), std::make_move_iterator(last));
     steps.erase(first, last);
-    // next step replay would have reached
     if (drop_failed && !steps.empty())
     {
         steps.erase(redo ? steps.begin() : steps.end() - 1);
@@ -78,7 +77,7 @@ std::optional<UndoOperation> UndoStack::TakeRedo()
 
 void UndoStack::CompleteUndo(UndoOperation operation)
 {
-    // a hive restore whose after-image couldnt be saved has no redo, the newer redo steps edited its result
+    // without an after-image there is no redo, newer redo steps may depend on the restored state
     if (operation.type == UndoOperation::Type::kReplaceKey && !operation.hive_after)
     {
         redo_.clear();

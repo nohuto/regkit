@@ -40,6 +40,7 @@ struct UndoOperation
     // kReplaceKey hive copies before and after, the files go away with the last handle
     std::shared_ptr<win32ui::UniqueFile> hive_before;
     std::shared_ptr<win32ui::UniqueFile> hive_after;
+    std::wstring native_name;
     std::vector<std::pair<RegistryNode, KeySnapshot>> volatile_keys;
     std::vector<UndoOperation> steps;
 };

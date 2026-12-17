@@ -203,7 +203,7 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
     return true;
 }
 
-bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, RegistryValue* out)
+bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)
 {
     std::shared_lock<std::shared_mutex> lock(*data.mutex);
     if (!out)
@@ -218,6 +218,10 @@ bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const
     const auto value = key->values.find(util::ToLower(value_name));
     if (value == key->values.end())
     {
+        if (missing)
+        {
+            *missing = true;
+        }
         return false;
     }
     *out = value->second;

@@ -72,7 +72,7 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id)
                 return true;
             }
             KeyDetails parent;
-            // result unchecked, only the native name is used and its query needs no access right
+            // result unchecked, only the native name is used, its query needs an opened key but no access right
             RegistryStore::QueryKeyDetails(node, &parent);
             if (registry_path::LinkLeavesUserHives(parent.native.native_name, native) &&
                 ui::PromptChoice(hwnd_, util::Tr(L"Windows doesn't follow a link from a user hive into another user's hive or HKEY_LOCAL_MACHINE, so this link may not open. Create it anyway?"), util::Tr(L"New Symbolic Link"), util::Tr(L"Create"), util::Tr(L"Cancel"), L"") != IDYES)
@@ -429,6 +429,14 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
             {
                 return true;
             }
+            RegistryValue current;
+            bool missing = false;
+            // a value created while the editor was open would get a creation record whose Undo deletes it
+            if (absent && (RegistryStore::QueryValue(node, entry.name, &current, &missing) || !missing))
+            {
+                ui::ShowError(hwnd_, util::Tr(L"The selected key changed while the dialog was open. Nothing was changed."));
+                return true;
+            }
             if (result.type == entry.type && result.data == entry.data)
             {
                 return true;
@@ -588,6 +596,13 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
             }
             if (settings_.read_only || !EnsureSameTarget(session, tree, &node))
             {
+                return true;
+            }
+            RegistryValue current;
+            bool missing = false;
+            if (absent && (RegistryStore::QueryValue(node, entry.name, &current, &missing) || !missing))
+            {
+                ui::ShowError(hwnd_, util::Tr(L"The selected key changed while the dialog was open. Nothing was changed."));
                 return true;
             }
             if (new_data == entry.data)
@@ -856,7 +871,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
     return true;
 }
 
-// keys the failed walk removed and the rollback couldnt put back stay recoverable through Undo
+// keys the failed walk removed and the rollback couldnt put back go to Undo, a partial snapshot holds none
 void MainWindow::Impl::RecoverFailedDelete(const RegistryNode& key, const changes::KeySnapshot& snapshot)
 {
     std::vector<std::pair<RegistryNode, changes::KeySnapshot>> lost;

@@ -56,7 +56,7 @@ bool TouchesKeys(const changes::UndoOperation& operation)
            std::any_of(operation.steps.begin(), operation.steps.end(), TouchesKeys);
 }
 
-bool ReplayStep(const changes::UndoOperation& operation, bool redo, bool* rename_left_both_names, size_t* replayed = nullptr)
+bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_both_names, bool* changed, size_t* replayed = nullptr)
 {
     switch (operation.type)
     {
@@ -68,15 +68,23 @@ bool ReplayStep(const changes::UndoOperation& operation, bool redo, bool* rename
                 return changes::RestoreKey(operation.node, operation.key_snapshot);
             }
             const RegistryNode key = ChildNode(operation.node, operation.name);
-            // the rollback needs the keys as they are now, including children added since the operation
-            const changes::KeySnapshot current = changes::CaptureKey(key);
+            // the rollback needs every key the delete removes, children added after the operation included
+            changes::KeySnapshot current = changes::CaptureKey(key);
+            if (!current.complete)
+            {
+                return false;
+            }
             if (RegistryStore::DeleteKey(key))
             {
                 return true;
             }
-            if (!changes::RestoreMissingKeys(key, current.complete ? current : operation.key_snapshot, nullptr) && replayed)
+            std::vector<std::pair<RegistryNode, changes::KeySnapshot>> lost;
+            changes::RestoreMissingKeys(key, current, &lost);
+            // the operation goes back to its stack, its snapshot keeps the keys the rollback couldnt recreate
+            if (!lost.empty())
             {
-                *replayed = 1;
+                *changed = true;
+                operation.key_snapshot = std::move(current);
             }
             return false;
         }
@@ -96,19 +104,15 @@ bool ReplayStep(const changes::UndoOperation& operation, bool redo, bool* rename
     case Type::kReplaceKey:
         {
             const auto& copy = redo ? operation.hive_after : operation.hive_before;
-            if (!copy || RestoreKeyCopy(operation.node.root, operation.node.subkey, ViewOf(operation.node), copy->get()) != ERROR_SUCCESS)
+            if (!copy || RestoreKeyCopy(operation.node.root, operation.node.subkey, ViewOf(operation.node), copy->get(), &operation.native_name) != ERROR_SUCCESS)
             {
                 return false;
             }
-            if (replayed)
-            {
-                *replayed = 1;
-            }
+            *changed = true;
             if (redo)
             {
                 return true;
             }
-            // the restored content had no volatile keys, the earlier content gets them back
             bool restored = true;
             for (const auto& [parent, snapshot] : operation.volatile_keys)
             {
@@ -123,7 +127,7 @@ bool ReplayStep(const changes::UndoOperation& operation, bool redo, bool* rename
             // the steps after a failed one may depend on it
             const size_t count = operation.steps.size();
             size_t index = 0;
-            while (index < count && ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names))
+            while (index < count && ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names, changed))
             {
                 ++index;
             }
@@ -139,7 +143,7 @@ bool ReplayStep(const changes::UndoOperation& operation, bool redo, bool* rename
 
 }
 
-MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(const changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names)
+MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names)
 {
     if (!browse_.current_node())
     {
@@ -148,15 +152,16 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(const change
     bool rename_left_both_names = false;
     std::optional<std::wstring> restored_value;
     size_t steps = 0;
+    bool changed = false;
     is_replaying_ = true;
-    const bool ok = ReplayStep(operation, redo, &rename_left_both_names, &steps);
+    const bool ok = ReplayStep(operation, redo, &rename_left_both_names, &changed, &steps);
     is_replaying_ = false;
     if (replayed)
     {
         *replayed = steps;
     }
 
-    const bool changed_some = steps > 0;
+    const bool changed_some = changed || steps > 0;
     if (TouchesKeys(operation) && (ok || changed_some))
     {
         // group keys can lie anywhere in the tree, not just under selection
@@ -167,7 +172,6 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(const change
         else
         {
             RefreshTreeSelection();
-            // undo also runs after navigating away from the key it changes
             if (!browse_.current_node() || !SameNode(*browse_.current_node(), operation.node))
             {
                 RefreshTreePath(registry_path::Build(operation.node));
@@ -219,18 +223,8 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(const change
             SelectValueAfterRefresh(*restored_value);
         }
     }
-    if (rename_left_both_names)
-    {
-        ui::ShowError(hwnd_, util::Tr(L"The value was copied to the new name but the old name "
-                                      L"couldn't be removed. Both names now exist."));
-    }
-    UpdateToolbarStates();
     if (rename_left_both_names || (changed_some && !ok))
     {
-        if (!rename_left_both_names)
-        {
-            ui::ShowError(hwnd_, redo ? util::Tr(L"The change couldn't be redone.") : util::Tr(L"The change couldn't be undone."));
-        }
         return ReplayResult::kPartial;
     }
     return ok ? ReplayResult::kSuccess : ReplayResult::kUnchanged;

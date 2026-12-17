@@ -218,7 +218,6 @@ void MainWindow::Impl::BuildMenus()
     }
     HMENU menu = CreateMenu();
     const auto append_menu = frame::AppendCommand;
-    auto append_popup = [](HMENU target, HMENU popup, const wchar_t* text) { AppendSubmenu(target, 0, popup, text); };
     auto separator = [](HMENU target) { AppendMenuW(target, MF_SEPARATOR, 0, nullptr); };
 
     HMENU file_menu = CreatePopupMenu();
@@ -244,13 +243,13 @@ void MainWindow::Impl::BuildMenus()
     append_menu(file_menu, MF_STRING, cmd::kFileUnloadHive, util::Tr(L"&Unload Hive..."));
     separator(file_menu);
     append_menu(file_menu, MF_STRING, cmd::kFileExit, util::Tr(L"E&xit"));
-    append_popup(menu, file_menu, util::Tr(L"&File"));
+    AppendSubmenu(menu, file_menu, util::Tr(L"&File"));
 
     HMENU edit_menu = CreatePopupMenu();
     append_menu(edit_menu, MF_STRING, cmd::kEditUndo, util::Tr(L"&Undo"));
     append_menu(edit_menu, MF_STRING, cmd::kEditRedo, util::Tr(L"&Redo"));
     separator(edit_menu);
-    append_popup(edit_menu, BuildNewMenu(), util::Tr(L"Ne&w"));
+    AppendSubmenu(edit_menu, BuildNewMenu(), util::Tr(L"Ne&w"));
     separator(edit_menu);
     append_menu(edit_menu, MF_STRING, cmd::kEditModify, util::Tr(L"&Modify..."));
     append_menu(edit_menu, MF_STRING, cmd::kEditModifyBinary, util::Tr(L"Modify &Binary Data..."));
@@ -264,11 +263,11 @@ void MainWindow::Impl::BuildMenus()
     HMENU copy_other_menu = CreatePopupMenu();
     append_menu(copy_other_menu, MF_STRING, cmd::kEditCopyKey, util::Tr(L"Key &Name"));
     append_menu(copy_other_menu, MF_STRING, cmd::kEditCopyKeyPath, util::Tr(L"Key &Path"));
-    append_popup(copy_other_menu, BuildCopyKeyPathMenu(), util::Tr(L"&Key Path As"));
+    AppendSubmenu(copy_other_menu, BuildCopyKeyPathMenu(), util::Tr(L"&Key Path As"));
     separator(copy_other_menu);
     append_menu(copy_other_menu, MF_STRING, cmd::kEditCopyValueName, util::Tr(L"&Value Name"));
     append_menu(copy_other_menu, MF_STRING, cmd::kEditCopyValueData, util::Tr(L"Value &Data"));
-    append_popup(edit_menu, copy_other_menu, util::Tr(L"Copy &Other"));
+    AppendSubmenu(edit_menu, copy_other_menu, util::Tr(L"Copy &Other"));
     append_menu(edit_menu, MF_STRING, cmd::kEditPaste, util::Tr(L"&Paste"));
     append_menu(edit_menu, MF_STRING, cmd::kEditRename, util::Tr(L"Re&name"));
     append_menu(edit_menu, MF_STRING, cmd::kEditDelete, util::Tr(L"&Delete"));
@@ -288,7 +287,7 @@ void MainWindow::Impl::BuildMenus()
     separator(edit_menu);
     append_menu(edit_menu, MF_STRING, cmd::kEditPermissions, util::Tr(L"Perm&issions..."));
     append_menu(edit_menu, MF_STRING, cmd::kEditKeyInfo, util::Tr(L"&Key Information..."));
-    append_popup(menu, edit_menu, util::Tr(L"&Edit"));
+    AppendSubmenu(menu, edit_menu, util::Tr(L"&Edit"));
 
     HMENU view_menu = CreatePopupMenu();
     append_menu(view_menu, MF_STRING, cmd::kViewRefresh, util::Tr(L"&Refresh"));
@@ -318,12 +317,12 @@ void MainWindow::Impl::BuildMenus()
     frame::AppendRadioCommand(theme_menu, cmd::kOptionsThemeCustom, util::Tr(L"C&ustom"));
     separator(theme_menu);
     AppendMenuW(theme_menu, MF_STRING, cmd::kOptionsThemePresets, util::Tr(L"&Theme Presets..."));
-    append_popup(look_menu, theme_menu, util::Tr(L"Th&eme"));
+    AppendSubmenu(look_menu, theme_menu, util::Tr(L"Th&eme"));
     HMENU icon_menu = CreatePopupMenu();
     frame::AppendRadioCommand(icon_menu, cmd::kOptionsIconSetClassic, util::Tr(L"&Classic"));
     frame::AppendRadioCommand(icon_menu, cmd::kOptionsIconSetPhosphor, util::Tr(L"&Phosphor"));
     frame::AppendRadioCommand(icon_menu, cmd::kOptionsIconSetCustom, util::Tr(L"C&ustom"));
-    append_popup(look_menu, icon_menu, util::Tr(L"Ico&ns"));
+    AppendSubmenu(look_menu, icon_menu, util::Tr(L"Ico&ns"));
     HMENU language_menu = CreatePopupMenu();
     language_packs_ = util::InstalledLanguages();
     language_packs_.insert(language_packs_.begin(), {L"en", L"English"});
@@ -333,11 +332,11 @@ void MainWindow::Impl::BuildMenus()
     {
         frame::AppendRadioCommand(language_menu, cmd::kOptionsLanguageBase + static_cast<int>(i), MenuName(language_packs_[i].name).c_str());
     }
-    append_popup(look_menu, language_menu, util::Tr(L"&Language"));
+    AppendSubmenu(look_menu, language_menu, util::Tr(L"&Language"));
     AppendMenuW(look_menu, MF_STRING, cmd::kViewFont, util::Tr(L"&Font..."));
     separator(look_menu);
     AppendMenuW(view_menu, MF_STRING, cmd::kViewSimpleMode, util::Tr(L"Simple &Mode"));
-    append_popup(menu, view_menu, util::Tr(L"&View"));
+    AppendSubmenu(menu, view_menu, util::Tr(L"&View"));
     AppendMenuW(options_menu, MF_STRING, cmd::kOptionsReadOnly, util::Tr(L"Read Only &Mode"));
     AppendMenuW(options_menu, MF_STRING, cmd::kOptionsBackupRestore, util::Tr(L"Use &Backup/Restore Privileges"));
     separator(options_menu);
@@ -353,7 +352,7 @@ void MainWindow::Impl::BuildMenus()
     AppendMenuW(run_as_menu, MF_STRING, cmd::kOptionsAlwaysRunTrustedInstaller, util::Tr(L"Al&ways Run as TrustedInstaller"));
     separator(run_as_menu);
     AppendMenuW(run_as_menu, MF_STRING, cmd::kOptionsHkcuFollowsUser, util::Tr(L"&HKCU Follows Signed-In User"));
-    append_popup(options_menu, run_as_menu, util::Tr(L"R&un As"));
+    AppendSubmenu(options_menu, run_as_menu, util::Tr(L"R&un As"));
     separator(options_menu);
     AppendMenuW(options_menu, MF_STRING, cmd::kOptionsReplaceRegEdit, util::Tr(L"&Replace RegEdit"));
     AppendMenuW(options_menu, MF_STRING, cmd::kOptionsEditContextMenu, util::Tr(L"&Add \"Edit\" Context Menu"));
@@ -370,7 +369,7 @@ void MainWindow::Impl::BuildMenus()
     AppendMenuW(save_tabs_menu, MF_STRING, cmd::kOptionsSaveTabsCompare, util::Tr(L"&Comparison Results"));
     AppendMenuW(save_tabs_menu, MF_STRING, cmd::kOptionsSaveTabsRegFile, util::Tr(L".reg File &Tabs"));
     separator(options_menu);
-    append_popup(options_menu, save_tabs_menu, util::Tr(L"Save &Tabs"));
+    AppendSubmenu(options_menu, save_tabs_menu, util::Tr(L"Save &Tabs"));
     AppendMenuW(options_menu, MF_STRING, cmd::kViewSaveTreeState, util::Tr(L"Save &Previous Tree State"));
     append_menu(options_menu, MF_STRING, cmd::kFileClearHistoryOnExit, util::Tr(L"Clear &History on Exit"));
     append_menu(options_menu, MF_STRING, cmd::kFileClearTabsOnExit, util::Tr(L"Clear Tabs &on Exit"));
@@ -384,7 +383,7 @@ void MainWindow::Impl::BuildMenus()
     AppendMenuW(clear_cache_menu, MF_STRING, cmd::kFileClearCacheDialogState, util::Tr(L"&Dialog Options"));
     AppendMenuW(clear_cache_menu, MF_STRING, cmd::kFileClearCacheTreeState, util::Tr(L"&Tree State"));
     AppendMenuW(clear_cache_menu, MF_STRING, cmd::kFileClearCacheTemporary, util::Tr(L"Temporary &Files"));
-    append_popup(options_menu, clear_cache_menu, util::Tr(L"&Clear Caches"));
+    AppendSubmenu(options_menu, clear_cache_menu, util::Tr(L"&Clear Caches"));
     AppendMenuW(options_menu, MF_STRING, cmd::kOptionsResetSettings, util::Tr(L"Reset &Settings..."));
     HMENU favorites_menu = CreatePopupMenu();
     AppendMenuW(favorites_menu, MF_STRING, cmd::kFavoritesAdd, util::Tr(L"&Add to Favorites..."));
@@ -394,10 +393,9 @@ void MainWindow::Impl::BuildMenus()
     append_menu(favorites_menu, MF_STRING, cmd::kFavoritesImport, util::Tr(L"&Import Favorites..."));
     append_menu(favorites_menu, MF_STRING, cmd::kFavoritesImportRegEdit, util::Tr(L"I&mport RegEdit Favorites"));
     append_menu(favorites_menu, MF_STRING, cmd::kFavoritesExport, util::Tr(L"&Export Favorites..."));
-    favorites_menu_ = favorites_menu;
     regedit_favorites_.clear();
-    append_popup(menu, favorites_menu, util::Tr(L"F&avorites"));
-    append_popup(menu, options_menu, util::Tr(L"&Options"));
+    favorites_menu_ = AppendSubmenu(menu, favorites_menu, util::Tr(L"F&avorites")) ? favorites_menu : nullptr;
+    AppendSubmenu(menu, options_menu, util::Tr(L"&Options"));
 
     HMENU tools_menu = CreatePopupMenu();
     append_menu(tools_menu, MF_STRING, cmd::kOptionsCompareRegistries, util::Tr(L"&Compare Registries..."));
@@ -405,8 +403,8 @@ void MainWindow::Impl::BuildMenus()
     append_menu(tools_menu, MF_STRING, cmd::kToolsKeyHandles, util::Tr(L"&Key Handles..."));
     HMENU bitfield_menu = CreatePopupMenu();
     AppendMenuW(bitfield_menu, MF_STRING, cmd::kToolsBitfieldDefinitions, util::Tr(L"&New Definition File..."));
-    append_popup(tools_menu, bitfield_menu, util::Tr(L"&Bit Definitions"));
-    append_popup(menu, tools_menu, util::Tr(L"&Tools"));
+    AppendSubmenu(tools_menu, bitfield_menu, util::Tr(L"&Bit Definitions"));
+    AppendSubmenu(menu, tools_menu, util::Tr(L"&Tools"));
 
     HMENU window_menu = CreatePopupMenu();
     append_menu(window_menu, MF_STRING, cmd::kWindowNew, util::Tr(L"&New Window"));
@@ -415,7 +413,7 @@ void MainWindow::Impl::BuildMenus()
     AppendMenuW(window_menu, MF_STRING, cmd::kWindowClose, util::Tr(L"Close &Window"));
     separator(window_menu);
     AppendMenuW(window_menu, MF_STRING, cmd::kWindowAlwaysOnTop, util::Tr(L"&Always on Top"));
-    append_popup(menu, window_menu, util::Tr(L"&Window"));
+    AppendSubmenu(menu, window_menu, util::Tr(L"&Window"));
 
     HMENU trace_menu = CreatePopupMenu();
     append_menu(trace_menu, MF_STRING, cmd::kTraceLoad23H2, util::Tr(L"2&3H2"));
@@ -433,18 +431,16 @@ void MainWindow::Impl::BuildMenus()
     append_menu(trace_menu, MF_STRING, cmd::kTraceGuide, util::Tr(L"&Guide"));
 
     HMENU default_menu = CreatePopupMenu();
-    HMENU bundled_menu = nullptr;
-    std::wstring bundled_group;
-    for (size_t i = 0; i < bundled_defaults_.size(); ++i)
+    // each group is filled before it is attached, a failed attach destroys it
+    for (size_t i = 0; i < bundled_defaults_.size();)
     {
-        const auto& entry = bundled_defaults_[i];
-        if (!bundled_menu || entry.group != bundled_group)
+        const std::wstring& group = bundled_defaults_[i].group;
+        HMENU bundled_menu = CreatePopupMenu();
+        for (; i < bundled_defaults_.size() && bundled_defaults_[i].group == group; ++i)
         {
-            bundled_group = entry.group;
-            bundled_menu = CreatePopupMenu();
-            append_popup(default_menu, bundled_menu, MenuName(bundled_group).c_str());
+            append_menu(bundled_menu, MF_STRING, cmd::kDefaultBundledBase + static_cast<int>(i), MenuName(bundled_defaults_[i].label).c_str());
         }
-        append_menu(bundled_menu, MF_STRING, cmd::kDefaultBundledBase + static_cast<int>(i), MenuName(entry.label).c_str());
+        AppendSubmenu(default_menu, bundled_menu, MenuName(group).c_str());
     }
     separator(default_menu);
     append_menu(default_menu, MF_STRING, cmd::kDefaultLoadCustom, util::Tr(L"&Open Default File..."));
@@ -477,10 +473,10 @@ void MainWindow::Impl::BuildMenus()
         }
     }
 
-    append_popup(menu, trace_menu, util::Tr(L"T&race"));
-    append_popup(menu, default_menu, util::Tr(L"Defa&ult"));
-    append_popup(menu, research_menu, util::Tr(L"Re&search"));
-    append_popup(menu, help_menu, util::Tr(L"&Help"));
+    AppendSubmenu(menu, trace_menu, util::Tr(L"T&race"));
+    AppendSubmenu(menu, default_menu, util::Tr(L"Defa&ult"));
+    AppendSubmenu(menu, research_menu, util::Tr(L"Re&search"));
+    AppendSubmenu(menu, help_menu, util::Tr(L"&Help"));
     if (settings_.simple_mode)
     {
         for (int command : {cmd::kOptionsReadOnly, cmd::kToolsKeyHandles, cmd::kWindowNew, cmd::kTraceGuide, cmd::kDefaultLoadCustom, cmd::kResearchItemBase})

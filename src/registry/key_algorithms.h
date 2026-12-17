@@ -366,12 +366,17 @@ LONG ReadValue(const Key& key, const std::wstring& name, DWORD* type, std::vecto
 }
 
 template <typename Key>
-bool QueryValue(const Key& key, const std::wstring& value_name, RegistryValue* out)
+bool QueryValue(const Key& key, const std::wstring& value_name, RegistryValue* out, bool* missing)
 {
     DWORD type = 0;
     std::vector<BYTE> data;
-    if (ReadValue(key, value_name, &type, &data) != ERROR_SUCCESS)
+    const LONG status = ReadValue(key, value_name, &type, &data);
+    if (status != ERROR_SUCCESS)
     {
+        if (missing)
+        {
+            *missing = status == ERROR_FILE_NOT_FOUND;
+        }
         return false;
     }
     out->name = value_name;

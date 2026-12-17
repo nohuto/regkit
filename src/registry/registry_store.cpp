@@ -250,7 +250,7 @@ bool RegistryStore::IsOfflineRoot(HKEY root)
     return registry_backend::offline::Owns(root);
 }
 
-bool RegistryStore::QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out)
+bool RegistryStore::QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)
 {
     if (!out)
     {
@@ -259,10 +259,10 @@ bool RegistryStore::QueryValue(const RegistryNode& node, const std::wstring& val
     return Dispatch(
         node,
         [&](const VirtualRegistryData& data) {
-            return registry_backend::virtual_store::QueryValue(data, node, value_name, out);
+            return registry_backend::virtual_store::QueryValue(data, node, value_name, out, missing);
         },
-        [&] { return registry_backend::offline::QueryValue(node, value_name, out); },
-        [&] { return registry_backend::live::QueryValue(node, value_name, out); }
+        [&] { return registry_backend::offline::QueryValue(node, value_name, out, missing); },
+        [&] { return registry_backend::live::QueryValue(node, value_name, out, missing); }
     );
 }
 
