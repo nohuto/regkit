@@ -254,7 +254,7 @@ void MainWindow::Impl::OpenSavedFile(const std::wstring& path, win32::OpenAfter 
     }
     else if (open_after == win32::OpenAfter::kEditor)
     {
-        ui::ReportFileDialogResult(hwnd_, win32ui::ShellOpen(hwnd_, path.c_str(), L".txt"));
+        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, path.c_str(), L".txt"));
     }
 }
 

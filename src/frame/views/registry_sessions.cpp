@@ -815,7 +815,7 @@ bool MainWindow::Impl::SwitchToOfflineRegistry()
     {
         return false;
     }
-    if (!ui::ReportFileDialogResult(hwnd_, error))
+    if (!ui::ReportUnlessCancelled(hwnd_, error))
     {
         return false;
     }
@@ -960,7 +960,7 @@ bool MainWindow::Impl::SaveOfflineRegistry(RegistrySession& session, bool choose
 
     std::wstring path = session.offline_root_paths.empty() ? std::wstring() : session.offline_root_paths.front();
     if ((choose_path || path.empty()) &&
-        !ui::ReportFileDialogResult(hwnd_, win32::ChooseFileToSave(hwnd_, ui::kHiveFileFilter, path.empty() ? nullptr : path.c_str(), &path)))
+        !ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, ui::kHiveFileFilter, path.empty() ? nullptr : path.c_str(), &path)))
     {
         return false;
     }

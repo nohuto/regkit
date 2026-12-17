@@ -4,8 +4,8 @@
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
 #include "records/escaped_fields.h"
-#include "win32/text_transform.h"
 #include "trace/trace_paths.h"
+#include "win32/text_transform.h"
 
 namespace regkit
 {

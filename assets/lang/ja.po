@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-16 23:44+0100\n"
-"PO-Revision-Date: 2026-12-16 23:44+0100\n"
+"POT-Creation-Date: 2026-12-17 15:07+0100\n"
+"PO-Revision-Date: 2026-12-17 15:08+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: ja\n"
@@ -212,6 +212,14 @@ msgstr "ファイルが RegKit で読み込めるサイズを超えています�
 #: dialogs/bitfield_definition.cpp
 msgid "The definition file couldn't be written."
 msgstr "定義ファイルを書き込めませんでした。"
+
+#: dialogs/bitfield_definition.cpp
+msgid "RegKit bitfield definitions (*.regkit-bitfield.jsonc)"
+msgstr "RegKit ビット フィールド定義 (*.regkit-bitfield.jsonc)"
+
+#: dialogs/bitfield_definition.cpp
+msgid "JSON files (*.jsonc;*.json)"
+msgstr "JSON ファイル (*.jsonc;*.json)"
 
 #: dialogs/bitfield_definition_editor.cpp
 msgid "Add &Field..."
@@ -731,6 +739,16 @@ msgid "There are no new favorites to import."
 msgstr "インポートする新しいお気に入りはありません。"
 
 #: frame/commands/clipboard_commands.cpp
+msgid "Favorites Files (*.txt)"
+msgstr "お気に入りファイル (*.txt)"
+
+#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
+#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
+#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+msgid "All Files (*.*)"
+msgstr "すべてのファイル (*.*)"
+
+#: frame/commands/clipboard_commands.cpp
 msgid "Edit Favorites"
 msgstr "お気に入りの編集"
 
@@ -772,12 +790,12 @@ msgid "Failed to paste key."
 msgstr "キーを貼り付けられませんでした。"
 
 #: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
-msgid "The change couldn't be undone."
-msgstr "変更を元に戻せませんでした。"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
 msgid "The change couldn't be redone."
 msgstr "変更をやり直せませんでした。"
+
+#: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
+msgid "The change couldn't be undone."
+msgstr "変更を元に戻せませんでした。"
 
 #: frame/commands/command_detail.h
 msgid "&Abbreviated (HKLM)"
@@ -1005,6 +1023,10 @@ msgid "Hive files can only be restored into the local registry, outside HKEY_CLA
 msgstr "ハイブ ファイルを復元できるのは、HKEY_CLASSES_ROOT 以外のローカル レジストリのみです。"
 
 #: frame/commands/file_view_commands.cpp
+msgid "Hive files can't be restored into a symbolic link. Select the key it points to instead."
+msgstr "ハイブ ファイルをシンボリック リンクに復元することはできません。代わりにリンク先のキーを選択してください。"
+
+#: frame/commands/file_view_commands.cpp
 msgid "Replace all contents of this key with the hive file?"
 msgstr "このキーの内容をすべてハイブ ファイルの内容で置き換えますか?"
 
@@ -1019,6 +1041,10 @@ msgstr "キーの復元"
 #: frame/commands/file_view_commands.cpp
 msgid "Restore"
 msgstr "復元"
+
+#: frame/commands/file_view_commands.cpp
+msgid "RegKit Comment Files (*.jsonc)"
+msgstr "RegKit コメント ファイル (*.jsonc)"
 
 #: frame/commands/file_view_commands.cpp
 msgid "Comments imported"
@@ -1128,6 +1154,10 @@ msgstr "値の削除"
 msgid "Failed to delete value."
 msgstr "値を削除できませんでした。"
 
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to delete key."
+msgstr "キーを削除できませんでした。"
+
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Key"
 msgstr "キーの削除"
@@ -1135,10 +1165,6 @@ msgstr "キーの削除"
 #: frame/commands/mutation_commands.cpp
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
 msgstr "このキーの一部を読み取れなかったため、この削除は元に戻せません。それでも削除しますか?"
-
-#: frame/commands/mutation_commands.cpp
-msgid "Failed to delete key."
-msgstr "キーを削除できませんでした。"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Bulk deletion only supports registry values."
@@ -1163,6 +1189,10 @@ msgstr "キーが見つかりませんでした。"
 #: frame/commands/undo.cpp frame/window/notifications.cpp
 msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
 msgstr "新しい名前に値をコピーしましたが、元の名前を削除できませんでした。現在は両方の名前が存在します。"
+
+#: frame/commands/undo.cpp
+msgid "The selected key changed while the dialog was open. Nothing was changed."
+msgstr "ダイアログを開いている間に、選択したキーが変更されました。何も変更されていません。"
 
 #: frame/commands/workspace_commands.cpp
 msgid "Restart RegKit now to apply the language?"
@@ -1199,6 +1229,10 @@ msgstr "設定のリセット"
 #: frame/commands/workspace_commands.cpp
 msgid "Reset"
 msgstr "リセット"
+
+#: frame/detail/file_detail.h frame/search/compare_dialog.cpp ui/feedback.h
+msgid "Registry Hive Files"
+msgstr "レジストリ ハイブ ファイル"
 
 #: frame/search/compare_command.cpp
 msgid "Invalid registry path."
@@ -1435,6 +1469,10 @@ msgstr "Trace ファイルが見つかりません。"
 #: frame/sources/trace_commands.cpp
 msgid "Trace entries"
 msgstr "Trace の項目"
+
+#: frame/sources/trace_commands.cpp
+msgid "Trace Files (*.txt)"
+msgstr "Trace ファイル (*.txt)"
 
 #: frame/tools/convert_dialog.cpp
 msgid "Input file path is required."
@@ -2274,6 +2312,10 @@ msgstr "揮発性キー"
 #: frame/views/value_loading.cpp
 msgid "(value not set)"
 msgstr "(値の設定なし)"
+
+#: frame/window/appearance.cpp
+msgid "RegKit Theme Presets (*.rktheme)"
+msgstr "RegKit テーマ プリセット (*.rktheme)"
 
 #: frame/window/appearance.cpp
 msgid "Preset name:"
@@ -3313,6 +3355,22 @@ msgstr "HKLM、HKCU、HKCR、HKU、HKCC の下のキーを入力してくださ�
 msgid "The file has no changes for this key."
 msgstr "ファイルにこのキーの変更がありません。"
 
+#: regfile/script_convert.h ui/feedback.h
+msgid "Registry Files (*.reg)"
+msgstr "レジストリ ファイル (*.reg)"
+
+#: regfile/script_convert.h
+msgid "Batch Files (*.bat;*.cmd)"
+msgstr "バッチ ファイル (*.bat;*.cmd)"
+
+#: regfile/script_convert.h
+msgid "PowerShell Scripts (*.ps1)"
+msgstr "PowerShell スクリプト (*.ps1)"
+
+#: regfile/script_convert.h
+msgid "Registry Scripts (*.reg;*.bat;*.cmd;*.ps1)"
+msgstr "レジストリ スクリプト (*.reg;*.bat;*.cmd;*.ps1)"
+
 #: registry/key_access.cpp
 msgid "Current user"
 msgstr "現在のユーザー"
@@ -4020,6 +4078,10 @@ msgstr ""
 #: ui/feedback.cpp
 msgid "Restart Anyway"
 msgstr "それでも再起動する"
+
+#: ui/feedback.h
+msgid "Hive Files (*.*)"
+msgstr "ハイブ ファイル (*.*)"
 
 #: ui/presets.cpp
 msgid "The theme preset file contains an entry RegKit can't parse."
@@ -4893,60 +4955,6 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
-
-#: dialogs/bitfield_definition.cpp
-msgid "RegKit bitfield definitions (*.regkit-bitfield.jsonc)"
-msgstr "RegKit ビット フィールド定義 (*.regkit-bitfield.jsonc)"
-
-#: dialogs/bitfield_definition.cpp
-msgid "JSON files (*.jsonc;*.json)"
-msgstr "JSON ファイル (*.jsonc;*.json)"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Favorites Files (*.txt)"
-msgstr "お気に入りファイル (*.txt)"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
-#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
-msgid "All Files (*.*)"
-msgstr "すべてのファイル (*.*)"
-
-#: frame/commands/file_view_commands.cpp
-msgid "RegKit Comment Files (*.jsonc)"
-msgstr "RegKit コメント ファイル (*.jsonc)"
-
-#: frame/detail/file_detail.h frame/search/compare_dialog.cpp ui/feedback.h
-msgid "Registry Hive Files"
-msgstr "レジストリ ハイブ ファイル"
-
-#: frame/sources/trace_commands.cpp
-msgid "Trace Files (*.txt)"
-msgstr "Trace ファイル (*.txt)"
-
-#: frame/window/appearance.cpp
-msgid "RegKit Theme Presets (*.rktheme)"
-msgstr "RegKit テーマ プリセット (*.rktheme)"
-
-#: regfile/script_convert.h ui/feedback.h
-msgid "Registry Files (*.reg)"
-msgstr "レジストリ ファイル (*.reg)"
-
-#: regfile/script_convert.h
-msgid "Batch Files (*.bat;*.cmd)"
-msgstr "バッチ ファイル (*.bat;*.cmd)"
-
-#: regfile/script_convert.h
-msgid "PowerShell Scripts (*.ps1)"
-msgstr "PowerShell スクリプト (*.ps1)"
-
-#: regfile/script_convert.h
-msgid "Registry Scripts (*.reg;*.bat;*.cmd;*.ps1)"
-msgstr "レジストリ スクリプト (*.reg;*.bat;*.cmd;*.ps1)"
-
-#: ui/feedback.h
-msgid "Hive Files (*.*)"
-msgstr "ハイブ ファイル (*.*)"
 
 #~ msgid "Comments"
 #~ msgstr "コメント"

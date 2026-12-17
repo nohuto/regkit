@@ -23,7 +23,6 @@ enum class Format
     kPowerShell,
 };
 
-// indexed by Format
 inline constexpr COMDLG_FILTERSPEC kFormatFilters[] = {
     {util::TrNoop(L"Registry Files (*.reg)"), L"*.reg"},
     {util::TrNoop(L"Batch Files (*.bat;*.cmd)"), L"*.bat;*.cmd"},

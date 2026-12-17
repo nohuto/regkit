@@ -3,11 +3,9 @@
 
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
+#include "win32/translation.h"
 
 #include <unordered_set>
-
-#include "frame/window/shortcut_bindings.h"
-#include "win32/translation.h"
 
 namespace regkit
 {
@@ -757,11 +755,6 @@ void MainWindow::Impl::UpdateTabWidth()
             LayoutControls(rect.right, rect.bottom);
         }
     }
-}
-
-void MainWindow::Impl::BuildAccelerators()
-{
-    shortcuts_.Create(frame::kShortcutBindings);
 }
 
 void MainWindow::Impl::ActivateTabIndex(int index)

@@ -157,7 +157,7 @@ bool Convert(HWND dialog, State* state)
     }
     if (settings.open_in_editor)
     {
-        ui::ReportFileDialogResult(dialog, win32ui::ShellOpen(GetWindow(dialog, GW_OWNER), settings.output_path.c_str(), L".txt"));
+        ui::ReportUnlessCancelled(dialog, win32ui::ShellOpen(GetWindow(dialog, GW_OWNER), settings.output_path.c_str(), L".txt"));
     }
     else
     {
@@ -169,9 +169,10 @@ bool Convert(HWND dialog, State* state)
 void Browse(HWND dialog, State* state, bool input)
 {
     std::wstring path = win32ui::DialogItemText(dialog, input ? IDC_CONVERT_INPUT : IDC_CONVERT_OUTPUT);
+    const auto output_filter = std::span(regfile::kFormatFilters).subspan(static_cast<size_t>(FormatAt(dialog)), 1);
     const DWORD error = input ? win32ui::ChooseFileToOpen(dialog, {.filters = regfile::kConvertFilter}, &path)
-                              : win32::ChooseFileToSave(dialog, std::span(regfile::kFormatFilters).subspan(static_cast<size_t>(FormatAt(dialog)), 1), path.empty() ? nullptr : path.c_str(), &path);
-    if (!ui::ReportFileDialogResult(dialog, error))
+                              : win32::ChooseFileToSave(dialog, output_filter, path.empty() ? nullptr : path.c_str(), &path);
+    if (!ui::ReportUnlessCancelled(dialog, error))
     {
         return;
     }

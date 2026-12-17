@@ -43,7 +43,10 @@ bool MainWindow::Impl::OnCreate()
     }
     UpdateUIFont();
     BuildMenus();
-    BuildAccelerators();
+    if (shortcuts_.Create(frame::kShortcutBindings) != ERROR_SUCCESS)
+    {
+        return false;
+    }
 
     toolbar_hooks_.frame = appearance::DialogThemeHooks();
     toolbar_hooks_.icon = [](void* context, int command, UINT dpi) { return static_cast<const MainWindow::Impl*>(context)->ToolbarIconFor(command, dpi); };

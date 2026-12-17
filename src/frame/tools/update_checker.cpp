@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <new>
 #include <utility>
 
 namespace regkit::frame
@@ -73,7 +74,6 @@ std::wstring ReleasePage(const std::wstring& tag)
     return plain ? std::wstring(kReleasesPage) + L"/tag/" + tag : kReleasesPage;
 }
 
-// https on the GitHub hosts only, also after redirects
 bool IsReleaseUrl(std::wstring_view host, bool secure)
 {
     constexpr const wchar_t* kHosts[] = {L"github.com", L"api.github.com", L"objects.githubusercontent.com", L"release-assets.githubusercontent.com"};
@@ -169,7 +169,7 @@ void DeleteSetup(std::wstring& path) noexcept
     }
 }
 
-// a full message queue must not lose a result, the ui stays busy until Apply takes it
+// a full message queue must not lose a result, a download or setup keeps the ui busy until Apply takes it
 void Deliver(HWND owner, uint64_t generation, std::unique_ptr<UpdateCheckPayload>& payload, const std::atomic_bool& cancel)
 {
     while (!cancel.load() && !win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload))
@@ -313,7 +313,7 @@ void UpdateChecker::Cancel()
 void UpdateChecker::Check(bool silent)
 {
     // a newer generation would drop a finished download or setup before Apply takes it
-    if (download_pending_ || setup_running_)
+    if (download_pending_ || SetupRunning())
     {
         return;
     }
@@ -430,7 +430,8 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
         DropSetup();
         setup_path_ = std::exchange(payload->download_path, {});
         setup_sha256_ = std::move(payload->sha256);
-        PostMessageW(owner_, WM_CLOSE, 0, 0);
+        // a full queue would refuse a posted close and leave the setup staged
+        SendMessageW(owner_, WM_CLOSE, 0, 0);
         return;
     }
     if (VersionParts(payload->version) <= VersionParts(REGKIT_VERSION_TEXT))
@@ -457,50 +458,49 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
     }
     else if (choice == IDNO)
     {
-        ui::ReportFileDialogResult(owner_, win32ui::ShellOpen(owner_, ReleasePage(payload->version).c_str()));
+        ui::ReportUnlessCancelled(owner_, win32ui::ShellOpen(owner_, ReleasePage(payload->version).c_str()));
     }
 }
 
+// the staged setup stays in setup_path_ until it runs, the caller drops it after a failed start
 bool UpdateChecker::StartSetup()
 {
-    // allocated before the owner is disabled, only this completion enables it again
-    auto completion = std::make_unique<UpdateCheckPayload>();
-    completion->setup_exited = true;
-    std::wstring path = std::exchange(setup_path_, {});
-    const std::string sha256 = std::exchange(setup_sha256_, {});
-    const wchar_t* scope = InstallScope();
-    // silent setup reuses prior choices and relaunches RegKit with saved session
-    const std::wstring arguments = std::wstring(kSetupArguments) + (scope ? scope : L"");
-    SHELLEXECUTEINFOW info = {sizeof(info)};
-    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-    info.hwnd = owner_;
-    info.lpFile = path.c_str();
-    info.lpParameters = arguments.c_str();
-    info.nShow = SW_SHOWNORMAL;
-    bool started = false;
+    std::unique_ptr<UpdateCheckPayload> completion;
+    win32ui::UniqueHandle setup;
+    try
     {
-        const win32ui::UniqueHandle verified = OpenVerifiedSetup(path, sha256);
+        // allocated before the owner is disabled, only this completion enables it again
+        completion = std::make_unique<UpdateCheckPayload>();
+        completion->setup_exited = true;
+        const wchar_t* scope = InstallScope();
+        // silent setup reuses prior choices and relaunches RegKit with saved session
+        const std::wstring arguments = std::wstring(kSetupArguments) + (scope ? scope : L"");
+        SHELLEXECUTEINFOW info = {sizeof(info)};
+        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+        info.hwnd = owner_;
+        info.lpFile = setup_path_.c_str();
+        info.lpParameters = arguments.c_str();
+        info.nShow = SW_SHOWNORMAL;
+        const win32ui::UniqueHandle verified = OpenVerifiedSetup(setup_path_, setup_sha256_);
         if (!verified)
         {
             ui::ShowError(owner_, util::Tr(L"The downloaded setup changed after RegKit verified it and wasn't started."));
+            return false;
         }
-        else if (!ShellExecuteExW(&info) || !info.hProcess)
+        if (!ShellExecuteExW(&info) || !info.hProcess)
         {
             ui::ShowError(owner_, util::TrDetail(L"The setup couldn't be started.", win32ui::FormatWin32Error(GetLastError())));
+            return false;
         }
-        else
-        {
-            started = true;
-        }
+        setup.reset(info.hProcess);
     }
-    if (!started)
+    catch (const std::bad_alloc&)
     {
-        DeleteSetup(path);
         return false;
     }
-    setup_running_ = true;
-    const HANDLE process = info.hProcess;
-    const uint64_t watcher = session_.Start(L"UpdateSetupThread", [owner = owner_, process, completion = completion.get()](uint64_t generation, std::atomic_bool& cancel) {
+    setup_path_.clear();
+    setup_sha256_.clear();
+    const uint64_t watcher = session_.Start(L"UpdateSetupThread", [owner = owner_, process = setup.get(), completion = completion.get()](uint64_t generation, std::atomic_bool& cancel) {
         std::unique_ptr<UpdateCheckPayload> payload(completion);
         const win32ui::UniqueHandle owned(process);
         DWORD wait = WAIT_TIMEOUT;
@@ -522,11 +522,13 @@ bool UpdateChecker::StartSetup()
     });
     if (!watcher)
     {
-        // the window stays enabled, setup_running_ stays so the WM_ENDSESSION of the setup still restarts RegKit
-        CloseHandle(process);
+        // the window stays enabled, the kept process ends the busy state with the setup and lets its WM_ENDSESSION still restart RegKit
+        unwatched_setup_ = std::move(setup);
         return false;
     }
+    setup.release();
     completion.release();
+    setup_running_ = true;
     return true;
 }
 

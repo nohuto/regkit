@@ -48,7 +48,7 @@ struct ChoiceButtonWidths
 int PromptKeyChoice(HWND owner, const std::wstring& message, const std::wstring& key_path, const std::wstring& title, const std::wstring& yes_label, const std::wstring& no_label, const std::wstring& cancel_label, ChoiceButtonWidths widths = {});
 int PromptChoice(HWND owner, const std::wstring& message, const std::wstring& title, const std::wstring& yes_label, const std::wstring& no_label, const std::wstring& cancel_label, ChoiceButtonWidths widths = {}, int width = 420);
 bool ConfirmPrivilegedRestart(HWND owner, const std::wstring& title);
-bool ReportFileDialogResult(HWND owner, DWORD error);
+bool ReportUnlessCancelled(HWND owner, DWORD error);
 bool PromptOpenFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path);
 bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after = nullptr, bool regkit = false);
 

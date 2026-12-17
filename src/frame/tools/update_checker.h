@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <win32ui/handle_owner.h>
 #include <win32ui/system/worker.h>
 
 #include <windows.h>
@@ -47,7 +48,7 @@ class UpdateChecker
     }
     bool SetupRunning() const
     {
-        return setup_running_;
+        return setup_running_ || (unwatched_setup_ && WaitForSingleObject(unwatched_setup_.get(), 0) == WAIT_TIMEOUT);
     }
     bool StartSetup();
     void DropSetup();
@@ -61,6 +62,7 @@ class UpdateChecker
     win32ui::Session session_;
     std::wstring setup_path_;
     std::string setup_sha256_;
+    win32ui::UniqueHandle unwatched_setup_;
     bool setup_running_ = false;
     bool download_pending_ = false;
 };

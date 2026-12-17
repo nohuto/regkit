@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "frame/commands/command_detail.h"
-#include "frame/window_impl.h"
 #include "frame/tools/research_links.h"
+#include "frame/window_impl.h"
 #include "win32/shell_integration.h"
 #include "win32/translation.h"
 
@@ -20,7 +20,7 @@ bool MainWindow::Impl::HandleWorkspaceAppearanceCommand(int command_id)
 {
     if (const auto* link = frame::ResearchLinkForCommand(command_id))
     {
-        ui::ReportFileDialogResult(hwnd_, win32ui::ShellOpen(hwnd_, link->url));
+        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, link->url));
         return true;
     }
     if (command_id >= cmd::kTabClose && command_id <= cmd::kTabSelectMax)
@@ -286,10 +286,10 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
         ui::ShowAbout(hwnd_);
         return true;
     case cmd::kHelpContents:
-        ui::ReportFileDialogResult(hwnd_, win32ui::ShellOpen(hwnd_, kHelpUrl));
+        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, kHelpUrl));
         return true;
     case cmd::kHelpDiscord:
-        ui::ReportFileDialogResult(hwnd_, win32ui::ShellOpen(hwnd_, kDiscordUrl));
+        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, kDiscordUrl));
         return true;
     case cmd::kHelpCheckUpdates:
         updates_.Check(false);

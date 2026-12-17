@@ -7,8 +7,8 @@
 #include "win32/registry_view.h"
 #include "win32/translation.h"
 
-#include <win32ui/dialog/text_prompt.h>
 #include <win32ui/dialog/font_picker.h>
+#include <win32ui/dialog/text_prompt.h>
 #include <win32ui/system/shell_open.h>
 
 namespace regkit
@@ -669,7 +669,7 @@ bool MainWindow::Impl::HandleViewCommand(int command_id)
         {
             const LOGFONTW default_font = win32ui::MessageFontLogFont(0);
             win32ui::FontChoice result;
-            if (ui::ReportFileDialogResult(hwnd_, win32ui::ChooseUiFont(hwnd_, settings_.use_custom_font ? custom_font_ : default_font, default_font, &result)))
+            if (ui::ReportUnlessCancelled(hwnd_, win32ui::ChooseUiFont(hwnd_, settings_.use_custom_font ? custom_font_ : default_font, default_font, &result)))
             {
                 settings_.use_custom_font = !result.use_default;
                 custom_font_ = result.font;
@@ -787,7 +787,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             return true;
         }
     case cmd::kTraceGuide:
-        ui::ReportFileDialogResult(hwnd_, win32ui::ShellOpen(hwnd_, L"https://noverse.dev/docs/regkit/guides/wpr-wpa/"));
+        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, L"https://noverse.dev/docs/regkit/guides/wpr-wpa/"));
         return true;
     case cmd::kDefaultEditRecent:
         {

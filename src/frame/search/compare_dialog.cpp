@@ -230,7 +230,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                 std::wstring path;
                 if (browse_type == CompareSourceType::kNetwork)
                 {
-                    if (!ui::ReportFileDialogResult(dlg, win32ui::ChooseComputer(dlg, &path)))
+                    if (!ui::ReportUnlessCancelled(dlg, win32ui::ChooseComputer(dlg, &path)))
                     {
                         return TRUE;
                     }

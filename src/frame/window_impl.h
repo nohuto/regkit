@@ -409,7 +409,6 @@ class MainWindow::Impl
     bool CommandEnabled(int command, CommandState* state);
     bool CommandChecked(int command) const;
     void FillBitfieldMenu(HMENU menu);
-    void BuildAccelerators();
     std::wstring CommandTooltipText(int command_id) const;
     bool HandleMenuCommand(int command_id);
     bool HandleDynamicCommand(int command_id);

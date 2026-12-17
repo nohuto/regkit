@@ -341,7 +341,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
 
     if (command >= cmd::kOpenLinkBase && command < cmd::kOpenLinkBase + static_cast<int>(links.size()))
     {
-        ui::ReportFileDialogResult(hwnd_, win32ui::ShellOpen(hwnd_, links[command - cmd::kOpenLinkBase].c_str()));
+        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, links[command - cmd::kOpenLinkBase].c_str()));
     }
     else if (command != 0)
     {

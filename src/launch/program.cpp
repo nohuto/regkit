@@ -606,6 +606,9 @@ int Run(HINSTANCE instance, int cmd_show)
     MainWindow window;
     if (!window.Create(instance))
     {
+        // a failed WM_CREATE leaves the WM_QUIT of WM_DESTROY queued, a modal error box would end on it unseen
+        MSG quit;
+        PeekMessageW(&quit, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE);
         ShowStartupError(util::Tr(L"Failed to create the main window."));
         return 1;
     }

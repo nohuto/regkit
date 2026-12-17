@@ -5,8 +5,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-16 23:44+0100\n"
-"PO-Revision-Date: 2026-12-16 23:44+0100\n"
+"POT-Creation-Date: 2026-12-17 15:07+0100\n"
+"PO-Revision-Date: 2026-12-17 15:08+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: it\n"
@@ -211,6 +211,14 @@ msgstr "Il file supera le dimensioni che RegKit può caricare."
 #: dialogs/bitfield_definition.cpp
 msgid "The definition file couldn't be written."
 msgstr "Non è possibile scrivere il file di definizione."
+
+#: dialogs/bitfield_definition.cpp
+msgid "RegKit bitfield definitions (*.regkit-bitfield.jsonc)"
+msgstr "Definizioni di campi di bit di RegKit (*.regkit-bitfield.jsonc)"
+
+#: dialogs/bitfield_definition.cpp
+msgid "JSON files (*.jsonc;*.json)"
+msgstr "File JSON (*.jsonc;*.json)"
 
 #: dialogs/bitfield_definition_editor.cpp
 msgid "Add &Field..."
@@ -730,6 +738,16 @@ msgid "There are no new favorites to import."
 msgstr "Non ci sono nuovi preferiti da importare."
 
 #: frame/commands/clipboard_commands.cpp
+msgid "Favorites Files (*.txt)"
+msgstr "File di preferiti (*.txt)"
+
+#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
+#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
+#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+msgid "All Files (*.*)"
+msgstr "Tutti i file (*.*)"
+
+#: frame/commands/clipboard_commands.cpp
 msgid "Edit Favorites"
 msgstr "Modifica preferiti"
 
@@ -771,12 +789,12 @@ msgid "Failed to paste key."
 msgstr "Non è possibile incollare la chiave."
 
 #: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
-msgid "The change couldn't be undone."
-msgstr "Non è possibile annullare la modifica."
-
-#: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
 msgid "The change couldn't be redone."
 msgstr "Non è possibile ripetere la modifica."
+
+#: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
+msgid "The change couldn't be undone."
+msgstr "Non è possibile annullare la modifica."
 
 #: frame/commands/command_detail.h
 msgid "&Abbreviated (HKLM)"
@@ -1004,6 +1022,10 @@ msgid "Hive files can only be restored into the local registry, outside HKEY_CLA
 msgstr "I file hive possono essere ripristinati solo nel Registro di sistema locale, al di fuori di HKEY_CLASSES_ROOT."
 
 #: frame/commands/file_view_commands.cpp
+msgid "Hive files can't be restored into a symbolic link. Select the key it points to instead."
+msgstr "I file hive non possono essere ripristinati in un collegamento simbolico. Seleziona invece la chiave a cui punta."
+
+#: frame/commands/file_view_commands.cpp
 msgid "Replace all contents of this key with the hive file?"
 msgstr "Vuoi sostituire tutto il contenuto di questa chiave con il file hive?"
 
@@ -1018,6 +1040,10 @@ msgstr "Ripristina chiave"
 #: frame/commands/file_view_commands.cpp
 msgid "Restore"
 msgstr "Ripristina"
+
+#: frame/commands/file_view_commands.cpp
+msgid "RegKit Comment Files (*.jsonc)"
+msgstr "File di commenti di RegKit (*.jsonc)"
 
 #: frame/commands/file_view_commands.cpp
 msgid "Comments imported"
@@ -1127,6 +1153,10 @@ msgstr "Elimina valore"
 msgid "Failed to delete value."
 msgstr "Non è possibile eliminare il valore."
 
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to delete key."
+msgstr "Non è possibile eliminare la chiave."
+
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Key"
 msgstr "Elimina chiave"
@@ -1134,10 +1164,6 @@ msgstr "Elimina chiave"
 #: frame/commands/mutation_commands.cpp
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
 msgstr "Non è possibile leggere parte di questa chiave, quindi l'eliminazione non potrà essere annullata. Vuoi eliminarla comunque?"
-
-#: frame/commands/mutation_commands.cpp
-msgid "Failed to delete key."
-msgstr "Non è possibile eliminare la chiave."
 
 #: frame/commands/mutation_commands.cpp
 msgid "Bulk deletion only supports registry values."
@@ -1162,6 +1188,10 @@ msgstr "Non è possibile trovare la chiave."
 #: frame/commands/undo.cpp frame/window/notifications.cpp
 msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
 msgstr "Il valore è stato copiato con il nuovo nome ma non è possibile rimuovere il vecchio nome. Ora esistono entrambi i nomi."
+
+#: frame/commands/undo.cpp
+msgid "The selected key changed while the dialog was open. Nothing was changed."
+msgstr "La chiave selezionata è cambiata mentre la finestra di dialogo era aperta. Non è stato modificato nulla."
 
 #: frame/commands/workspace_commands.cpp
 msgid "Restart RegKit now to apply the language?"
@@ -1198,6 +1228,10 @@ msgstr "Reimposta impostazioni"
 #: frame/commands/workspace_commands.cpp
 msgid "Reset"
 msgstr "Reimposta"
+
+#: frame/detail/file_detail.h frame/search/compare_dialog.cpp ui/feedback.h
+msgid "Registry Hive Files"
+msgstr "File hive del Registro di sistema"
 
 #: frame/search/compare_command.cpp
 msgid "Invalid registry path."
@@ -1434,6 +1468,10 @@ msgstr "File Trace non trovato."
 #: frame/sources/trace_commands.cpp
 msgid "Trace entries"
 msgstr "Voci Trace"
+
+#: frame/sources/trace_commands.cpp
+msgid "Trace Files (*.txt)"
+msgstr "File Trace (*.txt)"
 
 #: frame/tools/convert_dialog.cpp
 msgid "Input file path is required."
@@ -2273,6 +2311,10 @@ msgstr "Chiave volatile"
 #: frame/views/value_loading.cpp
 msgid "(value not set)"
 msgstr "(valore non impostato)"
+
+#: frame/window/appearance.cpp
+msgid "RegKit Theme Presets (*.rktheme)"
+msgstr "Set di tema di RegKit (*.rktheme)"
 
 #: frame/window/appearance.cpp
 msgid "Preset name:"
@@ -3312,6 +3354,22 @@ msgstr "Inserisci una chiave sotto HKLM, HKCU, HKCR, HKU o HKCC."
 msgid "The file has no changes for this key."
 msgstr "Il file non contiene modifiche per questa chiave."
 
+#: regfile/script_convert.h ui/feedback.h
+msgid "Registry Files (*.reg)"
+msgstr "File del Registro di sistema (*.reg)"
+
+#: regfile/script_convert.h
+msgid "Batch Files (*.bat;*.cmd)"
+msgstr "File batch (*.bat;*.cmd)"
+
+#: regfile/script_convert.h
+msgid "PowerShell Scripts (*.ps1)"
+msgstr "Script PowerShell (*.ps1)"
+
+#: regfile/script_convert.h
+msgid "Registry Scripts (*.reg;*.bat;*.cmd;*.ps1)"
+msgstr "Script del Registro di sistema (*.reg;*.bat;*.cmd;*.ps1)"
+
 #: registry/key_access.cpp
 msgid "Current user"
 msgstr "Utente corrente"
@@ -4019,6 +4077,10 @@ msgstr ""
 #: ui/feedback.cpp
 msgid "Restart Anyway"
 msgstr "Riavvia comunque"
+
+#: ui/feedback.h
+msgid "Hive Files (*.*)"
+msgstr "File hive (*.*)"
 
 #: ui/presets.cpp
 msgid "The theme preset file contains an entry RegKit can't parse."
@@ -4892,60 +4954,6 @@ msgstr "Limita risultati a"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Sfoglia chiavi"
-
-#: dialogs/bitfield_definition.cpp
-msgid "RegKit bitfield definitions (*.regkit-bitfield.jsonc)"
-msgstr "Definizioni di campi di bit di RegKit (*.regkit-bitfield.jsonc)"
-
-#: dialogs/bitfield_definition.cpp
-msgid "JSON files (*.jsonc;*.json)"
-msgstr "File JSON (*.jsonc;*.json)"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Favorites Files (*.txt)"
-msgstr "File di preferiti (*.txt)"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
-#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
-msgid "All Files (*.*)"
-msgstr "Tutti i file (*.*)"
-
-#: frame/commands/file_view_commands.cpp
-msgid "RegKit Comment Files (*.jsonc)"
-msgstr "File di commenti di RegKit (*.jsonc)"
-
-#: frame/detail/file_detail.h frame/search/compare_dialog.cpp ui/feedback.h
-msgid "Registry Hive Files"
-msgstr "File hive del Registro di sistema"
-
-#: frame/sources/trace_commands.cpp
-msgid "Trace Files (*.txt)"
-msgstr "File Trace (*.txt)"
-
-#: frame/window/appearance.cpp
-msgid "RegKit Theme Presets (*.rktheme)"
-msgstr "Set di tema di RegKit (*.rktheme)"
-
-#: regfile/script_convert.h ui/feedback.h
-msgid "Registry Files (*.reg)"
-msgstr "File del Registro di sistema (*.reg)"
-
-#: regfile/script_convert.h
-msgid "Batch Files (*.bat;*.cmd)"
-msgstr "File batch (*.bat;*.cmd)"
-
-#: regfile/script_convert.h
-msgid "PowerShell Scripts (*.ps1)"
-msgstr "Script PowerShell (*.ps1)"
-
-#: regfile/script_convert.h
-msgid "Registry Scripts (*.reg;*.bat;*.cmd;*.ps1)"
-msgstr "Script del Registro di sistema (*.reg;*.bat;*.cmd;*.ps1)"
-
-#: ui/feedback.h
-msgid "Hive Files (*.*)"
-msgstr "File hive (*.*)"
 
 #~ msgid "Comments"
 #~ msgstr "Commenti"

@@ -3,17 +3,6 @@
 
 #include "dialogs/query_prompts.h"
 
-#include <win32ui/dialog/check_list.h>
-#include <win32ui/dialog/dialog_layout.h>
-#include <win32ui/dialog/dialog_metrics.h>
-#include <win32ui/dialog/dialog_window.h>
-
-#include <algorithm>
-#include <vector>
-
-#include <commctrl.h>
-#include <windowsx.h>
-
 #include "browse/key_tree.h"
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
@@ -21,6 +10,17 @@
 #include "resource.h"
 #include "ui/feedback.h"
 #include "win32/translation.h"
+
+#include <win32ui/dialog/check_list.h>
+#include <win32ui/dialog/dialog_layout.h>
+#include <win32ui/dialog/dialog_metrics.h>
+#include <win32ui/dialog/dialog_window.h>
+
+#include <commctrl.h>
+#include <windowsx.h>
+
+#include <algorithm>
+#include <vector>
 
 namespace regkit::query_prompts
 {
@@ -81,7 +81,7 @@ bool ShowDataTypes(HWND owner, std::vector<DWORD>* types)
             checked.push_back(index);
         }
     }
-    if (!ui::ReportFileDialogResult(owner, win32ui::PickChecks(owner, {.title = util::Tr(L"Data Types"), .labels = labels, .accept = RequireOneType}, &checked)))
+    if (!ui::ReportUnlessCancelled(owner, win32ui::PickChecks(owner, {.title = util::Tr(L"Data Types"), .labels = labels, .accept = RequireOneType}, &checked)))
     {
         return false;
     }

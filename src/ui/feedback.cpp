@@ -126,7 +126,7 @@ void ShowAbout(HWND owner)
         util::TrLabel(L"Email", L"<a href=\"mailto:contact@noverse.dev\">contact@noverse.dev</a>")
     };
     spec.ok_text = util::Tr(L"OK");
-    ReportFileDialogResult(owner, win32ui::ShowAbout(owner, spec));
+    ReportUnlessCancelled(owner, win32ui::ShowAbout(owner, spec));
 }
 
 bool ConfirmRegFileMerge(HWND owner, const std::wstring& path)
@@ -247,15 +247,15 @@ bool ConfirmPrivilegedRestart(HWND owner, const std::wstring& title)
 
 bool PromptOpenFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path)
 {
-    return ReportFileDialogResult(owner, win32ui::ChooseFileToOpen(owner, {.filters = filters}, path));
+    return ReportUnlessCancelled(owner, win32ui::ChooseFileToOpen(owner, {.filters = filters}, path));
 }
 
 bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after, bool regkit)
 {
-    return ReportFileDialogResult(owner, win32::ChooseFileToSave(owner, filters, nullptr, path, open_after, regkit));
+    return ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, filters, nullptr, path, open_after, regkit));
 }
 
-bool ReportFileDialogResult(HWND owner, DWORD error)
+bool ReportUnlessCancelled(HWND owner, DWORD error)
 {
     if (error != ERROR_SUCCESS && error != ERROR_CANCELLED)
     {

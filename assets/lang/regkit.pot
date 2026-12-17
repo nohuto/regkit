@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-16 23:44+0100\n"
+"POT-Creation-Date: 2026-12-17 15:07+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -211,6 +211,14 @@ msgstr ""
 
 #: dialogs/bitfield_definition.cpp
 msgid "The definition file couldn't be written."
+msgstr ""
+
+#: dialogs/bitfield_definition.cpp
+msgid "RegKit bitfield definitions (*.regkit-bitfield.jsonc)"
+msgstr ""
+
+#: dialogs/bitfield_definition.cpp
+msgid "JSON files (*.jsonc;*.json)"
 msgstr ""
 
 #: dialogs/bitfield_definition_editor.cpp
@@ -725,6 +733,16 @@ msgid "There are no new favorites to import."
 msgstr ""
 
 #: frame/commands/clipboard_commands.cpp
+msgid "Favorites Files (*.txt)"
+msgstr ""
+
+#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
+#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
+#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+msgid "All Files (*.*)"
+msgstr ""
+
+#: frame/commands/clipboard_commands.cpp
 msgid "Edit Favorites"
 msgstr ""
 
@@ -766,11 +784,11 @@ msgid "Failed to paste key."
 msgstr ""
 
 #: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
-msgid "The change couldn't be undone."
+msgid "The change couldn't be redone."
 msgstr ""
 
 #: frame/commands/clipboard_commands.cpp frame/commands/undo.cpp
-msgid "The change couldn't be redone."
+msgid "The change couldn't be undone."
 msgstr ""
 
 #: frame/commands/command_detail.h
@@ -999,6 +1017,10 @@ msgid "Hive files can only be restored into the local registry, outside HKEY_CLA
 msgstr ""
 
 #: frame/commands/file_view_commands.cpp
+msgid "Hive files can't be restored into a symbolic link. Select the key it points to instead."
+msgstr ""
+
+#: frame/commands/file_view_commands.cpp
 msgid "Replace all contents of this key with the hive file?"
 msgstr ""
 
@@ -1012,6 +1034,10 @@ msgstr ""
 
 #: frame/commands/file_view_commands.cpp
 msgid "Restore"
+msgstr ""
+
+#: frame/commands/file_view_commands.cpp
+msgid "RegKit Comment Files (*.jsonc)"
 msgstr ""
 
 #: frame/commands/file_view_commands.cpp
@@ -1122,16 +1148,16 @@ msgstr ""
 msgid "Failed to delete value."
 msgstr ""
 
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to delete key."
+msgstr ""
+
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Key"
 msgstr ""
 
 #: frame/commands/mutation_commands.cpp
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
-msgstr ""
-
-#: frame/commands/mutation_commands.cpp
-msgid "Failed to delete key."
 msgstr ""
 
 #: frame/commands/mutation_commands.cpp
@@ -1156,6 +1182,10 @@ msgstr ""
 
 #: frame/commands/undo.cpp frame/window/notifications.cpp
 msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
+msgstr ""
+
+#: frame/commands/undo.cpp
+msgid "The selected key changed while the dialog was open. Nothing was changed."
 msgstr ""
 
 #: frame/commands/workspace_commands.cpp
@@ -1192,6 +1222,10 @@ msgstr ""
 
 #: frame/commands/workspace_commands.cpp
 msgid "Reset"
+msgstr ""
+
+#: frame/detail/file_detail.h frame/search/compare_dialog.cpp ui/feedback.h
+msgid "Registry Hive Files"
 msgstr ""
 
 #: frame/search/compare_command.cpp
@@ -1428,6 +1462,10 @@ msgstr ""
 
 #: frame/sources/trace_commands.cpp
 msgid "Trace entries"
+msgstr ""
+
+#: frame/sources/trace_commands.cpp
+msgid "Trace Files (*.txt)"
 msgstr ""
 
 #: frame/tools/convert_dialog.cpp
@@ -2250,6 +2288,10 @@ msgstr ""
 
 #: frame/views/value_loading.cpp
 msgid "(value not set)"
+msgstr ""
+
+#: frame/window/appearance.cpp
+msgid "RegKit Theme Presets (*.rktheme)"
 msgstr ""
 
 #: frame/window/appearance.cpp
@@ -3287,6 +3329,22 @@ msgstr ""
 msgid "The file has no changes for this key."
 msgstr ""
 
+#: regfile/script_convert.h ui/feedback.h
+msgid "Registry Files (*.reg)"
+msgstr ""
+
+#: regfile/script_convert.h
+msgid "Batch Files (*.bat;*.cmd)"
+msgstr ""
+
+#: regfile/script_convert.h
+msgid "PowerShell Scripts (*.ps1)"
+msgstr ""
+
+#: regfile/script_convert.h
+msgid "Registry Scripts (*.reg;*.bat;*.cmd;*.ps1)"
+msgstr ""
+
 #: registry/key_access.cpp
 msgid "Current user"
 msgstr ""
@@ -3985,6 +4043,10 @@ msgstr ""
 
 #: ui/feedback.cpp
 msgid "Restart Anyway"
+msgstr ""
+
+#: ui/feedback.h
+msgid "Hive Files (*.*)"
 msgstr ""
 
 #: ui/presets.cpp
@@ -4858,58 +4920,4 @@ msgstr ""
 
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
-msgstr ""
-
-#: dialogs/bitfield_definition.cpp
-msgid "RegKit bitfield definitions (*.regkit-bitfield.jsonc)"
-msgstr ""
-
-#: dialogs/bitfield_definition.cpp
-msgid "JSON files (*.jsonc;*.json)"
-msgstr ""
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Favorites Files (*.txt)"
-msgstr ""
-
-#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
-#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
-msgid "All Files (*.*)"
-msgstr ""
-
-#: frame/commands/file_view_commands.cpp
-msgid "RegKit Comment Files (*.jsonc)"
-msgstr ""
-
-#: frame/detail/file_detail.h frame/search/compare_dialog.cpp ui/feedback.h
-msgid "Registry Hive Files"
-msgstr ""
-
-#: frame/sources/trace_commands.cpp
-msgid "Trace Files (*.txt)"
-msgstr ""
-
-#: frame/window/appearance.cpp
-msgid "RegKit Theme Presets (*.rktheme)"
-msgstr ""
-
-#: regfile/script_convert.h ui/feedback.h
-msgid "Registry Files (*.reg)"
-msgstr ""
-
-#: regfile/script_convert.h
-msgid "Batch Files (*.bat;*.cmd)"
-msgstr ""
-
-#: regfile/script_convert.h
-msgid "PowerShell Scripts (*.ps1)"
-msgstr ""
-
-#: regfile/script_convert.h
-msgid "Registry Scripts (*.reg;*.bat;*.cmd;*.ps1)"
-msgstr ""
-
-#: ui/feedback.h
-msgid "Hive Files (*.*)"
 msgstr ""

@@ -64,7 +64,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
     hooks.export_presets = [](HWND owner, const std::vector<ThemePreset>& presets) {
         std::wstring path;
         win32::OpenAfter open_after = win32::OpenAfter::kNone;
-        if (!ui::ReportFileDialogResult(owner, win32::ChooseFileToSave(owner, kThemeFilter, nullptr, &path, &open_after)))
+        if (!ui::ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, kThemeFilter, nullptr, &path, &open_after)))
         {
             return;
         }
@@ -75,14 +75,14 @@ void MainWindow::Impl::ShowThemePresetsDialog()
         }
         else if (open_after == win32::OpenAfter::kEditor)
         {
-            ui::ReportFileDialogResult(owner, win32ui::ShellOpen(owner, path.c_str(), L".txt"));
+            ui::ReportUnlessCancelled(owner, win32ui::ShellOpen(owner, path.c_str(), L".txt"));
         }
     };
     hooks.apply = [](void* context, const std::vector<ThemePreset>& presets, const std::wstring& active_name) {
         static_cast<MainWindow::Impl*>(context)->UpdateThemePresets(presets, active_name, true);
     };
     hooks.context = this;
-    ui::ReportFileDialogResult(hwnd_, win32ui::ShowThemePresetEditor(hwnd_, theme_presets_, settings_.theme_preset, &hooks));
+    ui::ReportUnlessCancelled(hwnd_, win32ui::ShowThemePresetEditor(hwnd_, theme_presets_, settings_.theme_preset, &hooks));
 }
 
 }

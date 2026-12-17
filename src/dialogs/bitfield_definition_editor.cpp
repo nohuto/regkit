@@ -698,7 +698,7 @@ bool SaveToFile(HWND owner, DefinitionFile* file)
     const std::wstring suggested = file->definitions.size() == 1
                                        ? bitfield::SuggestedFileName(file->definitions.front().value_name)
                                        : bitfield::SuggestedFileName(file->name);
-    if (!ui::ReportFileDialogResult(owner, win32::ChooseFileToSave(owner, bitfield::FileFilter(), suggested.c_str(), &path)))
+    if (!ui::ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, bitfield::FileFilter(), suggested.c_str(), &path)))
     {
         return false;
     }
@@ -754,7 +754,7 @@ void LoadIntoEditor(HWND dialog, Editor* state, const std::wstring& preset)
     std::wstring path = preset;
     if (path.empty())
     {
-        if (!ui::ReportFileDialogResult(dialog, win32ui::ChooseFileToOpen(dialog, {.filters = bitfield::FileFilter()}, &path)))
+        if (!ui::ReportUnlessCancelled(dialog, win32ui::ChooseFileToOpen(dialog, {.filters = bitfield::FileFilter()}, &path)))
         {
             return;
         }
