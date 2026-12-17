@@ -216,9 +216,13 @@ class OfflineKey
             // caller owns hive roots, this scope owns opened subkeys
             key_ = root;
         }
-        else if (api_->open_key(root, ResolveControlSet(api_, root, node.subkey).c_str(), owner_.put()) == ERROR_SUCCESS)
+        else
         {
-            key_ = owner_.get();
+            error_ = static_cast<LONG>(api_->open_key(root, ResolveControlSet(api_, root, node.subkey).c_str(), owner_.put()));
+            if (error_ == ERROR_SUCCESS)
+            {
+                key_ = owner_.get();
+            }
         }
     }
     OfflineKey(OffregApi* api, ORHKEY parent, const std::wstring& name)
@@ -237,6 +241,10 @@ class OfflineKey
     ORHKEY get() const noexcept
     {
         return key_;
+    }
+    LONG error() const noexcept
+    {
+        return error_;
     }
     OffregApi& api() const noexcept
     {
@@ -289,6 +297,7 @@ class OfflineKey
   private:
     OffregApi* api_ = nullptr;
     ORHKEY key_ = nullptr;
+    LONG error_ = ERROR_FILE_NOT_FOUND;
     win32ui::UniqueNullable<ORHKEY, CloseOfflineKey> owner_;
 };
 
@@ -418,7 +427,15 @@ std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
 bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool)
 {
     const OfflineKey key(node);
-    return key && EnumerateKey(key, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
+    if (!key)
+    {
+        if (out_info)
+        {
+            out_info->error = key.error();
+        }
+        return false;
+    }
+    return EnumerateKey(key, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
 }
 
 bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)

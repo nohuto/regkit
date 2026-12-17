@@ -31,6 +31,6 @@ struct KeyHandleSnapshot
 };
 
 KeyHandleSnapshot SnapshotKeyHandles(const std::atomic_bool& cancel);
-DWORD CloseKeyHandles(const std::vector<KeyHandle>& targets, size_t* closed);
+DWORD CloseKeyHandles(const std::vector<KeyHandle>& targets, bool* uncertain);
 
 }

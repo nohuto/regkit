@@ -80,56 +80,6 @@ void MainWindow::Impl::CreateValueColumns()
     });
     if (browse_.columns().saved)
     {
-        auto patch_widths = [&](std::vector<int>& widths) {
-            if (widths.size() == browse_.columns().items.size() - 1)
-            {
-                widths.insert(widths.begin() + kValueColDefault, browse_.columns().items[kValueColDefault].default_width_dip);
-            }
-            else if (widths.size() == browse_.columns().items.size() - 2)
-            {
-                widths.insert(widths.begin() + kValueColDefault, browse_.columns().items[kValueColDefault].default_width_dip);
-                widths.push_back(browse_.columns().items[kValueColComment].default_width_dip);
-            }
-            else if (widths.size() == browse_.columns().items.size() - 3)
-            {
-                widths.insert(widths.begin() + kValueColDefault, browse_.columns().items[kValueColDefault].default_width_dip);
-                widths.push_back(browse_.columns().items[kValueColDetails].default_width_dip);
-                widths.push_back(browse_.columns().items[kValueColComment].default_width_dip);
-            }
-            else if (widths.size() == browse_.columns().items.size() - 4)
-            {
-                widths.insert(widths.begin() + kValueColDefault, browse_.columns().items[kValueColDefault].default_width_dip);
-                widths.insert(widths.begin() + kValueColReadOnBoot, browse_.columns().items[kValueColReadOnBoot].default_width_dip);
-                widths.push_back(browse_.columns().items[kValueColDetails].default_width_dip);
-                widths.push_back(browse_.columns().items[kValueColComment].default_width_dip);
-            }
-        };
-        auto patch_visible = [&](std::vector<bool>& visible) {
-            if (visible.size() == browse_.columns().items.size() - 1)
-            {
-                visible.insert(visible.begin() + kValueColDefault, true);
-            }
-            else if (visible.size() == browse_.columns().items.size() - 2)
-            {
-                visible.insert(visible.begin() + kValueColDefault, true);
-                visible.push_back(true);
-            }
-            else if (visible.size() == browse_.columns().items.size() - 3)
-            {
-                visible.insert(visible.begin() + kValueColDefault, true);
-                visible.push_back(true);
-                visible.push_back(true);
-            }
-            else if (visible.size() == browse_.columns().items.size() - 4)
-            {
-                visible.insert(visible.begin() + kValueColDefault, true);
-                visible.insert(visible.begin() + kValueColReadOnBoot, true);
-                visible.push_back(true);
-                visible.push_back(true);
-            }
-        };
-        patch_widths(browse_.columns().saved_widths);
-        patch_visible(browse_.columns().saved_visible);
         for (size_t i = 0; i < browse_.columns().items.size(); ++i)
         {
             if (i < browse_.columns().saved_widths.size() && browse_.columns().saved_widths[i] > 0)
@@ -431,6 +381,8 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     auto task = std::make_unique<ValueListTask>();
     task->generation = generation;
     task->snapshot = snapshot;
+    task->hold.sessions.push_back(session_);
+    task->snapshot.root = task->hold.Hold(snapshot.root);
     task->trace_path_lower = std::move(trace_path_lower);
     task->default_path_lower = std::move(default_path_lower);
     task->include_dates = include_dates;

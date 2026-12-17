@@ -118,7 +118,7 @@ bool MainWindow::Impl::OnCreate()
     SetWindowTextW(browse_.go_button(), util::Tr(L"Go"));
     win32ui::ApplyThemeToWindow(value_tooltip_);
 
-    tab_hooks_ = appearance::TabStripThemeHooks();
+    tab_hooks_.frame = appearance::DialogThemeHooks();
     tab_hooks_.closable = [](void* context, int index) { return static_cast<MainWindow::Impl*>(context)->CanCloseTab(index); };
     tab_hooks_.close = [](void* context, int index) { static_cast<MainWindow::Impl*>(context)->CloseTab(index); };
     tab_hooks_.context = this;

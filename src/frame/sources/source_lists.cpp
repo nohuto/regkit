@@ -258,7 +258,7 @@ void MainWindow::Impl::LoadTraceSettings()
         ++line_number;
         if (raw.starts_with(L"pair="))
         {
-            const std::vector<std::wstring> fields = record_fields::DecodeRecord(raw.substr(5));
+            const std::vector<std::wstring> fields = record_fields::DecodeRecord(raw.substr(5), 2);
             if (fields.empty() || fields[0].empty() || fields.size() > 2)
             {
                 unreadable();

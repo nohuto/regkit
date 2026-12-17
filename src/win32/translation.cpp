@@ -5,6 +5,8 @@
 
 #include "win32/shell_paths.h"
 
+#include <win32ui/system/error_text.h>
+
 namespace regkit::util
 {
 namespace
@@ -30,6 +32,12 @@ std::vector<LanguagePack> InstalledLanguages()
 std::wstring TrDetail(const wchar_t* headline, std::wstring_view detail)
 {
     return std::wstring(Tr(headline)).append(L"\n").append(detail);
+}
+
+std::wstring TrError(const wchar_t* headline, DWORD error)
+{
+    const std::wstring detail = win32ui::FormatWin32Error(error);
+    return detail.empty() ? Tr(headline) : TrDetail(headline, detail);
 }
 
 std::wstring TrLabel(const wchar_t* label, std::wstring_view value)

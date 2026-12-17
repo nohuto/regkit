@@ -231,9 +231,9 @@ KeyHandleSnapshot SnapshotKeyHandles(const std::atomic_bool& cancel)
     return snapshot;
 }
 
-DWORD CloseKeyHandles(const std::vector<KeyHandle>& targets, size_t* closed)
+DWORD CloseKeyHandles(const std::vector<KeyHandle>& targets, bool* uncertain)
 {
-    *closed = 0;
+    *uncertain = false;
     const util::PrivilegeScope debug({SE_DEBUG_NAME});
     std::vector<HandleEntry> keys;
     DWORD result = LoadKeyEntries(&keys);
@@ -255,16 +255,19 @@ DWORD CloseKeyHandles(const std::vector<KeyHandle>& targets, size_t* closed)
             continue;
         }
         win32ui::UniqueHandle process(OpenProcess(PROCESS_DUP_HANDLE, FALSE, static_cast<DWORD>(target.process_id)));
-        if (process && DuplicateHandle(process.get(), reinterpret_cast<HANDLE>(target.handle), nullptr, nullptr, 0, FALSE, DUPLICATE_CLOSE_SOURCE))
-        {
-            ++*closed;
-        }
-        else
+        if (!process)
         {
             result = GetLastError();
+            continue;
+        }
+        // DUPLICATE_CLOSE_SOURCE can close the source even when the call fails
+        if (!DuplicateHandle(process.get(), reinterpret_cast<HANDLE>(target.handle), nullptr, nullptr, 0, FALSE, DUPLICATE_CLOSE_SOURCE))
+        {
+            result = GetLastError();
+            *uncertain = true;
         }
     }
-    return *closed == targets.size() ? ERROR_SUCCESS : result;
+    return result;
 }
 
 }

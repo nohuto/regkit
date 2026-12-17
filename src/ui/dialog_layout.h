@@ -5,7 +5,6 @@
 
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/status_bar/status_bar.h>
-#include <win32ui/tab_strip/tab_strip.h>
 
 #include <windows.h>
 
@@ -15,6 +14,5 @@ namespace regkit::appearance
 // lives for the whole run
 const win32ui::DialogTheme* DialogThemeHooks();
 win32ui::StatusBarHooks StatusBarThemeHooks();
-win32ui::TabStripHooks TabStripThemeHooks();
 
 }

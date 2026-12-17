@@ -35,9 +35,10 @@ decltype(auto) Dispatch(const RegistryNode& node, VirtualCall&& virtual_call, Of
 
 std::atomic<uint64_t> g_key_revision{0};
 
+// a short temporary name keeps a maximum length name renameable, an existing one fails the first step
 std::wstring CaseRenameStep(std::wstring_view old_name, std::wstring_view new_name)
 {
-    return old_name != new_name && util::EqualsInsensitive(old_name, new_name) ? std::wstring(new_name) + L"~" + std::to_wstring(GetTickCount64()) : std::wstring();
+    return old_name != new_name && util::EqualsInsensitive(old_name, new_name) ? L"~" + std::to_wstring(GetTickCount64()) : std::wstring();
 }
 
 }
@@ -173,38 +174,37 @@ bool RegistryStore::QuerySymbolicLinkTarget(const RegistryNode& node, std::wstri
         return false;
     }
     target->clear();
-    if (FindRoot(node.root))
-    {
-        return false;
-    }
-    return registry_backend::offline::Owns(node.root)
-               ? registry_backend::offline::QuerySymbolicLinkTarget(node, target)
-               : registry_backend::live::QuerySymbolicLinkTarget(node, target, denied);
+    return Dispatch(
+        node,
+        [&](VirtualRegistryData&) { return false; },
+        [&] { return registry_backend::offline::QuerySymbolicLinkTarget(node, target); },
+        [&] { return registry_backend::live::QuerySymbolicLinkTarget(node, target, denied); }
+    );
 }
 
 bool RegistryStore::IsBrokenLink(const RegistryNode& node, std::wstring* target)
 {
-    std::wstring ignored;
     return Dispatch(
         node,
         [&](VirtualRegistryData&) { return false; },
         [&] { return false; },
-        [&] { return registry_backend::live::IsBrokenLink(node, target ? target : &ignored); }
+        [&] { return registry_backend::live::IsBrokenLink(node, target); }
     );
 }
 
 KeyInspection RegistryStore::InspectKey(const RegistryNode& node, bool want_info, bool want_source)
 {
-    KeyInspection result;
-    if (FindRoot(node.root) || registry_backend::offline::Owns(node.root))
-    {
-        std::wstring target;
-        result.link = QuerySymbolicLinkTarget(node, &target, &result.denied);
-    }
-    else
-    {
-        result = registry_backend::live::InspectKey(node, want_info, want_source);
-    }
+    KeyInspection result = Dispatch(
+        node,
+        [&](VirtualRegistryData&) { return KeyInspection(); },
+        [&] {
+            KeyInspection offline;
+            std::wstring target;
+            offline.link = registry_backend::offline::QuerySymbolicLinkTarget(node, &target);
+            return offline;
+        },
+        [&] { return registry_backend::live::InspectKey(node, want_info, want_source); }
+    );
     if (want_info && !result.info_valid)
     {
         result.info_valid = QueryKeyInfo(node, &result.info);
@@ -273,13 +273,24 @@ bool RegistryStore::QueryValue(const RegistryNode& node, const std::wstring& val
 LONG RegistryStore::SetKeyControlFlags(const RegistryNode& node, ULONG flags)
 {
     NoteKeyChange();
-    win32ui::UniqueHKey key;
-    const LONG status = util::OpenRegistryPath(node.root, node.subkey, KEY_SET_VALUE | ViewOf(node), false, &key);
-    return status == ERROR_SUCCESS ? util::SetKeyControlFlags(key.get(), flags) : status;
+    return Dispatch(
+        node,
+        [&](VirtualRegistryData&) { return static_cast<LONG>(ERROR_NOT_SUPPORTED); },
+        [&] { return static_cast<LONG>(ERROR_NOT_SUPPORTED); },
+        [&] {
+            win32ui::UniqueHKey key;
+            const LONG status = util::OpenRegistryPath(node.root, node.subkey, KEY_SET_VALUE | ViewOf(node), false, &key);
+            return status == ERROR_SUCCESS ? util::SetKeyControlFlags(key.get(), flags) : status;
+        }
+    );
 }
 
 bool RegistryStore::QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link)
 {
+    if (!details)
+    {
+        return false;
+    }
     *details = {};
     return Dispatch(
         node,
@@ -361,6 +372,7 @@ bool RegistryStore::WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMAT
     return Dispatch(
         node,
         [&](VirtualRegistryData&) { return descriptor.empty(); },
+        // offreg cannot set a last write time, so an offline replay keeps the time of the write
         [&] { return registry_backend::offline::WriteKeySecurity(node, parts, descriptor); },
         [&] { return registry_backend::live::WriteKeySecurity(node, parts, descriptor, last_write); }
     );

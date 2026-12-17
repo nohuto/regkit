@@ -698,7 +698,7 @@ bool SaveToFile(HWND owner, DefinitionFile* file)
     const std::wstring suggested = file->definitions.size() == 1
                                        ? bitfield::SuggestedFileName(file->definitions.front().value_name)
                                        : bitfield::SuggestedFileName(file->name);
-    if (!ui::ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, bitfield::FileFilter(), suggested.c_str(), &path)))
+    if (!ui::ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, bitfield::FileFilter(), suggested, &path)))
     {
         return false;
     }

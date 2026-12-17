@@ -64,7 +64,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
     hooks.export_presets = [](HWND owner, const std::vector<ThemePreset>& presets) {
         std::wstring path;
         win32::OpenAfter open_after = win32::OpenAfter::kNone;
-        if (!ui::ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, kThemeFilter, nullptr, &path, &open_after)))
+        if (!ui::ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, kThemeFilter, {}, &path, &open_after)))
         {
             return;
         }

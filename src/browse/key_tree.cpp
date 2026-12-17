@@ -3,10 +3,10 @@
 
 #include "browse/key_tree.h"
 
-#include <algorithm>
-
 #include "registry/registry_path.h"
 #include "win32/text_transform.h"
+
+#include <algorithm>
 
 namespace regkit
 {
@@ -16,10 +16,16 @@ namespace
 constexpr int kFolderIconIndex = 0;
 constexpr int kRootKeysIconIndex = 7;
 constexpr int kRegistryIconIndex = 8;
-constexpr wchar_t kRootKeysGroupLabel[] = L"Root Keys";
-constexpr wchar_t kRealGroupLabel[] = L"REGISTRY";
 
 using util::ToLower;
+
+// labels show NUL as U+2400, the raw name keeps such siblings apart
+int CompareChild(const TVITEMW& item, std::wstring_view label, std::wstring_view name)
+{
+    const int order = util::CompareInsensitive(item.pszText, label);
+    const auto* node = reinterpret_cast<const RegistryNode*>(item.lParam);
+    return order != 0 || !node ? order : util::CompareInsensitive(registry_path::Leaf(node->subkey), name);
+}
 
 HTREEITEM InsertFolderItem(HWND tree, HTREEITEM parent, const wchar_t* label, int icon = kFolderIconIndex)
 {
@@ -30,20 +36,6 @@ HTREEITEM InsertFolderItem(HWND tree, HTREEITEM parent, const wchar_t* label, in
     insert.item.pszText = const_cast<wchar_t*>(label);
     insert.item.iImage = icon;
     insert.item.iSelectedImage = icon;
-    return TreeView_InsertItem(tree, &insert);
-}
-
-HTREEITEM InsertNodeItem(HWND tree, HTREEITEM parent, HTREEITEM after, const std::wstring& label, RegistryNode* node)
-{
-    TVINSERTSTRUCTW insert = {};
-    insert.hParent = parent;
-    insert.hInsertAfter = after;
-    insert.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_CHILDREN;
-    insert.item.pszText = const_cast<wchar_t*>(label.c_str());
-    insert.item.lParam = reinterpret_cast<LPARAM>(node);
-    insert.item.iImage = I_IMAGECALLBACK;
-    insert.item.iSelectedImage = I_IMAGECALLBACK;
-    insert.item.cChildren = I_CHILDRENCALLBACK;
     return TreeView_InsertItem(tree, &insert);
 }
 
@@ -113,7 +105,7 @@ void RegistryTree::SetVirtualChildProvider(
     virtual_child_provider_ = std::move(provider);
 }
 
-void RegistryTree::SetRootLabel(const std::wstring& label, int icon)
+void RegistryTree::SetRootLabel(std::wstring_view label, int icon)
 {
     root_icon_ = icon;
     if (label.empty())
@@ -164,7 +156,6 @@ void RegistryTree::PopulateRoots(const std::vector<RegistryRootEntry>& roots)
     nodes_.reserve(roots.size() + 3);
 
     root_item_ = InsertFolderItem(hwnd_, TVI_ROOT, root_label_.c_str(), root_icon_);
-    // RegEdit layout uses a flat tree instead of root groups
     const auto has_group = [&](bool real) {
         return !regedit_layout_ && std::any_of(roots.begin(), roots.end(), [&](const RegistryRootEntry& entry) {
             return (entry.group == RegistryRootGroup::kReal) == real;
@@ -291,7 +282,7 @@ void RegistryTree::Resync(HTREEITEM item, bool load)
     }
 }
 
-RegistryNode* RegistryTree::OnSelectionChanged(const NMTREEVIEWW* info)
+RegistryNode* RegistryTree::OnSelectionChanged(const NMTREEVIEWW* info) const
 {
     if (!info)
     {
@@ -308,6 +299,26 @@ RegistryNode* RegistryTree::StoreNode(std::unique_ptr<RegistryNode> node)
     return stored;
 }
 
+HTREEITEM RegistryTree::InsertNode(HTREEITEM parent, HTREEITEM after, const std::wstring& label, std::unique_ptr<RegistryNode> node)
+{
+    RegistryNode* stored = StoreNode(std::move(node));
+    TVINSERTSTRUCTW insert = {};
+    insert.hParent = parent;
+    insert.hInsertAfter = after;
+    insert.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_CHILDREN;
+    insert.item.pszText = const_cast<wchar_t*>(label.c_str());
+    insert.item.lParam = reinterpret_cast<LPARAM>(stored);
+    insert.item.iImage = I_IMAGECALLBACK;
+    insert.item.iSelectedImage = I_IMAGECALLBACK;
+    insert.item.cChildren = I_CHILDRENCALLBACK;
+    const HTREEITEM item = TreeView_InsertItem(hwnd_, &insert);
+    if (!item)
+    {
+        nodes_.erase(stored);
+    }
+    return item;
+}
+
 void RegistryTree::CollectSubtree(HTREEITEM item, std::vector<RegistryNode*>* nodes)
 {
     for (HTREEITEM child = TreeView_GetChild(hwnd_, item); child; child = TreeView_GetNextSibling(hwnd_, child))
@@ -320,7 +331,7 @@ void RegistryTree::CollectSubtree(HTREEITEM item, std::vector<RegistryNode*>* no
     }
 }
 
-HTREEITEM RegistryTree::InsertChild(HTREEITEM parent, const std::wstring& name)
+HTREEITEM RegistryTree::InsertChild(HTREEITEM parent, std::wstring_view name)
 {
     RegistryNode* parent_node = NodeFromItem(parent);
     if (!hwnd_ || !parent || !parent_node || !parent_node->children_loaded || name.empty())
@@ -334,7 +345,7 @@ HTREEITEM RegistryTree::InsertChild(HTREEITEM parent, const std::wstring& name)
          sibling = TreeView_GetNextSibling(hwnd_, sibling))
     {
         TVITEMW item = {};
-        item.mask = TVIF_TEXT;
+        item.mask = TVIF_TEXT | TVIF_PARAM;
         item.hItem = sibling;
         item.pszText = text;
         item.cchTextMax = static_cast<int>(_countof(text));
@@ -342,7 +353,7 @@ HTREEITEM RegistryTree::InsertChild(HTREEITEM parent, const std::wstring& name)
         {
             continue;
         }
-        const int order = util::CompareInsensitive(text, label);
+        const int order = CompareChild(item, label, name);
         if (order == 0)
         {
             return sibling;
@@ -356,9 +367,7 @@ HTREEITEM RegistryTree::InsertChild(HTREEITEM parent, const std::wstring& name)
 
     auto child = std::make_unique<RegistryNode>(registry_path::ChildNode(*parent_node, name));
     child->simulated = false;
-    RegistryNode* stored = StoreNode(std::move(child));
-
-    HTREEITEM item = InsertNodeItem(hwnd_, parent, after, label, stored);
+    HTREEITEM item = InsertNode(parent, after, label, std::move(child));
     if (item)
     {
         SetChildState(hwnd_, parent, parent_node, true);
@@ -419,7 +428,8 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         entries.push_back({name, registry_path::DisplayName(name), true});
     }
     std::sort(entries.begin(), entries.end(), [](const ChildEntry& left, const ChildEntry& right) {
-        return util::CompareInsensitive(left.label, right.label) < 0;
+        const int order = util::CompareInsensitive(left.label, right.label);
+        return order != 0 ? order < 0 : util::CompareInsensitive(left.name, right.name) < 0;
     });
 
     if (!entries.empty())
@@ -430,11 +440,15 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
     HTREEITEM child = TreeView_GetChild(hwnd_, parent);
     // inserting after a handle walks sibling items
     const bool fresh = !child;
+    bool inserted_all = true;
     for (auto it = entries.rbegin(); fresh && it != entries.rend(); ++it)
     {
         auto added = std::make_unique<RegistryNode>(registry_path::ChildNode(*node, it->name));
         added->simulated = it->simulated;
-        InsertNodeItem(hwnd_, parent, TVI_FIRST, it->label, StoreNode(std::move(added)));
+        if (!InsertNode(parent, TVI_FIRST, it->label, std::move(added)))
+        {
+            inserted_all = false;
+        }
     }
     HTREEITEM after = TVI_FIRST;
     wchar_t text[512] = {};
@@ -444,11 +458,11 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         if (child)
         {
             TVITEMW item = {};
-            item.mask = TVIF_TEXT;
+            item.mask = TVIF_TEXT | TVIF_PARAM;
             item.hItem = child;
             item.pszText = text;
             item.cchTextMax = static_cast<int>(_countof(text));
-            order = index == entries.size() || !TreeView_GetItem(hwnd_, &item) ? -1 : util::CompareInsensitive(text, entries[index].label);
+            order = index == entries.size() || !TreeView_GetItem(hwnd_, &item) ? -1 : CompareChild(item, entries[index].label, entries[index].name);
         }
         if (order < 0)
         {
@@ -471,7 +485,14 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         {
             auto added = std::make_unique<RegistryNode>(registry_path::ChildNode(*node, entries[index].name));
             added->simulated = entries[index].simulated;
-            after = InsertNodeItem(hwnd_, parent, after, entries[index].label, StoreNode(std::move(added)));
+            if (HTREEITEM inserted = InsertNode(parent, after, entries[index].label, std::move(added)))
+            {
+                after = inserted;
+            }
+            else
+            {
+                inserted_all = false;
+            }
         }
         ++index;
     }
@@ -480,7 +501,8 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         nodes_.erase(stale);
     }
     SetChildState(hwnd_, parent, node, !entries.empty());
-    return enumerated;
+    // a missing item leaves the branch unloaded so the next expand retries it
+    return enumerated && inserted_all;
 }
 
 void RegistryTree::OnGetDispInfo(NMTVDISPINFOW* info)
@@ -490,7 +512,6 @@ void RegistryTree::OnGetDispInfo(NMTVDISPINFOW* info)
         return;
     }
     auto* node = reinterpret_cast<RegistryNode*>(info->item.lParam);
-    // defer child state and icon lookup until requested by the tree
     if (info->item.mask & TVIF_CHILDREN)
     {
         if (!node)

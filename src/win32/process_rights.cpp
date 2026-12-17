@@ -2,21 +2,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "win32/process_rights.h"
+
 #include "win32/restart.h"
 #include "win32/text_transform.h"
 
-#include <atomic>
-#include <vector>
-
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/service_control.h>
+
+#include <atomic>
+#include <vector>
 
 namespace regkit::util
 {
 namespace
 {
 
-// signed in desktop user hives, set only when process user differs
 struct ShellUserRoots
 {
     std::wstring sid;
@@ -138,7 +138,6 @@ LONG StartRemoteRegistryService(const std::wstring& machine, bool enable)
     SERVICE_STATUS_PROCESS status = {};
     const bool accepted = win32ui::QueryServiceProcess(service.get(), &status) == ERROR_SUCCESS && status.dwCurrentState == SERVICE_STOPPED;
     const LONG result = static_cast<LONG>(win32ui::StartServiceAndWait(service.get(), &status));
-    // stop failed service starts and restore disabled state if previously disabled
     if (result != ERROR_SUCCESS && accepted)
     {
         SERVICE_STATUS stopped = {};

@@ -406,6 +406,9 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             {
                 return 0;
             }
+            // a pending rename or value selection belongs to the key it was scheduled on
+            pending_value_list_name_.clear();
+            pending_value_name_.clear();
             if (!jump_ui_batch_active_)
             {
                 ApplyTreeSelectionEffects(node);

@@ -33,7 +33,7 @@ void ShowAbout(HWND owner);
 bool ConfirmRegFileMerge(HWND owner, const std::wstring& path);
 void ShowRegFileMergeSucceeded(HWND owner, const std::wstring& path);
 void ShowRegFileMergeFailed(HWND owner, const std::wstring& path, const std::wstring& detail);
-bool ConfirmOverwrite(HWND owner, const std::wstring& path, const std::wstring& confirmed_path = std::wstring());
+bool ConfirmOverwrite(HWND owner, const std::wstring& path, const std::wstring& confirmed_path);
 bool ConfirmConversionSkips(HWND owner, const std::vector<std::wstring>& skipped, const wchar_t* action = nullptr);
 void ShowConversionSucceeded(HWND owner, const std::wstring& path);
 bool ConfirmDelete(HWND owner, const std::wstring& title, const std::wstring& name, const std::wstring& message = std::wstring());
@@ -50,7 +50,7 @@ int PromptChoice(HWND owner, const std::wstring& message, const std::wstring& ti
 bool ConfirmPrivilegedRestart(HWND owner, const std::wstring& title);
 bool ReportUnlessCancelled(HWND owner, DWORD error);
 bool PromptOpenFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path);
-bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after = nullptr, bool regkit = false);
+bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after, bool regkit = false);
 
 inline constexpr COMDLG_FILTERSPEC kRegFileFilter[] = {{util::TrNoop(L"Registry Files (*.reg)"), L"*.reg"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
 inline constexpr COMDLG_FILTERSPEC kHiveFileFilter[] = {{util::TrNoop(L"Hive Files (*.*)"), L"*.*"}};

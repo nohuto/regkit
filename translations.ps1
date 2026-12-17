@@ -46,7 +46,7 @@ function updateTemplate {
     $files = (gci $src -Recurse -Include *.cpp, *.h -ErrorAction Stop).FullName
     [IO.File]::WriteAllLines("$temp\files.txt", [string[]]($files | % { $_.Substring($src.Length + 1).Replace('\', '/') }), $utf8)
 
-    invokeTool xgettext '--language=C++', '--from-code=UTF-8', '--keyword=Tr', '--keyword=TrNoop', '--keyword=TrDetail:1', '--keyword=TrLabel:1', '--add-comments=TRANSLATORS', '--add-location=file', '--no-wrap', '--package-name=RegKit', '--msgid-bugs-address=https://github.com/nohuto/regkit/issues', '-D', $src, '-f', "$temp\files.txt", '-o', "$temp\code.pot"
+    invokeTool xgettext '--language=C++', '--from-code=UTF-8', '--keyword=Tr', '--keyword=TrNoop', '--keyword=TrDetail:1', '--keyword=TrError:1', '--keyword=TrLabel:1', '--add-comments=TRANSLATORS', '--add-location=file', '--no-wrap', '--package-name=RegKit', '--msgid-bugs-address=https://github.com/nohuto/regkit/issues', '-D', $src, '-f', "$temp\files.txt", '-o', "$temp\code.pot"
     $libraryFiles = (gci "$librarySrc\win32ui" -Recurse -Include *.cpp, *.h -ErrorAction Stop).FullName
     [IO.File]::WriteAllLines("$temp\library.txt", [string[]]($libraryFiles | % { $_.Substring($librarySrc.Length + 1).Replace('\', '/') }), $utf8)
     invokeTool xgettext '--language=C++', '--from-code=UTF-8', '--keyword=Text', '--keyword=TextNoop', '--force-po', '--add-comments=TRANSLATORS', '--add-location=file', '--no-wrap', '-D', $librarySrc, '-f', "$temp\library.txt", '-o', "$temp\library.pot"

@@ -3,9 +3,6 @@
 
 #pragma once
 
-// rand_s must be enabled before CRT headers below pull in stdlib
-#define _CRT_RAND_S
-
 #include <windows.h>
 
 #include <commctrl.h>

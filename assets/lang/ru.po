@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 17:45+0100\n"
-"PO-Revision-Date: 2026-12-17 17:50+0100\n"
+"POT-Creation-Date: 2026-12-17 18:48+0100\n"
+"PO-Revision-Date: 2026-12-17 19:00+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -1541,6 +1541,10 @@ msgstr "Закрытие дескрипторов"
 #: frame/window/lifetime.cpp
 msgid "Close"
 msgstr "Закрыть"
+
+#: frame/tools/key_handles_window.cpp
+msgid "Some handles might not have been closed."
+msgstr "Некоторые дескрипторы, возможно, не были закрыты."
 
 #: frame/tools/key_handles_window.cpp
 msgid "Not all handles were closed."
@@ -3394,6 +3398,14 @@ msgid "No access"
 msgstr "Нет доступа"
 
 #: registry/key_access.cpp
+msgid "subkeys only"
+msgstr "только подразделы"
+
+#: registry/key_access.cpp
+msgid "values only"
+msgstr "только параметры"
+
+#: registry/key_access.cpp
 msgid "can change permissions"
 msgstr "изменение прав доступа"
 
@@ -4094,16 +4106,16 @@ msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr "Файл насторек темы содержит запись, которую програма RegKit не может разобрать"
 
 #: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr "Не удалось записать файл настроек темы"
-
-#: ui/presets.cpp
 msgid "No theme presets were found in the file."
 msgstr "В файле не найдены настройки темы"
 
 #: ui/presets.cpp
 msgid "Failed to open the theme preset file."
 msgstr "Не удалось открыть файл настроек темы"
+
+#: ui/presets.cpp
+msgid "Failed to write the theme preset file."
+msgstr "Не удалось записать файл настроек темы"
 
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
@@ -4969,9 +4981,6 @@ msgstr "Ограничить результат до:"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Обзор разделов"
-
-#~ msgid "Revert Key Creation"
-#~ msgstr "Отменить создание раздела"
 
 #~ msgid "Comments"
 #~ msgstr "Комментарии"

@@ -4,10 +4,12 @@
 #pragma once
 
 #include <windows.h>
+
 #include <shtypes.h>
 
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace regkit::win32
 {
@@ -19,7 +21,7 @@ enum class OpenAfter
     kRegKit,
 };
 
-DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, const wchar_t* suggested_name, std::wstring* path, OpenAfter* open_after = nullptr, bool regkit = false);
+DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after = nullptr, bool regkit = false);
 std::wstring FormatDialogError(DWORD error);
 
 }

@@ -8,6 +8,7 @@
 #include "win32/text_transform.h"
 
 #include <win32ui/handle_owner.h>
+#include <win32ui/system/paths.h>
 
 #include <cstring>
 #include <cwchar>
@@ -56,7 +57,6 @@ std::wstring ResolveDevicePath(const std::wstring& path)
 
 void AddOfflineHiveCandidate(std::vector<OfflineHiveCandidate>* out, std::unordered_set<std::wstring>* seen, const std::wstring& path, const std::wstring& label)
 {
-    // skip other folder files without failing the load
     if (!out || !seen || !util::IsFile(path.c_str()) || !IsHiveFile(path))
     {
         return;
@@ -124,7 +124,7 @@ void CollectUserHivesRecursive(const std::wstring& folder, const std::wstring& b
     });
 }
 
-bool ShouldIncludeOfflineHiveFile(const std::wstring& name)
+bool ShouldIncludeOfflineHiveFile(std::wstring_view name)
 {
     if (name.find(L'.') == std::wstring::npos)
     {
@@ -156,7 +156,7 @@ void CollectLooseHivesInFolder(const std::wstring& folder, std::vector<OfflineHi
 
 bool IsHiveFile(const std::wstring& path)
 {
-    const win32ui::UniqueHandle file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    const win32ui::UniqueHandle file(CreateFileW(win32ui::ExtendedPath(path.c_str()).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
     char signature[4] = {};
     DWORD read = 0;
     return file && ReadFile(file.get(), signature, sizeof(signature), &read, nullptr) && read == sizeof(signature) &&
@@ -172,10 +172,18 @@ std::wstring NormalizeHiveFilePath(const std::wstring& raw_path)
     std::wstring path = raw_path;
     if (util::StartsWithInsensitive(path, L"\\??\\") || util::StartsWithInsensitive(path, L"\\\\?\\"))
     {
-        path.erase(0, 4);
-        if (util::StartsWithInsensitive(path, L"UNC\\"))
+        // only drive and UNC paths have a plain form, volume GUID paths keep the Win32 prefix
+        if (path.size() > 5 && path[5] == L':')
         {
-            path.replace(0, 3, L"\\");
+            path.erase(0, 4);
+        }
+        else if (util::StartsWithInsensitive(std::wstring_view(path).substr(4), L"UNC\\"))
+        {
+            path.replace(0, 7, L"\\");
+        }
+        else
+        {
+            path.replace(0, 4, L"\\\\?\\");
         }
     }
     else if (util::StartsWithInsensitive(path, L"\\DosDevices\\"))
@@ -224,6 +232,16 @@ void CollectOfflineHivesInFolder(const std::wstring& folder, std::vector<Offline
     CollectUserHiveCandidates(folder, folder, out, &seen);
     CollectLooseHivesInFolder(folder, out, &seen);
     CollectUserHivesRecursive(folder, folder, out, &seen);
+    // labels become root addresses, so profiles that share a top folder get numbered
+    std::unordered_set<std::wstring> labels;
+    for (OfflineHiveCandidate& candidate : *out)
+    {
+        const std::wstring label = candidate.label;
+        for (int number = 2; !labels.insert(util::ToLower(candidate.label)).second; ++number)
+        {
+            candidate.label = label + L" (" + std::to_wstring(number) + L")";
+        }
+    }
 }
 
 std::wstring ResolveOfflineRootName(const std::wstring& path, bool is_dir, const RegistryNode* current_node)

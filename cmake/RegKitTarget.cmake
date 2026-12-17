@@ -8,7 +8,3 @@ function(regkit_add_library target)
         "${PROJECT_SOURCE_DIR}/src/pch.h"
     )
 endfunction()
-
-function(regkit_configure_executable target)
-    target_link_libraries(${target} PRIVATE regkit_compile_settings)
-endfunction()

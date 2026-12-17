@@ -304,12 +304,6 @@ bool RestartExePath(HWND owner, std::wstring* exe_path)
     return false;
 }
 
-std::wstring WithErrorDetail(std::wstring message, DWORD error)
-{
-    const std::wstring detail = FormatWin32Error(error);
-    return detail.empty() ? message : message + L"\n" + detail;
-}
-
 bool BeginRestart(HWND owner, const wchar_t* target_arg, const wchar_t* failure)
 {
     std::wstring exe_path;
@@ -322,7 +316,7 @@ bool BeginRestart(HWND owner, const wchar_t* target_arg, const wchar_t* failure)
     {
         if (error != ERROR_CANCELLED)
         {
-            ui::ShowError(owner, WithErrorDetail(failure, error));
+            ui::ShowError(owner, util::TrError(failure, error));
         }
         return false;
     }
@@ -341,12 +335,12 @@ bool BrokerRestart(HWND owner, const wchar_t* target_arg, const wchar_t* failure
     const DWORD error = launch(exe_path.c_str(), win32::RestartArguments(target_arg).c_str(), &restore_error);
     if (restore_error != ERROR_SUCCESS)
     {
-        ui::ShowError(owner, WithErrorDetail(util::Tr(L"RegKit couldn't restore its own security context and must close now."), restore_error));
+        ui::ShowError(owner, util::TrError(L"RegKit couldn't restore its own security context and must close now.", restore_error));
         ExitProcess(error == ERROR_SUCCESS ? 0u : 1u);
     }
     if (error != ERROR_SUCCESS)
     {
-        ui::ShowError(owner, WithErrorDetail(failure, error));
+        ui::ShowError(owner, util::TrError(failure, error));
         return false;
     }
     PostMessageW(owner, WM_CLOSE, 0, 0);
@@ -382,7 +376,7 @@ bool MainWindow::Impl::LaunchRestart(bool restore_session)
     {
         return true;
     }
-    ui::ShowError(hwnd_, util::TrDetail(L"RegKit couldn't be restarted.", win32ui::FormatWin32Error(error)));
+    ui::ShowError(hwnd_, util::TrError(L"RegKit couldn't be restarted.", error));
     return false;
 }
 
@@ -445,7 +439,7 @@ bool MainWindow::Impl::RestartAfterSettingsReset()
     }
     if (const DWORD error = workspace::SaveSettings(path, workspace::DefaultOptions(CurrentSettings())); error != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrDetail(L"The settings file couldn't be reset.", win32ui::FormatWin32Error(error)));
+        ui::ShowError(hwnd_, util::TrError(L"The settings file couldn't be reset.", error));
         return false;
     }
     if (!LaunchRestart(true))
@@ -466,8 +460,8 @@ bool MainWindow::Impl::RestartAsAdmin()
     }
     // return through the signed in shell before requesting admin access
     close_confirmed_ = win32ui::IsProcessSystem() || win32ui::IsProcessTrustedInstaller()
-                           ? BrokerRestart(hwnd_, kRestartAdminArg, util::Tr(L"Failed to restart with administrator rights."), win32ui::LaunchAsShellUser)
-                           : BeginRestart(hwnd_, nullptr, util::Tr(L"Failed to restart with administrator rights."));
+                           ? BrokerRestart(hwnd_, kRestartAdminArg, util::TrNoop(L"Failed to restart with administrator rights."), win32ui::LaunchAsShellUser)
+                           : BeginRestart(hwnd_, nullptr, util::TrNoop(L"Failed to restart with administrator rights."));
     return close_confirmed_;
 }
 
@@ -477,7 +471,7 @@ bool MainWindow::Impl::RestartAsUser()
     {
         return false;
     }
-    close_confirmed_ = BrokerRestart(hwnd_, kRestartUserArg, util::Tr(L"Failed to restart as the signed-in user."), win32ui::LaunchAsShellUser);
+    close_confirmed_ = BrokerRestart(hwnd_, kRestartUserArg, util::TrNoop(L"Failed to restart as the signed-in user."), win32ui::LaunchAsShellUser);
     return close_confirmed_;
 }
 
@@ -492,8 +486,8 @@ bool MainWindow::Impl::RestartAsSystem()
         return false;
     }
     close_confirmed_ = win32ui::IsProcessElevated()
-                           ? BrokerRestart(hwnd_, kRestartSystemArg, util::Tr(L"Failed to restart with SYSTEM rights."), win32ui::LaunchAsSystem)
-                           : BeginRestart(hwnd_, kRestartSystemArg, util::Tr(L"Failed to request SYSTEM restart."));
+                           ? BrokerRestart(hwnd_, kRestartSystemArg, util::TrNoop(L"Failed to restart with SYSTEM rights."), win32ui::LaunchAsSystem)
+                           : BeginRestart(hwnd_, kRestartSystemArg, util::TrNoop(L"Failed to request SYSTEM restart."));
     return close_confirmed_;
 }
 
@@ -508,8 +502,8 @@ bool MainWindow::Impl::RestartAsTrustedInstaller()
         return false;
     }
     close_confirmed_ = win32ui::IsProcessElevated()
-                           ? BrokerRestart(hwnd_, kRestartTiArg, util::Tr(L"Failed to restart with TrustedInstaller rights."), win32ui::LaunchAsTrustedInstaller)
-                           : BeginRestart(hwnd_, kRestartTiArg, util::Tr(L"Failed to request TrustedInstaller restart."));
+                           ? BrokerRestart(hwnd_, kRestartTiArg, util::TrNoop(L"Failed to restart with TrustedInstaller rights."), win32ui::LaunchAsTrustedInstaller)
+                           : BeginRestart(hwnd_, kRestartTiArg, util::TrNoop(L"Failed to request TrustedInstaller restart."));
     return close_confirmed_;
 }
 

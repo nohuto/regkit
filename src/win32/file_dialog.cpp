@@ -22,7 +22,7 @@ OpenAfter g_open_after = OpenAfter::kNone;
 
 }
 
-DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, const wchar_t* suggested_name, std::wstring* path, OpenAfter* open_after, bool regkit)
+DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after, bool regkit)
 {
     static const win32ui::FileDialogChoice kChoices[] = {
         {static_cast<DWORD>(OpenAfter::kNone), util::TrNoop(L"Don't open")},
@@ -32,7 +32,7 @@ DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, c
     DWORD choice = static_cast<DWORD>(!regkit && g_open_after == OpenAfter::kRegKit ? OpenAfter::kNone : g_open_after);
     win32ui::FileDialogSpec spec;
     spec.filters = filters;
-    spec.initial_name = suggested_name ? suggested_name : L"";
+    spec.initial_name = suggested_name;
     if (open_after)
     {
         spec.choice_label = util::TrNoop(L"Open after saving:");
@@ -49,7 +49,7 @@ DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, c
 
 std::wstring FormatDialogError(DWORD error)
 {
-    // Win32FromHResult keeps the bits of HRESULTs outside FACILITY_WIN32
+    // hresults outside FACILITY_WIN32 keep their bits through Win32FromHResult
     if ((error & 0x80000000u) == 0)
     {
         return win32ui::FormatWin32Error(error);

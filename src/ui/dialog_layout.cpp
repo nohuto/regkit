@@ -21,11 +21,4 @@ win32ui::StatusBarHooks StatusBarThemeHooks()
     return hooks;
 }
 
-win32ui::TabStripHooks TabStripThemeHooks()
-{
-    win32ui::TabStripHooks hooks;
-    hooks.frame = DialogThemeHooks();
-    return hooks;
-}
-
 }

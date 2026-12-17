@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 17:45+0100\n"
-"PO-Revision-Date: 2026-12-17 17:50+0100\n"
+"POT-Creation-Date: 2026-12-17 18:48+0100\n"
+"PO-Revision-Date: 2026-12-17 19:00+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: ja\n"
@@ -1536,6 +1536,10 @@ msgstr "複数のハンドルを閉じる"
 #: frame/window/lifetime.cpp
 msgid "Close"
 msgstr "閉じる"
+
+#: frame/tools/key_handles_window.cpp
+msgid "Some handles might not have been closed."
+msgstr "一部のハンドルが閉じられていない可能性があります。"
 
 #: frame/tools/key_handles_window.cpp
 msgid "Not all handles were closed."
@@ -3388,6 +3392,14 @@ msgid "No access"
 msgstr "アクセス不可"
 
 #: registry/key_access.cpp
+msgid "subkeys only"
+msgstr "サブキーのみ"
+
+#: registry/key_access.cpp
+msgid "values only"
+msgstr "値のみ"
+
+#: registry/key_access.cpp
 msgid "can change permissions"
 msgstr "アクセス許可を変更可能"
 
@@ -4088,16 +4100,16 @@ msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr "テーマ プリセット ファイルに RegKit で解析できない項目があります。"
 
 #: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr "テーマ プリセット ファイルに書き込めませんでした。"
-
-#: ui/presets.cpp
 msgid "No theme presets were found in the file."
 msgstr "ファイルにテーマ プリセットが見つかりませんでした。"
 
 #: ui/presets.cpp
 msgid "Failed to open the theme preset file."
 msgstr "テーマ プリセット ファイルを開けませんでした。"
+
+#: ui/presets.cpp
+msgid "Failed to write the theme preset file."
+msgstr "テーマ プリセット ファイルに書き込めませんでした。"
 
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
@@ -4963,9 +4975,6 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
-
-#~ msgid "Revert Key Creation"
-#~ msgstr "キーの作成を元に戻す"
 
 #~ msgid "Comments"
 #~ msgstr "コメント"

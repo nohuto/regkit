@@ -6,6 +6,7 @@
 #include <windows.h>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace regkit::win32
@@ -28,8 +29,8 @@ struct RestartParent
     ULONGLONG created = 0;
 };
 
-bool ArgTakesValue(const std::wstring& arg);
-bool IsInternalRestartArg(const std::wstring& arg);
+bool ArgTakesValue(std::wstring_view arg);
+bool IsInternalRestartArg(std::wstring_view arg);
 std::wstring RestartDataDir(const std::vector<std::wstring>& args);
 bool RestoreSessionRequested();
 std::wstring RestartUserSid();

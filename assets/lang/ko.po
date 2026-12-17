@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 17:45+0100\n"
-"PO-Revision-Date: 2026-12-17 17:50+0100\n"
+"POT-Creation-Date: 2026-12-17 18:48+0100\n"
+"PO-Revision-Date: 2026-12-17 19:00+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: ko\n"
@@ -1536,6 +1536,10 @@ msgstr "핸들 닫기"
 #: frame/window/lifetime.cpp
 msgid "Close"
 msgstr "닫기"
+
+#: frame/tools/key_handles_window.cpp
+msgid "Some handles might not have been closed."
+msgstr "일부 핸들이 닫히지 않았을 수 있습니다."
 
 #: frame/tools/key_handles_window.cpp
 msgid "Not all handles were closed."
@@ -3388,6 +3392,14 @@ msgid "No access"
 msgstr "액세스 불가"
 
 #: registry/key_access.cpp
+msgid "subkeys only"
+msgstr "하위 키만"
+
+#: registry/key_access.cpp
+msgid "values only"
+msgstr "값만"
+
+#: registry/key_access.cpp
 msgid "can change permissions"
 msgstr "사용 권한 변경 가능"
 
@@ -4088,16 +4100,16 @@ msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr "테마 프리셋 파일에 RegKit이 구문 분석할 수 없는 항목이 있습니다."
 
 #: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr "테마 프리셋 파일을 쓰지 못했습니다."
-
-#: ui/presets.cpp
 msgid "No theme presets were found in the file."
 msgstr "파일에서 테마 프리셋을 찾지 못했습니다."
 
 #: ui/presets.cpp
 msgid "Failed to open the theme preset file."
 msgstr "테마 프리셋 파일을 열지 못했습니다."
+
+#: ui/presets.cpp
+msgid "Failed to write the theme preset file."
+msgstr "테마 프리셋 파일을 쓰지 못했습니다."
 
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
@@ -4963,9 +4975,6 @@ msgstr "결과 수 제한"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "키 찾아보기"
-
-#~ msgid "Revert Key Creation"
-#~ msgstr "키 만들기 실행 취소"
 
 #~ msgid "Comments"
 #~ msgstr "메모"

@@ -307,12 +307,6 @@ void ShowStartupError(const std::wstring& message)
     }
 }
 
-std::wstring WithErrorDetail(const wchar_t* message, DWORD error)
-{
-    const std::wstring detail = win32ui::FormatWin32Error(error);
-    return detail.empty() ? util::Tr(message) : util::TrDetail(message, detail);
-}
-
 bool RestartAs(const RestartTarget& target, const win32::RestartParent& parent, const std::vector<std::wstring>& original_args, int* exit_code)
 {
     if (target.is_current())
@@ -337,7 +331,7 @@ bool RestartAs(const RestartTarget& target, const win32::RestartParent& parent, 
         }
         if (error != ERROR_CANCELLED)
         {
-            ShowStartupError(WithErrorDetail(target.request_failure, error));
+            ShowStartupError(util::TrError(target.request_failure, error));
         }
         return false;
     }
@@ -355,7 +349,7 @@ bool RestartAs(const RestartTarget& target, const win32::RestartParent& parent, 
     }
     if (error != ERROR_SUCCESS)
     {
-        ShowStartupError(WithErrorDetail(target.launch_failure, error));
+        ShowStartupError(util::TrError(target.launch_failure, error));
     }
     return error == ERROR_SUCCESS;
 }
@@ -564,7 +558,7 @@ int Run(HINSTANCE instance, int cmd_show)
         }
         else
         {
-            ShowStartupError(error == ERROR_CANCELLED ? util::Tr(L"Administrator restart was cancelled.") : WithErrorDetail(util::TrNoop(L"Failed to restart with administrator rights."), error));
+            ShowStartupError(error == ERROR_CANCELLED ? util::Tr(L"Administrator restart was cancelled.") : util::TrError(L"Failed to restart with administrator rights.", error));
         }
     }
 
@@ -580,7 +574,7 @@ int Run(HINSTANCE instance, int cmd_show)
         // a SYSTEM or TrustedInstaller instance denies the user the wait
         if (error != ERROR_SUCCESS && error != ERROR_ACCESS_DENIED)
         {
-            ShowStartupError(WithErrorDetail(util::TrNoop(L"The previous RegKit window did not close."), error));
+            ShowStartupError(util::TrError(L"The previous RegKit window did not close.", error));
             return 1;
         }
     }

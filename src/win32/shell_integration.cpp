@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "win32/shell_integration.h"
-#include "win32/text_transform.h"
 
 #include "win32/process_rights.h"
+#include "win32/text_transform.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/registry_value.h>
@@ -60,11 +60,16 @@ bool RegistryStringEquals(const wchar_t* subkey, const wchar_t* value_name, cons
            util::EqualsInsensitive(value, expected);
 }
 
-LONG DeleteEditMenu()
+// a null owner removes every verb
+LONG DeleteEditMenu(const std::wstring* owner)
 {
     LONG first_error = ERROR_SUCCESS;
     for (const EditMenu& menu : kEditMenus)
     {
+        if (owner && !RegistryStringEquals(CommandKey(menu).c_str(), nullptr, EditMenuCommand(*owner)))
+        {
+            continue;
+        }
         LONG result = RegDeleteTreeW(HKEY_CURRENT_USER, menu.key);
         if (result == ERROR_SUCCESS)
         {
@@ -76,11 +81,6 @@ LONG DeleteEditMenu()
         }
     }
     return first_error;
-}
-
-bool IsEditMenuCommandOwned(const std::wstring& exe_path)
-{
-    return !exe_path.empty() && RegistryStringEquals(CommandKey(kEditMenus[0]).c_str(), nullptr, EditMenuCommand(exe_path));
 }
 
 bool OwnsRegEditDebugger(const std::wstring& debugger, const std::wstring& exe_path)
@@ -120,7 +120,6 @@ LONG DeleteOwnedRegEditDebugger(const std::wstring& exe_path)
     {
         return Missing(result) ? ERROR_SUCCESS : result;
     }
-    // leave debugger entries owned by other programs unchanged
     if (!OwnsRegEditDebugger(debugger, exe_path))
     {
         return ERROR_SUCCESS;
@@ -151,7 +150,7 @@ bool IsEditMenuRegistered(const std::wstring& exe_path)
         std::wstring label;
         if (exe_path.empty() || !RegistryStringEquals(CommandKey(menu).c_str(), nullptr, EditMenuCommand(exe_path)) ||
             win32ui::ReadRegistryString(HKEY_CURRENT_USER, menu.key, nullptr, &label, RRF_NOEXPAND) != ERROR_SUCCESS || label != kEditMenuLabel ||
-            !RegistryStringEquals(menu.key, L"Icon", exe_path + L",0"))
+            !RegistryStringEquals(menu.key, L"Icon", exe_path + L",0") || (menu.applies_to && !RegistryStringEquals(menu.key, L"AppliesTo", menu.applies_to)))
         {
             return false;
         }
@@ -194,8 +193,7 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
         }
         if (result != ERROR_SUCCESS)
         {
-            // remove partial registration when any write fails
-            const LONG cleanup = DeleteEditMenu();
+            const LONG cleanup = DeleteEditMenu(nullptr);
             if (cleanup_error)
             {
                 *cleanup_error = cleanup;
@@ -204,7 +202,7 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
     }
     else
     {
-        result = DeleteEditMenu();
+        result = DeleteEditMenu(nullptr);
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     return result;
@@ -212,8 +210,9 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
 
 LONG RemoveEditMenuIfOwned(const std::wstring& exe_path)
 {
-    // uninstall only the command that still points to this executable
-    return IsEditMenuCommandOwned(exe_path) ? SetEditMenu(exe_path, false) : ERROR_SUCCESS;
+    const LONG result = DeleteEditMenu(&exe_path);
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+    return result;
 }
 
 bool IsRegEditReplacementRegistered(const std::wstring& exe_path)

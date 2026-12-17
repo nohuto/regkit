@@ -27,7 +27,6 @@ namespace
 {
 constexpr wchar_t kAppTitle[] = L"RegKit";
 
-// buttons IDYES, IDNO, IDCANCEL, empty labels omitted, the first is default, width in DIPs
 int ShowChoiceDialog(HWND owner, const std::wstring& title, const std::wstring& message, const std::wstring& yes_label, const std::wstring& no_label, const std::wstring& cancel_label, PCWSTR icon_id, int width, ChoiceButtonWidths button_widths = {}, const std::wstring& detail = std::wstring())
 {
     win32ui::MessageSpec spec;
@@ -55,7 +54,6 @@ int ShowChoiceDialog(HWND owner, const std::wstring& title, const std::wstring& 
     return static_cast<int>(win32ui::ShowMessage(owner, spec));
 }
 
-// first line is message, remaining lines are details
 void ShowErrorDialog(HWND owner, const std::wstring& title, const std::wstring& message)
 {
     std::wstring text;
@@ -73,7 +71,7 @@ void ShowError(HWND owner, const std::wstring& message)
 
 void ShowStartError(HWND owner)
 {
-    ShowError(owner, util::TrDetail(L"The background task couldn't be started.", win32ui::FormatWin32Error(ERROR_NOT_ENOUGH_MEMORY)));
+    ShowError(owner, util::TrError(L"The background task couldn't be started.", ERROR_NOT_ENOUGH_MEMORY));
 }
 
 void ReportSaveFailure(HWND owner, const std::wstring& path, DWORD error)
@@ -91,7 +89,7 @@ void CopyText(HWND owner, std::wstring_view text)
 {
     if (!win32ui::CopyTextToClipboard(owner, text))
     {
-        ShowError(owner, util::TrDetail(L"The text couldn't be copied to the clipboard.", win32ui::FormatWin32Error(GetLastError())));
+        ShowError(owner, util::TrError(L"The text couldn't be copied to the clipboard.", GetLastError()));
     }
 }
 
@@ -252,7 +250,7 @@ bool PromptOpenFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std:
 
 bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after, bool regkit)
 {
-    return ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, filters, nullptr, path, open_after, regkit));
+    return ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, filters, {}, path, open_after, regkit));
 }
 
 bool ReportUnlessCancelled(HWND owner, DWORD error)

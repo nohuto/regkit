@@ -5,8 +5,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 17:45+0100\n"
-"PO-Revision-Date: 2026-12-17 17:50+0100\n"
+"POT-Creation-Date: 2026-12-17 18:48+0100\n"
+"PO-Revision-Date: 2026-12-17 19:00+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: it\n"
@@ -1535,6 +1535,10 @@ msgstr "Chiudi handle"
 #: frame/window/lifetime.cpp
 msgid "Close"
 msgstr "Chiudi"
+
+#: frame/tools/key_handles_window.cpp
+msgid "Some handles might not have been closed."
+msgstr "Alcuni handle potrebbero non essere stati chiusi."
 
 #: frame/tools/key_handles_window.cpp
 msgid "Not all handles were closed."
@@ -3387,6 +3391,14 @@ msgid "No access"
 msgstr "Nessun accesso"
 
 #: registry/key_access.cpp
+msgid "subkeys only"
+msgstr "solo sottochiavi"
+
+#: registry/key_access.cpp
+msgid "values only"
+msgstr "solo valori"
+
+#: registry/key_access.cpp
 msgid "can change permissions"
 msgstr "può modificare le autorizzazioni"
 
@@ -4087,16 +4099,16 @@ msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr "Il file dei set di tema contiene una voce che RegKit non può analizzare."
 
 #: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr "Non è possibile scrivere il file dei set di tema."
-
-#: ui/presets.cpp
 msgid "No theme presets were found in the file."
 msgstr "Nel file non sono stati trovati set di tema."
 
 #: ui/presets.cpp
 msgid "Failed to open the theme preset file."
 msgstr "Non è possibile aprire il file dei set di tema."
+
+#: ui/presets.cpp
+msgid "Failed to write the theme preset file."
+msgstr "Non è possibile scrivere il file dei set di tema."
 
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
@@ -4962,9 +4974,6 @@ msgstr "Limita risultati a"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Sfoglia chiavi"
-
-#~ msgid "Revert Key Creation"
-#~ msgstr "Annulla creazione chiave"
 
 #~ msgid "Comments"
 #~ msgstr "Commenti"

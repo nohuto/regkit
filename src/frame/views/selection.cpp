@@ -144,8 +144,9 @@ void MainWindow::Impl::RestoreValueSelection()
     selection.focused = selection.rows.empty() ? -1 : selection.rows.front();
     selection.mark = selection.focused;
     win32ui::ApplyListSelection(list, selection);
-    const int current_top = ListView_GetTopIndex(list);
-    if (top > 0 && top != current_top)
+    // the saved index comes from a file, the pixel offset must stay in range
+    const long long rows_to_scroll = static_cast<long long>(std::min(top, rows)) - ListView_GetTopIndex(list);
+    if (top > 0 && rows_to_scroll != 0)
     {
         RECT bounds = {};
         if (ListView_GetItemRect(list, 0, &bounds, LVIR_BOUNDS))
@@ -153,7 +154,7 @@ void MainWindow::Impl::RestoreValueSelection()
             const int height = bounds.bottom - bounds.top;
             if (height > 0)
             {
-                ListView_Scroll(list, 0, (top - current_top) * height);
+                ListView_Scroll(list, 0, static_cast<int>(std::clamp<long long>(rows_to_scroll * height, INT_MIN, INT_MAX)));
             }
         }
     }

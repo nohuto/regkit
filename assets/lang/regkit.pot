@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 17:45+0100\n"
+"POT-Creation-Date: 2026-12-17 18:48+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1526,6 +1526,10 @@ msgstr ""
 #: frame/tools/key_handles_window.cpp frame/tools/update_checker.cpp
 #: frame/window/lifetime.cpp
 msgid "Close"
+msgstr ""
+
+#: frame/tools/key_handles_window.cpp
+msgid "Some handles might not have been closed."
 msgstr ""
 
 #: frame/tools/key_handles_window.cpp
@@ -3362,6 +3366,14 @@ msgid "No access"
 msgstr ""
 
 #: registry/key_access.cpp
+msgid "subkeys only"
+msgstr ""
+
+#: registry/key_access.cpp
+msgid "values only"
+msgstr ""
+
+#: registry/key_access.cpp
 msgid "can change permissions"
 msgstr ""
 
@@ -4054,15 +4066,15 @@ msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr ""
 
 #: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr ""
-
-#: ui/presets.cpp
 msgid "No theme presets were found in the file."
 msgstr ""
 
 #: ui/presets.cpp
 msgid "Failed to open the theme preset file."
+msgstr ""
+
+#: ui/presets.cpp
+msgid "Failed to write the theme preset file."
 msgstr ""
 
 #: win32/file_dialog.cpp

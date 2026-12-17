@@ -21,7 +21,7 @@ namespace regkit::registry_backend
 inline constexpr REGSAM kKeyReadAccess = KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS;
 inline constexpr size_t kMaxKeyNameLength = 255;
 inline constexpr size_t kMaxValueNameLength = 16383;
-// RegEnumValueW cost grows with buffer size, start small and retry only larger values
+// enumeration cost grows with buffer size, start small and retry only larger values
 inline constexpr DWORD kValueDataProbe = 64 * 1024;
 inline constexpr SECURITY_INFORMATION kKeySecurityInformation =
     OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
@@ -31,7 +31,7 @@ inline const wchar_t* ValueNameArg(const std::wstring& name)
     return name.empty() ? nullptr : name.c_str();
 }
 
-inline bool HasNull(const std::wstring& name)
+inline bool HasNull(std::wstring_view name)
 {
     return name.find(L'\0') != std::wstring::npos;
 }
@@ -271,7 +271,6 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
             }
             value.name.assign(name.data(), name_length);
             value.type = type;
-            value.data_size = data_length;
             if (!value_callback(value, buffer && data_length > 0 ? buffer : nullptr, data_length))
             {
                 return false;
@@ -429,7 +428,6 @@ bool RenameValue(const Key& key, const std::wstring& old_name, const std::wstrin
 template <typename Key>
 bool ReadSecurity(const Key& key, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error = nullptr)
 {
-    // fall back to owner, group and DACL if label or SACL cannot be read
     LONG result = ERROR_SUCCESS;
     for (const SECURITY_INFORMATION request : {*parts, kKeySecurityInformation})
     {

@@ -118,10 +118,8 @@ void MainWindow::Impl::NavigateBack()
 {
     if (const auto target = browse_.Back())
     {
-        if (!SelectTreePath(*target))
-        {
-            browse_.UndoNavigation(1);
-        }
+        // an already selected target records nothing, the suppression ends with this call
+        browse_.UndoNavigation(SelectTreePath(*target) ? 0 : 1);
         UpdateToolbarStates();
     }
 }
@@ -130,10 +128,7 @@ void MainWindow::Impl::NavigateForward()
 {
     if (const auto target = browse_.Forward())
     {
-        if (!SelectTreePath(*target))
-        {
-            browse_.UndoNavigation(-1);
-        }
+        browse_.UndoNavigation(SelectTreePath(*target) ? 0 : -1);
         UpdateToolbarStates();
     }
 }
@@ -142,10 +137,8 @@ void MainWindow::Impl::NavigateUp()
 {
     if (const auto target = browse_.Up())
     {
-        if (!SelectTreePath(*target))
-        {
-            browse_.UndoNavigation(0);
-        }
+        SelectTreePath(*target);
+        browse_.UndoNavigation(0);
         UpdateToolbarStates();
     }
 }

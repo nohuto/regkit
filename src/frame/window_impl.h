@@ -952,11 +952,13 @@ class MainWindow::Impl
         std::vector<ActiveTrace> trace_data_list;
         std::vector<ActiveDefault> default_data_list;
         std::shared_ptr<const std::unordered_set<std::wstring>> hive_roots;
+        SourceHold hold;
     };
     struct ValuePreviewTask
     {
         uint64_t generation = 0;
         RegistryNode snapshot;
+        SourceHold hold;
         std::vector<int> indices;
         std::vector<std::wstring> names;
         HWND hwnd = nullptr;

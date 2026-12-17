@@ -449,11 +449,12 @@ void CloseHandles(HWND dialog, State* state)
     {
         return;
     }
-    size_t closed = 0;
-    const DWORD error = win32::CloseKeyHandles(targets, &closed);
+    bool uncertain = false;
+    const DWORD error = win32::CloseKeyHandles(targets, &uncertain);
     if (error != ERROR_SUCCESS)
     {
-        ui::ShowError(dialog, util::TrDetail(L"Not all handles were closed.", win32ui::FormatWin32Error(error)));
+        const wchar_t* headline = uncertain ? util::TrNoop(L"Some handles might not have been closed.") : util::TrNoop(L"Not all handles were closed.");
+        ui::ShowError(dialog, util::TrError(headline, error));
     }
     Refresh(dialog, state);
 }

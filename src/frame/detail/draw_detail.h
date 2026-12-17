@@ -98,9 +98,6 @@ inline T ClampValue(T value, T low, T high)
     return value < low ? low : (high < value ? high : value);
 }
 
-constexpr wchar_t kRootKeysGroupLabel[] = L"Root Keys";
-constexpr wchar_t kRealGroupLabel[] = L"REGISTRY";
-
 constexpr DWORD kSearchResultsMaxMs = 15;
 constexpr DWORD kSearchResultsRefreshMs = 1000;
 constexpr DWORD kSearchProgressUiMs = 500;

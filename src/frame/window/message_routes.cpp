@@ -934,7 +934,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             {
                 int index = item.index;
                 ListRow* row = browse_.values().MutableRowAt(index);
-                if (!row || row->extra != item.name)
+                if (!row || row->kind != rowkind::kValue || row->extra != item.name)
                 {
                     row = nullptr;
                     const int count = static_cast<int>(browse_.values().RowCount());
@@ -956,16 +956,10 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
                 row->data = item.preview;
                 row->value_type = item.type;
                 row->value_data_size = item.size;
-                if (row->type.empty())
-                {
-                    row->type = value_format::TypeName(item.type);
-                }
+                row->type = value_format::TypeName(item.type);
                 row->size_value = item.size;
                 row->has_size = true;
-                if (row->size.empty() && item.size > 0)
-                {
-                    row->size = std::to_wstring(item.size);
-                }
+                row->size = std::to_wstring(item.size);
                 row->data_ready = true;
                 row->data_preview = item.size > kValuePreviewBytes || item.preview.size() >= kValuePreviewLimit;
                 browse_.values().InvalidateFilterCache(row);
@@ -1374,8 +1368,9 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
                 bool needs_full_data = !buffer.empty();
                 if (needs_full_data)
                 {
-                    needs_full_data =
-                        std::any_of(browse_.values().rows().begin(), browse_.values().rows().end(), [](const ListRow& row) { return row.kind == rowkind::kValue && (!row.data_ready || row.data_preview); });
+                    // a load started without a filter brings value previews only
+                    needs_full_data = (value_list_loading_ && !browse_.values().HasFilter()) ||
+                                      std::any_of(browse_.values().rows().begin(), browse_.values().rows().end(), [](const ListRow& row) { return row.kind == rowkind::kValue && (!row.data_ready || row.data_preview); });
                 }
                 browse_.values().SetFilter(buffer);
                 if (needs_full_data && browse_.current_node())

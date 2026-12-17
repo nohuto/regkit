@@ -19,9 +19,9 @@ class ThemePresetStore
   public:
     static std::wstring Path();
     static win32ui::ThemePresetLoad Load(std::vector<ThemePreset>* presets, std::wstring* active_name, std::wstring* error = nullptr);
-    static bool Save(const std::vector<ThemePreset>& presets, std::wstring* error = nullptr);
-    static bool ImportFromFile(const std::wstring& path, std::vector<ThemePreset>* presets, std::wstring* error = nullptr);
-    static bool ExportToFile(const std::wstring& path, const std::vector<ThemePreset>& presets, std::wstring* error = nullptr);
+    static bool Save(const std::vector<ThemePreset>& presets, std::wstring* error);
+    static bool ImportFromFile(const std::wstring& path, std::vector<ThemePreset>* presets, std::wstring* error);
+    static bool ExportToFile(const std::wstring& path, const std::vector<ThemePreset>& presets, std::wstring* error);
 };
 
 }

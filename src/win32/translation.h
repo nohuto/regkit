@@ -24,6 +24,7 @@ inline const wchar_t* Tr(const wchar_t* text)
     return win32ui::Text(text);
 }
 std::wstring TrDetail(const wchar_t* headline, std::wstring_view detail);
+std::wstring TrError(const wchar_t* headline, DWORD error);
 std::wstring TrLabel(const wchar_t* label, std::wstring_view value);
 constexpr const wchar_t* TrNoop(const wchar_t* text)
 {

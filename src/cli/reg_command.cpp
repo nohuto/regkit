@@ -595,7 +595,7 @@ int CmdDelete(const std::vector<std::wstring>& args)
     );
     if (status == ERROR_SUCCESS)
     {
-        status = util::DeleteRegistryTree(target.get());
+        status = util::DeleteRegistryTree(target.get(), options.view);
     }
     if (status != ERROR_SUCCESS)
     {
@@ -1054,7 +1054,12 @@ LONG ApplyFlags(const KeyRef& key, const Options& options, std::optional<ULONG> 
     }
     else
     {
-        const ULONG flags = util::QueryNativeKeyInfo(handle.get()).control_flags.value_or(0);
+        ULONG flags = 0;
+        status = util::QueryKeyControlFlags(handle.get(), &flags);
+        if (status != ERROR_SUCCESS)
+        {
+            return status;
+        }
         PrintHeader(key);
         for (const ControlFlag& flag : kControlFlags)
         {

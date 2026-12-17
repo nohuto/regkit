@@ -271,14 +271,7 @@ void MainWindow::Impl::StartValueListWorker()
             }
         }
 
-        std::wstring link_target;
-        bool has_link = RegistryStore::QuerySymbolicLinkTarget(task->snapshot, &link_target);
-        bool track_existing = (!trace_matches.empty()) || has_link;
         std::unordered_set<std::wstring> existing_values;
-        if (track_existing)
-        {
-            existing_values.reserve(64);
-        }
 
         auto gather_labels = [&](const std::wstring& value_lower) -> std::vector<std::wstring> {
             std::vector<std::wstring> labels;
@@ -330,17 +323,12 @@ void MainWindow::Impl::StartValueListWorker()
         bool have_traces = !trace_matches.empty();
 
         bool has_default = false;
-        bool has_symbolic_value = false;
         constexpr DWORD kEagerValueDataLimit = 64u * 1024u;
         const DWORD max_data_size = task->include_all_value_data ? MAXDWORD : kEagerValueDataLimit;
         auto append_value = [&](const ValueInfo& value, const BYTE* data, DWORD data_size) -> bool {
             if (value.name.empty())
             {
                 has_default = true;
-            }
-            if (EqualsInsensitive(value.name, L"SymbolicLinkValue"))
-            {
-                has_symbolic_value = true;
             }
             ListRow row = MakeValueListRow(value.name, value.type, data, data_size, !task->include_all_value_data);
             row.default_data = resolve_default_data(value.name);
@@ -352,10 +340,7 @@ void MainWindow::Impl::StartValueListWorker()
             {
                 std::wstring lower = ToLower(value.name);
                 row.read_on_boot = format_read_on_boot(gather_labels(lower));
-                if (track_existing)
-                {
-                    existing_values.insert(lower);
-                }
+                existing_values.insert(lower);
             }
             payload->rows.emplace_back(std::move(row));
             ++payload->value_count;
@@ -366,29 +351,8 @@ void MainWindow::Impl::StartValueListWorker()
         // trace only simulated keys are expected to be absent
         payload->error = task->snapshot.simulated ? ERROR_SUCCESS : listed.error;
 
-        if (!has_symbolic_value && has_link && !link_target.empty())
-        {
-            ListRow row;
-            row.name = L"SymbolicLinkValue";
-            row.type = L"REG_LINK";
-            row.data = link_target;
-            row.data_ready = true;
-            row.image_index = UseBinaryValueIcon(REG_LINK) ? kBinaryIconIndex : kValueIconIndex;
-            row.kind = rowkind::kValue;
-            row.extra = L"SymbolicLinkValue";
-            row.default_data = resolve_default_data(row.extra);
-            DWORD link_bytes = static_cast<DWORD>((link_target.size() + 1) * sizeof(wchar_t));
-            row.size = std::to_wstring(link_bytes);
-            row.size_value = link_bytes;
-            row.value_data_size = link_bytes;
-            row.has_size = true;
-            row.value_type = REG_LINK;
-            row.read_on_boot = have_traces ? util::Tr(L"No") : L"";
-            row.simulated = true;
-            payload->rows.emplace_back(std::move(row));
-        }
-
-        if (!has_default)
+        // a failed read does not establish that the default value is unset
+        if (!has_default && payload->error == ERROR_SUCCESS)
         {
             ListRow row;
             row.name = util::Tr(L"(Default)");
@@ -411,10 +375,7 @@ void MainWindow::Impl::StartValueListWorker()
             else
             {
                 row.read_on_boot = format_read_on_boot(gather_labels(L""));
-                if (track_existing)
-                {
-                    existing_values.insert(L"");
-                }
+                existing_values.insert(L"");
             }
             payload->rows.emplace_back(std::move(row));
             payload->value_count += 1;
@@ -464,7 +425,12 @@ void MainWindow::Impl::StartValueListWorker()
         {
             return;
         }
-        win32ui::PostPayload(task->hwnd, frame::message_id::kValueListReady, static_cast<WPARAM>(task->generation), payload);
+        // a full message queue refuses the post, the list stays loading until this arrives or a newer load replaces it
+        while (!win32ui::PostPayload(task->hwnd, frame::message_id::kValueListReady, static_cast<WPARAM>(task->generation), payload) && !stopping.load() &&
+               task->generation == value_list_generation_.load())
+        {
+            Sleep(50);
+        }
     });
 }
 
@@ -492,16 +458,16 @@ void MainWindow::Impl::StartValuePreviewWorker()
             ValuePreviewItem item;
             item.index = task->indices[i];
             item.name = task->names[i];
-            const bool ok = RegistryStore::QueryValue(task->snapshot, item.name, &entry);
-            if (ok)
+            if (!RegistryStore::QueryValue(task->snapshot, item.name, &entry))
             {
-                item.type = entry.type;
-                item.size = static_cast<DWORD>(entry.data.size());
-                item.preview = value_format::DisplayData(entry.type, entry.data.data(), std::min<DWORD>(item.size, kValuePreviewBytes));
-                if (item.preview.size() > kValuePreviewLimit)
-                {
-                    item.preview.resize(kValuePreviewLimit);
-                }
+                continue;
+            }
+            item.type = entry.type;
+            item.size = static_cast<DWORD>(entry.data.size());
+            item.preview = value_format::DisplayData(entry.type, entry.data.data(), std::min<DWORD>(item.size, kValuePreviewBytes));
+            if (item.preview.size() > kValuePreviewLimit)
+            {
+                item.preview.resize(kValuePreviewLimit);
             }
             payload->items.push_back(std::move(item));
         }
@@ -550,6 +516,8 @@ void MainWindow::Impl::QueueValuePreviews(int first, int last)
     StartValuePreviewWorker();
     task->generation = value_list_generation_.load();
     task->snapshot = *browse_.current_node();
+    task->hold.sessions.push_back(session_);
+    task->snapshot.root = task->hold.Hold(task->snapshot.root);
     task->hwnd = hwnd_;
     value_preview_loader_.Submit(std::move(task));
 }
@@ -760,7 +728,10 @@ void MainWindow::Impl::StartSearchSortWorker()
         payload->tab_index = task->tab_index;
         payload->sort_revision = task->sort_revision;
         payload->rows = std::move(task->rows);
-        win32ui::PostPayload(task->hwnd, frame::message_id::kSearchSortReady, static_cast<WPARAM>(task->generation), payload);
+        while (!win32ui::PostPayload(task->hwnd, frame::message_id::kSearchSortReady, static_cast<WPARAM>(task->generation), payload) && !stopping.load())
+        {
+            Sleep(50);
+        }
     });
 }
 

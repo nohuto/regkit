@@ -136,7 +136,7 @@ bool ExportRegFileSelection(HWND owner, const std::wstring& base_key_path, REGSA
     std::wstring path;
     if (!ui::ReportUnlessCancelled(
             owner,
-            win32::ChooseFileToSave(owner, regfile::kConvertFilter, ExportFileName(first_name, L".reg").c_str(), &path, open_after, true)
+            win32::ChooseFileToSave(owner, regfile::kConvertFilter, ExportFileName(first_name, L".reg"), &path, open_after, true)
         ))
     {
         return false;

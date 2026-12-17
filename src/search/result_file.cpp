@@ -77,7 +77,7 @@ bool ParseResults(const std::wstring& content, std::vector<Result>* out, std::ws
         {
             continue;
         }
-        auto fields = record_fields::DecodeRecord(line);
+        auto fields = record_fields::DecodeRecord(line, 12);
         Result record;
         if (fields.size() != 12 || !ParseVersionedRecord(std::move(fields), &record))
         {

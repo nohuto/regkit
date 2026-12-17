@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 17:45+0100\n"
-"PO-Revision-Date: 2026-12-17 17:50+0100\n"
+"POT-Creation-Date: 2026-12-17 18:48+0100\n"
+"PO-Revision-Date: 2026-12-17 19:00+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: fr\n"
@@ -1536,6 +1536,10 @@ msgstr "Fermer les handles"
 #: frame/window/lifetime.cpp
 msgid "Close"
 msgstr "Fermer"
+
+#: frame/tools/key_handles_window.cpp
+msgid "Some handles might not have been closed."
+msgstr "Certains handles n'ont peut-être pas été fermés."
 
 #: frame/tools/key_handles_window.cpp
 msgid "Not all handles were closed."
@@ -3388,6 +3392,14 @@ msgid "No access"
 msgstr "Aucun accès"
 
 #: registry/key_access.cpp
+msgid "subkeys only"
+msgstr "sous-clés uniquement"
+
+#: registry/key_access.cpp
+msgid "values only"
+msgstr "valeurs uniquement"
+
+#: registry/key_access.cpp
 msgid "can change permissions"
 msgstr "peut modifier les autorisations"
 
@@ -4088,16 +4100,16 @@ msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr "Le fichier de préréglages de thème contient une entrée que RegKit ne peut pas analyser."
 
 #: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr "Échec de l'écriture du fichier de préréglages de thème."
-
-#: ui/presets.cpp
 msgid "No theme presets were found in the file."
 msgstr "Aucun préréglage de thème trouvé dans le fichier."
 
 #: ui/presets.cpp
 msgid "Failed to open the theme preset file."
 msgstr "Échec de l'ouverture du fichier de préréglages de thème."
+
+#: ui/presets.cpp
+msgid "Failed to write the theme preset file."
+msgstr "Échec de l'écriture du fichier de préréglages de thème."
 
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
@@ -4963,9 +4975,6 @@ msgstr "Limiter les résultats à"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Parcourir les clés"
-
-#~ msgid "Revert Key Creation"
-#~ msgstr "Annuler la création de la clé"
 
 #~ msgid "Comments"
 #~ msgstr "Commentaires"

@@ -20,7 +20,7 @@ using win32ui::OpenShellToken;
 using win32ui::PrivilegeScope;
 using win32ui::ShellUserMatchesProcess;
 
-// HKEY_CURRENT_USER follows the signed in user while enabled
+// the current user root follows the signed in user while enabled
 std::wstring GetCurrentUserSidString();
 std::wstring GetClassesUserSidString();
 std::wstring GetShellUserSidString();

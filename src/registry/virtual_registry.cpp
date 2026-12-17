@@ -29,14 +29,14 @@ std::mutex g_roots_mutex;
 std::unordered_map<HKEY, RootEntry> g_roots;
 
 template <typename Key>
-Key* FindKey(Key* current, const std::wstring& subkey)
+Key* FindKey(Key* current, std::wstring_view subkey)
 {
     for (size_t start = 0; current && start < subkey.size(); ++start)
     {
         const size_t end = std::min(subkey.find(L'\\', start), subkey.size());
         if (end > start)
         {
-            const auto child = current->children.find(win32ui::ToLower(std::wstring_view(subkey).substr(start, end - start)));
+            const auto child = current->children.find(win32ui::ToLower(subkey.substr(start, end - start)));
             current = child == current->children.end() ? nullptr : child->second.get();
         }
         start = end;
@@ -146,58 +146,59 @@ std::vector<std::wstring> EnumSubKeyNames(const VirtualRegistryData& data, const
     return ChildNames(*key, sorted);
 }
 
-bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool ordered)
+bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch*, bool ordered)
 {
-    (void)scratch;
-    std::shared_lock<std::shared_mutex> lock(*data.mutex);
-    const VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
-    if (!key)
+    // callbacks run unlocked, a full search queue waits for the ui thread, which locks exclusively to edit
+    std::vector<std::pair<RegistryValue, DWORD>> values;
+    std::vector<std::wstring> children;
     {
-        return false;
-    }
-    if (out_info)
-    {
-        out_info->info.subkey_count = static_cast<DWORD>(key->children.size());
-        out_info->info.value_count = static_cast<DWORD>(key->values.size());
-        out_info->info.last_write = {};
-        out_info->info_valid = true;
-    }
-    if (include_values && value_callback)
-    {
-        std::vector<const RegistryValue*> values;
-        values.reserve(key->values.size());
-        for (const auto& value : key->values)
+        std::shared_lock<std::shared_mutex> lock(*data.mutex);
+        const VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
+        if (!key)
         {
-            values.push_back(&value.second);
+            return false;
         }
-        if (ordered)
+        if (out_info)
         {
-            std::sort(values.begin(), values.end(), [](const RegistryValue* left, const RegistryValue* right) {
-                return util::CompareInsensitive(left->name, right->name) < 0;
-            });
+            out_info->info.subkey_count = static_cast<DWORD>(key->children.size());
+            out_info->info.value_count = static_cast<DWORD>(key->values.size());
+            out_info->info.last_write = {};
+            out_info->info_valid = true;
         }
-        for (const RegistryValue* value : values)
+        if (include_values && value_callback)
         {
-            ValueInfo info;
-            info.name = value->name;
-            info.type = value->type;
-            info.data_size = static_cast<DWORD>(value->data.size());
-            const bool data_available = include_data && value->data.size() <= max_data_size;
-            const BYTE* buffer = data_available && !value->data.empty() ? value->data.data() : nullptr;
-            if (!value_callback(info, buffer, static_cast<DWORD>(value->data.size())))
+            values.reserve(key->values.size());
+            for (const auto& entry : key->values)
             {
-                return false;
+                const RegistryValue& value = entry.second;
+                const bool data_available = include_data && value.data.size() <= max_data_size;
+                values.push_back({{value.name, value.type, data_available ? value.data : std::vector<BYTE>()}, static_cast<DWORD>(value.data.size())});
             }
         }
-    }
-    if (include_subkeys && subkey_callback)
-    {
-        for (const auto& name : ChildNames(*key, ordered))
+        if (include_subkeys && subkey_callback)
         {
-            if (!subkey_callback(name))
-            {
-                return false;
-            }
+            children = ChildNames(*key, ordered);
+        }
+    }
+    if (ordered)
+    {
+        std::sort(values.begin(), values.end(), [](const auto& left, const auto& right) { return util::CompareInsensitive(left.first.name, right.first.name) < 0; });
+    }
+    for (const auto& [value, size] : values)
+    {
+        ValueInfo info;
+        info.name = value.name;
+        info.type = value.type;
+        if (!value_callback(info, value.data.empty() ? nullptr : value.data.data(), size))
+        {
+            return false;
+        }
+    }
+    for (const std::wstring& name : children)
+    {
+        if (!subkey_callback(name))
+        {
+            return false;
         }
     }
     return true;
@@ -275,7 +276,6 @@ bool RenameKey(VirtualRegistryData& data, const RegistryNode& node, const std::w
         return false;
     }
     std::wstring new_lower = util::ToLower(new_name);
-    parent->children.reserve(parent->children.size() + 1);
     auto source = parent->children.find(util::ToLower(old_name));
     if (source == parent->children.end() || !source->second || parent->children.find(new_lower) != parent->children.end())
     {
@@ -324,7 +324,6 @@ bool RenameValue(VirtualRegistryData& data, const RegistryNode& node, const std:
         return false;
     }
     std::wstring new_lower = util::ToLower(new_name);
-    key->values.reserve(key->values.size() + 1);
     auto source = key->values.find(util::ToLower(old_name));
     if (source == key->values.end() || key->values.find(new_lower) != key->values.end())
     {

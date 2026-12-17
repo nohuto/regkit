@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 17:45+0100\n"
-"PO-Revision-Date: 2026-12-17 17:50+0100\n"
+"POT-Creation-Date: 2026-12-17 18:48+0100\n"
+"PO-Revision-Date: 2026-12-17 19:00+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: es\n"
@@ -1536,6 +1536,10 @@ msgstr "Cerrar identificadores"
 #: frame/window/lifetime.cpp
 msgid "Close"
 msgstr "Cerrar"
+
+#: frame/tools/key_handles_window.cpp
+msgid "Some handles might not have been closed."
+msgstr "Es posible que algunos identificadores no se hayan cerrado."
 
 #: frame/tools/key_handles_window.cpp
 msgid "Not all handles were closed."
@@ -3388,6 +3392,14 @@ msgid "No access"
 msgstr "Sin acceso"
 
 #: registry/key_access.cpp
+msgid "subkeys only"
+msgstr "solo subclaves"
+
+#: registry/key_access.cpp
+msgid "values only"
+msgstr "solo valores"
+
+#: registry/key_access.cpp
 msgid "can change permissions"
 msgstr "puede cambiar los permisos"
 
@@ -4088,16 +4100,16 @@ msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr "El archivo de preajustes de tema contiene una entrada que RegKit no puede analizar."
 
 #: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr "No se pudo escribir el archivo de preajustes de tema."
-
-#: ui/presets.cpp
 msgid "No theme presets were found in the file."
 msgstr "No se encontraron preajustes de tema en el archivo."
 
 #: ui/presets.cpp
 msgid "Failed to open the theme preset file."
 msgstr "No se pudo abrir el archivo de preajustes de tema."
+
+#: ui/presets.cpp
+msgid "Failed to write the theme preset file."
+msgstr "No se pudo escribir el archivo de preajustes de tema."
 
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
@@ -4963,9 +4975,6 @@ msgstr "Limitar resultados a"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Examinar clave"
-
-#~ msgid "Revert Key Creation"
-#~ msgstr "Revertir creación de clave"
 
 #~ msgid "Comments"
 #~ msgstr "Comentarios"

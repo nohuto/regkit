@@ -522,7 +522,7 @@ void MainWindow::Impl::AppendRealRegistryRoot(std::vector<RegistryRootEntry>* ro
     }
     if (!registry_root_.get())
     {
-        registry_root_ = util::OpenNativeRegistryRoot();
+        registry_root_ = util::OpenNativeRegistryKey(L"\\REGISTRY", KEY_READ);
     }
     if (!registry_root_.get())
     {
@@ -960,7 +960,7 @@ bool MainWindow::Impl::SaveOfflineRegistry(RegistrySession& session, bool choose
 
     std::wstring path = session.offline_root_paths.empty() ? std::wstring() : session.offline_root_paths.front();
     if ((choose_path || path.empty()) &&
-        !ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, ui::kHiveFileFilter, path.empty() ? nullptr : path.c_str(), &path)))
+        !ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, ui::kHiveFileFilter, path, &path)))
     {
         return false;
     }

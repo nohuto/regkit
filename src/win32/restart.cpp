@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "win32/restart.h"
-#include "win32/process_rights.h"
-#include "win32/text_transform.h"
 
+#include "win32/process_rights.h"
 #include "win32/shell_paths.h"
+#include "win32/text_transform.h"
 
 #include <win32ui/system/process_launch.h>
 
@@ -58,7 +58,7 @@ RestartParent ThisProcess()
 
 }
 
-bool ArgTakesValue(const std::wstring& arg)
+bool ArgTakesValue(std::wstring_view arg)
 {
     for (const wchar_t* flag : {kRestartParentArg, kRestartParentTimeArg, kRestartDataDirArg, kRestartUserSidArg})
     {
@@ -70,7 +70,7 @@ bool ArgTakesValue(const std::wstring& arg)
     return false;
 }
 
-bool IsInternalRestartArg(const std::wstring& arg)
+bool IsInternalRestartArg(std::wstring_view arg)
 {
     for (const wchar_t* flag :
          {kRestartSystemArg, kRestartTiArg, kRestartUserArg, kRestartAdminArg, kRestartSessionArg})

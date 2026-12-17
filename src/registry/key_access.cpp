@@ -6,11 +6,11 @@
 #include "win32/process_rights.h"
 #include "win32/translation.h"
 
-#include <authz.h>
-#include <sddl.h>
-
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/process_token.h>
+
+#include <authz.h>
+#include <sddl.h>
 
 #include <initializer_list>
 
@@ -32,14 +32,23 @@ struct FreeContext
 };
 using Context = win32ui::UniqueNullable<AUTHZ_CLIENT_CONTEXT_HANDLE, FreeContext>;
 
+struct FreeResourceManager
+{
+    void operator()(AUTHZ_RESOURCE_MANAGER_HANDLE manager) const noexcept
+    {
+        AuthzFreeResourceManager(manager);
+    }
+};
+using ResourceManagerOwner = win32ui::UniqueNullable<AUTHZ_RESOURCE_MANAGER_HANDLE, FreeResourceManager>;
+
 AUTHZ_RESOURCE_MANAGER_HANDLE ResourceManager()
 {
-    static const AUTHZ_RESOURCE_MANAGER_HANDLE manager = [] {
-        AUTHZ_RESOURCE_MANAGER_HANDLE handle = nullptr;
-        AuthzInitializeResourceManager(AUTHZ_RM_FLAG_NO_AUDIT, nullptr, nullptr, nullptr, L"RegKit", &handle);
-        return handle;
+    static const ResourceManagerOwner manager = [] {
+        ResourceManagerOwner owner;
+        AuthzInitializeResourceManager(AUTHZ_RM_FLAG_NO_AUDIT, nullptr, nullptr, nullptr, L"RegKit", owner.put());
+        return owner;
     }();
-    return manager;
+    return manager.get();
 }
 
 std::optional<ACCESS_MASK> Check(AUTHZ_CLIENT_CONTEXT_HANDLE context, PSECURITY_DESCRIPTOR descriptor)
@@ -60,7 +69,6 @@ std::optional<ACCESS_MASK> Check(AUTHZ_CLIENT_CONTEXT_HANDLE context, PSECURITY_
     return error == ERROR_SUCCESS ? granted : 0;
 }
 
-// modeled run levels supply groups explicitly
 Context FromSid(PSID sid, std::initializer_list<const wchar_t*> groups)
 {
     const LUID none = {};
@@ -76,7 +84,7 @@ Context FromSid(PSID sid, std::initializer_list<const wchar_t*> groups)
         win32ui::UniqueLocal<PSID> group;
         if (ConvertStringSidToSidW(text, group.put()))
         {
-            // Windows 7 accepts only SE_GROUP_ENABLED and SE_GROUP_USE_FOR_DENY_ONLY here
+            // windows 7 accepts only SE_GROUP_ENABLED and SE_GROUP_USE_FOR_DENY_ONLY here
             sids.push_back({group.get(), SE_GROUP_ENABLED});
             owned.push_back(std::move(group));
         }
@@ -129,7 +137,7 @@ std::vector<RunLevel> ForRunLevels(PSECURITY_DESCRIPTOR descriptor)
 
 bool CanWrite(ACCESS_MASK granted) noexcept
 {
-    return (granted & (KEY_SET_VALUE | KEY_CREATE_SUB_KEY)) == (KEY_SET_VALUE | KEY_CREATE_SUB_KEY);
+    return (granted & (KEY_SET_VALUE | KEY_CREATE_SUB_KEY)) != 0;
 }
 
 std::wstring Describe(ACCESS_MASK granted)
@@ -141,6 +149,14 @@ std::wstring Describe(ACCESS_MASK granted)
     const bool read = (granted & KEY_QUERY_VALUE) != 0;
     std::wstring text = CanWrite(granted) ? (read ? util::Tr(L"Read and write") : util::Tr(L"Write")) : read ? util::Tr(L"Read")
                                                                                                              : util::Tr(L"No access");
+    if (CanWrite(granted) && !(granted & KEY_SET_VALUE))
+    {
+        text.append(L", ").append(util::Tr(L"subkeys only"));
+    }
+    if (CanWrite(granted) && !(granted & KEY_CREATE_SUB_KEY))
+    {
+        text.append(L", ").append(util::Tr(L"values only"));
+    }
     // owners can rewrite the DACL to gain access
     if (!CanWrite(granted) && (granted & (WRITE_DAC | WRITE_OWNER)))
     {

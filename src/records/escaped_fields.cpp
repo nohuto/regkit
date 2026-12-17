@@ -5,6 +5,9 @@
 
 #include <win32ui/system/strings.h>
 
+#include <algorithm>
+#include <optional>
+
 namespace regkit::record_fields
 {
 
@@ -137,44 +140,38 @@ void AppendRecord(std::wstring* output, std::span<const std::wstring> fields)
     AppendFields(output, fields);
 }
 
-std::vector<std::wstring> DecodeRecord(std::wstring_view line)
+std::vector<std::wstring> DecodeRecord(std::wstring_view line, size_t max_fields)
 {
     std::vector<std::wstring> fields;
     size_t start = 0;
-    for (;;)
+    // one field past the maximum is enough for the caller to reject the line
+    while (fields.size() <= max_fields)
     {
         const size_t separator = line.find(L'\t', start);
         std::wstring& field = fields.emplace_back();
         AppendUnescaped(&field, line.substr(start, separator == std::wstring_view::npos ? std::wstring_view::npos : separator - start));
         if (separator == std::wstring_view::npos)
         {
-            return fields;
+            break;
         }
         start = separator + 1;
     }
+    return fields;
 }
 
 bool ParseUnsigned(std::wstring_view text, uint64_t maximum, uint64_t* value)
 {
-    if (text.empty())
+    // the library parser also takes whitespace and other unicode digits
+    if (text.empty() || !std::ranges::all_of(text, [](wchar_t character) { return character >= L'0' && character <= L'9'; }))
     {
         return false;
     }
-    uint64_t result = 0;
-    for (const wchar_t character : text)
+    const std::optional<uint64_t> result = win32ui::ParseUnsigned(text);
+    if (!result || *result > maximum)
     {
-        if (character < L'0' || character > L'9')
-        {
-            return false;
-        }
-        const uint64_t digit = static_cast<uint64_t>(character - L'0');
-        if (digit > maximum || result > (maximum - digit) / 10)
-        {
-            return false;
-        }
-        result = result * 10 + digit;
+        return false;
     }
-    *value = result;
+    *value = *result;
     return true;
 }
 

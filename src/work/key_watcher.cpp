@@ -84,6 +84,10 @@ void KeyWatcher::Run()
     HWND window = nullptr;
     UINT message = 0;
     uint64_t generation = 0;
+    HKEY root = nullptr;
+    std::wstring subkey;
+    REGSAM view = 0;
+    bool on_target = false;
     bool armed = false;
     const HANDLE events[] = {stop_.get(), retarget_.get(), change.get(), rearm_.get()};
     constexpr DWORD kFilter = REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_ATTRIBUTES | REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_SECURITY;
@@ -92,9 +96,6 @@ void KeyWatcher::Run()
         const DWORD signaled = WaitForMultipleObjects(4, events, FALSE, INFINITE);
         if (signaled == WAIT_OBJECT_0 + 1)
         {
-            HKEY root = nullptr;
-            std::wstring subkey;
-            REGSAM view = 0;
             {
                 std::lock_guard lock(mutex_);
                 window = window_;
@@ -108,10 +109,6 @@ void KeyWatcher::Run()
             key.reset();
             armed = false;
             ResetEvent(change.get());
-            if (root)
-            {
-                util::OpenRegistryPath(root, subkey, KEY_NOTIFY | view, false, &key);
-            }
         }
         else if (signaled == WAIT_OBJECT_0 + 2)
         {
@@ -124,13 +121,28 @@ void KeyWatcher::Run()
         {
             break;
         }
-        if (key && !armed)
+        if (!root || armed)
         {
-            armed = RegNotifyChangeKeyValue(key.get(), FALSE, kFilter, change.get(), TRUE) == ERROR_SUCCESS;
-            if (!armed)
+            continue;
+        }
+        armed = key && on_target && RegNotifyChangeKeyValue(key.get(), FALSE, kFilter, change.get(), TRUE) == ERROR_SUCCESS;
+        // a deleted key cannot be rearmed, until its path exists again the nearest existing ancestor reports new subkeys
+        std::wstring path = subkey;
+        while (!armed)
+        {
+            on_target = path.size() == subkey.size();
+            armed = util::OpenRegistryPath(root, path, KEY_NOTIFY | view, false, &key) == ERROR_SUCCESS &&
+                    RegNotifyChangeKeyValue(key.get(), FALSE, on_target ? kFilter : REG_NOTIFY_CHANGE_NAME, change.get(), TRUE) == ERROR_SUCCESS;
+            if (path.empty())
             {
-                key.reset();
+                break;
             }
+            const size_t split = path.rfind(L'\\');
+            path.resize(split == std::wstring::npos ? 0 : split);
+        }
+        if (!armed)
+        {
+            key.reset();
         }
     }
 }

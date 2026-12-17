@@ -429,7 +429,8 @@ bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring
         auto fields = record_fields::DecodeRecord(line);
         if (fields.size() != 9)
         {
-            if (error)
+            // 8 fields is a cache without side presence, read as absent so the next compare rebuilds it
+            if (error && fields.size() != 8)
             {
                 *error = util::BadLineReason(line_number);
             }

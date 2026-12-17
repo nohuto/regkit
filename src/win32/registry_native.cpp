@@ -23,14 +23,6 @@ namespace regkit::util
 namespace
 {
 
-#ifndef NT_SUCCESS
-#define NT_SUCCESS(Status) (((NTSTATUS)(Status)) >= 0)
-#endif
-
-#ifndef OBJ_OPENLINK
-#define OBJ_OPENLINK 0x00000100L
-#endif
-
 using NtOpenKeyFn = NTSTATUS(NTAPI*)(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES);
 using NtOpenKeyExFn = NTSTATUS(NTAPI*)(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, ULONG);
 using NtCreateKeyFn = NTSTATUS(NTAPI*)(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, ULONG, PUNICODE_STRING, ULONG, PULONG);
@@ -88,16 +80,15 @@ LONG OpenNative(HKEY parent, const std::wstring& path, REGSAM access, bool open_
     {
         return ERROR_INVALID_PARAMETER;
     }
-    options |= open_link ? REG_OPTION_OPEN_LINK : 0;
+    // backup options need NtOpenKeyEx (Windows 7+), without it the backup retry keeps the access error
     if (options ? !open_key_ex : !open_key)
     {
-        return ERROR_CALL_NOT_IMPLEMENTED;
+        return options ? ERROR_ACCESS_DENIED : ERROR_CALL_NOT_IMPLEMENTED;
     }
     OBJECT_ATTRIBUTES attributes = {};
-    // use OBJ_OPENLINK to open the link key instead of following its target
+    // OBJ_OPENLINK opens the link itself on NtOpenKey too, which Vista needs
     InitializeObjectAttributes(&attributes, &name, OBJ_CASE_INSENSITIVE | (open_link ? OBJ_OPENLINK : 0ul), parent ? RootHandle(parent) : nullptr, nullptr);
     HANDLE handle = nullptr;
-    // remove Win32 registry view flags before the native call
     const NTSTATUS status = options ? open_key_ex(&handle, access & ~kViewFlags, &attributes, options) : open_key(&handle, access & ~kViewFlags, &attributes);
     if (NT_SUCCESS(status))
     {
@@ -107,17 +98,17 @@ LONG OpenNative(HKEY parent, const std::wstring& path, REGSAM access, bool open_
 }
 
 template <size_t N>
-bool QueryKeyWords(HKEY key, ULONG info_class, ULONG (&words)[N])
+LONG QueryKeyWords(HKEY key, ULONG info_class, ULONG (&words)[N])
 {
     static const auto query = win32ui::ImportProc<NtQueryKeyFn>(L"ntdll.dll", "NtQueryKey");
     ULONG length = 0;
-    return query && NT_SUCCESS(query(RootHandle(key), info_class, words, sizeof(words), &length));
+    return query ? win32ui::Win32FromNtStatus(query(RootHandle(key), info_class, words, sizeof(words), &length)) : ERROR_CALL_NOT_IMPLEMENTED;
 }
 
 std::optional<ULONG> KeyWord(HKEY key, ULONG info_class)
 {
     ULONG word[1] = {};
-    return QueryKeyWords(key, info_class, word) ? std::optional<ULONG>(word[0]) : std::nullopt;
+    return QueryKeyWords(key, info_class, word) == ERROR_SUCCESS ? std::optional<ULONG>(word[0]) : std::nullopt;
 }
 
 }
@@ -135,11 +126,6 @@ win32ui::UniqueHKey OpenNativeRegistryKey(const std::wstring& path, REGSAM acces
         *error = result;
     }
     return key;
-}
-
-win32ui::UniqueHKey OpenNativeRegistryRoot()
-{
-    return OpenNativeRegistryKey(L"\\REGISTRY", KEY_READ);
 }
 
 LONG OpenRegistryPath(HKEY root, const std::wstring& subkey, REGSAM access, bool open_link, win32ui::UniqueHKey* key)
@@ -180,14 +166,17 @@ LONG OpenRegistryPath(HKEY root, const std::wstring& subkey, REGSAM access, bool
     const bool predefined = (value & ~static_cast<ULONG_PTR>(0xFF)) == reinterpret_cast<ULONG_PTR>(HKEY_CLASSES_ROOT);
     if (result == ERROR_ACCESS_DENIED && g_backup_restore && !merged && !subkey.empty() && (predefined || !(value & 3)))
     {
+        // native names are the 64-bit view, so a 32-bit view opens the parent through Win32 first
+        const size_t split = predefined && (access & KEY_WOW64_32KEY) ? subkey.rfind(L'\\', null_char) : std::wstring::npos;
         win32ui::UniqueHKey base;
         if (predefined)
         {
-            result = RegOpenKeyExW(root, nullptr, 0, KEY_QUERY_VALUE | (access & kViewFlags), base.put());
+            const std::wstring prefix = split == std::wstring::npos ? std::wstring() : subkey.substr(0, split);
+            result = RegOpenKeyExW(root, prefix.c_str(), 0, MAXIMUM_ALLOWED | (access & kViewFlags), base.put());
         }
         if (result == ERROR_SUCCESS || !predefined)
         {
-            result = OpenNative(predefined ? base.get() : root, subkey, access, open_link, key, REG_OPTION_BACKUP_RESTORE);
+            result = OpenNative(predefined ? base.get() : root, split == std::wstring::npos ? subkey : subkey.substr(split + 1), access, open_link, key, REG_OPTION_BACKUP_RESTORE);
         }
     }
     return result;
@@ -211,7 +200,6 @@ LONG CreateRegistryKey(HKEY parent, const std::wstring& name, REGSAM access, DWO
         }
         return result;
     }
-    // use NtCreateKey to keep the full name when it contains embedded nulls
     static const auto create_key = win32ui::ImportProc<NtCreateKeyFn>(L"ntdll.dll", "NtCreateKey");
     UNICODE_STRING counted = {};
     UNICODE_STRING counted_class = {};
@@ -235,12 +223,12 @@ LONG CreateRegistryKey(HKEY parent, const std::wstring& name, REGSAM access, DWO
     return win32ui::Win32FromNtStatus(status);
 }
 
-LONG RenameRegistryKey(HKEY parent, const std::wstring& old_name, const std::wstring& new_name)
+LONG RenameRegistryKey(HKEY parent, const std::wstring& old_name, const std::wstring& new_name, REGSAM view)
 {
-    // NtRenameKey renames the link itself, RegRenameKey follows it and cuts names at NULs
+    // native rename keeps the link itself, RegRenameKey follows it and cuts names at NULs
     static const auto rename_key = win32ui::ImportProc<NtRenameKeyFn>(L"ntdll.dll", "NtRenameKey");
     win32ui::UniqueHKey key;
-    LONG result = OpenRegistryPath(parent, old_name, KEY_WRITE, true, &key);
+    LONG result = OpenRegistryPath(parent, old_name, KEY_WRITE | view, true, &key);
     if (result == ERROR_SUCCESS && !RootHandle(key.get()))
     {
         return new_name.find(L'\0') == std::wstring::npos ? RegRenameKey(key.get(), nullptr, new_name.c_str()) : ERROR_INVALID_PARAMETER;
@@ -268,7 +256,7 @@ LONG RestoreKeyFromFile(HKEY key, HANDLE file, DWORD flags)
     return restore_key && handle ? win32ui::Win32FromNtStatus(restore_key(handle, file, flags)) : ERROR_INVALID_HANDLE;
 }
 
-LONG DeleteRegistryTree(HKEY key)
+LONG DeleteRegistryTree(HKEY key, REGSAM view)
 {
     static const auto delete_key = win32ui::ImportProc<NtDeleteKeyFn>(L"ntdll.dll", "NtDeleteKey");
     if (!key || !delete_key)
@@ -288,11 +276,11 @@ LONG DeleteRegistryTree(HKEY key)
         win32ui::UniqueHKey child;
         // open link keys directly so deletion never goes into their targets
         LONG removed = result == ERROR_SUCCESS
-                           ? OpenRegistryPath(key, std::wstring(name, length), DELETE | KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE, true, &child)
+                           ? OpenRegistryPath(key, std::wstring(name, length), DELETE | KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE | view, true, &child)
                            : result;
         if (removed == ERROR_SUCCESS)
         {
-            removed = DeleteRegistryTree(child.get());
+            removed = DeleteRegistryTree(child.get(), view);
         }
         if (removed != ERROR_SUCCESS)
         {
@@ -300,7 +288,7 @@ LONG DeleteRegistryTree(HKEY key)
         }
     }
     // empty subkeys delete the key behind a remote handle
-    return RootHandle(key) ? win32ui::Win32FromNtStatus(delete_key(RootHandle(key))) : RegDeleteKeyExW(key, L"", 0, 0);
+    return RootHandle(key) ? win32ui::Win32FromNtStatus(delete_key(RootHandle(key))) : RegDeleteKeyExW(key, L"", view, 0);
 }
 
 bool DeleteNativeRegistryKey(HKEY key)
@@ -312,7 +300,7 @@ bool DeleteNativeRegistryKey(HKEY key)
 std::optional<ULONG> QueryKeyFlags(HKEY key)
 {
     ULONG flags[3] = {};
-    return QueryKeyWords(key, kKeyFlagsInformation, flags) ? std::optional<ULONG>(flags[1]) : std::nullopt;
+    return QueryKeyWords(key, kKeyFlagsInformation, flags) == ERROR_SUCCESS ? std::optional<ULONG>(flags[1]) : std::nullopt;
 }
 
 std::wstring QueryKeyName(HKEY key)
@@ -341,7 +329,7 @@ NativeKeyInfo QueryNativeKeyInfo(HKEY key)
     NativeKeyInfo info;
     info.native_name = QueryKeyName(key);
     ULONG flags[3] = {};
-    if (QueryKeyWords(key, kKeyFlagsInformation, flags))
+    if (QueryKeyWords(key, kKeyFlagsInformation, flags) == ERROR_SUCCESS)
     {
         info.key_flags = flags[1];
         info.control_flags = flags[2];
@@ -360,6 +348,14 @@ LONG SetKeyLastWriteTime(HKEY key, const FILETIME& time)
     return set_information ? win32ui::Win32FromNtStatus(set_information(RootHandle(key), kKeyWriteTimeInformation, &value, sizeof(value))) : ERROR_CALL_NOT_IMPLEMENTED;
 }
 
+LONG QueryKeyControlFlags(HKEY key, ULONG* flags)
+{
+    ULONG words[3] = {};
+    const LONG status = QueryKeyWords(key, kKeyFlagsInformation, words);
+    *flags = words[2];
+    return status;
+}
+
 LONG SetKeyControlFlags(HKEY key, ULONG flags)
 {
     static const auto set_information = win32ui::ImportProc<NtSetInformationKeyFn>(L"ntdll.dll", "NtSetInformationKey");
@@ -368,7 +364,6 @@ LONG SetKeyControlFlags(HKEY key, ULONG flags)
 
 LONG QueryValueCounted(HKEY key, const std::wstring& name, DWORD* type, BYTE* data, DWORD* size)
 {
-    // RegQueryValueExW behavior for names requiring counted strings
     static const auto query_value = win32ui::ImportProc<NtQueryValueKeyFn>(L"ntdll.dll", "NtQueryValueKey");
     UNICODE_STRING counted = {};
     if (!query_value || !CountedName(name, &counted) || !size || (data ? *size : 0) > MAXDWORD - kPartialHeader)

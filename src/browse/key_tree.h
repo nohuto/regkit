@@ -8,7 +8,6 @@
 #include <win32ui/tree_view/tree_view.h>
 
 #include <windows.h>
-
 #include <commctrl.h>
 
 #include <functional>
@@ -19,6 +18,9 @@
 
 namespace regkit
 {
+
+inline constexpr wchar_t kRootKeysGroupLabel[] = L"Root Keys";
+inline constexpr wchar_t kRealGroupLabel[] = L"REGISTRY";
 
 class RegistryTree
 {
@@ -31,7 +33,7 @@ class RegistryTree
         std::function<void(const RegistryNode&, const std::unordered_set<std::wstring>&, std::vector<std::wstring>*)>
             provider
     );
-    void SetRootLabel(const std::wstring& label, int icon = 0);
+    void SetRootLabel(std::wstring_view label, int icon = 0);
     void SetRegEditLayout(bool enabled);
     void SuspendRedraw();
     void ResumeRedraw();
@@ -56,11 +58,11 @@ class RegistryTree
     }
     uint64_t synced_revision = 0;
     RegistryNode* NodeFromItem(HTREEITEM item) const;
-    HTREEITEM InsertChild(HTREEITEM parent, const std::wstring& name);
+    HTREEITEM InsertChild(HTREEITEM parent, std::wstring_view name);
     void Resync(HTREEITEM item, bool load = true);
     void OnItemExpanding(const NMTREEVIEWW* info);
     void OnGetDispInfo(NMTVDISPINFOW* info);
-    RegistryNode* OnSelectionChanged(const NMTREEVIEWW* info);
+    RegistryNode* OnSelectionChanged(const NMTREEVIEWW* info) const;
     bool IsGroupItem(HTREEITEM item) const noexcept
     {
         return item && (item == standard_group_item_ || item == real_group_item_);
@@ -74,6 +76,7 @@ class RegistryTree
   private:
     void LoadChildren(HTREEITEM item);
     RegistryNode* StoreNode(std::unique_ptr<RegistryNode> node);
+    HTREEITEM InsertNode(HTREEITEM parent, HTREEITEM after, const std::wstring& label, std::unique_ptr<RegistryNode> node);
     bool AddChildren(HTREEITEM parent, RegistryNode* node);
     bool HasChildren(const RegistryNode& node);
     void CollectSubtree(HTREEITEM item, std::vector<RegistryNode*>* nodes);

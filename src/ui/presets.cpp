@@ -12,12 +12,6 @@ namespace regkit
 namespace
 {
 
-std::wstring PresetsPath()
-{
-    const std::wstring folder = util::GetAppDataFolder();
-    return folder.empty() ? std::wstring() : util::JoinPath(folder, L"theme_presets.rktheme");
-}
-
 std::wstring ProblemText(const win32ui::ThemePresetResult& result)
 {
     const std::wstring text = win32ui::ThemePresetErrorText(result);
@@ -25,30 +19,17 @@ std::wstring ProblemText(const win32ui::ThemePresetResult& result)
     return parse ? util::TrDetail(L"The theme preset file contains an entry RegKit can't parse.", text) : text;
 }
 
-bool WritePresetFile(const std::wstring& path, const std::vector<ThemePreset>& presets, std::wstring* error)
-{
-    const win32ui::ThemePresetResult result = win32ui::WriteThemePresets(path, presets);
-    if (result.error == win32ui::ThemePresetError::kNone)
-    {
-        return true;
-    }
-    if (error)
-    {
-        *error = util::TrDetail(L"Failed to write the theme preset file.", win32ui::ThemePresetErrorText(result));
-    }
-    return false;
-}
-
 }
 
 std::wstring ThemePresetStore::Path()
 {
-    return PresetsPath();
+    const std::wstring folder = util::GetAppDataFolder();
+    return folder.empty() ? std::wstring() : util::JoinPath(folder, L"theme_presets.rktheme");
 }
 
 win32ui::ThemePresetLoad ThemePresetStore::Load(std::vector<ThemePreset>* presets, std::wstring* active_name, std::wstring* error)
 {
-    const win32ui::ThemePresetLoad load = win32ui::LoadThemePresetFile(PresetsPath(), presets, active_name);
+    const win32ui::ThemePresetLoad load = win32ui::LoadThemePresetFile(Path(), presets, active_name);
     if (error)
     {
         *error = load.result.error == win32ui::ThemePresetError::kNone ? std::wstring() : ProblemText(load.result);
@@ -58,7 +39,7 @@ win32ui::ThemePresetLoad ThemePresetStore::Load(std::vector<ThemePreset>* preset
 
 bool ThemePresetStore::Save(const std::vector<ThemePreset>& presets, std::wstring* error)
 {
-    return WritePresetFile(PresetsPath(), presets, error);
+    return ExportToFile(Path(), presets, error);
 }
 
 bool ThemePresetStore::ImportFromFile(const std::wstring& path, std::vector<ThemePreset>* presets, std::wstring* error)
@@ -90,7 +71,16 @@ bool ThemePresetStore::ImportFromFile(const std::wstring& path, std::vector<Them
 
 bool ThemePresetStore::ExportToFile(const std::wstring& path, const std::vector<ThemePreset>& presets, std::wstring* error)
 {
-    return WritePresetFile(path, presets, error);
+    const win32ui::ThemePresetResult result = win32ui::WriteThemePresets(path, presets);
+    if (result.error == win32ui::ThemePresetError::kNone)
+    {
+        return true;
+    }
+    if (error)
+    {
+        *error = util::TrDetail(L"Failed to write the theme preset file.", win32ui::ThemePresetErrorText(result));
+    }
+    return false;
 }
 
 }

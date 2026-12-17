@@ -34,7 +34,7 @@ class LiveKey : public RegistryKeyHandle
   private:
     LONG error_ = ERROR_INVALID_HANDLE;
 };
-LiveKey OpenChild(const RegistryNode& node, REGSAM parent_access, REGSAM child_access, bool open_link, std::wstring* name = nullptr)
+LiveKey OpenChild(const RegistryNode& node, REGSAM parent_access, REGSAM child_access, bool open_link)
 {
     RegistryNode parent_node;
     std::wstring leaf;
@@ -47,10 +47,6 @@ LiveKey OpenChild(const RegistryNode& node, REGSAM parent_access, REGSAM child_a
             util::OpenRegistryPath(parent.get(), leaf, child_access | ViewOf(node), open_link, &child);
         }
     }
-    if (name)
-    {
-        *name = std::move(leaf);
-    }
     return LiveKey(std::move(child));
 }
 
@@ -59,12 +55,11 @@ bool KernelHandle(const RegistryNode& node)
     return util::IsLocalRoot(node.root) || util::EqualsInsensitive(node.root_name, L"REGISTRY");
 }
 
-// opens the key itself, not a link target
 LiveKey OpenInspected(const RegistryNode& node, const std::wstring& native, LONG* error)
 {
     if (node.view || (native.empty() && node.root == HKEY_CLASSES_ROOT && !node.subkey.empty()))
     {
-        // HKCR has no native path and 32 bit views redirect, use Win32 opens
+        // the merged classes root has no native path and 32 bit views redirect, so Win32 opens
         win32ui::UniqueHKey handle;
         *error = util::OpenRegistryPath(node.root, node.subkey, KEY_QUERY_VALUE | ViewOf(node), true, &handle);
         return LiveKey(std::move(handle));
@@ -130,14 +125,12 @@ KeyInspection InspectKey(const RegistryNode& node, bool want_info, bool want_sou
     // HARDWARE never redirects, native paths also identify volatile hives for 32 bit nodes
     const std::wstring native = registry_path::BuildNative(node);
     const LiveKey key = OpenInspected(node, native, &error);
-    // merged keys report their backing hive
     if (want_source && key && node.root == HKEY_CLASSES_ROOT)
     {
         result.class_source = registry_path::ClassesSource(util::QueryKeyName(key.get()));
     }
     result.denied = error == ERROR_ACCESS_DENIED;
     std::wstring target;
-    // flags avoid reading link values for ordinary keys
     const std::optional<ULONG> flags = key ? util::QueryKeyFlags(key.get()) : std::nullopt;
     result.link = key && (!flags || (*flags & util::kKeyFlagLink)) && ReadLinkTarget(key, &target) && !target.empty();
     result.is_volatile = (flags.value_or(0) & util::kKeyFlagVolatile) || registry_path::InVolatileHive(native);
@@ -197,11 +190,11 @@ bool CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCrea
     win32ui::UniqueHKey created;
     DWORD disposition = 0;
     DWORD flags = options.is_volatile ? REG_OPTION_VOLATILE : REG_OPTION_NON_VOLATILE;
-    LONG result = util::CreateRegistryKey(parent.get(), name, KEY_READ | KEY_WRITE, flags, &created, &disposition, options.class_name);
+    LONG result = util::CreateRegistryKey(parent.get(), name, KEY_READ | KEY_WRITE | ViewOf(node), flags, &created, &disposition, options.class_name);
     if (result == ERROR_CHILD_MUST_BE_VOLATILE)
     {
         flags = REG_OPTION_VOLATILE;
-        result = util::CreateRegistryKey(parent.get(), name, KEY_READ | KEY_WRITE, flags, &created, &disposition, options.class_name);
+        result = util::CreateRegistryKey(parent.get(), name, KEY_READ | KEY_WRITE | ViewOf(node), flags, &created, &disposition, options.class_name);
     }
     if (created_volatile)
     {
@@ -219,10 +212,10 @@ bool CreateRegistryLink(const RegistryNode& node, const std::wstring& name, cons
     if (parent)
     {
         const DWORD flags = (options.is_volatile ? REG_OPTION_VOLATILE : REG_OPTION_NON_VOLATILE) | REG_OPTION_CREATE_LINK;
-        result = util::CreateRegistryKey(parent.get(), name, KEY_SET_VALUE | KEY_CREATE_LINK | DELETE, flags, &created, &disposition, options.class_name);
+        result = util::CreateRegistryKey(parent.get(), name, KEY_SET_VALUE | KEY_CREATE_LINK | DELETE | ViewOf(node), flags, &created, &disposition, options.class_name);
         if (result == ERROR_CHILD_MUST_BE_VOLATILE)
         {
-            result = util::CreateRegistryKey(parent.get(), name, KEY_SET_VALUE | KEY_CREATE_LINK | DELETE, flags | REG_OPTION_VOLATILE, &created, &disposition, options.class_name);
+            result = util::CreateRegistryKey(parent.get(), name, KEY_SET_VALUE | KEY_CREATE_LINK | DELETE | ViewOf(node), flags | REG_OPTION_VOLATILE, &created, &disposition, options.class_name);
         }
         if (result == ERROR_SUCCESS && disposition != REG_CREATED_NEW_KEY)
         {
@@ -283,19 +276,18 @@ bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, cons
         parts = requested;
         key = OpenSecurity(node, WRITE_DAC | WRITE_OWNER, &parts);
     }
-    const bool written = key && (descriptor.empty() || WriteSecurity(key, parts, descriptor));
-    if (written && last_write && KernelHandle(node))
+    if (!key || (!descriptor.empty() && !WriteSecurity(key, parts, descriptor)))
     {
-        util::SetKeyLastWriteTime(key.get(), *last_write);
+        return false;
     }
-    return written;
+    return !last_write || !KernelHandle(node) || util::SetKeyLastWriteTime(key.get(), *last_write) == ERROR_SUCCESS;
 }
 
 bool DeleteKey(const RegistryNode& node)
 {
     const LiveKey target =
         OpenChild(node, KEY_ENUMERATE_SUB_KEYS, DELETE | KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE, true);
-    return target && util::DeleteRegistryTree(target.get()) == ERROR_SUCCESS;
+    return target && util::DeleteRegistryTree(target.get(), ViewOf(node)) == ERROR_SUCCESS;
 }
 
 bool RenameKey(const RegistryNode& node, const std::wstring& new_name)
@@ -307,7 +299,7 @@ bool RenameKey(const RegistryNode& node, const std::wstring& new_name)
         return false;
     }
     LiveKey parent(parent_node, KEY_WRITE);
-    return parent && util::RenameRegistryKey(parent.get(), old_name, new_name) == ERROR_SUCCESS;
+    return parent && util::RenameRegistryKey(parent.get(), old_name, new_name, ViewOf(node)) == ERROR_SUCCESS;
 }
 
 bool DeleteValue(const RegistryNode& node, const std::wstring& value_name)

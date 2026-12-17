@@ -166,7 +166,7 @@ HistoryDocument ParseHistory(const std::wstring& content, std::wstring* error)
         {
             continue;
         }
-        auto fields = record_fields::DecodeRecord(line);
+        auto fields = record_fields::DecodeRecord(line, 15);
         HistoryEntry entry;
         if (fields.size() != 15 || !record_fields::ParseUnsigned(fields[0], UINT64_MAX, &entry.timestamp))
         {
