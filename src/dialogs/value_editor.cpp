@@ -77,7 +77,17 @@ struct ExtendedValueDialogState
     int initial_number_base = 16;
 };
 
-std::wstring RegDataToString(const std::vector<BYTE>& data);
+// link targets are stored without a terminator
+std::vector<BYTE> TextData(DWORD type, std::wstring_view text)
+{
+    std::vector<BYTE> data = value_format::StringData(text);
+    if (type == REG_LINK)
+    {
+        data.resize(text.size() * sizeof(wchar_t));
+    }
+    return data;
+}
+
 int TraceEditorId(DWORD type);
 
 void ConfigureReadOnlyNameField(HWND dlg, const std::wstring& name)
@@ -431,8 +441,10 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD to, std::
     {
         return false;
     }
-    const DWORD src = value_format::NormalizeType(from);
-    const DWORD dst = value_format::NormalizeType(to);
+    // type codes with flag bits convert as raw bytes
+    const auto exact = [](DWORD type) { return value_format::NormalizeType(type) == type ? type : REG_BINARY; };
+    const DWORD src = exact(from);
+    const DWORD dst = exact(to);
     auto is_text = [](DWORD type) { return type == REG_SZ || type == REG_EXPAND_SZ || type == REG_LINK; };
     auto is_number = [](DWORD type) { return type == REG_DWORD || type == REG_DWORD_BIG_ENDIAN || type == REG_QWORD; };
     auto is_raw = [](DWORD type) { return type == REG_BINARY || type == REG_NONE; };
@@ -444,12 +456,12 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD to, std::
 
     if (is_text(src) && is_text(dst))
     {
-        *out = data;
+        *out = src == REG_LINK || dst == REG_LINK ? TextData(dst, value_format::StringText(data)) : data;
         return true;
     }
     if (is_text(src) && dst == REG_MULTI_SZ)
     {
-        *out = value_format::MultiStringData(RegDataToString(data));
+        *out = value_format::MultiStringData(value_format::StringText(data));
         return true;
     }
     if (src == REG_MULTI_SZ && is_text(dst))
@@ -460,7 +472,7 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD to, std::
         {
             return false;
         }
-        *out = value_format::StringData(items.front());
+        *out = TextData(dst, items.front());
         return true;
     }
     if (is_number(src) && is_number(dst))
@@ -521,7 +533,7 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD to, std::
         {
             return false;
         }
-        *out = data;
+        *out = dst == REG_LINK ? TextData(dst, text) : data;
         return true;
     }
     return false;
@@ -539,10 +551,10 @@ void PopulateTraceValueEditors(HWND dlg, TraceValueDialogState* state)
     {
     case REG_SZ:
     case REG_LINK:
-        SetDlgItemTextW(dlg, IDC_REG_SZ_EDIT, filled ? RegDataToString(data).c_str() : L"");
+        SetDlgItemTextW(dlg, IDC_REG_SZ_EDIT, filled ? value_format::StringText(data).c_str() : L"");
         break;
     case REG_EXPAND_SZ:
-        SetDlgItemTextW(dlg, IDC_REG_EXPAND_EDIT, filled ? RegDataToString(data).c_str() : L"");
+        SetDlgItemTextW(dlg, IDC_REG_EXPAND_EDIT, filled ? value_format::StringText(data).c_str() : L"");
         break;
     case REG_MULTI_SZ:
         SetDlgItemTextW(dlg, IDC_REG_MULTI_EDIT, filled ? value_format::MultiStringText(data).c_str() : L"");
@@ -627,23 +639,10 @@ bool SerializeTraceEditor(HWND dlg, TraceValueDialogState* state, DWORD type, st
     switch (type)
     {
     case REG_SZ:
-        {
-            std::wstring text = util::DialogItemText(dlg, IDC_REG_SZ_EDIT);
-            data = value_format::StringData(text);
-            break;
-        }
     case REG_EXPAND_SZ:
-        {
-            std::wstring text = util::DialogItemText(dlg, IDC_REG_EXPAND_EDIT);
-            data = value_format::StringData(text);
-            break;
-        }
     case REG_LINK:
-        {
-            std::wstring text = util::DialogItemText(dlg, IDC_REG_SZ_EDIT);
-            data = value_format::StringData(text);
-            break;
-        }
+        data = TextData(type, util::DialogItemText(dlg, TraceEditorId(type)));
+        break;
     case REG_MULTI_SZ:
         {
             std::wstring text = util::DialogItemText(dlg, IDC_REG_MULTI_EDIT);
@@ -1157,7 +1156,7 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
                     case REG_SZ:
                     case REG_EXPAND_SZ:
                     case REG_LINK:
-                        base_data = value_format::StringData(base_text);
+                        base_data = TextData(state->base_type, base_text);
                         break;
                     case REG_MULTI_SZ:
                         base_data = value_format::MultiStringData(base_text);
@@ -1218,22 +1217,6 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
         break;
     }
     return FALSE;
-}
-
-std::wstring RegDataToString(const std::vector<BYTE>& data)
-{
-    if (data.empty())
-    {
-        return L"";
-    }
-    size_t wchar_count = data.size() / sizeof(wchar_t);
-    std::wstring text(reinterpret_cast<const wchar_t*>(data.data()), wchar_count);
-    // hide registry string terminators from text control
-    while (!text.empty() && text.back() == L'\0')
-    {
-        text.pop_back();
-    }
-    return text;
 }
 
 }
@@ -1370,7 +1353,7 @@ bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, FlaggedVal
             break;
         }
     default:
-        state.initial_text = RegDataToString(state.initial_data);
+        state.initial_text = value_format::StringText(state.initial_data);
         break;
     }
 

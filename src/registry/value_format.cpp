@@ -85,23 +85,21 @@ std::wstring Data(DWORD type, const BYTE* data, DWORD size)
     {
         return {};
     }
-    switch (NormalizeType(type))
+    const DWORD base_type = NormalizeType(type);
+    if (!HasTypedForm(base_type, {data, size}))
+    {
+        return win32ui::HexBytes({data, size});
+    }
+    switch (base_type)
     {
     case REG_SZ:
     case REG_EXPAND_SZ:
     case REG_LINK:
-        {
-            std::wstring text(reinterpret_cast<const wchar_t*>(data), size / sizeof(wchar_t));
-            while (!text.empty() && text.back() == L'\0')
-            {
-                text.pop_back();
-            }
-            return text;
-        }
+        return StringText({data, size});
     case REG_MULTI_SZ:
         {
             std::wstring joined;
-            for (const std::wstring& item : MultiStringItems({data, size - size % sizeof(wchar_t)}))
+            for (const std::wstring& item : MultiStringItems({data, size}))
             {
                 if (!joined.empty())
                 {
@@ -113,33 +111,21 @@ std::wstring Data(DWORD type, const BYTE* data, DWORD size)
         }
     case REG_DWORD:
     case REG_DWORD_BIG_ENDIAN:
-        if (size >= sizeof(DWORD))
         {
-            DWORD value = 0;
-            std::memcpy(&value, data, sizeof(value));
-            if (NormalizeType(type) == REG_DWORD_BIG_ENDIAN)
-            {
-                value = _byteswap_ulong(value);
-            }
+            const DWORD value = static_cast<DWORD>(ReadUnsigned({data, size}, sizeof(DWORD), base_type == REG_DWORD_BIG_ENDIAN));
             wchar_t buffer[32] = {};
             swprintf_s(buffer, L"0x%08X (%u)", value, value);
             return buffer;
         }
-        break;
     case REG_QWORD:
-        if (size >= sizeof(unsigned long long))
         {
-            unsigned long long value = 0;
-            std::memcpy(&value, data, sizeof(value));
+            const unsigned long long value = ReadUnsigned({data, size}, sizeof(unsigned long long));
             wchar_t buffer[48] = {};
             swprintf_s(buffer, L"0x%016llX (%llu)", value, value);
             return buffer;
         }
-        break;
-    default:
-        break;
     }
-    return win32ui::HexBytes({data, size});
+    return {};
 }
 
 namespace
@@ -147,7 +133,7 @@ namespace
 
 bool IsTrustedResourcePath(const wchar_t* full)
 {
-    static const std::vector<std::wstring> roots = [] {
+    static const std::vector<std::wstring> kRoots = [] {
         std::vector<std::wstring> list;
         for (const KNOWNFOLDERID& folder : {FOLDERID_Windows, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86})
         {
@@ -162,22 +148,22 @@ bool IsTrustedResourcePath(const wchar_t* full)
         }
         return list;
     }();
-    return std::any_of(roots.begin(), roots.end(), [&](const std::wstring& root) {
+    return std::any_of(kRoots.begin(), kRoots.end(), [&](const std::wstring& root) {
         return util::StartsWithInsensitive(full, root) && full[root.size()] == L'\\';
     });
 }
 
-std::wstring TrustedIndirectString(const std::wstring& value)
+std::wstring TrustedIndirectString(std::wstring_view value)
 {
     const bool package = value.size() > 1 && value[1] == L'{';
     const size_t start = package ? 2 : 1;
     const size_t end = package ? value.find(L'?') : value.find_last_of(L',');
-    std::wstring source = win32ui::ExpandEnvironment(value.substr(start, end == std::wstring::npos ? std::wstring::npos : end - start).c_str());
+    std::wstring source = win32ui::ExpandEnvironment(std::wstring(value.substr(start, end - start)).c_str());
     if (package && (source.size() < 2 || source[1] != L':'))
     {
-        return value;
+        return std::wstring(value);
     }
-    // only module name = System32
+    // a bare module name loads from System32
     if (source.find_first_of(L"\\/:") == std::wstring::npos)
     {
         wchar_t system[MAX_PATH] = {};
@@ -198,7 +184,7 @@ std::wstring TrustedIndirectString(const std::wstring& value)
     {
         return {};
     }
-    return value.substr(0, start) + full + (end == std::wstring::npos ? std::wstring() : value.substr(end));
+    return std::wstring(value.substr(0, start)) + full + std::wstring(end == std::wstring_view::npos ? std::wstring_view() : value.substr(end));
 }
 
 }
@@ -280,6 +266,16 @@ std::vector<BYTE> StringData(std::wstring_view text)
     return data;
 }
 
+std::wstring StringText(std::span<const BYTE> data)
+{
+    std::wstring text(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
+    while (!text.empty() && text.back() == L'\0')
+    {
+        text.pop_back();
+    }
+    return text;
+}
+
 bool DecodeString(std::span<const BYTE> data, std::wstring* output)
 {
     if (!output || data.size() % sizeof(wchar_t) != 0)
@@ -356,6 +352,35 @@ std::vector<BYTE> MultiStringData(std::wstring_view lines)
         }
     }
     return MultiStringData(items);
+}
+
+bool HasTypedForm(DWORD type, std::span<const BYTE> data)
+{
+    std::wstring text;
+    switch (type)
+    {
+    case REG_SZ:
+    case REG_EXPAND_SZ:
+    case REG_LINK:
+        return DecodeString(data, &text);
+    case REG_MULTI_SZ:
+        {
+            // the item list stops at the first empty item, bytes after it would be lost
+            const auto body = [](std::span<const BYTE> bytes) {
+                const std::wstring_view units(reinterpret_cast<const wchar_t*>(bytes.data()), bytes.size() / sizeof(wchar_t));
+                return units.substr(0, units.find_last_not_of(L'\0') + 1);
+            };
+            const std::vector<BYTE> items = MultiStringData(MultiStringItems(data));
+            return data.size() % sizeof(wchar_t) == 0 && body(items) == body(data);
+        }
+    case REG_DWORD:
+    case REG_DWORD_BIG_ENDIAN:
+        return data.size() == sizeof(DWORD);
+    case REG_QWORD:
+        return data.size() == sizeof(unsigned long long);
+    default:
+        return false;
+    }
 }
 
 }

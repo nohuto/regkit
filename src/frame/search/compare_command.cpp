@@ -404,7 +404,7 @@ std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session,
     {
         return path;
     }
-    const std::wstring mount = session.offline_root_name + L"\\" + session.offline_mount;
+    const std::wstring mount = OfflineTreePrefix(session);
     for (const std::wstring& prefix : {mount, session.offline_mount, util::FileName(hive_path)})
     {
         if (prefix.empty())

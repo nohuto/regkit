@@ -540,13 +540,11 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
             }
             std::wstring old_text =
                 value_format::Data(entry.type, entry.data.data(), static_cast<DWORD>(entry.data.size()));
-            DWORD base_type = value_format::NormalizeType(entry.type);
-            bool supports_extended_dialog =
-                base_type == REG_SZ || base_type == REG_EXPAND_SZ || base_type == REG_MULTI_SZ || base_type == REG_DWORD ||
-                base_type == REG_DWORD_BIG_ENDIAN || base_type == REG_QWORD || base_type == REG_LINK;
+            // typed editors need the exact type code and data they can show completely, the rest is edited as bytes
+            const bool supports_extended_dialog = value_format::HasTypedForm(entry.type, entry.data);
             std::vector<BYTE> new_data;
-            const bool resource = command_id == cmd::kEditModify && resource_list::IsResourceType(base_type);
-            const bool edit_binary = command_id == cmd::kEditModifyBinary || base_type == REG_BINARY || base_type == REG_NONE || (resource && ShowResourceList(entry));
+            const bool resource = command_id == cmd::kEditModify && resource_list::IsResourceType(entry.type);
+            const bool edit_binary = command_id == cmd::kEditModifyBinary || entry.type == REG_BINARY || entry.type == REG_NONE || (resource && ShowResourceList(entry));
             if (resource && !edit_binary)
             {
                 return true;
@@ -557,7 +555,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
                 editors::BitsRequest request;
                 request.value_name = entry.name;
                 request.key_path = key_path;
-                request.base_type = base_type;
+                request.base_type = entry.type;
                 request.data = entry.data;
                 request.read_only = settings_.read_only;
                 if (!editors::EditValueBits(hwnd_, request, &new_data))
@@ -570,7 +568,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
                 editors::FlaggedValueRequest request;
                 request.value_name = entry.name;
                 request.key_path = key_path;
-                request.base_type = base_type;
+                request.base_type = entry.type;
                 request.data = entry.data;
                 request.read_only = settings_.read_only;
                 editors::FlaggedValueResult result;

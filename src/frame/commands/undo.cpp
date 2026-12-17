@@ -192,7 +192,7 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
             RefreshTreeSelection();
             if (!browse_.current_node() || !SameNode(*browse_.current_node(), operation.node))
             {
-                RefreshTreePath(registry_path::Build(operation.node));
+                RefreshTreeItem(FindTreeItem(registry_path::Build(operation.node)));
             }
         }
     }

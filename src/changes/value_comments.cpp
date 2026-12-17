@@ -3,6 +3,7 @@
 
 #include "changes/value_comments.h"
 
+#include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "win32/file_text.h"
 #include "win32/text_transform.h"
@@ -49,8 +50,7 @@ bool KeyMatches(const CommentRule& rule, const std::wstring& path)
     case CommentKeyScope::kExact:
         return util::EqualsInsensitive(path, rule.key_path);
     case CommentKeyScope::kRecursive:
-        return util::StartsWithInsensitive(path, rule.key_path) &&
-               (path.size() == rule.key_path.size() || path[rule.key_path.size()] == L'\\');
+        return registry_path::HasComponentPrefix(path, rule.key_path);
     default:
         return true;
     }

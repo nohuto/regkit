@@ -29,9 +29,7 @@ bool Cancelled(const std::atomic_bool* cancel)
 
 bool IsWithin(const std::wstring& path, const std::wstring& base, bool recursive)
 {
-    return util::EqualsInsensitive(path, base) ||
-           (recursive && path.size() > base.size() && path[base.size()] == L'\\' &&
-            util::StartsWithInsensitive(path, base));
+    return util::EqualsInsensitive(path, base) || (recursive && registry_path::HasComponentPrefix(path, base));
 }
 
 std::wstring Combine(const std::wstring& base, const std::wstring& relative)
@@ -426,7 +424,7 @@ bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring
         {
             continue;
         }
-        auto fields = record_fields::DecodeRecord(line);
+        auto fields = record_fields::DecodeRecord(line, 9);
         if (fields.size() != 9)
         {
             // 8 fields is a cache without side presence, read as absent so the next compare rebuilds it

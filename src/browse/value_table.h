@@ -62,7 +62,7 @@ class ValueList
     void AppendRow(ListRow row);
     void SetImageList(HIMAGELIST image_list);
     void Clear();
-    void SetFilter(const std::wstring& text);
+    void SetFilter(std::wstring_view text);
     void RebuildFilter();
     void InvalidateFilterCache();
     void RefreshFilter();
@@ -72,7 +72,6 @@ class ValueList
     const ListRow* RowAt(int index) const;
     ListRow* MutableRowAt(int index);
     std::vector<ListRow>& rows();
-    const std::vector<ListRow>& rows() const;
 
   private:
     HWND hwnd_ = nullptr;

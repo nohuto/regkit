@@ -19,12 +19,7 @@ void MainWindow::Impl::StartValueListWorker()
     {
         return;
     }
-    value_loader_.Start(L"ValueListThread", [this](std::unique_ptr<ValueListTask> task, const std::atomic_bool& stopping) {
-        if (!task || stopping.load() || task->generation != value_list_generation_.load())
-        {
-            return;
-        }
-
+    auto build = [this](ValueListTask* task, const std::atomic_bool& stopping) -> std::unique_ptr<ValueListPayload> {
         auto payload = std::make_unique<ValueListPayload>();
         payload->generation = task->generation;
         const std::wstring parent_native = ToLower(registry_path::BuildNative(task->snapshot));
@@ -351,6 +346,30 @@ void MainWindow::Impl::StartValueListWorker()
         // trace only simulated keys are expected to be absent
         payload->error = task->snapshot.simulated ? ERROR_SUCCESS : listed.error;
 
+        // the enumeration follows the link, its own target is read through the link itself
+        std::wstring link_target;
+        if (RegistryStore::QuerySymbolicLinkTarget(task->snapshot, &link_target))
+        {
+            ListRow row;
+            row.name = L"SymbolicLinkValue";
+            row.type = L"REG_LINK";
+            row.data = link_target;
+            row.data_ready = true;
+            row.image_index = UseBinaryValueIcon(REG_LINK) ? kBinaryIconIndex : kValueIconIndex;
+            row.kind = rowkind::kValue;
+            row.extra = row.name;
+            row.default_data = resolve_default_data(row.extra);
+            const DWORD link_bytes = static_cast<DWORD>(link_target.size() * sizeof(wchar_t));
+            row.size = std::to_wstring(link_bytes);
+            row.size_value = link_bytes;
+            row.value_data_size = link_bytes;
+            row.has_size = true;
+            row.value_type = REG_LINK;
+            row.read_on_boot = have_traces ? util::Tr(L"No") : L"";
+            row.simulated = true;
+            payload->rows.emplace_back(std::move(row));
+        }
+
         // a failed read does not establish that the default value is unset
         if (!has_default && payload->error == ERROR_SUCCESS)
         {
@@ -421,13 +440,28 @@ void MainWindow::Impl::StartValueListWorker()
         {
             SortValueRows(&payload->rows, task->sort_column, task->sort_ascending, task->sort_earlier);
         }
-        if (stopping.load() || task->generation != value_list_generation_.load())
+        return payload;
+    };
+    value_loader_.Start(L"ValueListThread", [this, build](std::unique_ptr<ValueListTask> task, const std::atomic_bool& stopping) {
+        if (!task || stopping.load() || task->generation != value_list_generation_.load())
         {
             return;
         }
+        std::unique_ptr<ValueListPayload> payload;
+        try
+        {
+            payload = build(task.get(), stopping);
+        }
+        catch (const std::bad_alloc&)
+        {
+            // the list would otherwise stay loading, the worker swallows the exception
+            payload = std::make_unique<ValueListPayload>();
+            payload->generation = task->generation;
+            payload->error = ERROR_NOT_ENOUGH_MEMORY;
+        }
         // a full message queue refuses the post, the list stays loading until this arrives or a newer load replaces it
-        while (!win32ui::PostPayload(task->hwnd, frame::message_id::kValueListReady, static_cast<WPARAM>(task->generation), payload) && !stopping.load() &&
-               task->generation == value_list_generation_.load())
+        while (!stopping.load() && task->generation == value_list_generation_.load() &&
+               !win32ui::PostPayload(task->hwnd, frame::message_id::kValueListReady, static_cast<WPARAM>(task->generation), payload))
         {
             Sleep(50);
         }
@@ -528,7 +562,7 @@ void MainWindow::Impl::StartSearchPreviewWorker()
     {
         return;
     }
-    search_preview_loader_.Start(L"SearchPreviewThread", [this](std::unique_ptr<SearchPreviewTask> task, const std::atomic_bool& stopping) {
+    search_preview_loader_.Start(L"SearchPreviewThread", [](std::unique_ptr<SearchPreviewTask> task, const std::atomic_bool& stopping) {
         if (!task)
         {
             return;
@@ -608,7 +642,6 @@ std::vector<std::vector<RegistryRootEntry>> MainWindow::Impl::SearchSourceRoots(
             roots[i] = LocalRoots(source.view);
             continue;
         }
-        // closed/disconnected sources have no roots, show no row data
         const int index = FindSourceTab(source);
         if (index < 0)
         {
@@ -686,7 +719,7 @@ void MainWindow::Impl::StartSearchSortWorker()
     {
         return;
     }
-    search_sort_loader_.Start(L"SearchSortThread", [this](std::unique_ptr<SearchSortTask> task, const std::atomic_bool& stopping) {
+    search_sort_loader_.Start(L"SearchSortThread", [](std::unique_ptr<SearchSortTask> task, const std::atomic_bool& stopping) {
         if (!task)
         {
             return;

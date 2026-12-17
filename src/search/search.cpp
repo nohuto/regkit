@@ -212,8 +212,7 @@ bool IsExcludedPath(const std::wstring& path, const std::vector<std::wstring>& e
     }
     for (const auto& exclude : excludes)
     {
-        if (!exclude.empty() && util::StartsWithInsensitive(path, exclude) &&
-            (path.size() == exclude.size() || path[exclude.size()] == L'\\'))
+        if (!exclude.empty() && registry_path::HasComponentPrefix(path, exclude))
         {
             return true;
         }

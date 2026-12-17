@@ -6,6 +6,7 @@
 #include <windows.h>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace regkit::value_decoder
@@ -68,6 +69,6 @@ std::vector<DecoderEntry> AvailableDecoders(const BYTE* data, size_t size);
 
 bool Transform(TransformId id, DWORD type, const std::vector<BYTE>& source, std::vector<BYTE>* out, std::wstring* error);
 Decoded Decode(DecoderId id, const BYTE* data, size_t size);
-DecoderId Suggest(const std::wstring& key_path, const std::wstring& value_name, size_t size);
+DecoderId Suggest(std::wstring_view key_path, std::wstring_view value_name, DWORD type, size_t size);
 
 }

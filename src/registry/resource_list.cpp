@@ -56,11 +56,6 @@ struct Reader
     }
 };
 
-std::wstring Number(unsigned long long value)
-{
-    return std::to_wstring(value);
-}
-
 std::wstring NameOrNumber(std::span<const std::pair<int, const wchar_t*>> names, int value)
 {
     for (const auto& [key, name] : names)
@@ -272,16 +267,16 @@ size_t DecodePartial(Reader& reader, size_t offset, size_t width, size_t descrip
             std::wstring flag_text = Flags(flags, kInterruptFlags);
             if (raw_message)
             {
-                flag_text.append(L", ").append(util::TrLabel(L"Messages", Number(reader.At<USHORT>(u + 2))));
+                flag_text.append(L", ").append(util::TrLabel(L"Messages", std::to_wstring(reader.At<USHORT>(u + 2))));
             }
-            out.Add(kind, {util::TrNoop(L"Vector"), util::TrNoop(L"Level"), util::TrNoop(L"Group"), util::TrNoop(L"Affinity"), util::TrNoop(L"Flags"), util::TrNoop(L"Share")}, {Number(reader.At<ULONG>(u + 4)), raw_message ? std::wstring() : Number(reader.At<USHORT>(u)), Number(reader.At<USHORT>(raw_message ? u : u + 2)), win32ui::FormatHex(reader.Affinity(u + 8, width), static_cast<int>(width * 2)), flag_text, Share(share)});
+            out.Add(kind, {util::TrNoop(L"Vector"), util::TrNoop(L"Level"), util::TrNoop(L"Group"), util::TrNoop(L"Affinity"), util::TrNoop(L"Flags"), util::TrNoop(L"Share")}, {std::to_wstring(reader.At<ULONG>(u + 4)), raw_message ? std::wstring() : std::to_wstring(reader.At<USHORT>(u)), std::to_wstring(reader.At<USHORT>(raw_message ? u : u + 2)), win32ui::FormatHex(reader.Affinity(u + 8, width), static_cast<int>(width * 2)), flag_text, Share(share)});
             break;
         }
     case kDma:
-        out.Add(kind, {util::TrNoop(L"Channel"), util::TrNoop(L"Port / request line"), util::TrNoop(L"Share"), util::TrNoop(L"Flags")}, {Number(reader.At<ULONG>(u)), Number(reader.At<ULONG>(u + 4)), Share(share), Flags(flags, kDmaFlags)});
+        out.Add(kind, {util::TrNoop(L"Channel"), util::TrNoop(L"Port / request line"), util::TrNoop(L"Share"), util::TrNoop(L"Flags")}, {std::to_wstring(reader.At<ULONG>(u)), std::to_wstring(reader.At<ULONG>(u + 4)), Share(share), Flags(flags, kDmaFlags)});
         break;
     case kBusNumber:
-        out.Add(kind, {util::TrNoop(L"Start bus number"), util::TrNoop(L"Length"), util::TrNoop(L"Share")}, {Number(reader.At<ULONG>(u)), Number(reader.At<ULONG>(u + 4)), Share(share)});
+        out.Add(kind, {util::TrNoop(L"Start bus number"), util::TrNoop(L"Length"), util::TrNoop(L"Share")}, {std::to_wstring(reader.At<ULONG>(u)), std::to_wstring(reader.At<ULONG>(u + 4)), Share(share)});
         break;
     case kDeviceSpecific:
         {
@@ -291,7 +286,7 @@ size_t DecodePartial(Reader& reader, size_t offset, size_t width, size_t descrip
                 reader.ok = false;
                 return descriptor;
             }
-            out.Add(kind, {util::TrNoop(L"Size"), util::TrNoop(L"Data")}, {Number(length), reader.Bytes(offset + descriptor, length, kDeviceSpecificLimit)});
+            out.Add(kind, {util::TrNoop(L"Size"), util::TrNoop(L"Data")}, {std::to_wstring(length), reader.Bytes(offset + descriptor, length, kDeviceSpecificLimit)});
             return descriptor + length;
         }
     default:
@@ -305,7 +300,7 @@ size_t DecodeFull(Reader& reader, size_t offset, size_t width, Tables& out)
 {
     const size_t descriptor = kPartialHeader + std::max<size_t>(12, 8 + width);
     const ULONG count = reader.At<ULONG>(offset + 12);
-    std::vector<std::wstring> row = {NameOrNumber(kInterfaceTypes, reader.At<LONG>(offset)), Number(reader.At<ULONG>(offset + 4)), Number(reader.At<USHORT>(offset + 8)) + L"." + Number(reader.At<USHORT>(offset + 10)), Number(count)};
+    std::vector<std::wstring> row = {NameOrNumber(kInterfaceTypes, reader.At<LONG>(offset)), std::to_wstring(reader.At<ULONG>(offset + 4)), std::to_wstring(reader.At<USHORT>(offset + 8)) + L"." + std::to_wstring(reader.At<USHORT>(offset + 10)), std::to_wstring(count)};
     if (out.number_title)
     {
         row.insert(row.begin(), out.number);
@@ -328,7 +323,7 @@ void DecodeRequirement(Reader& reader, size_t offset, size_t width, Tables& out)
         {2, util::TrNoop(L"Default")},
         {8, util::TrNoop(L"Alternative")},
     };
-    // IO_RESOURCE_PREFERRED, _DEFAULT, _ALTERNATIVE are bits, none of them is required
+    // preferred, default and alternative are bits, no bit means required
     const BYTE option_bits = reader.At<BYTE>(offset);
     std::wstring option;
     for (const auto& [bit, name] : kOptions)
@@ -358,17 +353,17 @@ void DecodeRequirement(Reader& reader, size_t offset, size_t width, Tables& out)
             break;
         }
     case kInterrupt:
-        out.Add(kind, {util::TrNoop(L"Option"), util::TrNoop(L"Minimum vector"), util::TrNoop(L"Maximum vector"), util::TrNoop(L"Group"), util::TrNoop(L"Targeted processors"), util::TrNoop(L"Flags"), util::TrNoop(L"Share")}, {option, Number(reader.At<ULONG>(u)), Number(reader.At<ULONG>(u + 4)), Number(reader.At<USHORT>(u + 10)), win32ui::FormatHex(reader.Affinity(u + 16, width), static_cast<int>(width * 2)), Flags(flags, kInterruptFlags), share});
+        out.Add(kind, {util::TrNoop(L"Option"), util::TrNoop(L"Minimum vector"), util::TrNoop(L"Maximum vector"), util::TrNoop(L"Group"), util::TrNoop(L"Targeted processors"), util::TrNoop(L"Flags"), util::TrNoop(L"Share")}, {option, std::to_wstring(reader.At<ULONG>(u)), std::to_wstring(reader.At<ULONG>(u + 4)), std::to_wstring(reader.At<USHORT>(u + 10)), win32ui::FormatHex(reader.Affinity(u + 16, width), static_cast<int>(width * 2)), Flags(flags, kInterruptFlags), share});
         break;
     case kDma:
         {
-            // DmaV3 layout is {RequestLine, Reserved, Channel, TransferWidth}, one channel
+            // v3 stores RequestLine, Reserved, Channel, TransferWidth, so one channel
             const bool v3 = flags & kDmaV3;
-            out.Add(kind, {util::TrNoop(L"Option"), util::TrNoop(L"Minimum channel"), util::TrNoop(L"Maximum channel"), util::TrNoop(L"Share"), util::TrNoop(L"Flags")}, {option, Number(reader.At<ULONG>(v3 ? u + 8 : u)), Number(reader.At<ULONG>(v3 ? u + 8 : u + 4)), share, Flags(flags, kDmaFlags)});
+            out.Add(kind, {util::TrNoop(L"Option"), util::TrNoop(L"Minimum channel"), util::TrNoop(L"Maximum channel"), util::TrNoop(L"Share"), util::TrNoop(L"Flags")}, {option, std::to_wstring(reader.At<ULONG>(v3 ? u + 8 : u)), std::to_wstring(reader.At<ULONG>(v3 ? u + 8 : u + 4)), share, Flags(flags, kDmaFlags)});
         }
         break;
     case kBusNumber:
-        out.Add(kind, {util::TrNoop(L"Option"), util::TrNoop(L"Length"), util::TrNoop(L"Minimum bus number"), util::TrNoop(L"Maximum bus number"), util::TrNoop(L"Share")}, {option, Number(reader.At<ULONG>(u)), Number(reader.At<ULONG>(u + 4)), Number(reader.At<ULONG>(u + 8)), share});
+        out.Add(kind, {util::TrNoop(L"Option"), util::TrNoop(L"Length"), util::TrNoop(L"Minimum bus number"), util::TrNoop(L"Maximum bus number"), util::TrNoop(L"Share")}, {option, std::to_wstring(reader.At<ULONG>(u)), std::to_wstring(reader.At<ULONG>(u + 4)), std::to_wstring(reader.At<ULONG>(u + 8)), share});
         break;
     default:
         out.Add(kOther, {util::TrNoop(L"Option"), util::TrNoop(L"Type"), util::TrNoop(L"Share"), util::TrNoop(L"Flags"), util::TrNoop(L"Data")}, {option, NameOrNumber(kResourceTypes, type), share, win32ui::FormatHex(flags, 4), reader.Bytes(u, 24)});
@@ -386,12 +381,12 @@ std::optional<std::vector<win32ui::TextTable>> DecodeLayout(DWORD type, const BY
     {
         const ULONG list_size = reader.At<ULONG>(0);
         const ULONG lists = reader.At<ULONG>(28);
-        out.header = {util::Tr(L"Requirements"), {util::Tr(L"Interface"), util::Tr(L"Bus number"), util::Tr(L"Slot number"), util::Tr(L"Alternative lists")}, {{NameOrNumber(kInterfaceTypes, reader.At<LONG>(4)), Number(reader.At<ULONG>(8)), Number(reader.At<ULONG>(12)), Number(lists)}}};
+        out.header = {util::Tr(L"Requirements"), {util::Tr(L"Interface"), util::Tr(L"Bus number"), util::Tr(L"Slot number"), util::Tr(L"Alternative lists")}, {{NameOrNumber(kInterfaceTypes, reader.At<LONG>(4)), std::to_wstring(reader.At<ULONG>(8)), std::to_wstring(reader.At<ULONG>(12)), std::to_wstring(lists)}}};
         out.number_title = lists > 1 ? util::TrNoop(L"List") : nullptr;
         position = 32;
         for (ULONG list = 0; list < lists && reader.ok; ++list)
         {
-            out.number = Number(list + 1);
+            out.number = std::to_wstring(list + 1);
             const ULONG count = reader.At<ULONG>(position + 4);
             position += 8;
             for (ULONG item = 0; item < count && reader.ok; ++item, position += kRequirementSize)
@@ -414,7 +409,7 @@ std::optional<std::vector<win32ui::TextTable>> DecodeLayout(DWORD type, const BY
         position = single ? 0 : 4;
         for (ULONG index = 0; index < count && reader.ok; ++index)
         {
-            out.number = Number(index + 1);
+            out.number = std::to_wstring(index + 1);
             position += DecodeFull(reader, position, width, out);
         }
     }
@@ -435,7 +430,7 @@ bool IsResourceType(DWORD type) noexcept
 
 std::optional<std::vector<win32ui::TextTable>> Decode(DWORD type, const BYTE* data, size_t size, bool translated)
 {
-    // prefer native layout, fall back if it doesnt account for the exact data size
+    // hives from another architecture use the other layout, lists with bytes after the last descriptor keep the native decode
     SYSTEM_INFO system = {};
     GetNativeSystemInfo(&system);
     const size_t native = system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL ? 4 : 8;

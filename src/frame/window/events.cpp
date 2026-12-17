@@ -201,7 +201,7 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
 
         if (ctrl && !alt && !shift && msg.wParam == 'A')
         {
-            if (SelectAllInFocusedList())
+            if (SelectInFocusedList(false))
             {
                 return true;
             }

@@ -589,7 +589,7 @@ bool MainWindow::Impl::HandleViewCommand(int command_id)
             return true;
         }
     case cmd::kViewSelectAll:
-        if (!SelectAllInFocusedList())
+        if (!SelectInFocusedList(false))
         {
             HWND focus = GetFocus();
             if (focus)
@@ -599,7 +599,7 @@ bool MainWindow::Impl::HandleViewCommand(int command_id)
         }
         return true;
     case cmd::kEditInvertSelection:
-        InvertSelectionInFocusedList();
+        SelectInFocusedList(true);
         return true;
     case cmd::kViewGridLines:
         SetValueGridEnabled(!settings_.show_value_grid, true);

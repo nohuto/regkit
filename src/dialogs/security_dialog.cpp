@@ -14,13 +14,13 @@
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/error_text.h>
 
-#include <cstring>
-#include <string>
-#include <vector>
-
 #include <accctrl.h>
 #include <aclapi.h>
 #include <aclui.h>
+
+#include <cstring>
+#include <string>
+#include <vector>
 
 namespace regkit
 {

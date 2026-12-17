@@ -414,7 +414,7 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id)
             sources.reg_files = std::any_of(tabs_.begin(), tabs_.end(), [](const TabEntry& tab) {
                 return tab.kind == TabEntry::Kind::kRegFile && !tab.reg_file_roots.empty();
             });
-            sources.remote = session_->remote_hklm != nullptr;
+            sources.remote = static_cast<bool>(session_->remote_hklm);
             sources.extra_hives = settings_.show_extra_hives;
             if (ShowSearchDialog(hwnd_, &options, sources))
             {

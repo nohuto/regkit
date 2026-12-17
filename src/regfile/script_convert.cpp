@@ -116,7 +116,7 @@ bool SelectKey(const std::wstring& key_path, bool recursive, std::vector<Operati
         return false;
     }
     std::erase_if(*operations, [&](const Operation& operation) {
-        return recursive ? !IsUnderKey(operation.path, key) : !util::EqualsInsensitive(operation.path, key);
+        return recursive ? !registry_path::HasComponentPrefix(operation.path, key) : !util::EqualsInsensitive(operation.path, key);
     });
     if (operations->empty())
     {
@@ -167,16 +167,11 @@ bool NormalizeKeyPath(std::wstring_view text, std::wstring* path)
     return true;
 }
 
-bool IsUnderKey(std::wstring_view path, std::wstring_view parent)
-{
-    return util::StartsWithInsensitive(path, parent) && (path.size() == parent.size() || path[parent.size()] == L'\\');
-}
-
 // regedit imports run elevated
 bool NeedsAdmin(const std::vector<Operation>& operations)
 {
     return std::any_of(operations.begin(), operations.end(), [](const Operation& operation) {
-        return !IsUnderKey(operation.path, L"HKEY_CURRENT_USER");
+        return !registry_path::HasComponentPrefix(operation.path, L"HKEY_CURRENT_USER");
     });
 }
 

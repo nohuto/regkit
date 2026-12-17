@@ -538,15 +538,15 @@ void MainWindow::Impl::ReloadThemeIcons()
     BuildImageLists();
     for (const auto& tree : browse_.trees())
     {
-        tree->SetImageList(tree_images_);
+        tree->SetImageList(tree_images_.get());
     }
     if (browse_.values().hwnd())
     {
-        browse_.values().SetImageList(list_images_);
+        browse_.values().SetImageList(list_images_.get());
     }
     if (search_results_list_)
     {
-        ListView_SetImageList(search_results_list_, list_images_, LVSIL_SMALL);
+        ListView_SetImageList(search_results_list_, list_images_.get(), LVSIL_SMALL);
     }
 
     if (address_go_icon_)

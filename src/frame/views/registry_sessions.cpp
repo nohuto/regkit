@@ -3,13 +3,11 @@
 
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
-
 #include "win32/file_dialog.h"
-
-#include <win32ui/dialog/file_dialog.h>
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/process_token.h>
@@ -25,19 +23,17 @@ namespace
 bool SaveHiveAtomically(HKEY root, const std::wstring& path, std::wstring* error)
 {
     std::wstring temp;
-    for (int attempt = 0; attempt < 16 && temp.empty(); ++attempt)
+    DWORD probe = ERROR_FILE_EXISTS;
+    for (int attempt = 0; attempt < 16 && probe == ERROR_FILE_EXISTS; ++attempt)
     {
-        const std::wstring candidate = path + util::RandomFileSuffix(L".part");
-        if (GetFileAttributesW(candidate.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND)
-        {
-            temp = candidate;
-        }
+        temp = path + util::RandomFileSuffix(L".part");
+        probe = GetFileAttributesW(temp.c_str()) == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_FILE_EXISTS;
     }
-    if (temp.empty())
+    if (probe != ERROR_FILE_NOT_FOUND)
     {
         if (error)
         {
-            *error = FormatWin32Error(ERROR_FILE_EXISTS);
+            *error = FormatWin32Error(probe);
         }
         return false;
     }
@@ -62,13 +58,6 @@ bool SaveHiveAtomically(HKEY root, const std::wstring& path, std::wstring* error
 
 MainWindow::Impl::RegistrySession::~RegistrySession()
 {
-    for (HKEY key : {remote_hklm, remote_hku})
-    {
-        if (key)
-        {
-            RegCloseKey(key);
-        }
-    }
     for (HKEY root : offline_roots)
     {
         RegistryStore::RemoveOfflineRoot(root);
@@ -209,32 +198,12 @@ void MainWindow::Impl::SelectDefaultTreeItem()
     {
         return;
     }
-    HTREEITEM group = TreeView_GetChild(browse_.tree().hwnd(), root);
-    HTREEITEM standard_group = nullptr;
-    while (group)
-    {
-        wchar_t text[128] = {};
-        TVITEMW tvi = {};
-        tvi.mask = TVIF_TEXT;
-        tvi.hItem = group;
-        tvi.pszText = text;
-        tvi.cchTextMax = static_cast<int>(_countof(text));
-        if (TreeView_GetItem(browse_.tree().hwnd(), &tvi))
-        {
-            if (util::EqualsInsensitive(text, kRootKeysGroupLabel))
-            {
-                standard_group = group;
-                break;
-            }
-        }
-        group = TreeView_GetNextSibling(browse_.tree().hwnd(), group);
-    }
-    if (standard_group)
+    if (HTREEITEM standard_group = win32ui::FindTreeChild(browse_.tree().hwnd(), root, kRootKeysGroupLabel))
     {
         TreeView_SelectItem(browse_.tree().hwnd(), standard_group);
         return;
     }
-    group = TreeView_GetChild(browse_.tree().hwnd(), root);
+    HTREEITEM group = TreeView_GetChild(browse_.tree().hwnd(), root);
     while (group)
     {
         RegistryNode* node = browse_.tree().NodeFromItem(group);
@@ -317,7 +286,7 @@ void MainWindow::Impl::ResetRegistryTreeState()
             {
                 collapse(child);
             }
-            // PopulateRoots leaves groups expanded, tab state stores key paths only
+            // groups stay expanded from PopulateRoots, tab state stores key paths only
             if (browse_.tree().NodeFromItem(item))
             {
                 TreeView_Expand(browse_.tree().hwnd(), item, TVE_COLLAPSE);
@@ -333,7 +302,6 @@ void MainWindow::Impl::ResetRegistryTreeState()
     TreeView_SelectItem(browse_.tree().hwnd(), root);
 }
 
-// tree repaints once after this message
 void MainWindow::Impl::FlushTreeRedraw()
 {
     if (tree_redraw_pending_)
@@ -352,16 +320,33 @@ void MainWindow::Impl::SuspendTreeRedraw()
     }
 }
 
+std::wstring MainWindow::Impl::OfflineTreePrefix(const RegistrySession& session)
+{
+    return session.offline_mount.empty() ? session.offline_root_name : session.offline_root_name + L"\\" + session.offline_mount;
+}
+
 void MainWindow::Impl::RestoreRegistryTabState(int index)
 {
     if (index < 0 || static_cast<size_t>(index) >= tabs_.size() || !browse_.tree().hwnd())
     {
         return;
     }
-    const TabEntry& entry = tabs_[static_cast<size_t>(index)];
+    TabEntry& entry = tabs_[static_cast<size_t>(index)];
     if (entry.kind == TabEntry::Kind::kSearch)
     {
         return;
+    }
+    if (entry.registry_mode == RegistryMode::kOffline && !session_->offline_roots.empty())
+    {
+        const std::wstring prefix = OfflineTreePrefix(*session_);
+        auto rebase = [&prefix](std::wstring& path) {
+            if (path.starts_with(L'\\'))
+            {
+                path = path.size() == 1 ? prefix : prefix + path;
+            }
+        };
+        rebase(entry.selected_path);
+        std::for_each(entry.expanded_paths.begin(), entry.expanded_paths.end(), rebase);
     }
     ResetRegistryTreeState();
     if (entry.expanded_paths.empty() && entry.selected_path.empty())
@@ -428,7 +413,6 @@ bool MainWindow::Impl::ActivateTabTree(int index)
     return fresh;
 }
 
-// existing tab trees only resync keys changed elsewhere
 void MainWindow::Impl::ResumeTabTree(int index)
 {
     const TabEntry& entry = tabs_[static_cast<size_t>(index)];
@@ -460,27 +444,15 @@ std::wstring MainWindow::Impl::LocalRegistryTabLabel(int index) const
         return util::Tr(L"Local Registry");
     }
     const REGSAM view = tabs_[static_cast<size_t>(index)].registry_view;
-    const std::wstring base = view ? util::Tr(L"Local Registry (32-bit)") : util::Tr(L"Local Registry");
-    int local_count = 0;
-    int local_index = 0;
-    for (size_t i = 0; i < tabs_.size(); ++i)
-    {
-        const TabEntry& entry = tabs_[i];
-        if (entry.kind != TabEntry::Kind::kRegistry || entry.registry_mode != RegistryMode::kLocal || entry.registry_view != view)
-        {
-            continue;
-        }
-        ++local_count;
-        if (static_cast<int>(i) == index)
-        {
-            local_index = local_count;
-        }
-    }
-    if (local_count <= 1 || local_index <= 1)
+    std::wstring base = view ? util::Tr(L"Local Registry (32-bit)") : util::Tr(L"Local Registry");
+    const auto earlier = std::count_if(tabs_.begin(), tabs_.begin() + index, [view](const TabEntry& entry) {
+        return entry.kind == TabEntry::Kind::kRegistry && entry.registry_mode == RegistryMode::kLocal && entry.registry_view == view;
+    });
+    if (earlier == 0)
     {
         return base;
     }
-    return base + L" (" + std::to_wstring(local_index) + L")";
+    return base + L" (" + std::to_wstring(earlier + 1) + L")";
 }
 
 void MainWindow::Impl::RefreshRegistryTabLabels()
@@ -584,7 +556,7 @@ void MainWindow::Impl::ReapplyRoots()
     browse_.tree().synced_revision = RegistryStore::KeyRevision();
 }
 
-std::shared_ptr<MainWindow::Impl::RegistrySession> MainWindow::Impl::LocalViewSession(REGSAM view) const
+std::shared_ptr<MainWindow::Impl::RegistrySession> MainWindow::Impl::LocalViewSession(REGSAM view)
 {
     auto session = std::make_shared<RegistrySession>();
     session->view = view;
@@ -610,9 +582,7 @@ void MainWindow::Impl::GoToOtherView()
     else
     {
         const int index = static_cast<int>(found - tabs_.begin());
-        suppress_tab_change_ = true;
         SelectTabIndex(index);
-        suppress_tab_change_ = false;
         ApplyTabSelection(index);
     }
     BeginJumpUiBatch();
@@ -696,10 +666,10 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     auto session = std::make_shared<RegistrySession>();
     session->mode = RegistryMode::kRemote;
     session->remote_machine = machine;
-    LONG result = RegConnectRegistryW(machine.c_str(), HKEY_LOCAL_MACHINE, &session->remote_hklm);
+    LONG result = RegConnectRegistryW(machine.c_str(), HKEY_LOCAL_MACHINE, session->remote_hklm.put());
     if (result != ERROR_SUCCESS && OfferRemoteServiceStart(machine, session.get()))
     {
-        result = RegConnectRegistryW(machine.c_str(), HKEY_LOCAL_MACHINE, &session->remote_hklm);
+        result = RegConnectRegistryW(machine.c_str(), HKEY_LOCAL_MACHINE, session->remote_hklm.put());
     }
     if (result != ERROR_SUCCESS)
     {
@@ -707,7 +677,7 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
         OfferRemoteServiceRestore(*session);
         return false;
     }
-    const LONG hku_result = RegConnectRegistryW(machine.c_str(), HKEY_USERS, &session->remote_hku);
+    const LONG hku_result = RegConnectRegistryW(machine.c_str(), HKEY_USERS, session->remote_hku.put());
     RegistrySession* current = CurrentTabSession();
     if (!open_new_tab && current && !ConfirmOfflineChanges(*current, util::Tr(L"The offline registry has unsaved changes.\n"
                                                                               L"Save before switching?")))
@@ -720,14 +690,15 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
         OfferRemoteServiceRestore(*current);
     }
     const std::wstring prefix = machine + L"\\";
-    session->roots.push_back({session->remote_hklm, L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE", L""});
+    session->roots.push_back({session->remote_hklm.get(), L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE", L""});
     if (session->remote_hku)
     {
-        session->roots.push_back({session->remote_hku, L"HKEY_USERS", prefix + L"HKEY_USERS", L""});
+        session->roots.push_back({session->remote_hku.get(), L"HKEY_USERS", prefix + L"HKEY_USERS", L""});
     }
-    if (tab_ && open_new_tab)
+    if (tab_ && open_new_tab && AddRegistryTab(RegistryMode::kRemote, util::Tr(L"Remote Registry")) < 0)
     {
-        AddRegistryTab(RegistryMode::kRemote, util::Tr(L"Remote Registry"));
+        OfferRemoteServiceRestore(*session);
+        return false;
     }
     UpdateRegistryTabEntry(RegistryMode::kRemote, L"", machine);
     UpdateTabText(util::Tr(L"Remote Registry") + std::wstring(L" (") + StripMachinePrefix(machine) + L")");
@@ -899,9 +870,9 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
         session->offline_mount = session->offline_root_labels.front();
     }
 
-    if (tab_ && open_new_tab)
+    if (tab_ && open_new_tab && AddRegistryTab(RegistryMode::kOffline, util::Tr(L"Offline Registry")) < 0)
     {
-        AddRegistryTab(RegistryMode::kOffline, util::Tr(L"Offline Registry"));
+        return false;
     }
 
     std::wstring tab_text = util::Tr(L"Offline Registry");
@@ -975,7 +946,6 @@ bool MainWindow::Impl::SaveOfflineRegistry(RegistrySession& session, bool choose
     {
         session.offline_root_paths.front() = path;
     }
-    // tab reopens the saved destination file
     for (TabEntry& tab : tabs_)
     {
         if (tab.session.get() == &session)
@@ -1039,30 +1009,30 @@ void MainWindow::Impl::PromptMissingPath(const std::wstring& path)
     std::wstring message = util::Tr(L"The registry key doesn't exist:");
     if (settings_.read_only)
     {
-        message += L"\nRead only mode is enabled.";
-        int result = ui::PromptKeyChoice(hwnd_, message, path, util::Tr(L"Registry Path Not Found"), util::Tr(L"Go to Nearest Key"), L"", util::Tr(L"Cancel"), {150, 70, 70});
-        if (result == IDYES)
-        {
-            SelectTreePath(nearest);
-        }
+        message += L"\n";
+        message += util::Tr(L"Read only mode is enabled.");
+    }
+    const RegistrySession* session = session_.get();
+    const RegistryTree* tree = &browse_.tree();
+    const int result = settings_.read_only
+                           ? ui::PromptKeyChoice(hwnd_, message, path, util::Tr(L"Registry Path Not Found"), util::Tr(L"Go to Nearest Key"), L"", util::Tr(L"Cancel"), {150, 70, 70})
+                           : ui::PromptKeyChoice(hwnd_, message, path, util::Tr(L"Registry Path Not Found"), util::Tr(L"Go to Nearest Key"), util::Tr(L"Create Key"), util::Tr(L"Cancel"), {150, 100, 70});
+    if ((result != IDYES && result != IDNO) || !EnsureSameTarget(session, tree, nullptr))
+    {
         return;
     }
-    int result = ui::PromptKeyChoice(hwnd_, message, path, util::Tr(L"Registry Path Not Found"), util::Tr(L"Go to Nearest Key"), util::Tr(L"Create Key"), util::Tr(L"Cancel"), {150, 100, 70});
     if (result == IDYES)
     {
         SelectTreePath(nearest);
         return;
     }
-    if (result == IDNO)
+    if (!CreateRegistryPath(path))
     {
-        if (!CreateRegistryPath(path))
-        {
-            ui::ShowError(hwnd_, util::Tr(L"Failed to create registry key."));
-            return;
-        }
-        RefreshTreePath(nearest);
-        SelectTreePath(path);
+        ui::ShowError(hwnd_, util::Tr(L"Failed to create registry key."));
+        return;
     }
+    RefreshTreeItem(FindTreeItem(nearest));
+    SelectTreePath(path);
 }
 
 void MainWindow::Impl::ApplyQueuedExternalJump()
@@ -1102,9 +1072,7 @@ bool MainWindow::Impl::ActivateLocalRegistryTab()
         }
         else
         {
-            suppress_tab_change_ = true;
             SelectTabIndex(local_tab);
-            suppress_tab_change_ = false;
             ApplyTabSelection(local_tab);
         }
     }
@@ -1211,7 +1179,7 @@ bool MainWindow::Impl::NavigateToResolvedExternalJump(const std::wstring& key_pa
     if (!value_name.empty())
     {
         pending_external_value_name_ = value_name;
-        if (!SelectValueByName(value_name) && browse_.current_node() && !value_list_loading_)
+        if (!browse_.SelectValue(value_name) && browse_.current_node() && !value_list_loading_)
         {
             UpdateValueListForNode(browse_.current_node());
         }

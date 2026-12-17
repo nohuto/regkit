@@ -236,27 +236,15 @@ bool MainWindow::Impl::OpenSelectedSearchResult(bool new_tab)
     return OpenSearchResultRow(ListView_GetNextItem(search_results_list_, -1, LVNI_SELECTED), new_tab);
 }
 
-LRESULT MainWindow::Impl::HandleTabNotification(NMHDR* header, LPARAM lparam)
+LRESULT MainWindow::Impl::HandleTabNotification(NMHDR* header, LPARAM)
 {
-    (void)lparam;
     if (header->hwndFrom == tab_ && header->code == TCN_SELCHANGING)
     {
-        if (!suppress_tab_change_ && tab_)
-        {
-            int current = TabCtrl_GetCurSel(tab_);
-            CaptureRegistryTabState(current, false);
-        }
+        CaptureRegistryTabState(TabCtrl_GetCurSel(tab_), false);
         return 0;
     }
     if (header->hwndFrom == tab_ && header->code == TCN_SELCHANGE)
     {
-        if (suppress_tab_change_)
-        {
-            ApplyViewVisibility();
-            UpdateSearchResultsView();
-            UpdateStatus();
-            return 0;
-        }
         int sel = TabCtrl_GetCurSel(tab_);
         ApplyTabSelection(sel);
         ApplyViewVisibility();

@@ -5,6 +5,7 @@
 #include "frame/window_impl.h"
 #include "win32/translation.h"
 
+#include <ranges>
 #include <unordered_set>
 
 namespace regkit
@@ -75,7 +76,6 @@ std::wstring HistoryEntryIdentity(const HistoryEntry& entry)
     return key;
 }
 
-// rows keep their selection, focus and anchor through a rebuild that keeps the same rows (sorting)
 template <typename KeyAt>
 StableListSelection CaptureKeyedSelection(HWND list, KeyAt key_at)
 {
@@ -112,7 +112,6 @@ void RestoreKeyedSelection(HWND list, const StableListSelection& state, KeyAt ke
     win32ui::ListSelection rows;
     rows.all = state.all;
     const int count = ListView_GetItemCount(list);
-    // with every row selected only the focused and anchor rows are looked for
     const auto pending = [&] { return !state.selected.empty() || (!state.focused.empty() && rows.focused < 0) || (!state.mark.empty() && rows.mark < 0); };
     for (int index = 0; index < count && pending(); ++index)
     {
@@ -278,7 +277,6 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
     }
     if (shown)
     {
-        // trimmed rows leave
         show_all_rows();
         RestoreKeyedSelection(search_results_list_, selection, key_at);
         RedrawWindow(search_results_list_, nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
@@ -325,17 +323,20 @@ void MainWindow::Impl::ClearHistoryItems(bool delete_cache)
     {
         return;
     }
-    change_history_.entries().clear();
-    ListView_DeleteAllItems(history_list_);
-
     if (delete_cache)
     {
-        std::wstring path = HistoryCachePath();
-        if (!path.empty() && (DeleteFileW(path.c_str()) || util::IsMissing(path.c_str())))
+        const std::wstring path = HistoryCachePath();
+        const DWORD error = path.empty() || DeleteFileW(path.c_str()) ? ERROR_SUCCESS : GetLastError();
+        // rows cleared while the file keeps them would come back on Refresh or the next start
+        if (error != ERROR_SUCCESS && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
         {
-            history_unreadable_ = false;
+            ui::ShowError(hwnd_, util::TrDetail(L"RegKit couldn't save this file.", path + L"\n" + win32ui::FormatWin32Error(error)));
+            return;
         }
+        history_unreadable_ = history_unreadable_ && path.empty();
     }
+    change_history_.entries().clear();
+    ListView_DeleteAllItems(history_list_);
 }
 
 void MainWindow::Impl::RemoveSelectedHistoryItems()
@@ -344,25 +345,26 @@ void MainWindow::Impl::RemoveSelectedHistoryItems()
     {
         return;
     }
-    auto& entries = change_history_.entries();
+    std::vector<HistoryEntry> remaining = change_history_.entries();
     std::vector<int> selected = win32ui::SelectedListItems(history_list_);
-    std::erase_if(selected, [&](int index) { return static_cast<size_t>(index) >= entries.size(); });
+    std::erase_if(selected, [&](int index) { return static_cast<size_t>(index) >= remaining.size(); });
     if (selected.empty())
     {
         return;
     }
-    for (auto it = selected.rbegin(); it != selected.rend(); ++it)
+    for (const int index : std::views::reverse(selected))
     {
-        entries.erase(entries.begin() + *it);
+        remaining.erase(remaining.begin() + index);
     }
-    ListView_SetItemState(history_list_, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
-    RebuildHistoryList();
     // before the cache loaded the file holds rows this list lacks
-    if (HistoryStaysInMemory() || history_unreadable_ || !history_loaded_)
+    if (!HistoryStaysInMemory() && !history_unreadable_ && history_loaded_ && !changes::WriteHistoryFile(HistoryCachePath(), remaining))
     {
+        ui::ShowError(hwnd_, util::TrDetail(L"RegKit couldn't save this file.", HistoryCachePath()));
         return;
     }
-    changes::WriteHistoryFile(HistoryCachePath(), entries);
+    change_history_.entries() = std::move(remaining);
+    ListView_SetItemState(history_list_, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
+    RebuildHistoryList();
 }
 
 void MainWindow::Impl::RebuildHistoryList()
@@ -459,7 +461,8 @@ bool MainWindow::Impl::ConfirmCloseTab(int tab_index)
     {
         return false;
     }
-    TabEntry& entry = tabs_[static_cast<size_t>(tab_index)];
+    // a handoff during a dialog can append tabs and move tabs_, the entry is looked up again after one
+    const TabEntry& entry = tabs_[static_cast<size_t>(tab_index)];
     if (entry.kind == TabEntry::Kind::kRegFile && entry.reg_file_dirty)
     {
         std::wstring message = util::Tr(L"The registry file has unsaved changes.\nSave "
@@ -476,7 +479,7 @@ bool MainWindow::Impl::ConfirmCloseTab(int tab_index)
         }
         if (SaveRegFileTab(tab_index))
         {
-            entry.reg_file_dirty = false;
+            tabs_[static_cast<size_t>(tab_index)].reg_file_dirty = false;
             return true;
         }
         return false;
@@ -485,22 +488,19 @@ bool MainWindow::Impl::ConfirmCloseTab(int tab_index)
     {
         return true;
     }
-    if (!ConfirmOfflineChanges(*entry.session, util::Tr(L"The offline registry has unsaved changes.\n"
-                                                        L"Save before closing the tab?")))
-    {
-        return false;
-    }
-    return true;
+    const std::shared_ptr<RegistrySession> session = entry.session;
+    return ConfirmOfflineChanges(*session, util::Tr(L"The offline registry has unsaved changes.\n"
+                                                    L"Save before closing the tab?"));
 }
 
 bool MainWindow::Impl::ConfirmCloseAllTabs()
 {
-    // commit running replace changes before save prompts
     if (replace_result_pending_ && replace_target_.lock() != local_session_)
     {
         StopReplace();
     }
-    for (int index = static_cast<int>(tabs_.size()) - 1; index >= 0; --index)
+    // the size is read each round, tabs a handoff appends during a prompt are confirmed too
+    for (int index = 0; index < static_cast<int>(tabs_.size()); ++index)
     {
         if (!ConfirmCloseTab(index))
         {
@@ -545,7 +545,7 @@ void MainWindow::Impl::CloseTab(int tab_index)
         CloseSearchTab(tab_index);
         return;
     }
-    const auto& closing = tabs_[static_cast<size_t>(tab_index)].session;
+    const std::shared_ptr<RegistrySession> closing = tabs_[static_cast<size_t>(tab_index)].session;
     // closing the tab releases its hive/.reg roots, commit replace changes before the save prompt
     if (replace_result_pending_ && closing && closing != local_session_ && replace_target_.lock() == closing)
     {
@@ -558,6 +558,10 @@ void MainWindow::Impl::CloseTab(int tab_index)
     if (closing)
     {
         OfferRemoteServiceRestore(*closing);
+    }
+    if (static_cast<size_t>(tab_index) >= tabs_.size() || tabs_[static_cast<size_t>(tab_index)].session != closing)
+    {
+        return;
     }
 
     if (IsRegFileTabIndex(tab_index))
@@ -605,7 +609,6 @@ void MainWindow::Impl::CloseTab(int tab_index)
             }
             else
             {
-                // no tab has a tree, next visible tab takes this one
                 closed.tree->Clear();
             }
         }
@@ -661,16 +664,17 @@ int MainWindow::Impl::AddRegistryTab(RegistryMode mode, const wchar_t* label)
     TCITEMW item = {};
     item.mask = TCIF_TEXT;
     item.pszText = const_cast<wchar_t*>(label);
-    const int index = TabCtrl_GetItemCount(tab_);
-    TabCtrl_InsertItem(tab_, index, &item);
+    const int index = TabCtrl_InsertItem(tab_, TabCtrl_GetItemCount(tab_), &item);
+    if (index < 0)
+    {
+        return -1;
+    }
     TabEntry entry;
     entry.kind = TabEntry::Kind::kRegistry;
     entry.registry_mode = mode;
     tabs_.push_back(std::move(entry));
     UpdateTabWidth();
-    suppress_tab_change_ = true;
     SelectTabIndex(index);
-    suppress_tab_change_ = false;
     ActivateTabTree(index);
     return index;
 }
@@ -682,6 +686,10 @@ void MainWindow::Impl::OpenLocalRegistryTab(REGSAM view)
         return;
     }
     const int index = AddRegistryTab(RegistryMode::kLocal, util::Tr(L"Local Registry"));
+    if (index < 0)
+    {
+        return;
+    }
     tabs_[static_cast<size_t>(index)].registry_view = view;
     RefreshRegistryTabLabels();
     if (view)
@@ -800,7 +808,7 @@ bool MainWindow::Impl::HandleTabCommand(int command_id)
     }
 }
 
-bool MainWindow::Impl::SelectAllInFocusedList()
+bool MainWindow::Impl::SelectInFocusedList(bool invert)
 {
     HWND focus = GetFocus();
     if (!focus)
@@ -822,41 +830,14 @@ bool MainWindow::Impl::SelectAllInFocusedList()
     {
         updating_value_list_ = true;
     }
-    win32ui::SelectAllListItems(focus);
-    if (value_list)
+    if (invert)
     {
-        updating_value_list_ = was_updating;
-        if (!was_updating)
-        {
-            UpdateStatus();
-        }
+        win32ui::InvertListSelection(focus);
     }
-    return true;
-}
-
-bool MainWindow::Impl::InvertSelectionInFocusedList()
-{
-    HWND focus = GetFocus();
-    if (!focus)
+    else
     {
-        return false;
+        win32ui::SelectAllListItems(focus);
     }
-    if (focus != browse_.values().hwnd() && focus != history_list_ && focus != search_results_list_)
-    {
-        return false;
-    }
-    int count = ListView_GetItemCount(focus);
-    if (count <= 0)
-    {
-        return true;
-    }
-    const bool value_list = focus == browse_.values().hwnd();
-    const bool was_updating = updating_value_list_;
-    if (value_list)
-    {
-        updating_value_list_ = true;
-    }
-    win32ui::InvertListSelection(focus);
     if (value_list)
     {
         updating_value_list_ = was_updating;

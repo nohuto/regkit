@@ -84,7 +84,7 @@ class Pane
     ColumnState& columns() noexcept;
     const ColumnState& columns() const noexcept;
 
-    bool RecordNavigation(const std::wstring& path);
+    bool RecordNavigation(std::wstring_view path);
     std::optional<std::wstring> Back();
     std::optional<std::wstring> Forward();
     std::optional<std::wstring> Up();
@@ -92,7 +92,7 @@ class Pane
     NavigationAvailability navigation() const noexcept;
     void ResetNavigation();
 
-    bool SelectValue(const std::wstring& name);
+    bool SelectValue(std::wstring_view name);
 
   private:
     HWND address_ = nullptr;

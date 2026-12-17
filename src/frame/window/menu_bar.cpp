@@ -263,7 +263,7 @@ void MainWindow::Impl::BuildMenus()
     HMENU copy_other_menu = CreatePopupMenu();
     append_menu(copy_other_menu, MF_STRING, cmd::kEditCopyKey, util::Tr(L"Key &Name"));
     append_menu(copy_other_menu, MF_STRING, cmd::kEditCopyKeyPath, util::Tr(L"Key &Path"));
-    AppendSubmenu(copy_other_menu, BuildCopyKeyPathMenu(), util::Tr(L"&Key Path As"));
+    AppendSubmenu(copy_other_menu, BuildCopyKeyPathMenu(true), util::Tr(L"&Key Path As"));
     separator(copy_other_menu);
     append_menu(copy_other_menu, MF_STRING, cmd::kEditCopyValueName, util::Tr(L"&Value Name"));
     append_menu(copy_other_menu, MF_STRING, cmd::kEditCopyValueData, util::Tr(L"Value &Data"));
@@ -591,6 +591,8 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kEditCopyKeyPathNative:
     case cmd::kEditCopyKeyPathNativeResolved:
         return mode == RegistryMode::kLocal && !ShowsRegFile();
+    case cmd::kEditCopyKeyPathPowerShell:
+        return node && registry_path::HasPowerShellDrive(registry_path::Build(*node));
     case cmd::kEditUndo:
         return writable && session_->undo.CanUndo();
     case cmd::kEditRedo:

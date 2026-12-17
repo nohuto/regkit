@@ -3,7 +3,6 @@
 
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
-
 #include "ui/autocomplete.h"
 
 #include <win32ui/dialog/autocomplete.h>
@@ -21,12 +20,12 @@ void MainWindow::Impl::EnableAddressAutoComplete()
     }
 }
 
-std::vector<std::wstring> MainWindow::Impl::BuildAddressSuggestions(const std::wstring& text) const
+std::vector<std::wstring> MainWindow::Impl::BuildAddressSuggestions(std::wstring_view text) const
 {
-    const wchar_t separator = text.find(L'\\') == std::wstring::npos && text.find(L'/') != std::wstring::npos ? L'/' : L'\\';
+    const wchar_t separator = text.find(L'\\') == std::wstring_view::npos && text.find(L'/') != std::wstring_view::npos ? L'/' : L'\\';
     const size_t sep = text.find_last_of(separator);
     std::vector<std::wstring> items;
-    if (sep == std::wstring::npos)
+    if (sep == std::wstring_view::npos)
     {
         std::unordered_set<std::wstring> seen;
         auto add = [&](const std::wstring& root) {
@@ -45,14 +44,13 @@ std::vector<std::wstring> MainWindow::Impl::BuildAddressSuggestions(const std::w
         }
         return items;
     }
-    const std::wstring parent = text.substr(0, sep + 1);
-    const std::wstring_view partial = std::wstring_view(text).substr(sep + 1);
+    const std::wstring parent(text.substr(0, sep + 1));
+    const std::wstring_view partial = text.substr(sep + 1);
     RegistryNode node;
     if (!ResolvePathToNode(NormalizeRegistryPath(parent), &node))
     {
         return items;
     }
-    // popup filters after separators, it needs every child
     for (const auto& raw_name : RegistryStore::EnumSubKeyNames(node, true))
     {
         std::wstring name = registry_path::DisplayName(raw_name);

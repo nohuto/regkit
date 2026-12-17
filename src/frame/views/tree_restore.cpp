@@ -14,11 +14,6 @@ namespace regkit
 {
 using namespace window_detail;
 
-void MainWindow::Impl::RefreshTreePath(const std::wstring& path)
-{
-    RefreshTreeItem(FindTreeItem(path));
-}
-
 namespace
 {
 
@@ -183,7 +178,7 @@ void MainWindow::Impl::UpdateSimulatedChain(HTREEITEM item)
     }
 }
 
-void MainWindow::Impl::CaptureTreeState(const RegistryTree& tree, std::wstring* selected_path, std::vector<std::wstring>* expanded_paths) const
+void MainWindow::Impl::CaptureTreeState(const RegistryTree& tree, std::wstring* selected_path, std::vector<std::wstring>* expanded_paths)
 {
     if (selected_path)
     {
@@ -214,43 +209,25 @@ void MainWindow::Impl::CaptureTreeState(const RegistryTree& tree, std::wstring* 
     {
         return;
     }
-    HTREEITEM root = TreeView_GetRoot(hwnd);
-    if (!root)
-    {
-        return;
-    }
-    std::function<void(HTREEITEM, bool)> walk = [&](HTREEITEM item, bool ancestors_expanded) {
-        while (item)
+    std::function<void(HTREEITEM)> walk = [&](HTREEITEM item) {
+        for (; item; item = TreeView_GetNextSibling(hwnd, item))
         {
             TVITEMW tvi = {};
             tvi.hItem = item;
             tvi.mask = TVIF_STATE | TVIF_PARAM;
             tvi.stateMask = TVIS_EXPANDED;
-            if (TreeView_GetItem(hwnd, &tvi))
+            if (!TreeView_GetItem(hwnd, &tvi) || !(tvi.state & TVIS_EXPANDED))
             {
-                bool expanded = (tvi.state & TVIS_EXPANDED) != 0;
-                if (ancestors_expanded && expanded)
-                {
-                    RegistryNode* node = reinterpret_cast<RegistryNode*>(tvi.lParam);
-                    if (node)
-                    {
-                        expanded_paths->push_back(registry_path::Build(*node));
-                    }
-                }
+                continue;
             }
-            HTREEITEM child = TreeView_GetChild(hwnd, item);
-            if (child)
+            if (const auto* node = reinterpret_cast<const RegistryNode*>(tvi.lParam))
             {
-                bool expanded = (tvi.state & TVIS_EXPANDED) != 0;
-                if (ancestors_expanded && expanded)
-                {
-                    walk(child, true);
-                }
+                expanded_paths->push_back(registry_path::Build(*node));
             }
-            item = TreeView_GetNextSibling(hwnd, item);
+            walk(TreeView_GetChild(hwnd, item));
         }
     };
-    walk(root, true);
+    walk(TreeView_GetRoot(hwnd));
 }
 
 // global state belongs to the plain local tab opened without saved tabs
@@ -317,6 +294,11 @@ HTREEITEM MainWindow::Impl::FindTreeItem(const std::wstring& path)
     {
         TreeView_Expand(browse_.tree().hwnd(), current, TVE_EXPAND);
         HTREEITEM child = FindChildByText(browse_.tree().hwnd(), current, part);
+        if (!child)
+        {
+            RefreshTreeItem(current);
+            child = FindChildByText(browse_.tree().hwnd(), current, part);
+        }
         if (!child)
         {
             return nullptr;

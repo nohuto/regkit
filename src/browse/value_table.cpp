@@ -16,7 +16,7 @@ namespace regkit
 namespace
 {
 
-void AppendSearchField(std::wstring* out, const std::wstring& text)
+void AppendSearchField(std::wstring* out, std::wstring_view text)
 {
     if (!out || text.empty())
     {
@@ -165,7 +165,7 @@ void ValueList::Clear()
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
 }
 
-void ValueList::SetFilter(const std::wstring& text)
+void ValueList::SetFilter(std::wstring_view text)
 {
     if (filter_text_ == text)
     {
@@ -305,11 +305,6 @@ ListRow* ValueList::MutableRowAt(int index)
 }
 
 std::vector<ListRow>& ValueList::rows()
-{
-    return rows_;
-}
-
-const std::vector<ListRow>& ValueList::rows() const
 {
     return rows_;
 }

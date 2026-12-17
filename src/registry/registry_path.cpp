@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cwctype>
+#include <ranges>
 
 namespace regkit::registry_path
 {
@@ -23,12 +24,11 @@ struct RootNames
     const wchar_t* abbreviation;
 };
 
-// keep normal path parsing limited to five standard roots
 constexpr size_t kBrowsableRoots = 5;
 
 const std::array<RootNames, 8>& Roots()
 {
-    static const std::array<RootNames, 8> roots = {{
+    static const std::array<RootNames, 8> kRoots = {{
         {HKEY_CLASSES_ROOT, L"HKEY_CLASSES_ROOT", L"HKCR"},
         {HKEY_CURRENT_USER, L"HKEY_CURRENT_USER", L"HKCU"},
         {HKEY_LOCAL_MACHINE, L"HKEY_LOCAL_MACHINE", L"HKLM"},
@@ -38,7 +38,7 @@ const std::array<RootNames, 8>& Roots()
         {HKEY_PERFORMANCE_TEXT, L"HKEY_PERFORMANCE_TEXT", L""},
         {HKEY_PERFORMANCE_NLSTEXT, L"HKEY_PERFORMANCE_NLSTEXT", L""},
     }};
-    return roots;
+    return kRoots;
 }
 
 const RootNames* FindRoot(std::wstring_view name, size_t count)
@@ -160,7 +160,6 @@ std::wstring DisplayName(std::wstring_view name)
 
 std::wstring RawName(std::wstring_view text)
 {
-    // restore embedded nulls before native registry operations
     std::wstring name(text);
     std::replace(name.begin(), name.end(), kNullSymbol, wchar_t(0));
     return name;
@@ -196,7 +195,7 @@ std::wstring Build(const RegistryNode& node)
 
 bool InVolatileHive(std::wstring_view native_path)
 {
-    // HARDWARE is the only volatile hive Windows mounts, its keys carry no volatile flag
+    // the only volatile hive Windows mounts, its keys carry no volatile flag
     return HasComponentPrefix(native_path, L"\\REGISTRY\\MACHINE\\HARDWARE");
 }
 
@@ -223,7 +222,7 @@ std::wstring VirtualStorePath(std::wstring_view native_path)
     {
         return {};
     }
-    // Windows never virtualizes these subtrees
+    // subtrees the virtual store never covers
     for (const std::wstring_view software : {L"\\REGISTRY\\MACHINE\\SOFTWARE\\", L"\\REGISTRY\\MACHINE\\SOFTWARE\\WOW6432Node\\"})
     {
         for (const std::wstring_view excluded : {L"Classes", L"Microsoft\\Windows", L"Microsoft\\Windows NT"})
@@ -308,24 +307,12 @@ std::wstring BuildNative(const RegistryNode& node, bool machine_classes)
 std::vector<std::wstring> Split(std::wstring_view path)
 {
     std::vector<std::wstring> parts;
-    size_t start = 0;
-    while (start < path.size())
+    for (const auto part : std::views::split(path, L'\\'))
     {
-        while (start < path.size() && path[start] == L'\\')
+        if (!part.empty())
         {
-            ++start;
+            parts.emplace_back(part.begin(), part.end());
         }
-        if (start == path.size())
-        {
-            break;
-        }
-        size_t end = path.find(L'\\', start);
-        if (end == std::wstring_view::npos)
-        {
-            end = path.size();
-        }
-        parts.emplace_back(path.substr(start, end - start));
-        start = end + 1;
     }
     return parts;
 }
@@ -378,16 +365,18 @@ std::wstring Leaf(std::wstring_view path)
 
 std::wstring Clean(std::wstring_view input)
 {
+    // wrappers keep edge spaces, key and value names can end in one
     std::wstring path = util::TrimWhitespace(input);
     if (path.size() >= 2 &&
         ((path.front() == L'[' && path.back() == L']') || (path.front() == L'"' && path.back() == L'"') ||
          (path.front() == L'\'' && path.back() == L'\'')))
     {
-        path = util::TrimWhitespace(std::wstring_view(path).substr(1, path.size() - 2));
+        path.pop_back();
+        path.erase(0, path.find_first_not_of(L" \t", 1));
     }
     if (!path.empty() && path.front() == L'-')
     {
-        path = util::TrimWhitespace(std::wstring_view(path).substr(1));
+        path.erase(0, path.find_first_not_of(L" \t", 1));
     }
     if (path.find(L'\\') == std::wstring::npos)
     {
@@ -407,7 +396,7 @@ std::wstring Clean(std::wstring_view input)
 
     if (util::StartsWithInsensitive(path, L"reg:"))
     {
-        path = util::TrimWhitespace(std::wstring_view(path).substr(4));
+        path.erase(0, path.find_first_not_of(L" \t", 4));
     }
     if (util::StartsWithInsensitive(path, L"Registry::"))
     {
@@ -436,10 +425,10 @@ std::wstring Normalize(std::wstring_view input, std::wstring_view current_user_s
     {
         const std::wstring native = path.substr(9);
         const auto native_rest = [&](std::wstring_view prefix) { return TrimLeadingSeparators(std::wstring_view(native).substr(prefix.size())); };
-        constexpr std::wstring_view current_config = L"MACHINE\\SYSTEM\\CurrentControlSet\\Hardware Profiles\\Current";
-        if (HasComponentPrefix(native, current_config))
+        constexpr std::wstring_view kCurrentConfig = L"MACHINE\\SYSTEM\\CurrentControlSet\\Hardware Profiles\\Current";
+        if (HasComponentPrefix(native, kCurrentConfig))
         {
-            return Join(L"HKEY_CURRENT_CONFIG", native_rest(current_config));
+            return Join(L"HKEY_CURRENT_CONFIG", native_rest(kCurrentConfig));
         }
         if (HasComponentPrefix(native, L"MACHINE"))
         {
@@ -490,6 +479,10 @@ std::wstring Format(std::wstring_view path, Style style, std::wstring_view tree_
         return L"[" + std::wstring(path) + L"]";
     case Style::kPowerShellDrive:
         {
+            if (!HasPowerShellDrive(path))
+            {
+                return {};
+            }
             std::wstring result = AbbreviatedRoot(root) + L":";
             if (!rest.empty())
             {
@@ -519,6 +512,13 @@ std::wstring Format(std::wstring_view path, Style style, std::wstring_view tree_
     return std::wstring(path);
 }
 
+bool HasPowerShellDrive(std::wstring_view path)
+{
+    // stock PowerShell maps only these two registry drives
+    const std::wstring drive = AbbreviatedRoot(path.substr(0, path.find(L'\\')));
+    return drive == L"HKLM" || drive == L"HKCU";
+}
+
 bool ParseRoot(std::wstring_view input, RegistryNode* node)
 {
     if (!node)
@@ -545,13 +545,14 @@ bool ResolveJumpTarget(std::wstring_view target, const std::function<std::wstrin
         {
             if (text.size() >= 2 && text.front() == pairs[pair] && text.back() == pairs[pair + 1])
             {
-                return util::TrimWhitespace(std::wstring_view(text).substr(1, text.size() - 2));
+                return text.substr(1, text.size() - 2);
             }
         }
         return text;
     };
     RegistryNode node;
     RegistryValue value;
+    bool missing = false;
     value_name->clear();
     *value_missing = false;
     const std::wstring text = unwrap(std::wstring(target), L"\"\"''[]");
@@ -580,7 +581,8 @@ bool ResolveJumpTarget(std::wstring_view target, const std::function<std::wstrin
             missing_key = missing_key.empty() ? key : missing_key;
             continue;
         }
-        if (name.empty() || RegistryStore::QueryValue(node, name, &value))
+        // a failed read of an existing value still names it
+        if (name.empty() || RegistryStore::QueryValue(node, name, &value, &missing) || !missing)
         {
             *key_path = key;
             *value_name = name;
@@ -601,7 +603,7 @@ bool ResolveJumpTarget(std::wstring_view target, const std::function<std::wstrin
          slash = normalized.rfind(L'\\', slash - 1))
     {
         if (key_exists(normalized.substr(0, slash), &node) &&
-            RegistryStore::QueryValue(node, normalized.substr(slash + 1), &value))
+            (RegistryStore::QueryValue(node, normalized.substr(slash + 1), &value, &missing) || !missing))
         {
             *key_path = normalized.substr(0, slash);
             *value_name = normalized.substr(slash + 1);

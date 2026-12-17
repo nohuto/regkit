@@ -167,14 +167,7 @@ std::wstring FormatData(DWORD type, const BYTE* data, DWORD size, const std::wst
     {
     case REG_SZ:
     case REG_EXPAND_SZ:
-        {
-            std::wstring text(reinterpret_cast<const wchar_t*>(data), size / sizeof(wchar_t));
-            while (!text.empty() && text.back() == L'\0')
-            {
-                text.pop_back();
-            }
-            return text;
-        }
+        return value_format::StringText({data, size});
     case REG_MULTI_SZ:
         {
             std::wstring joined;

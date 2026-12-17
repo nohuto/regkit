@@ -27,7 +27,7 @@ void MainWindow::Impl::ClearValueFilter(bool focus_values)
     }
 }
 
-bool MainWindow::Impl::SelectChildKey(const RegistryNode& parent, const std::wstring& name)
+bool MainWindow::Impl::SelectChildKey(const RegistryNode& parent, std::wstring_view name)
 {
     if (name.empty())
     {
@@ -65,53 +65,21 @@ std::wstring MainWindow::Impl::TreeNeighbourPath(HTREEITEM item)
 
 bool MainWindow::Impl::SelectTreePath(const std::wstring& path)
 {
-    if (!browse_.tree().hwnd())
+    const HTREEITEM item = FindTreeItem(path);
+    if (!item)
     {
         return false;
     }
-    std::vector<std::wstring> parts = BuildVisibleTreePathParts(path);
-    if (parts.empty())
-    {
-        return false;
-    }
-
-    HTREEITEM root = TreeView_GetRoot(browse_.tree().hwnd());
-    HTREEITEM current = root;
-    for (const auto& part : parts)
-    {
-        TreeView_Expand(browse_.tree().hwnd(), current, TVE_EXPAND);
-        HTREEITEM child = FindChildByText(browse_.tree().hwnd(), current, part);
-        if (!child)
-        {
-            RefreshTreeItem(current);
-            child = FindChildByText(browse_.tree().hwnd(), current, part);
-        }
-        if (!child)
-        {
-            return false;
-        }
-        current = child;
-    }
-
-    if (current)
-    {
-        TreeView_SelectItem(browse_.tree().hwnd(), current);
-        TreeView_EnsureVisible(browse_.tree().hwnd(), current);
-        return true;
-    }
-    return false;
+    TreeView_SelectItem(browse_.tree().hwnd(), item);
+    TreeView_EnsureVisible(browse_.tree().hwnd(), item);
+    return true;
 }
 
-bool MainWindow::Impl::SelectValueByName(const std::wstring& name)
-{
-    return browse_.SelectValue(name);
-}
-
-void MainWindow::Impl::SelectValueWhenReady(const std::wstring& name)
+void MainWindow::Impl::SelectValueWhenReady(std::wstring_view name)
 {
     pending_value_name_ = name;
     FocusPane(browse_.values().hwnd());
-    if (!value_list_loading_ && SelectValueByName(name))
+    if (!value_list_loading_ && browse_.SelectValue(name))
     {
         pending_value_name_.clear();
     }
@@ -160,7 +128,7 @@ void MainWindow::Impl::RestoreValueSelection()
     }
 }
 
-void MainWindow::Impl::SelectValueAfterRefresh(const std::wstring& name)
+void MainWindow::Impl::SelectValueAfterRefresh(std::wstring_view name)
 {
     if (!browse_.current_node())
     {

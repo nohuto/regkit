@@ -98,13 +98,13 @@ inline bool AppendSubmenu(HMENU menu, HMENU submenu, const wchar_t* text, UINT f
     return true;
 }
 
-inline HMENU BuildCopyKeyPathMenu()
+inline HMENU BuildCopyKeyPathMenu(bool powershell_drive)
 {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, cmd::kEditCopyKeyPathAbbrev, util::Tr(L"&Abbreviated (HKLM)"));
     AppendMenuW(menu, MF_STRING, cmd::kEditCopyKeyPathRegEdit, util::Tr(L"RegEdit Address &Bar"));
     AppendMenuW(menu, MF_STRING, cmd::kEditCopyKeyPathRegFile, util::Tr(L".reg &File Header"));
-    AppendMenuW(menu, MF_STRING, cmd::kEditCopyKeyPathPowerShell, util::Tr(L"PowerShell &Drive"));
+    AppendMenuW(menu, MF_STRING | (powershell_drive ? 0 : MF_GRAYED), cmd::kEditCopyKeyPathPowerShell, util::Tr(L"PowerShell &Drive"));
     AppendMenuW(menu, MF_STRING, cmd::kEditCopyKeyPathPowerShellProvider, util::Tr(L"&PowerShell Provider"));
     AppendMenuW(menu, MF_STRING, cmd::kEditCopyKeyPathEscaped, util::Tr(L"&Escaped Backslashes"));
     AppendMenuW(menu, MF_STRING, cmd::kEditCopyKeyPathNative, util::Tr(L"&Native"));

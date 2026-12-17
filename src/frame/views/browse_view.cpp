@@ -1,16 +1,16 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window_detail.h"
+#include "frame/window_impl.h"
+#include "trace/trace_paths.h"
+#include "win32/translation.h"
+
 #include <win32ui/gdi/icon_loader.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
 #include <functional>
-
-#include "frame/window_detail.h"
-#include "frame/window_impl.h"
-#include "win32/translation.h"
-#include "trace/trace_paths.h"
 
 namespace regkit
 {
@@ -18,51 +18,14 @@ using namespace window_detail;
 
 void MainWindow::Impl::BuildImageLists()
 {
-    if (tree_images_)
-    {
-        ImageList_Destroy(tree_images_);
-        tree_images_ = nullptr;
-    }
-    if (list_images_)
-    {
-        ImageList_Destroy(list_images_);
-        list_images_ = nullptr;
-    }
-
-    UINT dpi = win32ui::DpiForWindow(hwnd_);
-
-    const int icon_size = win32ui::Scale(win32ui::kIconDip, dpi);
-    tree_images_ = ImageList_Create(icon_size, icon_size, ILC_COLOR32, 12, 2);
-    list_images_ = ImageList_Create(icon_size, icon_size, ILC_COLOR32, 10, 2);
-    ImageList_SetBkColor(tree_images_, CLR_NONE);
-    ImageList_SetBkColor(list_images_, CLR_NONE);
-
-    bool complete = true;
-    auto add_icons = [&](std::initializer_list<HIMAGELIST> lists, std::initializer_list<int> resource_ids) {
-        for (const int resource_id : resource_ids)
-        {
-            HICON icon = win32ui::LoadIconResource(resource_id, dpi);
-            for (HIMAGELIST list : lists)
-            {
-                complete = win32ui::ImageListAddOrBlank(list, icon, icon_size) && complete;
-            }
-            if (icon)
-            {
-                DestroyIcon(icon);
-            }
-        }
+    const UINT dpi = win32ui::DpiForWindow(hwnd_);
+    auto strip = [dpi](std::initializer_list<int> resource_ids) {
+        return win32ui::CreateIconStrip(win32ui::Scale(win32ui::kIconDip, dpi), static_cast<int>(resource_ids.size()), [&](int index) {
+            return win32ui::LoadIconResource(resource_ids.begin()[index], dpi);
+        });
     };
-    add_icons({tree_images_, list_images_}, {IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE});
-    add_icons({tree_images_}, {IDI_ICON_ROOT_KEYS, IDI_APPICON, IDI_ICON_TREE_LOCAL_REGISTRY, IDI_ICON_TREE_REMOTE_REGISTRY, IDI_ICON_TREE_OFFLINE_REGISTRY});
-    add_icons({list_images_}, {IDI_ICON_TEXT, IDI_ICON_BINARY, IDI_ICON_TRACE});
-    // a short list would shift the icons of later rows, none is better
-    if (!complete)
-    {
-        ImageList_Destroy(tree_images_);
-        ImageList_Destroy(list_images_);
-        tree_images_ = nullptr;
-        list_images_ = nullptr;
-    }
+    tree_images_ = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_ROOT_KEYS, IDI_APPICON, IDI_ICON_TREE_LOCAL_REGISTRY, IDI_ICON_TREE_REMOTE_REGISTRY, IDI_ICON_TREE_OFFLINE_REGISTRY});
+    list_images_ = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_TEXT, IDI_ICON_BINARY, IDI_ICON_TRACE});
 }
 
 void MainWindow::Impl::CreateValueColumns()
@@ -240,7 +203,6 @@ void MainWindow::Impl::ApplyAutoRefresh()
     }
     key_watcher_.Rearm();
     auto_refresh_tick_ = GetTickCount64();
-    // rebuilding tree items collapses children, rebuild only when subkey names change
     HTREEITEM item = TreeView_GetSelection(tree);
     if (item && (TreeView_GetItemState(tree, item, TVIS_EXPANDED) & TVIS_EXPANDED))
     {
@@ -408,7 +370,7 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     }
 }
 
-void MainWindow::Impl::ScheduleValueListRename(LPARAM kind, const std::wstring& name)
+void MainWindow::Impl::ScheduleValueListRename(LPARAM kind, std::wstring_view name)
 {
     pending_value_list_kind_ = kind;
     pending_value_list_name_ = name;

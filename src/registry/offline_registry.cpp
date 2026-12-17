@@ -11,13 +11,13 @@
 #include <win32ui/system/error_text.h>
 #include <win32ui/system_api.h>
 
+#include <winternl.h>
+
 #include <algorithm>
 #include <iterator>
 #include <mutex>
 #include <shared_mutex>
 #include <vector>
-
-#include <winternl.h>
 
 namespace regkit::registry_backend::offline
 {
@@ -57,46 +57,37 @@ class OffregApi
                                                                   : ERROR_ACCESS_DENIED;
             return;
         }
-        module_ =
-            LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        module_.reset(LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32));
         if (!module_ && GetLastError() == ERROR_INVALID_PARAMETER)
         {
-            module_ = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+            module_.reset(LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH));
         }
         if (!module_)
         {
             load_error_ = GetLastError();
             return;
         }
-        open_hive = win32ui::ImportProc<OROpenHiveFn>(module_, "OROpenHive");
-        close_hive = win32ui::ImportProc<ORCloseHiveFn>(module_, "ORCloseHive");
-        save_hive = win32ui::ImportProc<ORSaveHiveFn>(module_, "ORSaveHive");
-        open_key = win32ui::ImportProc<OROpenKeyFn>(module_, "OROpenKey");
-        close_key = win32ui::ImportProc<ORCloseKeyFn>(module_, "ORCloseKey");
-        create_key = win32ui::ImportProc<ORCreateKeyFn>(module_, "ORCreateKey");
-        delete_key = win32ui::ImportProc<ORDeleteKeyFn>(module_, "ORDeleteKey");
-        query_info = win32ui::ImportProc<ORQueryInfoKeyFn>(module_, "ORQueryInfoKey");
-        enum_key = win32ui::ImportProc<OREnumKeyFn>(module_, "OREnumKey");
-        get_value = win32ui::ImportProc<ORGetValueFn>(module_, "ORGetValue");
-        set_value = win32ui::ImportProc<ORSetValueFn>(module_, "ORSetValue");
-        delete_value = win32ui::ImportProc<ORDeleteValueFn>(module_, "ORDeleteValue");
-        enum_value = win32ui::ImportProc<OREnumValueFn>(module_, "OREnumValue");
-        rename_key = win32ui::ImportProc<ORRenameKeyFn>(module_, "ORRenameKey");
-        get_key_security = win32ui::ImportProc<ORGetKeySecurityFn>(module_, "ORGetKeySecurity");
-        set_key_security = win32ui::ImportProc<ORSetKeySecurityFn>(module_, "ORSetKeySecurity");
+        const HMODULE module = module_.get();
+        open_hive = win32ui::ImportProc<OROpenHiveFn>(module, "OROpenHive");
+        close_hive = win32ui::ImportProc<ORCloseHiveFn>(module, "ORCloseHive");
+        save_hive = win32ui::ImportProc<ORSaveHiveFn>(module, "ORSaveHive");
+        open_key = win32ui::ImportProc<OROpenKeyFn>(module, "OROpenKey");
+        close_key = win32ui::ImportProc<ORCloseKeyFn>(module, "ORCloseKey");
+        create_key = win32ui::ImportProc<ORCreateKeyFn>(module, "ORCreateKey");
+        delete_key = win32ui::ImportProc<ORDeleteKeyFn>(module, "ORDeleteKey");
+        query_info = win32ui::ImportProc<ORQueryInfoKeyFn>(module, "ORQueryInfoKey");
+        enum_key = win32ui::ImportProc<OREnumKeyFn>(module, "OREnumKey");
+        get_value = win32ui::ImportProc<ORGetValueFn>(module, "ORGetValue");
+        set_value = win32ui::ImportProc<ORSetValueFn>(module, "ORSetValue");
+        delete_value = win32ui::ImportProc<ORDeleteValueFn>(module, "ORDeleteValue");
+        enum_value = win32ui::ImportProc<OREnumValueFn>(module, "OREnumValue");
+        rename_key = win32ui::ImportProc<ORRenameKeyFn>(module, "ORRenameKey");
+        get_key_security = win32ui::ImportProc<ORGetKeySecurityFn>(module, "ORGetKeySecurity");
+        set_key_security = win32ui::ImportProc<ORSetKeySecurityFn>(module, "ORSetKeySecurity");
         if (!valid())
         {
             load_error_ = ERROR_PROC_NOT_FOUND;
-            FreeLibrary(module_);
-            module_ = nullptr;
-        }
-    }
-
-    ~OffregApi()
-    {
-        if (module_)
-        {
-            FreeLibrary(module_);
+            module_.reset();
         }
     }
 
@@ -132,7 +123,7 @@ class OffregApi
     }
 
   private:
-    HMODULE module_ = nullptr;
+    win32ui::UniqueNullable<HMODULE, decltype([](HMODULE module) { FreeLibrary(module); })> module_;
     DWORD load_error_ = ERROR_SUCCESS;
 };
 
@@ -150,14 +141,7 @@ OffregApi* Api()
 
 std::wstring OffregLoadFailure()
 {
-    std::wstring message = util::Tr(L"offreg.dll couldn't be loaded.");
-    const std::wstring detail = win32ui::FormatWin32Error(OffregInstance().load_error());
-    if (!detail.empty())
-    {
-        message += L"\n";
-        message += detail;
-    }
-    return message;
+    return util::TrError(L"offreg.dll couldn't be loaded.", OffregInstance().load_error());
 }
 
 struct CloseOfflineKey
@@ -173,7 +157,7 @@ std::wstring SelectedControlSet(OffregApi* api, ORHKEY root)
     DWORD current = 0;
     DWORD size = sizeof(current);
     DWORD type = 0;
-    if (api->get_value(root, L"Select", L"Current", &type, &current, &size) != ERROR_SUCCESS || type != REG_DWORD || current > 999)
+    if (api->get_value(root, L"Select", L"Current", &type, &current, &size) != ERROR_SUCCESS || type != REG_DWORD || size != sizeof(current) || current > 999)
     {
         return {};
     }
@@ -182,17 +166,13 @@ std::wstring SelectedControlSet(OffregApi* api, ORHKEY root)
     return control_set;
 }
 
-// CurrentControlSet is a link made at boot, offline hives use Select\Current unless a real key exists
+// the CurrentControlSet link is made at boot, offline hives use Select\Current unless a real key exists
 std::wstring ResolveControlSet(OffregApi* api, ORHKEY root, const std::wstring& subkey)
 {
     constexpr std::wstring_view kLink = L"CurrentControlSet";
-    ORHKEY real = nullptr;
-    if (!registry_path::HasComponentPrefix(subkey, kLink) || api->open_key(root, kLink.data(), &real) == ERROR_SUCCESS)
+    win32ui::UniqueNullable<ORHKEY, CloseOfflineKey> real;
+    if (!registry_path::HasComponentPrefix(subkey, kLink) || api->open_key(root, kLink.data(), real.put()) != ERROR_FILE_NOT_FOUND)
     {
-        if (real)
-        {
-            api->close_key(real);
-        }
         return subkey;
     }
     const std::wstring current = SelectedControlSet(api, root);
@@ -213,7 +193,6 @@ class OfflineKey
         }
         if (node.subkey.empty())
         {
-            // caller owns hive roots, this scope owns opened subkeys
             key_ = root;
         }
         else

@@ -934,14 +934,14 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             {
                 int index = item.index;
                 ListRow* row = browse_.values().MutableRowAt(index);
-                if (!row || row->kind != rowkind::kValue || row->extra != item.name)
+                if (!row || row->kind != rowkind::kValue || row->simulated || row->extra != item.name)
                 {
                     row = nullptr;
                     const int count = static_cast<int>(browse_.values().RowCount());
                     for (int i = 0; i < count; ++i)
                     {
                         ListRow* candidate = browse_.values().MutableRowAt(i);
-                        if (candidate && candidate->kind == rowkind::kValue && candidate->extra == item.name)
+                        if (candidate && candidate->kind == rowkind::kValue && !candidate->simulated && candidate->extra == item.name)
                         {
                             row = candidate;
                             index = i;
@@ -1017,7 +1017,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             StartPendingValueListRename();
             if (!merge && !retained_value_key_path_.empty() && browse_.current_node() &&
                 EqualsInsensitive(registry_path::Build(*browse_.current_node()), retained_value_key_path_) &&
-                !SelectValueByName(retained_value_name_))
+                !browse_.SelectValue(retained_value_name_))
             {
                 SelectListRowAtIndex(browse_.values().hwnd(), retained_value_index_);
             }
@@ -1031,13 +1031,13 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             }
             if (!pending_value_name_.empty())
             {
-                SelectValueByName(pending_value_name_);
+                browse_.SelectValue(pending_value_name_);
                 pending_value_name_.clear();
             }
             // a later load is another key or view, the pending command never runs there
             if (owned->generation == pending_external_value_generation_ && browse_.current_node())
             {
-                const bool selected = SelectValueByName(pending_external_value_name_);
+                const bool selected = browse_.SelectValue(pending_external_value_name_);
                 pending_external_value_generation_ = 0;
                 pending_external_value_name_.clear();
                 const int command = pending_value_command_;

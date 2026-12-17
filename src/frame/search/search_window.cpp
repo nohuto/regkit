@@ -45,13 +45,9 @@ std::wstring MainWindow::Impl::NormalizeRegistryPath(const std::wstring& input, 
 
 std::wstring MainWindow::Impl::FormatRegistryPath(const std::wstring& path, registry_path::Style style) const
 {
-    const std::wstring normalized = NormalizeRegistryPath(path);
-    if (normalized.empty())
-    {
-        return {};
-    }
-    std::wstring tree_root = session_->mode == RegistryMode::kLocal ? L"Computer" : TreeRootLabel();
-    return registry_path::Format(normalized, style, tree_root);
+    // built paths skip the pasted input cleanup, edge spaces belong to key names
+    const std::wstring tree_root = session_->mode == RegistryMode::kLocal ? L"Computer" : TreeRootLabel();
+    return registry_path::Format(path, style, tree_root);
 }
 bool MainWindow::Impl::KeyPathExists(const std::wstring& path, RegistryNode* node) const
 {
@@ -670,10 +666,10 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             const std::wstring prefix = session_->remote_machine + L"\\";
             const uint16_t source = source_index({search::Source::Kind::kRemote, session_->remote_machine});
             remote_nodes = true;
-            add_root({session_->remote_hklm, L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE", L""}, source);
+            add_root({session_->remote_hklm.get(), L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE", L""}, source);
             if (session_->remote_hku)
             {
-                add_root({session_->remote_hku, L"HKEY_USERS", prefix + L"HKEY_USERS", L""}, source);
+                add_root({session_->remote_hku.get(), L"HKEY_USERS", prefix + L"HKEY_USERS", L""}, source);
             }
         }
     }
@@ -1215,15 +1211,15 @@ DataReplace ApplyReplace(const search::Replacer& matcher, const std::wstring& te
 
 DataReplace ReplaceValueData(const search::Replacer& matcher, DWORD type, const std::vector<BYTE>& data, bool number_decimal, bool number_hex, std::vector<BYTE>* out)
 {
-    const DWORD base = value_format::NormalizeType(type);
-    switch (base)
+    // type codes with flag bits are replaced as raw bytes
+    switch (type)
     {
     case REG_SZ:
     case REG_EXPAND_SZ:
     case REG_LINK:
     case REG_MULTI_SZ:
         {
-            const bool multi = base == REG_MULTI_SZ;
+            const bool multi = type == REG_MULTI_SZ;
             const std::wstring text(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
             const size_t body = multi ? text.size() : text.find_last_not_of(L'\0') + 1;
             std::wstring updated;
@@ -1270,8 +1266,8 @@ DataReplace ReplaceValueData(const search::Replacer& matcher, DWORD type, const 
     case REG_DWORD_BIG_ENDIAN:
     case REG_QWORD:
         {
-            const bool big_endian = base == REG_DWORD_BIG_ENDIAN;
-            const size_t width = base == REG_QWORD ? sizeof(uint64_t) : sizeof(DWORD);
+            const bool big_endian = type == REG_DWORD_BIG_ENDIAN;
+            const size_t width = type == REG_QWORD ? sizeof(uint64_t) : sizeof(DWORD);
             if (data.size() < width)
             {
                 return DataReplace::kUnchanged;

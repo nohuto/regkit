@@ -52,6 +52,7 @@ std::vector<std::wstring> FindLinks(std::wstring_view text)
 struct KeyMenu
 {
     bool has_node = true;
+    bool powershell_drive = false;
     bool simulated = false;
     bool can_modify = true;
     bool has_security = true;
@@ -70,7 +71,7 @@ void AppendKeyMenu(HMENU menu, const KeyMenu& key)
     const bool writable = key.has_node && key.can_modify;
     frame::AppendCommand(menu, flags(key.has_node), cmd::kEditCopyKey, util::Tr(L"&Copy Key Name"));
     frame::AppendCommand(menu, flags(key.has_node), cmd::kEditCopyKeyPath, util::Tr(L"Copy Key &Path"));
-    AppendSubmenu(menu, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"), key.has_node ? 0u : MF_GRAYED);
+    AppendSubmenu(menu, BuildCopyKeyPathMenu(key.powershell_drive), util::Tr(L"Copy Key Path &As"), key.has_node ? 0u : MF_GRAYED);
     frame::AppendCommand(menu, flags(key.can_comment), cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
     if (key.source_hive)
     {
@@ -159,6 +160,7 @@ void MainWindow::Impl::ShowTreeContextMenu(HTREEITEM item, POINT screen_pt)
 
     KeyMenu key;
     key.has_node = node != nullptr;
+    key.powershell_drive = key.has_node && registry_path::HasPowerShellDrive(registry_path::Build(*node));
     key.simulated = key.has_node && node->simulated;
     key.can_modify = !settings_.read_only;
     key.has_security = key.has_node && !RegistryStore::IsVirtualRoot(node->root);
@@ -218,6 +220,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     if (row && row->kind == rowkind::kKey)
     {
         KeyMenu key;
+        key.powershell_drive = browse_.current_node() && registry_path::HasPowerShellDrive(registry_path::Build(*browse_.current_node()));
         key.simulated = row->simulated;
         key.can_modify = !settings_.read_only;
         key.has_security = browse_.current_node() && !RegistryStore::IsVirtualRoot(browse_.current_node()->root);
@@ -303,7 +306,8 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         UINT modify_flags = MF_STRING | ((browse_.current_node() && can_modify) ? 0 : MF_GRAYED);
         frame::AppendCommand(menu, edit_flags, cmd::kEditCopyKey, util::Tr(L"&Copy Key Name"));
         frame::AppendCommand(menu, edit_flags, cmd::kEditCopyKeyPath, util::Tr(L"Copy Key &Path"));
-        AppendSubmenu(menu, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"), browse_.current_node() ? 0 : MF_GRAYED);
+        const bool powershell_drive = browse_.current_node() && registry_path::HasPowerShellDrive(registry_path::Build(*browse_.current_node()));
+        AppendSubmenu(menu, BuildCopyKeyPathMenu(powershell_drive), util::Tr(L"Copy Key Path &As"), browse_.current_node() ? 0 : MF_GRAYED);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         if (is_simulated)
         {
@@ -559,7 +563,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
     AppendMenuW(menu, MF_STRING, kSearchCopyKeyName, util::Tr(L"&Copy Key Name"));
     AppendMenuW(menu, MF_STRING, kSearchCopyKeyPath, util::Tr(L"Copy Key &Path"));
-    AppendSubmenu(menu, BuildCopyKeyPathMenu(), util::Tr(L"Copy Key Path &As"));
+    AppendSubmenu(menu, BuildCopyKeyPathMenu(registry_path::HasPowerShellDrive(key_path)), util::Tr(L"Copy Key Path &As"));
     UINT open_hive_flags = MF_STRING | (can_open_hive ? 0 : MF_GRAYED);
     AppendMenuW(menu, open_hive_flags, kSearchOpenHive, util::Tr(L"On-Disk &Hive File"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -602,7 +606,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
             return;
         }
         // results may have grown during the menu loop, only copies taken before it are safe
-        if (SelectValueByName(row_value_name))
+        if (browse_.SelectValue(row_value_name))
         {
             if (browse_.values().hwnd())
             {

@@ -7,6 +7,7 @@
 #include "win32/translation.h"
 
 #include <windows.h>
+
 #include <shtypes.h>
 
 #include <string>
@@ -47,7 +48,6 @@ std::wstring RenderOperations(Format format, const std::vector<Operation>& opera
 bool SaveRendered(const std::wstring& path, Format format, const std::wstring& text);
 
 bool NormalizeKeyPath(std::wstring_view text, std::wstring* path);
-bool IsUnderKey(std::wstring_view path, std::wstring_view parent);
 bool NeedsAdmin(const std::vector<Operation>& operations);
 std::vector<std::wstring> MultiStringItems(const std::vector<BYTE>& data);
 std::wstring Describe(const Operation& operation, std::wstring_view reason);

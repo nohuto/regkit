@@ -237,9 +237,7 @@ bool MainWindow::Impl::OnCreate()
         }
         else
         {
-            suppress_tab_change_ = true;
             TabCtrl_SetCurSel(tab_, local_tab);
-            suppress_tab_change_ = false;
         }
         initial_tab = TabCtrl_GetCurSel(tab_);
     }
@@ -270,7 +268,7 @@ void MainWindow::Impl::ConfigureTree(RegistryTree& tree)
     win32ui::ApplyThemeToWindow(tree.hwnd());
     if (tree_images_)
     {
-        tree.SetImageList(tree_images_);
+        tree.SetImageList(tree_images_.get());
     }
     if (ui_font_)
     {
@@ -550,16 +548,8 @@ void MainWindow::Impl::ReleaseDrawingResources()
     }
     ui_font_ = nullptr;
     ui_font_owned_ = false;
-    if (tree_images_)
-    {
-        ImageList_Destroy(tree_images_);
-        tree_images_ = nullptr;
-    }
-    if (list_images_)
-    {
-        ImageList_Destroy(list_images_);
-        list_images_ = nullptr;
-    }
+    tree_images_.reset();
+    list_images_.reset();
     if (address_go_icon_)
     {
         DestroyIcon(address_go_icon_);

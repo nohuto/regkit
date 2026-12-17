@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "registry/value_decoder.h"
+
+#include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "win32/file_text.h"
 #include "win32/text_transform.h"
@@ -15,6 +17,7 @@
 #include <sddl.h>
 #include <ws2tcpip.h>
 
+#include <algorithm>
 #include <climits>
 #include <cstdint>
 #include <cstdio>
@@ -27,14 +30,9 @@ namespace regkit::value_decoder
 namespace
 {
 
-// FILETIME uses 100 ns ticks with an epoch before Unix
+// 1970-01-01 in FILETIME ticks
 constexpr uint64_t kUnixEpochTicks = 116444736000000000ull;
 constexpr uint64_t kMaxFileTime = 0x8000000000000000ull;
-
-std::wstring AtOffset(const wchar_t* message, size_t offset)
-{
-    return std::wstring(message) + L"\r\n" + util::TrLabel(L"Offset", std::to_wstring(offset));
-}
 
 bool HasTextForm(DWORD type, const std::vector<BYTE>& data)
 {
@@ -46,7 +44,6 @@ bool HasTextForm(DWORD type, const std::vector<BYTE>& data)
     {
         return false;
     }
-    // show text transforms for binary data only when every byte is ASCII
     for (const BYTE byte : data)
     {
         if (byte > 0x7F)
@@ -103,14 +100,15 @@ bool SourceText(DWORD type, const std::vector<BYTE>& data, std::wstring* text, s
     return false;
 }
 
-bool TransformHex(const std::wstring& text, std::vector<BYTE>* out, std::wstring* error)
+bool TransformHex(std::wstring_view text, std::vector<BYTE>* out, std::wstring* error)
 {
     size_t at = 0;
     if (win32ui::ParseHexBytes(text, out, &at))
     {
         return true;
     }
-    *error = AtOffset(util::HexDigitValue(text[at]) >= 0 ? util::Tr(L"Incomplete hex byte.") : util::Tr(L"Invalid hex character."), at);
+    const wchar_t* headline = util::HexDigitValue(text[at]) >= 0 ? util::TrNoop(L"Incomplete hex byte.") : util::TrNoop(L"Invalid hex character.");
+    *error = util::TrDetail(headline, util::TrLabel(L"Offset", std::to_wstring(at)));
     return false;
 }
 
@@ -146,6 +144,8 @@ Decoded Failure(std::wstring error)
 
 Decoded Success(Field first, Field second = {})
 {
+    // list and edit controls stop at the first nul
+    std::replace(first.value.begin(), first.value.end(), L'\0', registry_path::kNullSymbol);
     Decoded decoded;
     decoded.ok = true;
     decoded.fields.push_back(std::move(first));
@@ -156,7 +156,7 @@ Decoded Success(Field first, Field second = {})
     return decoded;
 }
 
-bool ValidSurrogates(const std::wstring& text)
+bool ValidSurrogates(std::wstring_view text)
 {
     for (size_t i = 0; i < text.size(); ++i)
     {
@@ -215,7 +215,6 @@ Decoded DecodeUtf16(const BYTE* data, size_t size, bool big_endian)
             unit = static_cast<wchar_t>((unit >> 8) | (unit << 8));
         }
     }
-    // remove the BOM after byte order has been corrected
     if (!text.empty() && text.front() == 0xFEFF)
     {
         text.erase(text.begin());
@@ -236,7 +235,7 @@ Decoded DecodeAscii(const BYTE* data, size_t size)
     {
         if (data[i] > 0x7F)
         {
-            return Failure(AtOffset(util::Tr(L"A byte isn't ASCII."), i));
+            return Failure(util::TrDetail(L"A byte isn't ASCII.", util::TrLabel(L"Offset", std::to_wstring(i))));
         }
         text.push_back(static_cast<wchar_t>(data[i]));
     }
@@ -272,7 +271,6 @@ Decoded DecodeSystemTime(const BYTE* data, size_t size)
     SYSTEMTIME time = {};
     std::memcpy(&time, data, sizeof(time));
     FILETIME probe = {};
-    // let Windows reject invalid dates
     if (time.wMonth < 1 || time.wMonth > 12 || time.wDay < 1 || time.wDay > 31 || time.wHour > 23 ||
         time.wMinute > 59 || time.wSecond > 59 || time.wMilliseconds > 999 || time.wDayOfWeek > 6 ||
         !SystemTimeToFileTime(&time, &probe))
@@ -301,7 +299,6 @@ Decoded DecodeUnix(const BYTE* data, size_t size, bool milliseconds)
     }
     const uint64_t value = value_format::ReadUnsigned({data, size}, size);
     const uint64_t scale = milliseconds ? 10000ull : 10000000ull;
-    // check scaling and epoch addition before FILETIME conversion
     if (value > (0xFFFFFFFFFFFFFFFFull - kUnixEpochTicks) / scale)
     {
         return Failure(util::Tr(L"Unix time is out of range."));
@@ -466,19 +463,21 @@ Decoded DecodeAddress(const BYTE* data, size_t size, bool ipv6)
 
 struct PathRule
 {
-    const wchar_t* key_text;
-    bool key_ends_with;
+    const wchar_t* key_suffix;
+    bool parent;
     const wchar_t* value_name;
+    DWORD type;
     size_t size;
     DecoderId id;
 };
 
+// parent rules match the profile keys directly below the suffix
 constexpr PathRule kPathRules[] = {
-    {L"\\Control\\Windows", true, L"ShutdownTime", 8, DecoderId::kFileTime},
-    {L"\\Windows NT\\CurrentVersion", true, L"InstallTime", 8, DecoderId::kFileTime},
-    {L"\\Windows NT\\CurrentVersion", true, L"InstallDate", 4, DecoderId::kUnixSeconds},
-    {L"\\NetworkList\\Profiles\\", false, L"DateCreated", 16, DecoderId::kSystemTime},
-    {L"\\NetworkList\\Profiles\\", false, L"DateLastConnected", 16, DecoderId::kSystemTime},
+    {L"\\Control\\Windows", false, L"ShutdownTime", REG_BINARY, 8, DecoderId::kFileTime},
+    {L"\\Windows NT\\CurrentVersion", false, L"InstallTime", REG_QWORD, 8, DecoderId::kFileTime},
+    {L"\\Windows NT\\CurrentVersion", false, L"InstallDate", REG_DWORD, 4, DecoderId::kUnixSeconds},
+    {L"\\NetworkList\\Profiles", true, L"DateCreated", REG_BINARY, 16, DecoderId::kSystemTime},
+    {L"\\NetworkList\\Profiles", true, L"DateLastConnected", REG_BINARY, 16, DecoderId::kSystemTime},
 };
 
 }
@@ -508,7 +507,6 @@ std::vector<DecoderEntry> AvailableDecoders(const BYTE* data, size_t size)
         entries.push_back({DecoderId::kUtf16Be, util::Tr(L"UTF-16 BE text")});
     }
     entries.push_back({DecoderId::kAscii, util::Tr(L"ASCII text")});
-    // show fixed size structures only for their exact byte counts
     if (size == 8)
     {
         entries.push_back({DecoderId::kFileTime, util::Tr(L"Windows FILETIME")});
@@ -618,13 +616,13 @@ Decoded Decode(DecoderId id, const BYTE* data, size_t size)
     return Failure(util::Tr(L"Unknown interpretation."));
 }
 
-DecoderId Suggest(const std::wstring& key_path, const std::wstring& value_name, size_t size)
+DecoderId Suggest(std::wstring_view key_path, std::wstring_view value_name, DWORD type, size_t size)
 {
+    const std::wstring parent = registry_path::Parent(key_path);
     for (const PathRule& rule : kPathRules)
     {
-        if (size == rule.size && util::EqualsInsensitive(value_name, rule.value_name) &&
-            (rule.key_ends_with ? util::EndsWithInsensitive(key_path, rule.key_text)
-                                : util::ContainsInsensitive(key_path, rule.key_text)))
+        if (type == rule.type && size == rule.size && util::EqualsInsensitive(value_name, rule.value_name) &&
+            util::EndsWithInsensitive(rule.parent ? std::wstring_view(parent) : key_path, rule.key_suffix))
         {
             return rule.id;
         }

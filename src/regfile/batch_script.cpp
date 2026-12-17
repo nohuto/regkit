@@ -535,7 +535,7 @@ std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_ch
         {
             const Operation* next = index + 1 < operations.size() ? &operations[index + 1] : nullptr;
             line = L"reg query " + key + L" >nul 2>&1 || (reg add " + key + L" /f >nul && reg delete " + key + L" /ve /f >nul)";
-            if (next && next->kind != Operation::Kind::kRemoveKey && next->kind != Operation::Kind::kRemoveValue && IsUnderKey(next->path, operation.path))
+            if (next && next->kind != Operation::Kind::kRemoveKey && next->kind != Operation::Kind::kRemoveValue && registry_path::HasComponentPrefix(next->path, operation.path))
             {
                 pending_key = line + L"\r\n";
                 continue;

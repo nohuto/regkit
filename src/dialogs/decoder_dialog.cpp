@@ -119,7 +119,7 @@ void RunDecoder(HWND dialog, State* state)
     const value_decoder::Decoded decoded = value_decoder::Decode(id, bytes.data(), bytes.size());
     if (!decoded.ok)
     {
-        ShowOutput(dialog, state, decoded.error);
+        ShowOutput(dialog, state, win32ui::EditLineBreaks(decoded.error));
         return;
     }
     std::wstring text;
@@ -151,7 +151,7 @@ void RebuildDecoders(HWND dialog, State* state)
     DecoderId wanted = DecoderId::kRawBytes;
     if (state->transform == TransformId::kNone)
     {
-        wanted = value_decoder::Suggest(state->request->key_path, state->request->value_name, bytes.size());
+        wanted = value_decoder::Suggest(state->request->key_path, state->request->value_name, state->request->type, bytes.size());
     }
     FillCombo(dialog, IDC_DECODE_FORMAT, state->decoders, IndexOfDecoder(state->decoders, wanted));
     RunDecoder(dialog, state);
@@ -172,7 +172,7 @@ void ApplyTransform(HWND dialog, State* state)
         state->transformed.clear();
         state->decoders.clear();
         SendDlgItemMessageW(dialog, IDC_DECODE_FORMAT, CB_RESETCONTENT, 0, 0);
-        ShowOutput(dialog, state, error);
+        ShowOutput(dialog, state, win32ui::EditLineBreaks(error));
         return;
     }
     state->transform = id;

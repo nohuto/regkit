@@ -136,7 +136,7 @@ const ColumnState& Pane::columns() const noexcept
     return columns_;
 }
 
-bool Pane::RecordNavigation(const std::wstring& path)
+bool Pane::RecordNavigation(std::wstring_view path)
 {
     if (path.empty())
     {
@@ -156,7 +156,7 @@ bool Pane::RecordNavigation(const std::wstring& path)
     {
         navigation_history_.erase(navigation_history_.begin() + navigation_index_ + 1, navigation_history_.end());
     }
-    navigation_history_.push_back(path);
+    navigation_history_.emplace_back(path);
     navigation_index_ = static_cast<int>(navigation_history_.size()) - 1;
     return true;
 }
@@ -220,7 +220,7 @@ void Pane::ResetNavigation()
     programmatic_navigation_ = false;
 }
 
-bool Pane::SelectValue(const std::wstring& name)
+bool Pane::SelectValue(std::wstring_view name)
 {
     if (!values_.hwnd())
     {
