@@ -206,7 +206,8 @@ const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppId}_is1';
 
 var
-  Upgrade, Installing: Boolean;
+  Upgrade, Relaunch: Boolean;
+  AppPath: String;
 
 procedure RemoveEmptyUninstallLogs;
 var
@@ -233,7 +234,8 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then begin
-    Installing := True;
+    if Relaunch then
+      AppPath := ExpandConstant('{app}');
     RemoveEmptyUninstallLogs;
   end;
   if CurStep = ssPostInstall then begin
@@ -246,8 +248,8 @@ procedure DeinitializeSetup;
 var
   ResultCode: Integer;
 begin
-  if Installing and WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1') then
-    ExecAsOriginalUser(ExpandConstant('{app}\{#AppExeName}'), '--restore-session', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+  if Relaunch and (AppPath <> '') then
+    ExecAsOriginalUser(AddBackslash(AppPath) + '{#AppExeName}', '--restore-session', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
 function DataFolder: String;
@@ -275,6 +277,10 @@ var
   InstalledVersion, ThisVersion: Int64;
 begin
   Result := True;
+  // regkit closed itself for a silent update, so RELAUNCH reopens the installed copy even when setup stops before installing
+  Relaunch := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+  if Relaunch then
+    RegQueryStringValue(HKA, UninstallKey, 'Inno Setup: App Path', AppPath);
   Upgrade := RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', Installed);
   if not Upgrade then
     Exit;
