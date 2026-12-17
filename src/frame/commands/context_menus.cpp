@@ -49,14 +49,6 @@ std::vector<std::wstring> FindLinks(std::wstring_view text)
     return links;
 }
 
-void AppendSubmenu(HMENU menu, UINT flags, HMENU submenu, const wchar_t* text)
-{
-    if (!AppendMenuW(menu, MF_POPUP | flags, reinterpret_cast<UINT_PTR>(submenu), text))
-    {
-        DestroyMenu(submenu);
-    }
-}
-
 struct KeyMenu
 {
     bool has_node = true;
@@ -492,20 +484,30 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     {
         return;
     }
+    SourceHold hold;
+    const SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
+    const auto source_roots = SearchSourceRoots(search_tab, &hold);
+    const auto resolve = [&](size_t index, std::wstring path, RegistryNode* out) {
+        const int tab = index < search_tab.sources.size() && search_tab.sources[index].kind == search::Source::Kind::kOffline ? FindSourceTab(search_tab.sources[index]) : -1;
+        if (tab >= 0 && tabs_[static_cast<size_t>(tab)].session)
+        {
+            path = OfflineSourcePath(*tabs_[static_cast<size_t>(tab)].session, std::move(path), search_tab.sources[index].name);
+        }
+        return ResolvePathInRoots(source_roots[std::min(index, source_roots.size() - 1)], path, out);
+    };
     search::Source target_source = row_source;
     std::wstring target_path = key_path;
+    RegistryNode node;
     if (compare_row)
     {
-        const bool second_side = first_key_path.empty();
+        // value rows carry both key paths, the side holding the value is the target
+        RegistryValue value;
+        const bool second_side = first_key_path.empty() || (!is_key_row && !second_key_path.empty() && !(resolve(0, first_key_path, &node) && RegistryStore::QueryValue(node, row_value_name, &value)));
         target_source = second_side ? second_source : first_source;
         target_path = second_side ? second_key_path : first_key_path;
         source_index = second_side ? 1 : 0;
     }
-
-    SourceHold hold;
-    const auto source_roots = SearchSourceRoots(search_tabs_[static_cast<size_t>(search_index)], &hold);
-    RegistryNode node;
-    bool node_ok = ResolvePathInRoots(source_roots[std::min(source_index, source_roots.size() - 1)], target_path, &node);
+    bool node_ok = resolve(source_index, target_path, &node);
     KeyInfo info = {};
     bool key_exists = FindSourceTab(target_source) >= 0 && node_ok && RegistryStore::QueryKeyInfo(node, &info);
     bool can_modify = !settings_.read_only;

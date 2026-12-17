@@ -83,6 +83,14 @@ using util::ToLower;
 using util::TrimWhitespace;
 using win32ui::MenuName;
 
+inline void AppendSubmenu(HMENU menu, UINT flags, HMENU submenu, const wchar_t* text)
+{
+    if (submenu && !AppendMenuW(menu, MF_POPUP | flags, reinterpret_cast<UINT_PTR>(submenu), text))
+    {
+        DestroyMenu(submenu);
+    }
+}
+
 inline HMENU BuildCopyKeyPathMenu()
 {
     HMENU menu = CreatePopupMenu();
@@ -157,8 +165,15 @@ inline bool GetValueEntry(const RegistryNode& node, const std::wstring& name, Re
     {
         return true;
     }
-    KeyInfo info = {};
-    if (!RegistryStore::QueryKeyInfo(node, &info))
+    // a read also fails on a value growing meanwhile, only a listing without the name proves it missing
+    bool listed = false;
+    RegistryStore::KeyEnumResult result;
+    const bool enumerated = RegistryStore::EnumKeyStreaming(node, true, false, false, &result, [&](const ValueInfo& value, const BYTE*, DWORD) {
+        listed = EqualsInsensitive(value.name, name);
+        return !listed;
+    },
+                                                            {});
+    if (!enumerated || result.error != ERROR_SUCCESS || listed)
     {
         return false;
     }

@@ -33,7 +33,7 @@ namespace
 
 using Type = changes::UndoOperation::Type;
 
-std::optional<std::wstring> FreeName(const std::unordered_set<std::wstring>& names, const std::wstring& base)
+std::optional<std::wstring> FreeName(const std::unordered_set<std::wstring>& names, std::wstring base)
 {
     if (!names.contains(ToLower(base)))
     {
@@ -68,11 +68,16 @@ bool ReplayStep(const changes::UndoOperation& operation, bool redo, bool* rename
                 return changes::RestoreKey(operation.node, operation.key_snapshot);
             }
             const RegistryNode key = ChildNode(operation.node, operation.name);
+            // the rollback needs the keys as they are now, including children added since the operation
+            const changes::KeySnapshot current = changes::CaptureKey(key);
             if (RegistryStore::DeleteKey(key))
             {
                 return true;
             }
-            changes::RestoreMissingKeys(key, operation.key_snapshot);
+            if (!changes::RestoreMissingKeys(key, current.complete ? current : operation.key_snapshot, nullptr) && replayed)
+            {
+                *replayed = 1;
+            }
             return false;
         }
     case Type::kRenameKey:
@@ -91,9 +96,7 @@ bool ReplayStep(const changes::UndoOperation& operation, bool redo, bool* rename
     case Type::kReplaceKey:
         {
             const auto& copy = redo ? operation.hive_after : operation.hive_before;
-            // the restore follows links, a link put at the recorded path is never restored through
-            if (!copy || RegistryStore::InspectKey(operation.node, false).link ||
-                RestoreKeyCopy(operation.node.root, operation.node.subkey, ViewOf(operation.node), copy->get()) != ERROR_SUCCESS)
+            if (!copy || RestoreKeyCopy(operation.node.root, operation.node.subkey, ViewOf(operation.node), copy->get()) != ERROR_SUCCESS)
             {
                 return false;
             }
@@ -117,7 +120,7 @@ bool ReplayStep(const changes::UndoOperation& operation, bool redo, bool* rename
         return RegistryStore::RenameValue(operation.node, redo ? operation.name : operation.new_name, redo ? operation.new_name : operation.name, rename_left_both_names);
     case Type::kGroup:
         {
-            // replay stops at the first failed step, the steps after it may depend on it
+            // the steps after a failed one may depend on it
             const size_t count = operation.steps.size();
             size_t index = 0;
             while (index < count && ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names))
@@ -164,6 +167,11 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(const change
         else
         {
             RefreshTreeSelection();
+            // undo also runs after navigating away from the key it changes
+            if (!browse_.current_node() || !SameNode(*browse_.current_node(), operation.node))
+            {
+                RefreshTreePath(registry_path::Build(operation.node));
+            }
         }
     }
     if (left_both_names)
@@ -241,10 +249,15 @@ bool MainWindow::Impl::SameNode(const RegistryNode& left, const RegistryNode& ri
     return EqualsInsensitive(left.root_name, right.root_name);
 }
 
-// a modal loop can switch tabs or follow a handoff, its write goes only to the key it was opened for
-bool MainWindow::Impl::StillSelected(const RegistrySession* session, const RegistryNode& node) const
+// a modal loop can switch tabs or follow a handoff, local tabs share one session but not their tree
+bool MainWindow::Impl::EnsureSameTarget(const RegistrySession* session, const RegistryTree* tree, const RegistryNode* node)
 {
-    return session_.get() == session && browse_.current_node() && SameNode(*browse_.current_node(), node);
+    if (session_.get() == session && &browse_.tree() == tree && (!node || (browse_.current_node() && SameNode(*browse_.current_node(), *node))))
+    {
+        return true;
+    }
+    ui::ShowError(hwnd_, util::Tr(L"The selected key changed while the dialog was open. Nothing was changed."));
+    return false;
 }
 
 std::optional<std::wstring> MainWindow::Impl::MakeUniqueValueName(const RegistryNode& node, std::wstring_view base) const
@@ -316,7 +329,7 @@ bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& 
         node->view = root_entry.view;
         node->root_name = root_entry.path_name;
         node->subkey = subkey(registry_path::RawName(tail));
-        // U+2400 shows an embedded NUL but is valid in names, the literal name only when no decoded one exists
+        // U+2400 shows an embedded NUL but is valid in names, the literal name only when it opens and the decoded one does not
         if (tail.find(L'\x2400') != std::wstring_view::npos && !RegistryStore::KeyExists(*node))
         {
             RegistryNode literal = *node;

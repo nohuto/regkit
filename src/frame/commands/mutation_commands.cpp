@@ -54,6 +54,7 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id)
             const bool from_list = GetFocus() == browse_.values().hwnd();
             const RegistryNode node = *browse_.current_node();
             const RegistrySession* session = session_.get();
+            const RegistryTree* tree = &browse_.tree();
             editors::SymbolicLinkResult link;
             if (!editors::PromptSymbolicLink(
                     hwnd_,
@@ -71,14 +72,14 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id)
                 return true;
             }
             KeyDetails parent;
-            // fills the native name even when the info query is denied, the result stays unchecked
+            // result unchecked, only the native name is used and its query needs no access right
             RegistryStore::QueryKeyDetails(node, &parent);
             if (registry_path::LinkLeavesUserHives(parent.native.native_name, native) &&
                 ui::PromptChoice(hwnd_, util::Tr(L"Windows doesn't follow a link from a user hive into another user's hive or HKEY_LOCAL_MACHINE, so this link may not open. Create it anyway?"), util::Tr(L"New Symbolic Link"), util::Tr(L"Create"), util::Tr(L"Cancel"), L"") != IDYES)
             {
                 return true;
             }
-            if (!StillSelected(session, node))
+            if (!EnsureSameTarget(session, tree, &node))
             {
                 return true;
             }
@@ -94,7 +95,8 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id)
             op.type = changes::UndoOperation::Type::kCreateKey;
             op.node = node;
             op.name = link.name;
-            op.key_snapshot = changes::CaptureKey(ChildNode(node, link.name));
+            // a capture can be denied after creation succeeded, redo creates the link the same way, volatile retry included
+            op.key_snapshot = {.name = link.name, .link_target = native};
             PushUndo(std::move(op));
             const std::wstring link_path = registry_path::Build(node) + L"\\" + link.name;
             RefreshTreeSelection();
@@ -404,6 +406,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
             }
             const RegistryNode node = *browse_.current_node();
             const RegistrySession* session = session_.get();
+            const RegistryTree* tree = &browse_.tree();
             RegistryValue entry;
             bool absent = false;
             if (!GetValueEntry(node, rows.front()->extra, &entry, &absent))
@@ -422,7 +425,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
             {
                 return true;
             }
-            if (settings_.read_only || !StillSelected(session, node))
+            if (settings_.read_only || !EnsureSameTarget(session, tree, &node))
             {
                 return true;
             }
@@ -466,11 +469,11 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
             {
                 return true;
             }
-            // the editor runs a modal loop
             const ListRow selected = *selected_rows.front();
             const ListRow* row = &selected;
             const RegistryNode node = *browse_.current_node();
             const RegistrySession* session = session_.get();
+            const RegistryTree* tree = &browse_.tree();
             RegistryValue entry;
             bool absent = false;
             if (!GetValueEntry(node, row->extra, &entry, &absent))
@@ -487,7 +490,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
                     request.key_path = registry_path::Build(*browse_.current_node());
                     request.type = command_id == cmd::kEditModifyBinary ? REG_BINARY : REG_SZ;
                     editors::CustomValueResult result;
-                    if (!editors::EditCustomValue(hwnd_, request, &result) || !StillSelected(session, node))
+                    if (!editors::EditCustomValue(hwnd_, request, &result) || !EnsureSameTarget(session, tree, &node))
                     {
                         return true;
                     }
@@ -534,14 +537,13 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
                 base_type == REG_SZ || base_type == REG_EXPAND_SZ || base_type == REG_MULTI_SZ || base_type == REG_DWORD ||
                 base_type == REG_DWORD_BIG_ENDIAN || base_type == REG_QWORD || base_type == REG_LINK;
             std::vector<BYTE> new_data;
-            // resource lists open decoded, the binary editor only when the decoded view asks for it
             const bool resource = command_id == cmd::kEditModify && resource_list::IsResourceType(base_type);
             const bool edit_binary = command_id == cmd::kEditModifyBinary || base_type == REG_BINARY || base_type == REG_NONE || (resource && ShowResourceList(entry));
             if (resource && !edit_binary)
             {
                 return true;
             }
-            const std::wstring key_path = registry_path::Build(*browse_.current_node());
+            const std::wstring key_path = registry_path::Build(node);
             if (command_id == cmd::kEditBits)
             {
                 editors::BitsRequest request;
@@ -584,7 +586,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
                 }
                 new_data = std::move(result.data);
             }
-            if (settings_.read_only || !StillSelected(session, node))
+            if (settings_.read_only || !EnsureSameTarget(session, tree, &node))
             {
                 return true;
             }
@@ -779,6 +781,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
     const std::wstring display_name = name.empty() ? L"(Default)" : name;
     const RegistryNode node = *browse_.current_node();
     const RegistrySession* session = session_.get();
+    const RegistryTree* tree = &browse_.tree();
     RegistryValue entry;
     bool absent = false;
     if (!GetValueEntry(node, name, &entry, &absent) && !absent)
@@ -794,7 +797,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
         {
             return true;
         }
-        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), registry_path::DisplayName(name)) || !StillSelected(session, node))
+        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), registry_path::DisplayName(name)) || !EnsureSameTarget(session, tree, &node))
         {
             return true;
         }
@@ -853,6 +856,27 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
     return true;
 }
 
+// keys the failed walk removed and the rollback couldnt put back stay recoverable through Undo
+void MainWindow::Impl::RecoverFailedDelete(const RegistryNode& key, const changes::KeySnapshot& snapshot)
+{
+    std::vector<std::pair<RegistryNode, changes::KeySnapshot>> lost;
+    changes::RestoreMissingKeys(key, snapshot, &lost);
+    std::vector<changes::UndoOperation> steps;
+    for (auto& [parent, child] : lost)
+    {
+        changes::UndoOperation op;
+        op.type = changes::UndoOperation::Type::kDeleteKey;
+        op.node = parent;
+        op.name = child.name;
+        op.key_snapshot = std::move(child);
+        steps.push_back(std::move(op));
+    }
+    PushUndo(std::move(steps));
+    RefreshTreeSelection();
+    UpdateValueListForNode(browse_.current_node());
+    ui::ShowError(hwnd_, util::Tr(L"Failed to delete key."));
+}
+
 bool MainWindow::Impl::HandleDeleteCommand(int command_id)
 {
     switch (command_id)
@@ -873,8 +897,9 @@ bool MainWindow::Impl::HandleDeleteCommand(int command_id)
             {
                 const RegistryNode target = *browse_.current_node();
                 const RegistrySession* session = session_.get();
+                const RegistryTree* tree = &browse_.tree();
                 std::wstring name = LeafName(target);
-                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), registry_path::DisplayName(name)))
+                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), registry_path::DisplayName(name)) || !EnsureSameTarget(session, tree, &target))
                 {
                     return true;
                 }
@@ -882,12 +907,9 @@ bool MainWindow::Impl::HandleDeleteCommand(int command_id)
                 parent.subkey = registry_path::Parent(target.subkey);
                 changes::KeySnapshot snapshot = changes::CaptureKey(target);
                 const bool restorable = snapshot.complete;
-                if (!restorable && !ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), registry_path::DisplayName(name), util::Tr(L"Part of this key couldn't be read, so this delete can't be "
-                                                                                                                                 L"undone. Delete anyway?")))
-                {
-                    return true;
-                }
-                if (!StillSelected(session, target))
+                if (!restorable && (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), registry_path::DisplayName(name), util::Tr(L"Part of this key couldn't be read, so this delete can't be "
+                                                                                                                                  L"undone. Delete anyway?")) ||
+                                    !EnsureSameTarget(session, tree, &target)))
                 {
                     return true;
                 }
@@ -896,10 +918,7 @@ bool MainWindow::Impl::HandleDeleteCommand(int command_id)
                 const std::wstring neighbour_path = TreeNeighbourPath(deleted_item);
                 if (!RegistryStore::DeleteKey(target))
                 {
-                    changes::RestoreMissingKeys(target, snapshot);
-                    RefreshTreeSelection();
-                    UpdateValueListForNode(browse_.current_node());
-                    ui::ShowError(hwnd_, util::Tr(L"Failed to delete key."));
+                    RecoverFailedDelete(target, snapshot);
                 }
                 else
                 {
@@ -949,6 +968,7 @@ bool MainWindow::Impl::HandleDeleteCommand(int command_id)
 
                 const RegistryNode node = *browse_.current_node();
                 const RegistrySession* session = session_.get();
+                const RegistryTree* tree = &browse_.tree();
                 std::vector<RegistryValue> entries;
                 entries.reserve(selected_rows.size());
                 for (const ListRow* selected : selected_rows)
@@ -968,7 +988,7 @@ bool MainWindow::Impl::HandleDeleteCommand(int command_id)
                 {
                     names.push_back(entry.name);
                 }
-                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Values"), names) || !StillSelected(session, node))
+                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Values"), names) || !EnsureSameTarget(session, tree, &node))
                 {
                     return true;
                 }
@@ -1007,35 +1027,29 @@ bool MainWindow::Impl::HandleDeleteCommand(int command_id)
                 return true;
             }
 
-            // the confirmation runs a modal loop
             const ListRow selected = selected_rows.empty() ? ListRow{} : *selected_rows.front();
             const ListRow* row = selected_rows.empty() ? nullptr : &selected;
             const RegistryNode node = *browse_.current_node();
             const RegistrySession* session = session_.get();
+            const RegistryTree* tree = &browse_.tree();
             if (row && row->kind == rowkind::kKey)
             {
-                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), row->name))
+                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), row->name) || !EnsureSameTarget(session, tree, &node))
                 {
                     return true;
                 }
                 RegistryNode child = ChildNode(node, row->extra);
                 changes::KeySnapshot snapshot = changes::CaptureKey(child);
                 const bool restorable = snapshot.complete;
-                if (!restorable && !ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), row->name, util::Tr(L"Part of this key couldn't be read, so this delete can't be "
-                                                                                                          L"undone. Delete anyway?")))
-                {
-                    return true;
-                }
-                if (!StillSelected(session, node))
+                if (!restorable && (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), row->name, util::Tr(L"Part of this key couldn't be read, so this delete can't be "
+                                                                                                           L"undone. Delete anyway?")) ||
+                                    !EnsureSameTarget(session, tree, &node)))
                 {
                     return true;
                 }
                 if (!RegistryStore::DeleteKey(child))
                 {
-                    changes::RestoreMissingKeys(child, snapshot);
-                    RefreshTreeSelection();
-                    UpdateValueListForNode(browse_.current_node());
-                    ui::ShowError(hwnd_, util::Tr(L"Failed to delete key."));
+                    RecoverFailedDelete(child, snapshot);
                 }
                 else
                 {
@@ -1062,7 +1076,7 @@ bool MainWindow::Impl::HandleDeleteCommand(int command_id)
                     return true;
                 }
                 std::wstring display_name = row->extra.empty() ? L"(Default)" : row->extra;
-                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), registry_path::DisplayName(row->extra)) || !StillSelected(session, node))
+                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), registry_path::DisplayName(row->extra)) || !EnsureSameTarget(session, tree, &node))
                 {
                     return true;
                 }

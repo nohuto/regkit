@@ -218,9 +218,7 @@ void MainWindow::Impl::BuildMenus()
     }
     HMENU menu = CreateMenu();
     const auto append_menu = frame::AppendCommand;
-    auto append_popup = [&](HMENU target, HMENU popup, const wchar_t* text) {
-        AppendMenuW(target, MF_POPUP, reinterpret_cast<UINT_PTR>(popup), text);
-    };
+    auto append_popup = [](HMENU target, HMENU popup, const wchar_t* text) { AppendSubmenu(target, 0, popup, text); };
     auto separator = [](HMENU target) { AppendMenuW(target, MF_SEPARATOR, 0, nullptr); };
 
     HMENU file_menu = CreatePopupMenu();

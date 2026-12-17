@@ -283,7 +283,6 @@ std::wstring BuildNative(const RegistryNode& node, bool machine_classes)
     }
     else if (node.root == HKEY_CURRENT_USER)
     {
-        // native HKCU lives under the current user SID
         const std::wstring sid = util::GetCurrentUserSidString();
         if (sid.empty())
         {
@@ -293,7 +292,6 @@ std::wstring BuildNative(const RegistryNode& node, bool machine_classes)
     }
     else if (node.root == HKEY_CURRENT_CONFIG)
     {
-        // HKCC points to the active hardware profile
         root = L"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\Hardware Profiles\\Current";
     }
     else if (machine_classes && node.root == HKEY_CLASSES_ROOT)

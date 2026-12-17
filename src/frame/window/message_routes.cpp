@@ -1051,7 +1051,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
                 if (selected && command != 0)
                 {
                     FocusPane(browse_.values().hwnd());
-                    PostMessageW(hwnd_, WM_COMMAND, MAKEWPARAM(command, 0), 0);
+                    HandleMenuCommand(command);
                 }
             }
             return 0;

@@ -21,13 +21,16 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
     {
         return;
     }
+    const RegistryNode selected = *browse_.current_node();
+    const RegistrySession* session = session_.get();
+    const RegistryTree* tree = &browse_.tree();
     const RegistryNode node = SelectedKeyNode();
     if (session_->mode != RegistryMode::kLocal || node.root == HKEY_CLASSES_ROOT || RegistryStore::IsVirtualRoot(node.root))
     {
         ui::ShowError(hwnd_, util::Tr(L"Hive files can only be restored into the local registry, outside HKEY_CLASSES_ROOT."));
         return;
     }
-    // the restore follows links, the user picks the target key itself
+    // the transfer refuses links too, this names the reason before the prompt
     if (RegistryStore::InspectKey(node, false).link)
     {
         ui::ShowError(hwnd_, util::TrDetail(L"Hive files can't be restored into a symbolic link. Select the key it points to instead.", registry_path::Build(node)));
@@ -38,11 +41,14 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
     const bool can_undo = SaveKeyCopy(node.root, node.subkey, ViewOf(node), before.get()) == ERROR_SUCCESS && changes::CaptureVolatileKeys(node, &volatile_keys);
     const std::wstring message = can_undo ? util::Tr(L"Replace all contents of this key with the hive file?")
                                           : util::Tr(L"Replace all contents of this key with the hive file? The restore can't be undone.");
-    if (ui::PromptKeyChoice(hwnd_, message, registry_path::Build(node) + L"\r\n" + path, util::Tr(L"Restore Key"), util::Tr(L"Restore"), L"", util::Tr(L"Cancel")) != IDYES)
+    if (ui::PromptKeyChoice(hwnd_, message, registry_path::Build(node) + L"\r\n" + path, util::Tr(L"Restore Key"), util::Tr(L"Restore"), L"", util::Tr(L"Cancel")) != IDYES ||
+        !EnsureSameTarget(session, tree, &selected))
     {
         return;
     }
-    const LONG status = RestoreKeyFromHive(node.root, node.subkey, ViewOf(node), path);
+    // the CLI restore follows links like reg.exe, the GUI restores into the selected key itself
+    const win32ui::UniqueFile file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr));
+    const LONG status = file ? RestoreKeyCopy(node.root, node.subkey, ViewOf(node), file.get()) : static_cast<LONG>(GetLastError());
     if (status != ERROR_SUCCESS)
     {
         ui::ShowError(hwnd_, HiveTransferError(status, path));
@@ -153,8 +159,10 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
             {
                 return true;
             }
+            const RegistrySession* session = session_.get();
+            const RegistryTree* tree = &browse_.tree();
             std::wstring path;
-            if (!ui::PromptOpenFile(hwnd_, ui::kImportFileFilter, &path))
+            if (!ui::PromptOpenFile(hwnd_, ui::kImportFileFilter, &path) || !EnsureSameTarget(session, tree, nullptr))
             {
                 return true;
             }
@@ -163,7 +171,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 RestoreHiveFile(path);
                 return true;
             }
-            if (!ui::ConfirmRegFileMerge(hwnd_, path))
+            if (!ui::ConfirmRegFileMerge(hwnd_, path) || !EnsureSameTarget(session, tree, nullptr))
             {
                 return true;
             }

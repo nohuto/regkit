@@ -16,6 +16,7 @@
 #include <win32ui/system/error_text.h>
 
 #include <cwchar>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,23 @@ namespace regkit
 
 namespace
 {
+
+// the key at the path itself, a link put there is never followed
+LONG OpenKeyItself(HKEY root, const std::wstring& subkey, REGSAM access, win32ui::UniqueHKey* key)
+{
+    const LONG status = util::OpenRegistryPath(root, subkey, access | KEY_QUERY_VALUE, true, key);
+    if (status != ERROR_SUCCESS)
+    {
+        return status;
+    }
+    const std::optional<ULONG> flags = util::QueryKeyFlags(key->get());
+    if (!flags || (*flags & util::kKeyFlagLink))
+    {
+        key->reset();
+        return ERROR_NOT_SUPPORTED;
+    }
+    return ERROR_SUCCESS;
+}
 
 bool RunRegCommand(const std::wstring& args, std::wstring* error)
 {
@@ -255,7 +273,7 @@ LONG SaveKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, win32ui::Un
     }
     win32ui::UniqueHKey handle;
     std::wstring path;
-    LONG status = util::OpenRegistryPath(root, subkey, KEY_READ | view, false, &handle);
+    LONG status = OpenKeyItself(root, subkey, KEY_READ | view, &handle);
     if (status == ERROR_SUCCESS)
     {
         status = static_cast<LONG>(win32ui::TempDirectory(&path));
@@ -287,7 +305,7 @@ LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE f
         return ERROR_PRIVILEGE_NOT_HELD;
     }
     win32ui::UniqueHKey handle;
-    const LONG status = util::OpenRegistryPath(root, subkey, KEY_WRITE | view, false, &handle);
+    const LONG status = OpenKeyItself(root, subkey, KEY_WRITE | view, &handle);
     return status == ERROR_SUCCESS ? util::RestoreKeyFromFile(handle.get(), file, REG_FORCE_RESTORE) : status;
 }
 

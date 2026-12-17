@@ -397,6 +397,34 @@ int MainWindow::Impl::FindSourceTab(const search::Source& source) const
     return -1;
 }
 
+// paths start with the full mount, the bare mount or the hive file name
+std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session, std::wstring path, const std::wstring& hive_path)
+{
+    if (session.offline_mount.empty())
+    {
+        return path;
+    }
+    const std::wstring mount = session.offline_root_name + L"\\" + session.offline_mount;
+    for (const std::wstring& prefix : {mount, session.offline_mount, util::FileName(hive_path)})
+    {
+        if (prefix.empty())
+        {
+            continue;
+        }
+        if (EqualsInsensitive(path, prefix))
+        {
+            path.clear();
+            break;
+        }
+        if (StartsWithInsensitive(path, prefix + L"\\"))
+        {
+            path.erase(0, prefix.size() + 1);
+            break;
+        }
+    }
+    return path.empty() ? mount : mount + L"\\" + path;
+}
+
 bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab)
 {
     if (!tab_ || path.empty())
@@ -448,31 +476,7 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
             {
                 ActivateTabIndex(existing);
             }
-            std::wstring target = path;
-            if (!session_->offline_mount.empty())
-            {
-                // paths start with the full mount, the bare mount or the hive file name
-                const std::wstring mount = session_->offline_root_name + L"\\" + session_->offline_mount;
-                for (const std::wstring& prefix : {mount, session_->offline_mount, util::FileName(source.name)})
-                {
-                    if (prefix.empty())
-                    {
-                        continue;
-                    }
-                    if (EqualsInsensitive(target, prefix))
-                    {
-                        target.clear();
-                        break;
-                    }
-                    if (StartsWithInsensitive(target, prefix + L"\\"))
-                    {
-                        target = target.substr(prefix.size() + 1);
-                        break;
-                    }
-                }
-                target = target.empty() ? mount : mount + L"\\" + target;
-            }
-            selected = SelectTreePath(target);
+            selected = SelectTreePath(OfflineSourcePath(*session_, path, source.name));
             break;
         }
     case search::Source::Kind::kRemote:

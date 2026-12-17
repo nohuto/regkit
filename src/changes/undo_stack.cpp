@@ -32,7 +32,6 @@ void UndoStack::Push(std::vector<UndoOperation> steps)
 
 void UndoStack::CompletePartial(UndoOperation group, size_t replayed, bool redo, bool drop_failed)
 {
-    // undo replays from the back, redo from the front
     auto& steps = group.steps;
     const auto first = redo ? steps.begin() : steps.end() - static_cast<std::ptrdiff_t>(replayed);
     const auto last = first + static_cast<std::ptrdiff_t>(replayed);
@@ -79,9 +78,10 @@ std::optional<UndoOperation> UndoStack::TakeRedo()
 
 void UndoStack::CompleteUndo(UndoOperation operation)
 {
-    // a hive restore whose after-image couldnt be saved has no redo
+    // a hive restore whose after-image couldnt be saved has no redo, the newer redo steps edited its result
     if (operation.type == UndoOperation::Type::kReplaceKey && !operation.hive_after)
     {
+        redo_.clear();
         return;
     }
     redo_.push_back(std::move(operation));

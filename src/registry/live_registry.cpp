@@ -244,11 +244,14 @@ bool CreateRegistryLink(const RegistryNode& node, const std::wstring& name, cons
     return result == ERROR_SUCCESS;
 }
 
+// a link whose target cant be read reports an empty target
 bool ReadKeyLink(const RegistryNode& node, std::wstring* target)
 {
     std::wstring value;
     const LiveKey link = OpenChild(node, kKeyReadAccess, KEY_QUERY_VALUE, true);
-    if (!link || !ReadLinkTarget(link, &value))
+    const std::optional<ULONG> flags = link ? util::QueryKeyFlags(link.get()) : std::nullopt;
+    const bool read = link && (!flags || (*flags & util::kKeyFlagLink)) && ReadLinkTarget(link, &value);
+    if (flags ? !(*flags & util::kKeyFlagLink) : !read)
     {
         return false;
     }

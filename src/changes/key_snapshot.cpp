@@ -31,6 +31,11 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
         snapshot.complete = false;
     }
     const bool link = RegistryStore::ReadKeyLink(node, &snapshot.link_target);
+    // a restore without a target would create an ordinary key
+    if (link && snapshot.link_target.empty())
+    {
+        snapshot.complete = false;
+    }
     RegistryStore::KeyEnumResult result;
     result.want_options = true;
     bool reserved = false;
@@ -229,20 +234,29 @@ bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot)
     return false;
 }
 
-void RestoreMissingKeys(const RegistryNode& node, const KeySnapshot& snapshot)
+bool RestoreMissingKeys(const RegistryNode& node, const KeySnapshot& snapshot, std::vector<std::pair<RegistryNode, KeySnapshot>>* lost)
 {
+    bool restored = true;
     for (const KeySnapshot& child : snapshot.children)
     {
         const RegistryNode child_node = registry_path::ChildNode(node, child.name);
         if (!RegistryStore::KeyExists(child_node))
         {
-            RestoreKey(node, child);
+            if (!RestoreKey(node, child))
+            {
+                restored = false;
+                if (lost)
+                {
+                    lost->emplace_back(node, child);
+                }
+            }
         }
         else if (child.link_target.empty())
         {
-            RestoreMissingKeys(child_node, child);
+            restored = RestoreMissingKeys(child_node, child, lost) && restored;
         }
     }
+    return restored;
 }
 
 }

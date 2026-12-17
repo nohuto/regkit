@@ -18,7 +18,6 @@ namespace regkit
 {
 using namespace window_detail;
 
-// single line controls get taller when the UI font needs it
 int MainWindow::Impl::TextRowHeight(int nominal, int padding) const
 {
     const UINT dpi = win32ui::DpiForWindow(hwnd_);

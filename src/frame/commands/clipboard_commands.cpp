@@ -302,7 +302,6 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
             if (focus == browse_.tree().hwnd() && browse_.current_node())
             {
                 const RegistryNode& node = *browse_.current_node();
-                // root cant be pasted as a key
                 if (node.subkey.empty())
                 {
                     clear_clipboard();
@@ -498,11 +497,15 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 {
                     base_name += L" - Copy";
                 }
-                const std::optional<std::wstring> free_name = MakeUniqueKeyName(*browse_.current_node(), base_name);
-                const std::wstring unique = free_name.value_or(L"");
+                const std::optional<std::wstring> unique = MakeUniqueKeyName(*browse_.current_node(), base_name);
+                if (!unique)
+                {
+                    ui::ShowError(hwnd_, util::Tr(L"Failed to paste key."));
+                    return true;
+                }
                 changes::KeySnapshot snapshot = *clipboard_.key_snapshot;
-                snapshot.name = unique;
-                if (!free_name || !changes::RestoreKey(*browse_.current_node(), snapshot))
+                snapshot.name = *unique;
+                if (!changes::RestoreKey(*browse_.current_node(), snapshot))
                 {
                     RefreshTreeSelection();
                     UpdateValueListForNode(browse_.current_node());
@@ -510,12 +513,12 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 }
                 else
                 {
-                    AppendHistoryEntry(L"Create key " + unique, L"", L"");
+                    AppendHistoryEntry(L"Create key " + *unique, L"", L"");
                     MarkOfflineDirty();
                     changes::UndoOperation op;
                     op.type = changes::UndoOperation::Type::kCreateKey;
                     op.node = *browse_.current_node();
-                    op.name = unique;
+                    op.name = *unique;
                     op.key_snapshot = std::move(snapshot);
                     PushUndo(std::move(op));
                     RefreshTreeSelection();
@@ -539,12 +542,17 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             {
                 options.start_key = registry_path::Build(*browse_.current_node());
             }
+            const RegistrySession* session = session_.get();
+            const RegistryTree* tree = &browse_.tree();
             if (ShowReplaceDialog(hwnd_, &options))
             {
                 workspace::DialogFields store(&state, true);
                 ReplaceDialogFields(store, &options);
                 ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
-                StartReplace(options);
+                if (EnsureSameTarget(session, tree, nullptr))
+                {
+                    StartReplace(options);
+                }
             }
             return true;
         }
@@ -556,7 +564,9 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 return true;
             }
             const bool redo = command_id == cmd::kEditRedo;
-            auto operation = redo ? session_->undo.TakeRedo() : session_->undo.TakeUndo();
+            // error dialogs during the replay can switch tabs, the operation goes back to its own stack
+            const std::shared_ptr<RegistrySession> session = session_;
+            auto operation = redo ? session->undo.TakeRedo() : session->undo.TakeUndo();
             if (!operation)
             {
                 return true;
@@ -565,21 +575,19 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             bool left_both_names = false;
             const ReplayResult result = ApplyUndoOperation(*operation, redo, &replayed, &left_both_names);
             const auto type = operation->type;
+            // a hive restore missing some volatile keys still replaced the key, a delete that couldnt roll back is tried again
+            const bool moved = result == ReplayResult::kSuccess || (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kReplaceKey);
             if (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kGroup)
             {
-                session_->undo.CompletePartial(std::move(*operation), replayed, redo, left_both_names);
+                session->undo.CompletePartial(std::move(*operation), replayed, redo, left_both_names);
             }
-            // a hive restore missing some volatile keys still replaced the key
-            else if (result != ReplayResult::kPartial || type == changes::UndoOperation::Type::kReplaceKey)
+            else if (!left_both_names && redo == moved)
             {
-                if (redo == (result != ReplayResult::kUnchanged))
-                {
-                    session_->undo.CompleteRedo(std::move(*operation));
-                }
-                else
-                {
-                    session_->undo.CompleteUndo(std::move(*operation));
-                }
+                session->undo.CompleteRedo(std::move(*operation));
+            }
+            else if (!left_both_names)
+            {
+                session->undo.CompleteUndo(std::move(*operation));
             }
             if (result == ReplayResult::kUnchanged)
             {
