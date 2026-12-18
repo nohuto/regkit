@@ -326,7 +326,7 @@ bool RegistryStore::WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMAT
     );
 }
 
-bool RegistryStore::DeleteKey(const RegistryNode& node, bool* may_have_removed, LONG* error)
+LONG RegistryStore::DeleteKey(const RegistryNode& node, bool* may_have_removed)
 {
     NoteKeyChange();
     if (may_have_removed)
@@ -335,13 +335,9 @@ bool RegistryStore::DeleteKey(const RegistryNode& node, bool* may_have_removed, 
     }
     if (node.subkey.empty())
     {
-        if (error)
-        {
-            *error = ERROR_INVALID_PARAMETER;
-        }
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
-    const LONG status = Dispatch(
+    return Dispatch(
         node,
         [&](VirtualRegistryData& data) { return registry_backend::virtual_store::DeleteKey(data, node); },
         [&] {
@@ -353,11 +349,6 @@ bool RegistryStore::DeleteKey(const RegistryNode& node, bool* may_have_removed, 
         },
         [&] { return registry_backend::live::DeleteKey(node, may_have_removed); }
     );
-    if (error)
-    {
-        *error = status;
-    }
-    return status == ERROR_SUCCESS;
 }
 
 LONG RegistryStore::RenameKey(const RegistryNode& node, const std::wstring& new_name)

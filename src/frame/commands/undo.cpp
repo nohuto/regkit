@@ -81,7 +81,7 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
         {
             if (redo != (operation.type == Type::kDeleteKey))
             {
-                return changes::RestoreKey(operation.node, operation.key_snapshot, changed, dropped) ? ERROR_SUCCESS : ERROR_GEN_FAILURE;
+                return changes::RestoreKey(operation.node, operation.key_snapshot, changed, dropped);
             }
             const RegistryNode key = ChildNode(operation.node, operation.key_snapshot.name);
             // rollback also needs children added after the operation
@@ -91,8 +91,8 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
                 return ERROR_CANTREAD;
             }
             bool removed = false;
-            LONG status = ERROR_SUCCESS;
-            if (RegistryStore::DeleteKey(key, &removed, &status))
+            const LONG status = RegistryStore::DeleteKey(key, &removed);
+            if (status == ERROR_SUCCESS)
             {
                 operation.key_snapshot = std::move(current);
                 return ERROR_SUCCESS;
@@ -143,9 +143,10 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
             }
             for (const auto& [parent, snapshot] : operation.volatile_keys)
             {
-                if (!changes::RestoreKey(parent, snapshot))
+                const LONG result = changes::RestoreKey(parent, snapshot);
+                if (status == ERROR_SUCCESS)
                 {
-                    status = ERROR_GEN_FAILURE;
+                    status = result;
                 }
             }
             return status;

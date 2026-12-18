@@ -838,8 +838,8 @@ bool MainWindow::Impl::HandleDeleteCommand()
         HTREEITEM parent_item = deleted_item ? TreeView_GetParent(browse_.tree().hwnd(), deleted_item) : nullptr;
         const std::wstring neighbour_path = TreeNeighbourPath(deleted_item);
         bool removed = false;
-        LONG status = ERROR_SUCCESS;
-        if (!RegistryStore::DeleteKey(target, &removed, &status))
+        const LONG status = RegistryStore::DeleteKey(target, &removed);
+        if (status != ERROR_SUCCESS)
         {
             if (removed)
             {

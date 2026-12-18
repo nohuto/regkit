@@ -145,18 +145,18 @@ bool WriteAttributes(const RegistryNode& node, const KeySnapshot& snapshot, SECU
     return *dropped != named;
 }
 
-bool Restore(const RegistryNode& parent, const RegistryNode& node, const KeySnapshot& snapshot, bool* created, SECURITY_INFORMATION* dropped, bool paste)
+LONG Restore(const RegistryNode& parent, const RegistryNode& node, const KeySnapshot& snapshot, bool* created, SECURITY_INFORMATION* dropped, bool paste)
 {
     if (snapshot.name.empty())
     {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
     const KeyCreateOptions options = {snapshot.class_name, snapshot.is_volatile, !paste};
     const bool link = !snapshot.link_target.empty();
-    const LONG status = link ? RegistryStore::CreateKeyLink(parent, snapshot.name, snapshot.link_target, options) : RegistryStore::CreateKey(parent, snapshot.name, options);
+    LONG status = link ? RegistryStore::CreateKeyLink(parent, snapshot.name, snapshot.link_target, options) : RegistryStore::CreateKey(parent, snapshot.name, options);
     if (status != ERROR_SUCCESS)
     {
-        return false;
+        return status;
     }
     if (created)
     {
@@ -164,19 +164,21 @@ bool Restore(const RegistryNode& parent, const RegistryNode& node, const KeySnap
     }
     if (!link)
     {
-        if (RegistryStore::SetValues(node, snapshot.values) != ERROR_SUCCESS)
+        status = RegistryStore::SetValues(node, snapshot.values);
+        if (status != ERROR_SUCCESS)
         {
-            return false;
+            return status;
         }
         for (const KeySnapshot& child : snapshot.children)
         {
-            if (!Restore(node, registry_path::ChildNode(node, child.name), child, nullptr, dropped, paste))
+            status = Restore(node, registry_path::ChildNode(node, child.name), child, nullptr, dropped, paste);
+            if (status != ERROR_SUCCESS)
             {
-                return false;
+                return status;
             }
         }
     }
-    return WriteAttributes(node, snapshot, dropped);
+    return WriteAttributes(node, snapshot, dropped) ? ERROR_SUCCESS : ERROR_GEN_FAILURE;
 }
 
 bool ListChildren(const RegistryNode& node, std::vector<std::wstring>* children, bool* is_volatile)
@@ -241,15 +243,15 @@ KeySnapshot CaptureKey(const RegistryNode& node, bool exact, const std::atomic_b
     return snapshot.complete ? std::move(snapshot) : KeySnapshot{.complete = false};
 }
 
-bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* changed, SECURITY_INFORMATION* dropped, bool paste)
+LONG RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* changed, SECURITY_INFORMATION* dropped, bool paste)
 {
     if (!snapshot.complete)
     {
-        return false;
+        return ERROR_INVALID_DATA;
     }
     const SECURITY_INFORMATION skipped = dropped ? *dropped : 0;
     bool created = false;
-    bool restored = false;
+    LONG status = ERROR_NOT_ENOUGH_MEMORY;
     try
     {
         const util::PrivilegeScope owner({SE_RESTORE_NAME});
@@ -257,21 +259,21 @@ bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* c
         const RegistryNode root = registry_path::ChildNode(parent, snapshot.name);
         try
         {
-            restored = Restore(parent, root, snapshot, &created, dropped, paste);
+            status = Restore(parent, root, snapshot, &created, dropped, paste);
         }
         catch (const std::exception&)
         {
         }
-        if (restored && (!dropped || *dropped == skipped))
+        if (status == ERROR_SUCCESS && (!dropped || *dropped == skipped))
         {
-            return true;
+            return ERROR_SUCCESS;
         }
         if (created)
         {
             // an earlier sibling may already deny the delete open
             const util::PrivilegeScope backup({SE_BACKUP_NAME});
             const util::RegistryRollback rollback;
-            created = !RegistryStore::DeleteKey(root);
+            created = RegistryStore::DeleteKey(root) != ERROR_SUCCESS;
         }
     }
     catch (const std::exception&)
@@ -282,11 +284,11 @@ bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* c
         *changed = true;
     }
     // a retry without the named parts needs a clean rollback of a restore that failed on them alone
-    if ((!restored || created) && dropped)
+    if ((status != ERROR_SUCCESS || created) && dropped)
     {
         *dropped = 0;
     }
-    return false;
+    return status == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : status;
 }
 
 void RestoreMissingKeys(const RegistryNode& node, const KeySnapshot& snapshot, std::vector<std::pair<RegistryNode, KeySnapshot>>* lost)
@@ -296,7 +298,7 @@ void RestoreMissingKeys(const RegistryNode& node, const KeySnapshot& snapshot, s
         const RegistryNode child_node = registry_path::ChildNode(node, child.name);
         if (!RegistryStore::KeyExists(child_node))
         {
-            if (!RestoreKey(node, child))
+            if (RestoreKey(node, child) != ERROR_SUCCESS)
             {
                 lost->emplace_back(node, child);
             }

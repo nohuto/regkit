@@ -459,11 +459,12 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 }
                 changes::KeySnapshot snapshot = *clipboard_.key_snapshot;
                 snapshot.name = *unique;
-                if (!changes::RestoreKey(*browse_.current_node(), snapshot, nullptr, nullptr, true))
+                const LONG status = changes::RestoreKey(*browse_.current_node(), snapshot, nullptr, nullptr, true);
+                if (status != ERROR_SUCCESS)
                 {
                     RefreshTreeSelection();
                     UpdateValueListForNode(browse_.current_node());
-                    ui::ShowError(hwnd_, util::Tr(L"Failed to paste key."));
+                    ui::ShowError(hwnd_, util::TrError(L"Failed to paste key.", status));
                 }
                 else
                 {
