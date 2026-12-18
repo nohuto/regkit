@@ -431,6 +431,7 @@ void MainWindow::Impl::RestartWindow(const RestartTarget& target)
     {
         SendMessageW(hwnd_, WM_CLOSE, 0, 0);
     }
+    close_settings_attempted_ = false;
 }
 
 bool MainWindow::Impl::PrepareSessionHandover()
@@ -440,6 +441,12 @@ bool MainWindow::Impl::PrepareSessionHandover()
         return false;
     }
     SaveSettings();
+    close_settings_attempted_ = true;
+    if (updates_.SetupPending())
+    {
+        StartPendingSetup();
+        return false;
+    }
     return true;
 }
 
@@ -458,7 +465,7 @@ bool MainWindow::Impl::SaveSessionForRestart(bool save_tabs)
 bool MainWindow::Impl::LaunchRestart(bool restore_session)
 {
     if (!restore_session && (!pending_remote_services_.empty() || std::ranges::any_of(tabs_, [](const TabEntry& tab) {
-            return tab.session && tab.session->remote_service_started;
+            return tab.session && tab.session->remote_service_start_type;
         })))
     {
         if (!SaveSessionForRestart(false))
@@ -466,6 +473,10 @@ bool MainWindow::Impl::LaunchRestart(bool restore_session)
             return false;
         }
         restore_session = true;
+    }
+    if (updates_.SetupPending())
+    {
+        return false;
     }
     const DWORD error = win32ui::LaunchProcess(hwnd_, win32ui::ModulePath().c_str(), win32::RestartArguments(nullptr, restore_session).c_str());
     if (error == ERROR_SUCCESS)
@@ -492,6 +503,11 @@ bool MainWindow::Impl::RestartAfterCacheClear(CacheKind kind)
         return false;
     }
     SaveSettings();
+    close_settings_attempted_ = true;
+    if (updates_.SetupPending())
+    {
+        return false;
+    }
     const bool cleared = ClearCache(kind);
     if (!cleared || !LaunchRestart(restore_session))
     {
@@ -527,6 +543,7 @@ bool MainWindow::Impl::RestartAfterSettingsReset()
         return false;
     }
     const auto reset = workspace::DefaultOptions(CurrentSettings());
+    close_settings_attempted_ = true;
     if (const DWORD error = workspace::SaveSettings(path, reset); error != ERROR_SUCCESS)
     {
         DeleteFileW(RestartSessionPath().c_str());

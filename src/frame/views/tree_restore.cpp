@@ -254,10 +254,6 @@ void MainWindow::Impl::RestoreTreeState(workspace::TreeState state)
 
 void MainWindow::Impl::ApplySavedWindowPlacement()
 {
-    if (!hwnd_)
-    {
-        return;
-    }
     const UINT dpi = win32ui::DpiForWindow(hwnd_);
     const UINT saved_dpi = static_cast<UINT>(std::max(settings_.window_dpi, 0));
     const int width = std::max(settings_.window_width, win32ui::Scale(640, saved_dpi));

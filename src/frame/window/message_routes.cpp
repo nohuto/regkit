@@ -163,10 +163,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         ReloadThemeIcons();
         UpdateUIFont();
         return 0;
-    case frame::message_id::kDpiChangedAfterParent:
-        ReloadThemeIcons();
-        UpdateUIFont();
-        return 0;
     case WM_ACTIVATE:
         if (const HWND last = win32ui::ActivationFocus(hwnd_, wparam, &last_focus_))
         {
@@ -464,11 +460,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
     case frame::message_id::kTraceLoadReady:
         {
             auto owned = win32ui::TakePayload<TraceLoadPayload>(lparam);
-            if (!owned)
-            {
-                return 0;
-            }
-            if (!trace_load_session_.IsCurrent(owned->generation))
+            if (!owned || !trace_load_session_.IsCurrent(owned->generation))
             {
                 return 0;
             }
@@ -498,11 +490,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
     case frame::message_id::kDefaultLoadReady:
         {
             auto owned = win32ui::TakePayload<DefaultLoadPayload>(lparam);
-            if (!owned)
-            {
-                return 0;
-            }
-            if (!default_load_session_.IsCurrent(owned->generation))
+            if (!owned || !default_load_session_.IsCurrent(owned->generation))
             {
                 return 0;
             }
@@ -541,15 +529,10 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
 
 std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    switch (message)
+    if (message == frame::message_id::kRegFileLoadReady)
     {
-    case frame::message_id::kRegFileLoadReady:
+        if (auto owned = win32ui::TakePayload<RegFileParsePayload>(lparam))
         {
-            auto owned = win32ui::TakePayload<RegFileParsePayload>(lparam);
-            if (!owned)
-            {
-                return 0;
-            }
             auto session_it = reg_file_parse_sessions_.find(owned->source_lower);
             if (session_it == reg_file_parse_sessions_.end())
             {
@@ -612,24 +595,18 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
                 ApplyViewVisibility();
                 UpdateStatus();
             }
-            return 0;
         }
-    default:
-        return std::nullopt;
+        return 0;
     }
+    return std::nullopt;
 }
 
 std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    switch (message)
+    if (message == frame::message_id::kTraceParseBatch)
     {
-    case frame::message_id::kTraceParseBatch:
+        if (auto owned = win32ui::TakePayload<ParseBatch>(lparam))
         {
-            auto owned = win32ui::TakePayload<ParseBatch>(lparam);
-            if (!owned)
-            {
-                return 0;
-            }
             auto it = trace_parse_sessions_.find(owned->source_lower);
             if (it == trace_parse_sessions_.end())
             {
@@ -715,24 +692,18 @@ std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, 
                     TraceDialogPostDone(dialog);
                 }
             }
-            return 0;
         }
-    default:
-        return std::nullopt;
+        return 0;
     }
+    return std::nullopt;
 }
 
 std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    switch (message)
+    if (message == frame::message_id::kDefaultParseBatch)
     {
-    case frame::message_id::kDefaultParseBatch:
+        if (auto owned = win32ui::TakePayload<ParseBatch>(lparam))
         {
-            auto owned = win32ui::TakePayload<ParseBatch>(lparam);
-            if (!owned)
-            {
-                return 0;
-            }
             auto it = default_parse_sessions_.find(owned->source_lower);
             if (it == default_parse_sessions_.end())
             {
@@ -801,11 +772,10 @@ std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message
                     TraceDialogPostDone(dialog);
                 }
             }
-            return 0;
         }
-    default:
-        return std::nullopt;
+        return 0;
     }
+    return std::nullopt;
 }
 
 std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, WPARAM, LPARAM lparam)
@@ -829,11 +799,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
     case frame::message_id::kValuePreviewReady:
         {
             auto owned = win32ui::TakePayload<ValuePreviewPayload>(lparam);
-            if (!owned)
-            {
-                return 0;
-            }
-            if (owned->generation != value_list_generation_.load())
+            if (!owned || owned->generation != value_list_generation_.load())
             {
                 return 0;
             }
@@ -883,11 +849,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
     case frame::message_id::kValueListReady:
         {
             auto owned = win32ui::TakePayload<ValueListPayload>(lparam);
-            if (!owned)
-            {
-                return 0;
-            }
-            if (owned->generation != value_list_generation_.load())
+            if (!owned || owned->generation != value_list_generation_.load())
             {
                 return 0;
             }
@@ -995,12 +957,9 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
                 }
             }
             drop.reset();
-            if (!reg_paths.empty())
+            for (const auto& path : reg_paths)
             {
-                for (const auto& path : reg_paths)
-                {
-                    OpenRegFileTab(path);
-                }
+                OpenRegFileTab(path);
             }
             if (!offline_candidate.empty())
             {

@@ -179,10 +179,6 @@ std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry)
 
     for (const auto& root : entry.reg_file_roots)
     {
-        if (!root.data || !root.data->root)
-        {
-            continue;
-        }
         append_key(*root.data->root, root.data->root->name);
     }
     return std::move(writer).Finish();
@@ -196,11 +192,7 @@ void MainWindow::Impl::ReleaseRegFileRoots(TabEntry* entry)
     }
     for (auto& root : entry->reg_file_roots)
     {
-        if (root.root)
-        {
-            RegistryStore::UnregisterVirtualRoot(root.root);
-            root.root = nullptr;
-        }
+        RegistryStore::UnregisterVirtualRoot(root.root);
         root.data.reset();
     }
     entry->reg_file_roots.clear();

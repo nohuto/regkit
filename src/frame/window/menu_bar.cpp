@@ -16,6 +16,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <string_view>
 
 namespace regkit
 {
@@ -35,14 +36,9 @@ struct CacheAvailability
     bool temporary = false;
 };
 
-bool HasCachePattern(const wchar_t* name, const wchar_t* prefix, const wchar_t* suffix)
+bool HasCachePattern(std::wstring_view name, std::wstring_view prefix, std::wstring_view suffix)
 {
-    if (!name || !prefix || !suffix)
-    {
-        return false;
-    }
-    return wcslen(name) >= wcslen(prefix) + wcslen(suffix) && util::StartsWithInsensitive(name, prefix) &&
-           util::EndsWithInsensitive(name, suffix);
+    return util::StartsWithInsensitive(name, prefix) && util::EndsWithInsensitive(name, suffix);
 }
 
 CacheAvailability InspectCacheFiles(const std::wstring& folder)
@@ -436,7 +432,6 @@ void MainWindow::Impl::BuildMenus()
     append_menu(trace_menu, MF_STRING, cmd::kTraceGuide, util::Tr(L"&Guide"));
 
     HMENU default_menu = CreatePopupMenu();
-    // a failed attach destroys the group
     for (size_t i = 0; i < bundled_defaults_.size();)
     {
         const std::wstring& group = bundled_defaults_[i].group;
@@ -620,7 +615,7 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kEditGoToGlobalKey:
         return !GlobalKeyTarget().empty();
     case cmd::kFileSaveOfflineHive:
-        return mode == RegistryMode::kOffline && !session_->offline_mount.empty();
+        return mode == RegistryMode::kOffline && session_->roots.size() == 1;
     case cmd::kViewSimulatedKeys:
         return HasActiveTraces();
     case cmd::kViewExtraHives:

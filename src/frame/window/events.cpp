@@ -146,10 +146,6 @@ void MainWindow::Impl::ApplyTreeSelectionEffects(RegistryNode* node)
 
 void MainWindow::Impl::FocusAddressBarForExternalJump(bool defer_if_needed)
 {
-    if (!hwnd_)
-    {
-        return;
-    }
     HWND target = browse_.address();
     if (!target)
     {

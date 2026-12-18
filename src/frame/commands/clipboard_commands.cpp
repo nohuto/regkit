@@ -139,7 +139,7 @@ void MainWindow::Impl::CaptureKeyForPaste(const RegistryNode& node)
     key_copy_session_.StartOrRun(L"KeyCopyThread", [source, hold, snapshot](uint64_t, std::atomic_bool& cancel) {
         *snapshot = changes::CaptureKey(source, false, &cancel);
     });
-    clipboard_.kind = ClipboardItem::Kind::kKey;
+    clipboard_.value.reset();
     clipboard_.key_snapshot = std::move(snapshot);
 }
 
@@ -236,11 +236,12 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
                 clear_clipboard();
                 if (row && row->kind == rowkind::kValue)
                 {
-                    if (!GetValueEntry(node, row->extra, &clipboard_.value))
+                    RegistryValue value;
+                    if (!GetValueEntry(node, row->extra, &value))
                     {
                         return false;
                     }
-                    clipboard_.kind = ClipboardItem::Kind::kValue;
+                    clipboard_.value = std::move(value);
                 }
                 else if (row && row->kind == rowkind::kKey)
                 {
@@ -362,7 +363,7 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id)
             sources.defaults = !settings_.simple_mode && !active_defaults_.empty();
             sources.registry_root = !settings_.simple_mode && registry_root_.get() != nullptr;
             sources.anomalies = !settings_.simple_mode;
-            sources.offline = !session_->offline_roots.empty();
+            sources.offline = session_->mode == RegistryMode::kOffline && !session_->roots.empty();
             sources.reg_files = std::any_of(tabs_.begin(), tabs_.end(), [](const TabEntry& tab) {
                 return tab.kind == TabEntry::Kind::kRegFile && !tab.reg_file_roots.empty();
             });
@@ -393,14 +394,14 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             {
                 return true;
             }
-            if (!browse_.current_node() || clipboard_.kind == ClipboardItem::Kind::kNone)
+            if (!browse_.current_node())
             {
                 return true;
             }
-            if (clipboard_.kind == ClipboardItem::Kind::kValue)
+            if (clipboard_.value)
             {
                 bool same_parent = SameNode(*browse_.current_node(), clipboard_.source_parent);
-                std::wstring base_name = clipboard_.value.name;
+                std::wstring base_name = clipboard_.value->name;
                 if (same_parent)
                 {
                     if (base_name.empty())
@@ -414,7 +415,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 }
                 const std::optional<std::wstring> free_name = MakeUniqueValueName(*browse_.current_node(), base_name);
                 const std::wstring unique = free_name.value_or(L"");
-                RegistryValue new_value = clipboard_.value;
+                RegistryValue new_value = *clipboard_.value;
                 new_value.name = unique;
                 if (!free_name || !RegistryStore::SetValue(*browse_.current_node(), unique, new_value.type, new_value.data))
                 {
@@ -434,7 +435,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 }
                 return true;
             }
-            if (clipboard_.kind == ClipboardItem::Kind::kKey)
+            if (clipboard_.key_snapshot)
             {
                 key_copy_session_.Join();
                 if (!clipboard_.key_snapshot->complete)

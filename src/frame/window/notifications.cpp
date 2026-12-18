@@ -457,7 +457,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
 
 LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
 {
-    if (header->hwndFrom == browse_.values().hwnd() && header->code == LVN_ODCACHEHINT)
+    if (header->code == LVN_ODCACHEHINT)
     {
         auto* hint = reinterpret_cast<NMLVCACHEHINT*>(lparam);
         if (hint)
@@ -466,7 +466,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         }
         return 0;
     }
-    if (header->hwndFrom == browse_.values().hwnd() && header->code == LVN_GETDISPINFOW)
+    if (header->code == LVN_GETDISPINFOW)
     {
         auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
         ListRow* mutable_row = browse_.values().MutableRowAt(disp->item.iItem);
@@ -513,7 +513,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         }
         return 0;
     }
-    if (header->hwndFrom == browse_.values().hwnd() && header->code == LVN_BEGINLABELEDITW)
+    if (header->code == LVN_BEGINLABELEDITW)
     {
         if (settings_.read_only)
         {
@@ -537,7 +537,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         }
         return FALSE;
     }
-    if (header->hwndFrom == browse_.values().hwnd() && header->code == LVN_ENDLABELEDITW)
+    if (header->code == LVN_ENDLABELEDITW)
     {
         if (settings_.read_only)
         {
@@ -648,7 +648,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         }
         return 0;
     }
-    if (header->hwndFrom == browse_.values().hwnd() && header->code == LVN_COLUMNCLICK)
+    if (header->code == LVN_COLUMNCLICK)
     {
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
         if (info)
@@ -657,7 +657,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         }
         return 0;
     }
-    if (header->hwndFrom == browse_.values().hwnd() && (header->code == NM_DBLCLK || header->code == LVN_ITEMACTIVATE))
+    if (header->code == NM_DBLCLK || header->code == LVN_ITEMACTIVATE)
     {
         const auto* activate = reinterpret_cast<NMITEMACTIVATE*>(lparam);
         int item = activate->iItem;
@@ -836,7 +836,7 @@ LRESULT MainWindow::Impl::HandleSearchListCustomDraw(NMLVCUSTOMDRAW* draw)
 
 LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam)
 {
-    if (header->hwndFrom == history_list_ && header->code == LVN_GETDISPINFOW)
+    if (header->code == LVN_GETDISPINFOW)
     {
         auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
         const auto& entries = change_history_.entries();
@@ -887,7 +887,7 @@ LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam
         }
         return 0;
     }
-    if (header->hwndFrom == history_list_ && header->code == LVN_COLUMNCLICK)
+    if (header->code == LVN_COLUMNCLICK)
     {
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
         if (info)
@@ -901,7 +901,7 @@ LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam
 
 LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
 {
-    if (header->hwndFrom == search_results_list_ && header->code == LVN_ODCACHEHINT)
+    if (header->code == LVN_ODCACHEHINT)
     {
         auto* hint = reinterpret_cast<NMLVCACHEHINT*>(lparam);
         if (hint)
@@ -910,7 +910,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
         }
         return 0;
     }
-    if (header->hwndFrom == search_results_list_ && header->code == LVN_GETDISPINFOW)
+    if (header->code == LVN_GETDISPINFOW)
     {
         auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
         SearchTab* tab = ShownSearchTab();
@@ -1083,7 +1083,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
         }
         return 0;
     }
-    if (header->hwndFrom == search_results_list_ && header->code == LVN_COLUMNCLICK)
+    if (header->code == LVN_COLUMNCLICK)
     {
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
         if (info)
@@ -1092,7 +1092,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
         }
         return 0;
     }
-    if (header->hwndFrom == search_results_list_ && (header->code == NM_DBLCLK || header->code == LVN_ITEMACTIVATE))
+    if (header->code == NM_DBLCLK || header->code == LVN_ITEMACTIVATE)
     {
         if (IsCompareTabSelected())
         {

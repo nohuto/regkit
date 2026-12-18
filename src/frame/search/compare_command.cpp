@@ -377,12 +377,13 @@ int MainWindow::Impl::FindSourceTab(const search::Source& source) const
 
 std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session, std::wstring path, std::wstring_view hive_path)
 {
-    if (session.offline_mount.empty())
+    if (session.mode != RegistryMode::kOffline || session.roots.size() != 1)
     {
         return path;
     }
-    const std::wstring mount = OfflineTreePrefix(session);
-    for (const std::wstring& prefix : {mount, session.offline_mount, util::FileName(hive_path)})
+    const auto& root = session.roots.front();
+    const auto& mount = root.path_name;
+    for (const std::wstring& prefix : {mount, root.display_name, util::FileName(hive_path)})
     {
         if (!prefix.empty() && registry_path::HasComponentPrefix(path, prefix))
         {

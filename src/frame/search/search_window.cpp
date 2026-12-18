@@ -265,21 +265,16 @@ bool MainWindow::Impl::IsRegFileTabSelected() const
     return IsTabKind(index, TabEntry::Kind::kRegFile);
 }
 
-bool MainWindow::Impl::IsCompareTabSelected() const
+bool MainWindow::Impl::IsCompareTabSelected()
 {
-    const int index = tab_ ? SearchIndexFromTab(TabCtrl_GetCurSel(tab_)) : -1;
-    return index >= 0 && search_tabs_[static_cast<size_t>(index)].is_compare;
+    const SearchTab* tab = ShownSearchTab();
+    return tab && tab->is_compare;
 }
 
-bool MainWindow::Impl::IsCompareResultColumnAvailable() const
+bool MainWindow::Impl::IsCompareResultColumnAvailable()
 {
-    if (!tab_)
-    {
-        return false;
-    }
-    const int search_index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
-    return search_index >= 0 && search_tabs_[static_cast<size_t>(search_index)].is_compare &&
-           search_tabs_[static_cast<size_t>(search_index)].compare_filter == search::compare::RowFilter::kAll;
+    const SearchTab* tab = ShownSearchTab();
+    return tab && tab->is_compare && tab->compare_filter == search::compare::RowFilter::kAll;
 }
 
 bool MainWindow::Impl::IsTabKind(int index, TabEntry::Kind kind) const
@@ -358,16 +353,8 @@ bool MainWindow::Impl::SyncRegFileTabSelection(bool opening)
     roots.reserve(entry.reg_file_roots.size());
     for (const auto& root : entry.reg_file_roots)
     {
-        if (!root.root)
-        {
-            continue;
-        }
-        RegistryRootEntry reg_root;
-        reg_root.root = root.root;
-        reg_root.display_name = root.data->root->name;
-        reg_root.path_name = root.data->root->name;
-        reg_root.group = RegistryRootGroup::kStandard;
-        roots.push_back(std::move(reg_root));
+        const auto& name = root.data->root->name;
+        roots.push_back({root.root, name, name});
     }
     const bool shown = !fresh && roots.size() == browse_.roots().size() &&
                        std::equal(roots.begin(), roots.end(), browse_.roots().begin(), [](const auto& left, const auto& right) { return left.root == right.root; });
@@ -545,18 +532,14 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 add_root(*root, 0);
             }
         }
-        if (options.search_offline_hives && !session_->offline_roots.empty())
+        if (options.search_offline_hives && session_->mode == RegistryMode::kOffline && !session_->roots.empty())
         {
             const auto found = std::ranges::find_if(tabs_, [&](const auto& tab) {
                 return tab.kind == TabEntry::Kind::kRegistry && tab.registry_mode == RegistryMode::kOffline && tab.session == session_;
             });
             const uint16_t source = source_index(found == tabs_.end() ? search::Source{search::Source::Kind::kOffline} : TabSource(*found));
-            for (size_t i = 0; i < session_->offline_roots.size(); ++i)
+            for (const auto& entry : session_->roots)
             {
-                RegistryRootEntry entry;
-                entry.root = session_->offline_roots[i];
-                entry.display_name = i < session_->offline_root_labels.size() ? session_->offline_root_labels[i] : L"OfflineHive";
-                entry.path_name = session_->offline_root_name + L"\\" + entry.display_name;
                 add_root(entry, source);
             }
         }
@@ -576,15 +559,8 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 }
                 for (const auto& root : tab.reg_file_roots)
                 {
-                    if (!root.root)
-                    {
-                        continue;
-                    }
-                    RegistryRootEntry entry;
-                    entry.root = root.root;
-                    entry.display_name = root.data->root->name;
-                    entry.path_name = root.data->root->name;
-                    add_root(entry, source);
+                    const auto& name = root.data->root->name;
+                    add_root({root.root, name, name}, source);
                 }
             }
         }
@@ -779,7 +755,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         CancelSearch(&tab);
         tab.results.clear();
         tab.cache_reader.reset();
-        tab.results_loaded = true;
+        tab.cache_file.clear();
         tab.load_pending = false;
         tab.load_generation = 0;
         tab.sort_dirty = false;
@@ -1510,11 +1486,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
 
 void MainWindow::Impl::ApplyReplacePayload(std::unique_ptr<ReplacePayload> owned)
 {
-    if (!owned)
-    {
-        return;
-    }
-    if (!replace_session_.IsCurrent(owned->generation))
+    if (!owned || !replace_session_.IsCurrent(owned->generation))
     {
         return;
     }

@@ -262,13 +262,12 @@ constexpr DWORD kMaxHiveValueBytes = 64 * 1024;
 
 void MainWindow::Impl::ResetHiveListCache()
 {
-    hive_list_.clear();
-    hive_roots_.reset();
+    hive_list_.reset();
 }
 
 void MainWindow::Impl::EnsureHiveListLoaded()
 {
-    if (hive_roots_)
+    if (hive_list_)
     {
         return;
     }
@@ -291,7 +290,7 @@ void MainWindow::Impl::EnsureHiveListLoaded()
     {
         return;
     }
-    auto hive_roots = std::make_shared<std::unordered_set<std::wstring>>();
+    auto hives = std::make_shared<std::unordered_map<std::wstring, std::wstring>>();
     const bool loaded = registry_backend::EnumerateKey(
         registry_backend::RegistryKeyHandle(std::move(hive_key)),
         true,
@@ -313,9 +312,7 @@ void MainWindow::Impl::EnsureHiveListLoaded()
             {
                 return true;
             }
-            std::wstring name_lower = ToLower(value.name);
-            hive_list_.emplace(name_lower, std::move(path));
-            hive_roots->insert(std::move(name_lower));
+            hives->emplace(ToLower(value.name), std::move(path));
             return true;
         },
         nullptr,
@@ -324,11 +321,7 @@ void MainWindow::Impl::EnsureHiveListLoaded()
     );
     if (loaded)
     {
-        hive_roots_ = std::move(hive_roots);
-    }
-    else
-    {
-        hive_list_.clear();
+        hive_list_ = std::move(hives);
     }
 }
 
@@ -337,7 +330,6 @@ std::wstring MainWindow::Impl::LookupHivePath(const RegistryNode& node, bool* is
     std::wstring nt_path = registry_path::BuildNative(node);
     if (nt_path.empty() && !node.root_name.empty())
     {
-        // nodes without predefined handles still identify their root
         RegistryNode named = node;
         named.root = registry_path::RootFromName(node.root_name);
         nt_path = registry_path::BuildNative(named, true);
@@ -352,35 +344,31 @@ std::wstring MainWindow::Impl::LookupNativeHivePath(const std::wstring& nt_path,
         *is_root = false;
     }
     EnsureHiveListLoaded();
-    if (hive_list_.empty() || nt_path.empty())
+    if (!hive_list_ || hive_list_->empty() || nt_path.empty())
     {
-        return L"";
+        return {};
     }
-    std::wstring nt_lower = ToLower(nt_path);
-    size_t best_len = 0;
-    std::wstring best_path;
-    for (const auto& entry : hive_list_)
+    std::wstring path = ToLower(nt_path);
+    const size_t full_length = path.size();
+    while (!path.empty())
     {
-        const std::wstring& hive_key = entry.first;
-        if (!nt_lower.starts_with(hive_key))
+        const auto hive = hive_list_->find(path);
+        if (hive != hive_list_->end())
         {
-            continue;
+            if (is_root)
+            {
+                *is_root = path.size() == full_length;
+            }
+            return hive->second;
         }
-        if (nt_lower.size() > hive_key.size() && nt_lower[hive_key.size()] != L'\\')
+        const auto slash = path.rfind(L'\\');
+        if (slash == std::wstring::npos)
         {
-            continue;
+            break;
         }
-        if (hive_key.size() > best_len)
-        {
-            best_len = hive_key.size();
-            best_path = entry.second;
-        }
+        path.resize(slash);
     }
-    if (best_len > 0 && is_root)
-    {
-        *is_root = nt_lower.size() == best_len;
-    }
-    return best_path;
+    return {};
 }
 
 int MainWindow::Impl::KeyIconIndex(const RegistryNode& node)
@@ -401,7 +389,6 @@ int MainWindow::Impl::KeyIconIndex(const RegistryNode& node)
     {
         if (node.root == HKEY_CURRENT_USER || EqualsInsensitive(node.root_name, L"HKEY_CURRENT_USER"))
         {
-            // treat HKCU as an alias
             hive_root = false;
         }
     }

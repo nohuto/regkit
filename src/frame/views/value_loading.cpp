@@ -41,16 +41,16 @@ void MainWindow::Impl::StartValueListWorker()
     auto build = [this](ValueListTask* task, const std::atomic_bool& stopping) {
         auto& payload = task->payload;
         const std::wstring parent_native = ToLower(registry_path::BuildNative(task->snapshot));
-        const bool children_may_be_hives = task->hive_roots && !parent_native.empty() &&
-                                           std::any_of(task->hive_roots->begin(), task->hive_roots->end(), [&](const std::wstring& root) {
-                                               return registry_path::Parent(root) == parent_native;
+        const bool children_may_be_hives = task->hive_list && !parent_native.empty() &&
+                                           std::ranges::any_of(*task->hive_list, [&](const auto& hive) {
+                                               return registry_path::Parent(hive.first) == parent_native;
                                            });
         auto key_icon = [&](const RegistryNode& node, const KeyInspection& inspection) -> int {
             if (inspection.link)
             {
                 return kSymlinkIconIndex;
             }
-            if (children_may_be_hives && task->hive_roots->contains(ToLower(registry_path::BuildNative(node))))
+            if (children_may_be_hives && task->hive_list->contains(ToLower(registry_path::BuildNative(node))))
             {
                 return inspection.denied ? kDatabaseDeniedIconIndex : kDatabaseIconIndex;
             }
@@ -445,8 +445,8 @@ void MainWindow::Impl::StartValuePreviewWorker()
         }
         auto payload = std::make_unique<ValuePreviewPayload>();
         payload->generation = task->generation;
-        payload->items.reserve(task->indices.size());
-        for (size_t i = 0; i < task->indices.size(); ++i)
+        payload->items.reserve(task->rows.size());
+        for (auto& [index, name] : task->rows)
         {
             if (stopping.load() || task->generation != value_list_generation_.load())
             {
@@ -454,8 +454,8 @@ void MainWindow::Impl::StartValuePreviewWorker()
             }
             RegistryValue entry;
             ValuePreviewItem item;
-            item.index = task->indices[i];
-            item.name = task->names[i];
+            item.index = index;
+            item.name = std::move(name);
             if (!RegistryStore::QueryValue(task->snapshot, item.name, &entry))
             {
                 continue;
@@ -487,10 +487,9 @@ void MainWindow::Impl::QueueValuePreviews(int first, int last)
         {
             continue;
         }
-        task->indices.push_back(i);
-        task->names.push_back(row->extra);
+        task->rows.emplace_back(i, row->extra);
     }
-    if (task->indices.empty())
+    if (task->rows.empty())
     {
         return;
     }
@@ -591,11 +590,8 @@ std::vector<std::vector<RegistryRootEntry>> MainWindow::Impl::SearchSourceRoots(
         {
             for (const auto& root : entry.reg_file_roots)
             {
-                if (root.root)
-                {
-                    const std::wstring& name = root.data->root->name;
-                    roots[i].push_back({hold->Hold(root.root), name, name});
-                }
+                const std::wstring& name = root.data->root->name;
+                roots[i].push_back({hold->Hold(root.root), name, name});
             }
         }
         else if (entry.session)

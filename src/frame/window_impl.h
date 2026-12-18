@@ -44,10 +44,9 @@
 #include <win32ui/tab_strip/tab_strip.h>
 #include <win32ui/toolbar/toolbar.h>
 
-#include <windows.h>
-
 #include <commctrl.h>
 #include <uxtheme.h>
+#include <windows.h>
 
 #include <atomic>
 #include <condition_variable>
@@ -60,6 +59,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace regkit
@@ -106,12 +106,7 @@ class MainWindow::Impl
         std::wstring remote_machine;
         win32ui::UniqueHKey remote_hklm;
         win32ui::UniqueHKey remote_hku;
-        bool remote_service_started = false;
-        DWORD remote_service_start_type = 0;
-        HKEY offline_root = nullptr;
-        std::vector<HKEY> offline_roots;
-        std::wstring offline_mount;
-        std::vector<std::wstring> offline_root_labels;
+        std::optional<DWORD> remote_service_start_type;
         std::vector<std::wstring> offline_root_paths;
         std::wstring offline_root_name;
         bool offline_dirty = false;
@@ -252,7 +247,7 @@ class MainWindow::Impl
     void ApplyHistoryColumns();
     void ApplySearchColumns(bool compare);
     void RefreshCompareColumnTitles();
-    bool IsCompareResultColumnAvailable() const;
+    bool IsCompareResultColumnAvailable();
     void UpdateValueListForNode(RegistryNode* node);
     void AttachMainList(HWND list);
     void ResetValueFilter();
@@ -353,7 +348,7 @@ class MainWindow::Impl
     int FindLocalRegistryTabIndex() const;
     bool IsLocalRegistryTabIndex(int index) const;
     bool ActivateLocalRegistryTab();
-    bool SearchResultOpensInNewTab() const;
+    bool SearchResultOpensInNewTab();
     bool OpenSearchResultRow(int item, bool new_tab);
     bool OpenSelectedSearchResult();
     RegistrySession* CurrentTabSession();
@@ -475,7 +470,7 @@ class MainWindow::Impl
     bool CreateRegistryPath(const std::wstring& path);
     bool SelectInFocusedList(bool invert);
     void FocusPane(HWND pane);
-    bool IsCompareTabSelected() const;
+    bool IsCompareTabSelected();
     void StartCompareRegistries();
     void ApplyComparePayload(std::unique_ptr<ComparePayload> payload);
     static std::wstring OfflineSourcePath(const RegistrySession& session, std::wstring path, std::wstring_view hive_path);
@@ -510,6 +505,7 @@ class MainWindow::Impl
     void RestartWindow(const RestartTarget& target);
     bool RestartAfterCacheClear(CacheKind kind);
     bool RestartAfterSettingsReset();
+    void StartPendingSetup();
     bool PrepareSessionHandover();
     bool SaveSessionForRestart(bool save_tabs = true);
     bool LaunchRestart(bool restore_session);
@@ -561,7 +557,6 @@ class MainWindow::Impl
     void RefreshResetDefaultMenu(HMENU menu, CommandState* state);
     static std::wstring TreeStatePath();
     void StartTreeStateWorker();
-    void StopTreeStateWorker();
     void MarkTreeStateDirty();
     void CaptureTreeStateNow();
     bool CaptureLocalTreeState(workspace::TreeState* state, bool shown_only) const;
@@ -581,17 +576,9 @@ class MainWindow::Impl
 
     struct ClipboardItem
     {
-        enum class Kind
-        {
-            kNone,
-            kValue,
-            kKey,
-        };
-
-        Kind kind = Kind::kNone;
         RegistryNode source_parent;
         std::wstring name;
-        RegistryValue value;
+        std::optional<RegistryValue> value;
         std::shared_ptr<changes::KeySnapshot> key_snapshot;
     };
 
@@ -692,6 +679,7 @@ class MainWindow::Impl
     bool applying_theme_ = false;
     bool restart_on_close_ = false;
     bool closing_ = false;
+    bool close_settings_attempted_ = false;
     bool shutdown_blocked_ = false;
     bool reset_settings_on_close_ = false;
     std::optional<CacheKind> cache_clear_on_close_;
@@ -729,8 +717,7 @@ class MainWindow::Impl
     // value list load the pending value selection and command wait for, an empty name is the default value
     uint64_t pending_external_value_generation_ = 0;
     std::wstring pending_external_value_name_;
-    std::unordered_map<std::wstring, std::wstring> hive_list_;
-    std::shared_ptr<const std::unordered_set<std::wstring>> hive_roots_;
+    std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> hive_list_;
     bool deferred_startup_complete_ = false;
     win32ui::Session startup_cache_session_;
     bool startup_tree_restore_pending_ = false;
@@ -772,11 +759,9 @@ class MainWindow::Impl
         std::vector<search::compare::Row> compare_rows;
         uint64_t next_row_id = 1;
         win32ui::UniqueFile cache_reader;
-        std::wstring compare_cache_file;
+        std::wstring cache_file;
         bool load_pending = false;
         uint64_t load_generation = 0;
-        std::wstring cache_file;
-        bool results_loaded = true;
         uint64_t generation = 0;
         bool is_compare = false;
         search::compare::RowFilter compare_filter = search::compare::RowFilter::kDifferences;
@@ -928,7 +913,7 @@ class MainWindow::Impl
         HWND hwnd = nullptr;
         std::vector<ActiveTrace> trace_data_list;
         std::vector<ActiveDefault> default_data_list;
-        std::shared_ptr<const std::unordered_set<std::wstring>> hive_roots;
+        std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> hive_list;
         SourceHold hold;
     };
     struct ValuePreviewTask
@@ -936,8 +921,7 @@ class MainWindow::Impl
         uint64_t generation = 0;
         RegistryNode snapshot;
         SourceHold hold;
-        std::vector<int> indices;
-        std::vector<std::wstring> names;
+        std::vector<std::pair<int, std::wstring>> rows;
         HWND hwnd = nullptr;
     };
     struct ValuePreviewItem

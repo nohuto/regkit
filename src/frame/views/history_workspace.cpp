@@ -426,16 +426,15 @@ bool MainWindow::Impl::EnsureSearchTabResultsLoaded(int search_index)
         return false;
     }
     SearchTab& tab = search_tabs_[static_cast<size_t>(search_index)];
-    if (tab.results_loaded)
+    if (tab.cache_file.empty())
     {
         return true;
     }
     if (tab.is_compare)
     {
-        if (!tab.compare_cache_file.empty())
         {
             std::wstring error;
-            const std::wstring path = SearchTabCachePath(tab.compare_cache_file);
+            const std::wstring path = SearchTabCachePath(tab.cache_file);
             const workspace::StateLock lock(util::GetCacheFolder());
             if (!lock.owned())
             {
@@ -449,12 +448,7 @@ bool MainWindow::Impl::EnsureSearchTabResultsLoaded(int search_index)
             }
         }
         tab.cache_reader.reset();
-        tab.results_loaded = true;
-        return true;
-    }
-    if (tab.cache_file.empty())
-    {
-        tab.results_loaded = true;
+        tab.cache_file.clear();
         return true;
     }
 
@@ -537,7 +531,7 @@ void MainWindow::Impl::ApplySearchTabLoad(std::unique_ptr<SearchTabLoadPayload> 
     }
     tab.sort_dirty = false;
     tab.cache_reader.reset();
-    tab.results_loaded = true;
+    tab.cache_file.clear();
     if (tab.sort_revision != owned->sort_revision)
     {
         SortSearchTabResults(&tab);
@@ -727,7 +721,7 @@ void MainWindow::Impl::LoadTabs()
                 {
                     continue;
                 }
-                auto& file = search_tab.is_compare ? search_tab.compare_cache_file : search_tab.cache_file;
+                auto& file = search_tab.cache_file;
                 file = std::move(saved.is_compare ? saved.compare_cache_file : saved.search_cache_file);
                 const std::wstring prefix = saved.is_compare ? L"compare_" : L"search_";
                 if ((!file.starts_with(prefix) && !file.starts_with(L"session_" + prefix)) || !file.ends_with(L".tsv") ||
@@ -735,7 +729,6 @@ void MainWindow::Impl::LoadTabs()
                 {
                     file.clear();
                 }
-                search_tab.results_loaded = file.empty();
                 if (!file.empty())
                 {
                     const auto path = win32ui::ExtendedPath(SearchTabCachePath(file).c_str());
@@ -873,9 +866,9 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
     std::unordered_set<std::wstring> reserved_files;
     for (const SearchTab& tab : search_tabs_)
     {
-        if (!tab.results_loaded)
+        if (!tab.cache_file.empty())
         {
-            reserved_files.insert(ToLower(tab.is_compare ? tab.compare_cache_file : tab.cache_file));
+            reserved_files.insert(ToLower(tab.cache_file));
         }
     }
     workspace::TabState state;
@@ -884,14 +877,14 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
         state.remote_services = pending_remote_services_;
         for (const auto& tab : tabs_)
         {
-            if (!tab.session || !tab.session->remote_service_started)
+            if (!tab.session || !tab.session->remote_service_start_type)
             {
                 continue;
             }
             const auto& machine = tab.session->remote_machine;
             if (std::ranges::none_of(state.remote_services, [&](const auto& service) { return util::EqualsInsensitive(service.first, machine); }))
             {
-                state.remote_services.emplace_back(machine, tab.session->remote_service_start_type);
+                state.remote_services.emplace_back(machine, *tab.session->remote_service_start_type);
             }
         }
     }
@@ -927,9 +920,9 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
                 continue;
             }
             const SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
-            const auto& original = search_tab.is_compare ? search_tab.compare_cache_file : search_tab.cache_file;
+            const auto& original = search_tab.cache_file;
             std::wstring& file = search_tab.is_compare ? saved.compare_cache_file : saved.search_cache_file;
-            if (!search_tab.results_loaded && original.starts_with(L"session_") == session)
+            if (!original.empty() && original.starts_with(L"session_") == session)
             {
                 if (!search_tab.cache_reader && win32ui::IsMissing(SearchTabCachePath(original).c_str()))
                 {
@@ -948,7 +941,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
                     return false;
                 }
                 bool written;
-                if (!search_tab.results_loaded)
+                if (!original.empty())
                 {
                     written = CopyFileW(SearchTabCachePath(original).c_str(), destination.c_str(), TRUE) != FALSE;
                 }
@@ -1007,7 +1000,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
                 saved.source_path = entry.offline_path;
                 saved.remote_machine = entry.remote_machine;
                 // paths relative to the hive survive a changed mount name
-                if (entry.registry_mode == RegistryMode::kOffline && entry.session && !entry.session->offline_roots.empty())
+                if (entry.registry_mode == RegistryMode::kOffline && entry.session && entry.session->mode == RegistryMode::kOffline && !entry.session->roots.empty())
                 {
                     const std::wstring prefix = OfflineTreePrefix(*entry.session);
                     auto relative = [&prefix](std::wstring& path) {
@@ -1411,16 +1404,6 @@ void MainWindow::Impl::StartTreeStateWorker()
     tree_state_saver_.Start(L"TreeStateSaverThread", std::chrono::seconds(2), [this](const workspace::TreeState& state) {
         workspace::SaveTreeState(TreeStatePath(), state);
     });
-}
-
-void MainWindow::Impl::StopTreeStateWorker()
-{
-    tree_state_saver_.Stop();
-    workspace::TreeState state;
-    if (workspace_owner_ && CaptureLocalTreeState(&state, false))
-    {
-        workspace::SaveTreeState(TreeStatePath(), state);
-    }
 }
 
 }

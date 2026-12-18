@@ -4,7 +4,7 @@
 #include "frame/window_impl.h"
 
 #include "frame/sources/source_lists.h"
-#include "frame/window/message_dispatch.h"
+#include "frame/window/message_ids.h"
 #include "frame/window/shortcut_bindings.h"
 #include "frame/window_detail.h"
 #include "ui/autocomplete.h"
@@ -222,7 +222,6 @@ bool MainWindow::Impl::OnCreate()
     CreateSearchColumns();
     ApplyThemeToChildren();
     SetValueGridEnabled(settings_.show_value_grid, false);
-    // grid buttons of main and dialog lists save the setting
     win32ui::SetListGridChanged([](void* context, bool shown) { static_cast<MainWindow::Impl*>(context)->SetValueGridEnabled(shown, true); }, this);
     UpdateToolbarStates();
 
@@ -281,10 +280,6 @@ void MainWindow::Impl::ConfigureTree(RegistryTree& tree)
 
 void MainWindow::Impl::RunDeferredStartup(int show_cmd)
 {
-    if (deferred_startup_complete_)
-    {
-        return;
-    }
     deferred_startup_complete_ = true;
     const bool has_external_jump = !queued_external_jump_target_.empty();
     // external jumps and saved tabs override global tree state
@@ -322,12 +317,10 @@ void MainWindow::Impl::RunDeferredStartup(int show_cmd)
 
 void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
 {
-    startup_cache_session_.CancelAndJoin();
     int history_max_rows = history_max_rows_;
     int history_sort_column = history_sort_column_;
     bool history_sort_ascending = history_sort_ascending_;
     const HWND hwnd = hwnd_;
-    // a failed thread start runs it here, history is only written once it loaded
     startup_cache_session_.StartOrRun(L"StartupCacheThread", [this, include_tree_state, history_max_rows, history_sort_column, history_sort_ascending, hwnd](uint64_t generation, const std::atomic_bool& cancel) {
         auto payload = std::make_unique<StartupCachePayload>();
         payload->generation = generation;
@@ -402,11 +395,7 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
 
 void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayload> owned)
 {
-    if (!owned)
-    {
-        return;
-    }
-    if (!startup_cache_session_.IsCurrent(owned->generation))
+    if (!owned || !startup_cache_session_.IsCurrent(owned->generation))
     {
         return;
     }
@@ -456,17 +445,19 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
 
 void MainWindow::Impl::OnClose()
 {
-    if (!ConfirmCloseAllTabs())
+    const bool confirmed = ConfirmCloseAllTabs();
+    bool close = false;
+    if (!confirmed || updates_.SetupPending())
     {
         restart_on_close_ = false;
         reset_settings_on_close_ = false;
         cache_clear_on_close_.reset();
-        updates_.DropSetup();
-        return;
+        if (!confirmed)
+        {
+            updates_.DropSetup();
+        }
     }
-    bool close;
-    bool settings_attempted = false;
-    if (reset_settings_on_close_)
+    else if (reset_settings_on_close_)
     {
         reset_settings_on_close_ = RestartAfterSettingsReset();
         close = reset_settings_on_close_;
@@ -499,32 +490,46 @@ void MainWindow::Impl::OnClose()
             session.mode = RegistryMode::kRemote;
             session.remote_machine = std::move(pending_remote_services_.back().first);
             session.remote_service_start_type = pending_remote_services_.back().second;
-            session.remote_service_started = true;
             pending_remote_services_.pop_back();
             OfferRemoteServiceRestore(session, false);
         }
         if (!updates_.SetupPending())
         {
             SaveSettings();
-            settings_attempted = true;
+            close_settings_attempted_ = true;
         }
         close = !updates_.SetupPending();
     }
 
+    const bool settings_attempted = std::exchange(close_settings_attempted_, false);
     if (close)
     {
         DestroyWindow(hwnd_);
     }
     else if (updates_.SetupPending())
     {
-        // setup can finish downloading during a save or restart error dialog
-        const bool ready = settings_attempted ? SaveSessionForRestart() : PrepareSessionHandover();
-        if (ready && updates_.StartSetup())
+        if (SaveSessionForRestart())
         {
-            EnableWindow(hwnd_, FALSE);
+            if (!settings_attempted)
+            {
+                SaveSettings();
+            }
+            StartPendingSetup();
         }
-        updates_.DropSetup();
+        else
+        {
+            updates_.DropSetup();
+        }
     }
+}
+
+void MainWindow::Impl::StartPendingSetup()
+{
+    if (updates_.StartSetup())
+    {
+        EnableWindow(hwnd_, FALSE);
+    }
+    updates_.DropSetup();
 }
 
 void MainWindow::Impl::OnDestroy()
@@ -551,17 +556,15 @@ void MainWindow::Impl::OnDestroy()
     StopValueListWorker();
     const bool clearing_tree_state = cache_clear_on_close_ && (*cache_clear_on_close_ == CacheKind::kAll ||
                                                                *cache_clear_on_close_ == CacheKind::kTreeState);
-    if (clearing_tree_state)
+    tree_state_saver_.Stop();
+    workspace::TreeState state;
+    if (!clearing_tree_state && workspace_owner_ && CaptureLocalTreeState(&state, false))
     {
-        tree_state_saver_.Stop();
-    }
-    else
-    {
-        StopTreeStateWorker();
+        workspace::SaveTreeState(TreeStatePath(), state);
     }
     updates_.Cancel();
     DiscardWorkerMessages();
-    // a failed startup must not clear saved tabs or history
+    // preserve saved tabs and history if creation fails before deferred startup
     if (deferred_startup_complete_ && !restart_on_close_ && !reset_settings_on_close_)
     {
         if (settings_.clear_tabs_on_exit && workspace_owner_)
@@ -613,10 +616,6 @@ void MainWindow::Impl::ReleaseDrawingResources()
 
 void MainWindow::Impl::DiscardWorkerMessages()
 {
-    if (!hwnd_)
-    {
-        return;
-    }
     MSG message = {};
     for (const UINT id : frame::message_id::kPayloadMessages)
     {

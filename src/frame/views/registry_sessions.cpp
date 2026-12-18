@@ -53,10 +53,14 @@ bool SaveHiveAtomically(HKEY root, const std::wstring& path, std::wstring* error
 
 MainWindow::Impl::RegistrySession::~RegistrySession()
 {
-    for (HKEY root : offline_roots)
+    if (mode != RegistryMode::kOffline)
     {
-        RegistryStore::RemoveOfflineRoot(root);
-        RegistryStore::CloseOfflineHive(root, nullptr);
+        return;
+    }
+    for (const auto& entry : roots)
+    {
+        RegistryStore::RemoveOfflineRoot(entry.root);
+        RegistryStore::CloseOfflineHive(entry.root, nullptr);
     }
 }
 
@@ -129,14 +133,14 @@ std::vector<std::wstring> MainWindow::Impl::BuildVisibleTreePathParts(const std:
             parts.erase(parts.begin());
         }
     }
-    if (session_->mode == RegistryMode::kOffline && !session_->offline_root_labels.empty() && parts.size() >= 2)
+    if (session_->mode == RegistryMode::kOffline && parts.size() >= 2)
     {
         const auto& root_name = session_->offline_root_name;
-        const auto matches_label = [&](const std::wstring& label) {
-            return EqualsInsensitive(label, parts[1]);
+        const auto matches_label = [&](const RegistryRootEntry& root) {
+            return EqualsInsensitive(root.display_name, parts[1]);
         };
         if (!root_name.empty() && EqualsInsensitive(parts[0], root_name) &&
-            std::ranges::any_of(session_->offline_root_labels, matches_label))
+            std::ranges::any_of(session_->roots, matches_label))
         {
             parts.erase(parts.begin());
         }
@@ -311,7 +315,7 @@ void MainWindow::Impl::SuspendTreeRedraw()
 
 std::wstring MainWindow::Impl::OfflineTreePrefix(const RegistrySession& session)
 {
-    return session.offline_mount.empty() ? session.offline_root_name : session.offline_root_name + L"\\" + session.offline_mount;
+    return session.roots.size() == 1 ? session.roots.front().path_name : session.offline_root_name;
 }
 
 void MainWindow::Impl::RestoreRegistryTabState(int index)
@@ -325,7 +329,7 @@ void MainWindow::Impl::RestoreRegistryTabState(int index)
     {
         return;
     }
-    if (entry.registry_mode == RegistryMode::kOffline && !session_->offline_roots.empty())
+    if (entry.registry_mode == RegistryMode::kOffline && session_->mode == RegistryMode::kOffline && !session_->roots.empty())
     {
         const std::wstring prefix = OfflineTreePrefix(*session_);
         auto rebase = [&prefix](std::wstring& path) {
@@ -714,7 +718,6 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     });
     if (pending != pending_remote_services_.end())
     {
-        session->remote_service_started = true;
         session->remote_service_start_type = pending->second;
         pending_remote_services_.erase(pending);
     }
@@ -750,37 +753,36 @@ bool MainWindow::Impl::OfferRemoteServiceStart(const std::wstring& machine, Regi
         ui::ShowError(hwnd_, util::TrDetail(L"The Remote Registry service couldn't be started.", FormatWin32Error(started)));
         return false;
     }
-    session->remote_service_started = true;
     session->remote_service_start_type = service.start_type;
     return true;
 }
 
 void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool hand_over)
 {
-    if (session.mode != RegistryMode::kRemote || !session.remote_service_started)
+    if (session.mode != RegistryMode::kRemote || !session.remote_service_start_type)
     {
         return;
     }
-    session.remote_service_started = false;
+    const DWORD start_type = *session.remote_service_start_type;
+    session.remote_service_start_type.reset();
     // pass restoration to a peer tab if it needs the service
     for (TabEntry& entry : tabs_)
     {
         if (hand_over && entry.session && entry.session.get() != &session && entry.session->mode == RegistryMode::kRemote &&
             util::EqualsInsensitive(entry.session->remote_machine, session.remote_machine))
         {
-            entry.session->remote_service_started = true;
-            entry.session->remote_service_start_type = session.remote_service_start_type;
+            entry.session->remote_service_start_type = start_type;
             return;
         }
     }
-    const wchar_t* message = session.remote_service_start_type == SERVICE_DISABLED
+    const wchar_t* message = start_type == SERVICE_DISABLED
                                  ? util::Tr(L"RegKit started the Remote Registry service on this computer. Stop it and disable it again?")
                                  : util::Tr(L"RegKit started the Remote Registry service on this computer. Stop it again?");
     if (ui::PromptKeyChoice(hwnd_, message, session.remote_machine, util::Tr(L"Remote Registry"), util::Tr(L"Stop"), L"", util::Tr(L"Keep Running")) != IDYES)
     {
         return;
     }
-    const LONG stopped = util::StopRemoteRegistryService(session.remote_machine, session.remote_service_start_type);
+    const LONG stopped = util::StopRemoteRegistryService(session.remote_machine, start_type);
     if (stopped != ERROR_SUCCESS)
     {
         ui::ShowError(hwnd_, util::TrDetail(L"The Remote Registry service couldn't be stopped.", FormatWin32Error(stopped)));
@@ -854,12 +856,15 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
     auto session = std::make_shared<RegistrySession>();
     session->mode = RegistryMode::kOffline;
     session->offline_root_name = ResolveOfflineRootName(selection_path, is_dir, browse_.current_node());
+    session->roots.reserve(candidates.size());
+    session->offline_root_paths.reserve(candidates.size());
 
     std::wstring error;
     for (const auto& candidate : candidates)
     {
-        HKEY hive = nullptr;
-        if (!RegistryStore::OpenOfflineHive(candidate.path, &hive, &error))
+        RegistryRootEntry root{nullptr, candidate.label, session->offline_root_name + L"\\" + candidate.label};
+        session->offline_root_paths.push_back(candidate.path);
+        if (!RegistryStore::OpenOfflineHive(candidate.path, &root.root, &error))
         {
             if (!error.empty())
             {
@@ -867,17 +872,8 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
             }
             return false;
         }
-        RegistryStore::AddOfflineRoot(hive);
-        const std::wstring& label = candidate.label;
-        session->offline_roots.push_back(hive);
-        session->offline_root_labels.push_back(label);
-        session->offline_root_paths.push_back(candidate.path);
-        session->roots.push_back({hive, label, session->offline_root_name + L"\\" + label});
-    }
-    if (session->offline_roots.size() == 1)
-    {
-        session->offline_root = session->offline_roots.front();
-        session->offline_mount = session->offline_root_labels.front();
+        session->roots.push_back(std::move(root));
+        RegistryStore::AddOfflineRoot(session->roots.back().root);
     }
 
     if (tab_ && open_new_tab && AddRegistryTab(RegistryMode::kOffline, util::Tr(L"Offline Registry")) < 0)
@@ -886,7 +882,7 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
     }
 
     std::wstring tab_text = util::Tr(L"Offline Registry");
-    tab_text += L" (" + session->offline_root_name + (session->offline_mount.empty() ? L"" : L"\\" + session->offline_mount) + L")";
+    tab_text += L" (" + OfflineTreePrefix(*session) + L")";
     UpdateTabText(tab_text);
     UpdateRegistryTabEntry(RegistryMode::kOffline, selection_path, L"");
     ShowSession(session);
@@ -899,19 +895,14 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
 
 bool MainWindow::Impl::SaveOfflineRegistry(RegistrySession& session, bool choose_path)
 {
-    if (session.mode != RegistryMode::kOffline || session.offline_roots.empty())
+    if (session.mode != RegistryMode::kOffline || session.roots.empty())
     {
         ui::ShowError(hwnd_, util::Tr(L"No offline registry is loaded."));
         return false;
     }
-    if (session.offline_roots.size() > 1)
+    if (session.roots.size() > 1)
     {
-        if (session.offline_root_paths.size() != session.offline_roots.size())
-        {
-            ui::ShowError(hwnd_, util::Tr(L"Failed to resolve offline hive paths for saving."));
-            return false;
-        }
-        for (size_t i = 0; i < session.offline_roots.size(); ++i)
+        for (size_t i = 0; i < session.roots.size(); ++i)
         {
             const std::wstring& path = session.offline_root_paths[i];
             if (path.empty())
@@ -920,7 +911,7 @@ bool MainWindow::Impl::SaveOfflineRegistry(RegistrySession& session, bool choose
                 return false;
             }
             std::wstring error;
-            if (!SaveHiveAtomically(session.offline_roots[i], path, &error))
+            if (!SaveHiveAtomically(session.roots[i].root, path, &error))
             {
                 ui::ShowError(hwnd_, error.empty() ? util::Tr(L"Failed to save offline hive.") : error);
                 return false;
@@ -929,17 +920,11 @@ bool MainWindow::Impl::SaveOfflineRegistry(RegistrySession& session, bool choose
         session.offline_dirty = false;
         HistoryEntry history;
         history.action = L"Save offline registry";
-        history.new_data = std::to_wstring(session.offline_roots.size()) + L" hives";
+        history.new_data = std::to_wstring(session.roots.size()) + L" hives";
         AppendHistoryEntry(std::move(history));
         return true;
     }
-    if (!session.offline_root)
-    {
-        ui::ShowError(hwnd_, util::Tr(L"No offline registry is loaded."));
-        return false;
-    }
-
-    std::wstring path = session.offline_root_paths.empty() ? std::wstring() : session.offline_root_paths.front();
+    std::wstring path = session.offline_root_paths.front();
     if ((choose_path || path.empty()) &&
         !ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, ui::kHiveFileFilter, path, &path)))
     {
@@ -947,15 +932,12 @@ bool MainWindow::Impl::SaveOfflineRegistry(RegistrySession& session, bool choose
     }
 
     std::wstring error;
-    if (!SaveHiveAtomically(session.offline_root, path, &error))
+    if (!SaveHiveAtomically(session.roots.front().root, path, &error))
     {
         ui::ShowError(hwnd_, error.empty() ? util::Tr(L"Failed to save offline hive.") : error);
         return false;
     }
-    if (!session.offline_root_paths.empty())
-    {
-        session.offline_root_paths.front() = path;
-    }
+    session.offline_root_paths.front() = path;
     for (TabEntry& tab : tabs_)
     {
         if (tab.session.get() == &session)
@@ -1160,14 +1142,10 @@ bool MainWindow::Impl::NavigateToExternalJump(const std::wstring& target)
     return true;
 }
 
-bool MainWindow::Impl::SearchResultOpensInNewTab() const
+bool MainWindow::Impl::SearchResultOpensInNewTab()
 {
-    if (!tab_)
-    {
-        return false;
-    }
-    const int index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
-    return index >= 0 && search_tabs_[static_cast<size_t>(index)].open_in_new_tab;
+    const SearchTab* tab = ShownSearchTab();
+    return tab && tab->open_in_new_tab;
 }
 
 bool MainWindow::Impl::NavigateToResolvedExternalJump(const std::wstring& key_path, const std::wstring& value_name)

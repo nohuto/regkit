@@ -355,7 +355,7 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     task->hwnd = hwnd_;
     task->trace_data_list = std::move(trace_data_list);
     task->default_data_list = std::move(default_data_list);
-    task->hive_roots = show_keys_in_list ? hive_roots_ : nullptr;
+    task->hive_list = show_keys_in_list ? hive_list_ : nullptr;
     bool accepted = false;
     task->payload.reset(new (std::nothrow) ValueListPayload);
     if (task->payload)
