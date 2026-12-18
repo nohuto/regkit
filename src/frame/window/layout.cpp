@@ -137,18 +137,13 @@ void MainWindow::Impl::ResizePane(HWND splitter, int size, bool done)
     const UINT dpi = win32ui::DpiForWindow(hwnd_);
     const bool tree = splitter == tree_splitter_;
     // a click without dragging must preserve the saved size when space is tight
-    const bool moved = size != (tree ? tree_shown_width_ : history_shown_height_);
-    if (moved && tree)
+    if (size != (tree ? tree_shown_width_ : history_shown_height_))
     {
-        const int minimum = win32ui::Scale(kMinTreeWidth, dpi);
-        const int maximum = content_rect_.right - content_rect_.left - win32ui::Scale(kMinValueListWidth, dpi) - win32ui::Scale(kSplitterWidth, dpi);
-        settings_.tree_width = win32ui::Unscale(std::clamp(size, minimum, std::max(minimum, maximum)), dpi);
-    }
-    else if (moved)
-    {
-        const int minimum = MinimumHistoryHeight(dpi);
-        const int maximum = content_rect_.bottom - content_rect_.top - win32ui::Scale(kHistoryMaxPadding, dpi);
-        settings_.history_height = win32ui::Unscale(std::clamp(size, minimum, std::max(minimum, maximum)), dpi);
+        const int minimum = tree ? win32ui::Scale(kMinTreeWidth, dpi) : MinimumHistoryHeight(dpi);
+        const int maximum = tree ? content_rect_.right - content_rect_.left - win32ui::Scale(kMinValueListWidth, dpi) - win32ui::Scale(kSplitterWidth, dpi)
+                                 : content_rect_.bottom - content_rect_.top - win32ui::Scale(kHistoryMaxPadding, dpi);
+        int& saved = tree ? settings_.tree_width : settings_.history_height;
+        saved = win32ui::Unscale(std::clamp(size, minimum, std::max(minimum, maximum)), dpi);
     }
     splitter_dragging_ = !done;
     if (!done)
@@ -425,25 +420,11 @@ std::wstring MainWindow::Impl::ResolveIconDir(bool use_light) const
     return util::IsDirectory(dir.c_str()) ? dir : L"";
 }
 
-void MainWindow::Impl::ApplyGridToolbarIcons()
-{
-    for (HWND list : {browse_.values().hwnd(), history_list_, search_results_list_})
-    {
-        if (list)
-        {
-            win32ui::RefreshListView(list);
-        }
-    }
-}
-
-void MainWindow::Impl::SetValueGridEnabled(bool enabled, bool persist)
+void MainWindow::Impl::SetValueGridEnabled(bool enabled)
 {
     settings_.show_value_grid = enabled;
     win32ui::SetAllListGridLines(enabled);
-    if (persist)
-    {
-        SaveSettings();
-    }
+    SaveSettings();
 }
 
 HICON MainWindow::Impl::ToolbarIconFor(int command, UINT dpi) const
@@ -507,7 +488,13 @@ void MainWindow::Impl::ReloadThemeIcons()
     }
 
     address_go_icon_.reset(win32ui::LoadIconResource(use_light ? IDI_ICON_LIGHT_GO : IDI_ICON_DARK_GO, dpi));
-    ApplyGridToolbarIcons();
+    for (HWND list : {browse_.values().hwnd(), history_list_, search_results_list_})
+    {
+        if (list)
+        {
+            win32ui::RefreshListView(list);
+        }
+    }
 }
 
 void MainWindow::Impl::LayoutControls(int width, int height)

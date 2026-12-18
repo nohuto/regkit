@@ -64,9 +64,9 @@ bool ParseText(std::wstring_view content, Format format, std::vector<Operation>*
 {
     if (format == Format::kBatch)
     {
-        return ParseBatch(content, operations, error);
+        return ParseBatch(content, operations, error, cancel);
     }
-    const bool parsed = format == Format::kReg ? ParseOperations(content, operations, cancel, error) : ParsePowerShell(content, operations, error);
+    const bool parsed = format == Format::kReg ? ParseOperations(content, operations, cancel, error) : ParsePowerShell(content, operations, error, cancel);
     if (!parsed)
     {
         return false;

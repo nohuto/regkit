@@ -226,8 +226,8 @@ bool MainWindow::Impl::OnCreate()
     CreateHistoryColumns();
     CreateSearchColumns();
     ApplyThemeToChildren();
-    SetValueGridEnabled(settings_.show_value_grid, false);
-    win32ui::SetListGridChanged([](void* context, bool shown) { static_cast<MainWindow::Impl*>(context)->SetValueGridEnabled(shown, true); }, this);
+    win32ui::SetAllListGridLines(settings_.show_value_grid);
+    win32ui::SetListGridChanged([](void* context, bool shown) { static_cast<MainWindow::Impl*>(context)->SetValueGridEnabled(shown); }, this);
     UpdateToolbarStates();
 
     browse_.roots() = LocalRoots(0);

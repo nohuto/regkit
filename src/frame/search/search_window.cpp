@@ -271,12 +271,6 @@ bool MainWindow::Impl::IsCompareTabSelected()
     return tab && tab->is_compare;
 }
 
-bool MainWindow::Impl::IsCompareResultColumnAvailable()
-{
-    const SearchTab* tab = ShownSearchTab();
-    return tab && tab->is_compare && tab->compare_filter == search::compare::RowFilter::kAll;
-}
-
 bool MainWindow::Impl::IsTabKind(int index, TabEntry::Kind kind) const
 {
     return index >= 0 && static_cast<size_t>(index) < tabs_.size() && tabs_[static_cast<size_t>(index)].kind == kind;
@@ -390,16 +384,12 @@ void MainWindow::Impl::UpdateSearchResultsView()
     bool force_redraw = (search_results_view_tab_index_ != sel);
     search_results_view_tab_index_ = sel;
     auto& tab = search_tabs_[static_cast<size_t>(search_index)];
-    bool compare = tab.is_compare;
+    const bool compare = tab.is_compare;
     const bool show_result = compare && tab.compare_filter == search::compare::RowFilter::kAll;
-    if (compare != compare_columns_active_ || show_result != compare_result_column_active_)
+    if (compare != compare_columns_active_ || show_result != compare_result_column_active_ || (compare && force_redraw))
     {
-        ApplySearchColumns(compare);
+        ApplySearchColumns(compare ? &tab : nullptr, show_result);
         force_redraw = true;
-    }
-    else if (compare && force_redraw)
-    {
-        ApplySearchColumns(true);
     }
     int max_sort_col = compare ? (show_result ? 4 : 3) : 6;
     if (tab.sort_column > max_sort_col)

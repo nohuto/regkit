@@ -673,12 +673,16 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
     return true;
 }
 
-bool ReadText(const std::wstring& path, std::wstring* content, std::wstring* error)
+bool ReadText(const std::wstring& path, std::wstring* content, std::wstring* error, const std::atomic_bool* cancel)
 {
     // parsing peaks at 3 to 8 times file size, 32 bit processes run out above about 600 MiB
     constexpr uint64_t kMaxBytes = sizeof(void*) == 8 ? 1024ull << 20 : 256ull << 20;
     win32ui::TextEncoding encoding = win32ui::TextEncoding::kUtf16;
-    const DWORD code = win32ui::ReadTextFile(path.c_str(), content, kMaxBytes, true, &encoding);
+    const DWORD code = win32ui::ReadTextFile(path.c_str(), content, kMaxBytes, true, &encoding, cancel);
+    if (code == ERROR_CANCELLED || (cancel && cancel->load()))
+    {
+        return false;
+    }
     // reg.exe reads a .reg file without a BOM as ANSI, also when its bytes are valid UTF-8
     if (code == ERROR_SUCCESS && encoding == win32ui::TextEncoding::kUtf8 && (content->starts_with(L"REGEDIT4") || content->starts_with(L"Windows Registry Editor")) &&
         std::any_of(content->begin(), content->end(), [](wchar_t character) { return character > 0x7F; }))
@@ -701,7 +705,7 @@ bool ReadText(const std::wstring& path, std::wstring* content, std::wstring* err
 bool Load(const std::wstring& path, Document* output, std::wstring* error, const std::atomic_bool* cancel)
 {
     std::wstring content;
-    return ReadText(path, &content, error) && Parse(content, output, cancel, error);
+    return ReadText(path, &content, error, cancel) && Parse(content, output, cancel, error);
 }
 
 std::wstring RenderReg(const std::vector<Operation>& operations)

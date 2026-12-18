@@ -255,17 +255,14 @@ class MainWindow::Impl
     void BuildImageLists();
     void ReloadThemeIcons();
     std::wstring ResolveIconDir(bool use_light) const;
-    void ApplyGridToolbarIcons();
-    void SetValueGridEnabled(bool enabled, bool persist);
+    void SetValueGridEnabled(bool enabled);
     HICON ToolbarIconFor(int command, UINT dpi) const;
     void CreateValueColumns();
     void CreateHistoryColumns();
     void CreateSearchColumns();
     void ApplyValueColumns();
     void ApplyHistoryColumns();
-    void ApplySearchColumns(bool compare);
-    void RefreshCompareColumnTitles();
-    bool IsCompareResultColumnAvailable();
+    void ApplySearchColumns(const SearchTab* compare_tab, bool show_result);
     void UpdateValueListForNode(RegistryNode* node);
     void FinishValueListLoad(bool success);
     void AttachMainList(HWND list);
@@ -659,7 +656,6 @@ class MainWindow::Impl
     ui::ColumnSet history_columns_;
     ui::ColumnSet search_columns_;
     ui::ColumnSet compare_columns_;
-    std::vector<std::wstring> compare_column_titles_;
     bool compare_columns_active_ = false;
     bool compare_result_column_active_ = false;
     int history_sort_column_ = 0;

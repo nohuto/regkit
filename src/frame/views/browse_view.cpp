@@ -73,6 +73,8 @@ void MainWindow::Impl::CreateHistoryColumns()
 namespace
 {
 
+constexpr const wchar_t* kCompareTitles[] = {util::TrNoop(L"First Entry"), util::TrNoop(L"Second Entry")};
+
 // hidden and unavailable columns stay at width 0, unavailable ones also leave the header menu
 void ApplyListColumns(HWND list, const ui::ColumnSet& set, const std::function<bool(size_t)>& unavailable = nullptr)
 {
@@ -127,46 +129,30 @@ void MainWindow::Impl::CreateSearchColumns()
     compare_columns_.Reset({
         {.title = util::Tr(L"Path"), .width_dip = 320},
         {.title = util::Tr(L"Value"), .width_dip = 180},
-        {.title = util::Tr(L"First Entry"), .width_dip = 320},
-        {.title = util::Tr(L"Second Entry"), .width_dip = 320},
+        {.title = util::Tr(kCompareTitles[0]), .width_dip = 320},
+        {.title = util::Tr(kCompareTitles[1]), .width_dip = 320},
         {.title = util::Tr(L"Result"), .width_dip = 90},
     });
-    compare_column_titles_ = {compare_columns_.items[2].title, compare_columns_.items[3].title};
-    ApplySearchColumns(false);
+    ApplySearchColumns(nullptr, false);
 }
 
-void MainWindow::Impl::RefreshCompareColumnTitles()
+void MainWindow::Impl::ApplySearchColumns(const SearchTab* compare_tab, bool show_result)
 {
-    if (compare_columns_.items.size() < 4 || compare_column_titles_.size() < 2)
+    if (compare_tab && compare_columns_.items.size() >= 4)
     {
-        return;
-    }
-    const SearchTab* tab = ShownSearchTab();
-    for (size_t side = 0; side < 2; ++side)
-    {
-        std::wstring title = compare_column_titles_[side];
-        if (tab && tab->is_compare && side < tab->sources.size())
+        for (size_t side = 0; side < std::size(kCompareTitles); ++side)
         {
-            title += L" (" + search::SourceLabel(tab->sources[side]) + L")";
+            std::wstring& title = compare_columns_.items[side + 2].title;
+            title = util::Tr(kCompareTitles[side]);
+            if (side < compare_tab->sources.size())
+            {
+                title += L" (" + search::SourceLabel(compare_tab->sources[side]) + L")";
+            }
         }
-        compare_columns_.items[side + 2].title = std::move(title);
     }
-}
-
-void MainWindow::Impl::ApplySearchColumns(bool compare)
-{
-    if (!search_results_list_)
-    {
-        return;
-    }
-    if (compare)
-    {
-        RefreshCompareColumnTitles();
-    }
-    const bool result_available = compare && IsCompareResultColumnAvailable();
-    ApplyListColumns(search_results_list_, compare ? compare_columns_ : search_columns_, [&](size_t index) { return compare && index == 4 && !result_available; });
-    compare_columns_active_ = compare;
-    compare_result_column_active_ = result_available;
+    ApplyListColumns(search_results_list_, compare_tab ? compare_columns_ : search_columns_, [&](size_t index) { return compare_tab && index == 4 && !show_result; });
+    compare_columns_active_ = compare_tab != nullptr;
+    compare_result_column_active_ = show_result;
 }
 
 void MainWindow::Impl::WatchCurrentKey()

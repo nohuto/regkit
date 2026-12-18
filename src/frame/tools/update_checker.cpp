@@ -24,6 +24,7 @@
 #include <win32ui/system/shell_open.h>
 #include <win32ui/system/strings.h>
 
+#include <bcrypt.h>
 #include <shellapi.h>
 #include <shlobj.h>
 
@@ -33,6 +34,7 @@
 #include <new>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace regkit::frame
 {
@@ -106,9 +108,8 @@ bool IsReleaseUrl(std::wstring_view host, bool secure)
     return secure && std::any_of(std::begin(kHosts), std::end(kHosts), [&](const wchar_t* allowed) { return util::EqualsInsensitive(host, allowed); });
 }
 
-std::wstring HttpGet(const std::wstring& url, const std::atomic_bool& cancel, std::string* body, size_t max_bytes)
+std::wstring HttpError(DWORD error)
 {
-    const DWORD error = win32ui::HttpGet(url, L"RegKit", IsReleaseUrl, max_bytes, cancel, body);
     if (error == ERROR_ACCESS_DENIED)
     {
         return util::Tr(L"The release location isn't a trusted RegKit download address.");
@@ -193,16 +194,6 @@ std::optional<std::array<unsigned, 3>> VersionParts(std::wstring_view text)
     return parts;
 }
 
-DWORD CheckSha256(std::string_view data, const std::string& sha256)
-{
-    win32ui::Sha256Digest digest = {};
-    if (const DWORD error = win32ui::Sha256(data, &digest))
-    {
-        return error;
-    }
-    return util::EqualsInsensitive(win32ui::HexBytes(digest, 0), std::wstring(sha256.begin(), sha256.end())) ? ERROR_SUCCESS : ERROR_INVALID_DATA;
-}
-
 void DeleteSetup(std::wstring& path) noexcept
 {
     DeleteFileW(path.c_str());
@@ -223,26 +214,110 @@ void Deliver(HWND owner, uint64_t generation, std::unique_ptr<UpdateCheckPayload
     }
 }
 
-win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, std::string_view expected, const std::atomic_bool& cancel)
+win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, size_t remaining, const win32ui::Sha256Digest& expected, BCRYPT_HASH_HANDLE hash, const std::atomic_bool& cancel)
 {
     win32ui::UniqueFile file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
     LARGE_INTEGER size = {};
-    if (!file || !GetFileSizeEx(file.get(), &size) || static_cast<uint64_t>(size.QuadPart) != expected.size())
+    if (!file || !GetFileSizeEx(file.get(), &size) || static_cast<uint64_t>(size.QuadPart) != remaining)
     {
         return {};
     }
-    char buffer[65536];
-    while (!expected.empty())
+    UCHAR buffer[65536];
+    while (remaining)
     {
-        const DWORD count = static_cast<DWORD>(std::min(sizeof(buffer), expected.size()));
+        const DWORD count = static_cast<DWORD>(std::min(sizeof(buffer), remaining));
         DWORD read = 0;
-        if (cancel.load() || !ReadFile(file.get(), buffer, count, &read, nullptr) || read != count || !expected.starts_with(std::string_view(buffer, read)))
+        if (cancel.load() || !ReadFile(file.get(), buffer, count, &read, nullptr) || read != count)
         {
             return {};
         }
-        expected.remove_prefix(read);
+        if (!BCRYPT_SUCCESS(BCryptHashData(hash, buffer, read, 0)))
+        {
+            return {};
+        }
+        remaining -= read;
+    }
+    win32ui::Sha256Digest digest;
+    if (!BCRYPT_SUCCESS(BCryptFinishHash(hash, digest.data(), static_cast<ULONG>(digest.size()), 0)) || digest != expected)
+    {
+        return {};
     }
     return file;
+}
+
+std::wstring DownloadFile(const std::wstring& url, win32ui::UniqueFile file, const std::atomic_bool& cancel, UpdateCheckPayload* payload)
+{
+    constexpr auto close = [](BCRYPT_ALG_HANDLE handle) { BCryptCloseAlgorithmProvider(handle, 0); };
+    win32ui::UniqueNative<BCRYPT_ALG_HANDLE, close> algorithm;
+    if (const DWORD error = win32ui::Win32FromNtStatus(BCryptOpenAlgorithmProvider(algorithm.put(), BCRYPT_SHA256_ALGORITHM, nullptr, 0)))
+    {
+        return win32ui::FormatWin32Error(error);
+    }
+    DWORD object_size = 0;
+    ULONG length = 0;
+    const NTSTATUS status = BCryptGetProperty(algorithm.get(), BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&object_size), sizeof(object_size), &length, 0);
+    if (!BCRYPT_SUCCESS(status))
+    {
+        return win32ui::FormatWin32Error(win32ui::Win32FromNtStatus(status));
+    }
+    std::vector<UCHAR> object(object_size);
+    win32ui::UniqueNative<BCRYPT_HASH_HANDLE, BCryptDestroyHash> hash;
+    const auto start = [&] { return win32ui::Win32FromNtStatus(BCryptCreateHash(algorithm.get(), hash.put(), object.data(), object_size, nullptr, 0, 0)); };
+    if (const DWORD error = start())
+    {
+        return win32ui::FormatWin32Error(error);
+    }
+    size_t total = 0;
+    DWORD sink_error = ERROR_SUCCESS;
+    const auto consume = [&](std::string_view chunk) -> DWORD {
+        if (cancel.load())
+        {
+            return ERROR_CANCELLED;
+        }
+        const DWORD count = static_cast<DWORD>(chunk.size());
+        DWORD written = 0;
+        if (!WriteFile(file.get(), chunk.data(), count, &written, nullptr))
+        {
+            sink_error = GetLastError();
+        }
+        else if (written != count)
+        {
+            sink_error = ERROR_WRITE_FAULT;
+        }
+        else
+        {
+            total += written;
+            sink_error = win32ui::Win32FromNtStatus(BCryptHashData(hash.get(), reinterpret_cast<PUCHAR>(const_cast<char*>(chunk.data())), count, 0));
+        }
+        return sink_error;
+    };
+    if (const DWORD error = win32ui::HttpGet(url, L"RegKit", IsReleaseUrl, kMaxSetupBytes, cancel, consume))
+    {
+        return sink_error ? win32ui::FormatWin32Error(sink_error) : HttpError(error);
+    }
+    win32ui::Sha256Digest digest;
+    if (const DWORD error = win32ui::Win32FromNtStatus(BCryptFinishHash(hash.get(), digest.data(), static_cast<ULONG>(digest.size()), 0)))
+    {
+        return win32ui::FormatWin32Error(error);
+    }
+    if (!total || !util::EqualsInsensitive(win32ui::HexBytes(digest, 0), std::wstring(payload->sha256.begin(), payload->sha256.end())))
+    {
+        return util::Tr(L"The downloaded file doesn't match the release checksum.");
+    }
+    if (payload->installed)
+    {
+        if (const DWORD error = start())
+        {
+            return win32ui::FormatWin32Error(error);
+        }
+        file.reset();
+        payload->verified = OpenVerifiedSetup(payload->download_path, total, digest, hash.get(), cancel);
+        if (!payload->verified)
+        {
+            return util::Tr(L"The downloaded setup changed after RegKit verified it and wasn't started.");
+        }
+    }
+    return {};
 }
 
 std::wstring SaveDownload(const std::wstring& url, const std::wstring& file_name, const std::atomic_bool& cancel, UpdateCheckPayload* payload)
@@ -252,17 +327,6 @@ std::wstring SaveDownload(const std::wstring& url, const std::wstring& file_name
     if (sha256.size() != 64 || sha256.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
     {
         return util::Tr(L"The release didn't publish a checksum for this download.");
-    }
-    std::string data;
-    const std::wstring error = HttpGet(url, cancel, &data, kMaxSetupBytes);
-    if (!error.empty())
-    {
-        return error;
-    }
-    const DWORD check = data.empty() ? ERROR_INVALID_DATA : CheckSha256(data, sha256);
-    if (check != ERROR_SUCCESS)
-    {
-        return check == ERROR_INVALID_DATA ? util::Tr(L"The downloaded file doesn't match the release checksum.") : win32ui::FormatWin32Error(check);
     }
     std::wstring directory;
     DWORD directory_error = ERROR_SUCCESS;
@@ -279,7 +343,7 @@ std::wstring SaveDownload(const std::wstring& url, const std::wstring& file_name
     {
         return win32ui::FormatWin32Error(directory_error);
     }
-    win32ui::UniqueFile file;
+    std::wstring error;
     DWORD code = ERROR_FILE_EXISTS;
     try
     {
@@ -291,11 +355,20 @@ std::wstring SaveDownload(const std::wstring& url, const std::wstring& file_name
                 name.insert(name.size() - 4, L" (" + std::to_wstring(copy) + L")");
             }
             std::wstring candidate = util::JoinPath(directory, name);
-            file.reset(CreateFileW(candidate.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+            win32ui::UniqueFile file(CreateFileW(candidate.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
             code = file ? ERROR_SUCCESS : GetLastError();
             if (file)
             {
                 payload->download_path = std::move(candidate);
+                error = DownloadFile(url, std::move(file), cancel, payload);
+                if (cancel.load())
+                {
+                    code = ERROR_CANCELLED;
+                }
+                else if (error.empty())
+                {
+                    return {};
+                }
             }
         }
     }
@@ -303,38 +376,17 @@ std::wstring SaveDownload(const std::wstring& url, const std::wstring& file_name
     {
         code = ERROR_NOT_ENOUGH_MEMORY;
     }
-    DWORD written = 0;
-    if (file && !WriteFile(file.get(), data.data(), static_cast<DWORD>(data.size()), &written, nullptr))
+    if (!payload->download_path.empty())
     {
-        code = GetLastError();
-    }
-    else if (file && written != data.size())
-    {
-        code = ERROR_WRITE_FAULT;
-    }
-    file.reset();
-    if (code != ERROR_SUCCESS)
-    {
-        if (!payload->download_path.empty())
-        {
-            DeleteFileW(payload->download_path.c_str());
-            payload->download_path.clear();
-        }
-        if (installed)
-        {
-            RemoveDirectoryW(directory.c_str());
-        }
-        return win32ui::FormatWin32Error(code);
+        payload->verified.reset();
+        DeleteFileW(payload->download_path.c_str());
+        payload->download_path.clear();
     }
     if (installed)
     {
-        payload->verified = OpenVerifiedSetup(payload->download_path, data, cancel);
-        if (!payload->verified)
-        {
-            return util::Tr(L"The downloaded setup changed after RegKit verified it and wasn't started.");
-        }
+        RemoveDirectoryW(directory.c_str());
     }
-    return {};
+    return code == ERROR_SUCCESS ? error : win32ui::FormatWin32Error(code);
 }
 
 }
@@ -378,7 +430,7 @@ void UpdateChecker::Check(bool silent)
         try
         {
             std::string json;
-            error = HttpGet(kLatestReleaseUrl, cancel, &json, kMaxReleaseJsonBytes);
+            error = HttpError(win32ui::HttpGet(kLatestReleaseUrl, L"RegKit", IsReleaseUrl, kMaxReleaseJsonBytes, cancel, &json));
             std::wstring digest;
             if (error.empty() && (!ReadRelease(json, payload.get(), &digest) || !VersionParts(payload->version)))
             {

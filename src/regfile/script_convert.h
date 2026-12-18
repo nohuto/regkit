@@ -50,9 +50,9 @@ bool NormalizeKeyPath(std::wstring_view text, std::wstring* path);
 bool NeedsAdmin(const std::vector<Operation>& operations);
 std::vector<std::wstring> MultiStringItems(const std::vector<BYTE>& data);
 std::wstring Describe(const Operation& operation, std::wstring_view reason);
-bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::wstring* error);
+bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::wstring* error, const std::atomic_bool* cancel);
 std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_check, std::vector<std::wstring>* skipped, std::vector<size_t>* omitted);
-bool ParsePowerShell(std::wstring_view content, std::vector<Operation>* output, std::wstring* error);
+bool ParsePowerShell(std::wstring_view content, std::vector<Operation>* output, std::wstring* error, const std::atomic_bool* cancel);
 std::wstring RenderPowerShell(const std::vector<Operation>& operations, bool admin_check, std::vector<std::wstring>* skipped, std::vector<size_t>* omitted);
 
 }

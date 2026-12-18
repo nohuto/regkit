@@ -373,34 +373,41 @@ bool IsWord(std::wstring_view text, std::wstring_view word)
 
 }
 
-bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::wstring* error)
+bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::wstring* error, const std::atomic_bool* cancel)
 {
     output->clear();
-    std::vector<std::wstring_view> lines;
-    for (const auto part : std::views::split(content, L'\n'))
-    {
-        auto& line = lines.emplace_back(part.begin(), part.end());
-        if (line.ends_with(L'\r'))
-        {
-            line.remove_suffix(1);
-        }
-    }
-
     std::unordered_map<std::wstring, std::wstring> variables;
     bool delayed = false;
     std::vector<std::pair<std::unordered_map<std::wstring, std::wstring>, bool>> scopes;
-    for (size_t index = 0; index < lines.size(); ++index)
+    auto lines = std::views::split(content, L'\n');
+    size_t next_line = 1;
+    for (auto it = lines.begin(); it != lines.end();)
     {
-        const size_t number = index + 1;
+        const size_t number = next_line;
         auto fail = [&](const std::wstring& message) {
             *error = LineError(number, message);
             return false;
         };
-        std::wstring line(lines[index]);
-        while (!line.empty() && line.back() == L'^' && index + 1 < lines.size())
+        std::wstring line;
+        for (;;)
         {
+            if (cancel && cancel->load())
+            {
+                return false;
+            }
+            const auto part = *it;
+            line.append(part.begin(), part.end());
+            if (!part.empty() && part.back() == L'\r')
+            {
+                line.pop_back();
+            }
+            ++it;
+            ++next_line;
+            if (it == lines.end() || line.empty() || line.back() != L'^')
+            {
+                break;
+            }
             line.pop_back();
-            line += lines[++index];
         }
         std::wstring text = util::TrimWhitespace(line);
         text.erase(0, text.find_first_not_of(L"@ \t"));

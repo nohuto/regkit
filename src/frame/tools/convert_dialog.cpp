@@ -128,7 +128,7 @@ void PopulateKeys(HWND dialog, State* state)
             std::vector<regfile::Operation> operations;
             std::wstring error;
             std::wstring content;
-            if (cancel.load() || !regfile::ReadText(result->path, &content, &error) || cancel.load())
+            if (!regfile::ReadText(result->path, &content, &error, &cancel))
             {
                 return;
             }

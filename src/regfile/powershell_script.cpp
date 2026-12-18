@@ -174,7 +174,7 @@ std::vector<std::pair<bool, std::wstring>> ExpandableParts(std::wstring_view bod
     return parts;
 }
 
-std::vector<Token> Tokenize(std::wstring_view text)
+std::vector<Token> Tokenize(std::wstring_view text, const std::atomic_bool* cancel)
 {
     std::vector<Token> tokens;
     size_t index = 0;
@@ -205,6 +205,10 @@ std::vector<Token> Tokenize(std::wstring_view text)
     };
     while (index < text.size())
     {
+        if (cancel && cancel->load())
+        {
+            return {};
+        }
         const wchar_t character = text[index];
         const size_t start = index;
         const bool adjacent = last_end == index;
@@ -480,10 +484,14 @@ class Interpreter
     {
     }
 
-    void Run()
+    bool Run(const std::atomic_bool* cancel)
     {
         while (!At(Kind::kEnd))
         {
+            if (cancel && cancel->load())
+            {
+                return false;
+            }
             if (At(Kind::kNewline))
             {
                 ++position_;
@@ -491,13 +499,14 @@ class Interpreter
             }
             if (Statement())
             {
-                return;
+                break;
             }
             if (!At(Kind::kNewline) && !At(Kind::kEnd))
             {
                 Fail(util::TrLabel(L"Unexpected token", Peek().text));
             }
         }
+        return true;
     }
 
   private:
@@ -1561,13 +1570,13 @@ bool DotNetValue(const Value& value, std::wstring* expression, std::wstring* kin
 
 }
 
-bool ParsePowerShell(std::wstring_view content, std::vector<Operation>* output, std::wstring* error)
+bool ParsePowerShell(std::wstring_view content, std::vector<Operation>* output, std::wstring* error, const std::atomic_bool* cancel)
 {
     output->clear();
     try
     {
-        Interpreter(Tokenize(content), output).Run();
-        return true;
+        auto tokens = Tokenize(content, cancel);
+        return !tokens.empty() && Interpreter(std::move(tokens), output).Run(cancel);
     }
     catch (const ParseError& failure)
     {

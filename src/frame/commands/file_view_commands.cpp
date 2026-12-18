@@ -581,7 +581,7 @@ bool MainWindow::Impl::HandleViewCommand(int command_id)
         SelectInFocusedList(true);
         return true;
     case cmd::kViewGridLines:
-        SetValueGridEnabled(!settings_.show_value_grid, true);
+        SetValueGridEnabled(!settings_.show_value_grid);
         return true;
     case cmd::kViewAutoRefresh:
         settings_.auto_refresh = !settings_.auto_refresh;

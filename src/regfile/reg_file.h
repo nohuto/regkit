@@ -70,7 +70,7 @@ void SkipNullNames(std::wstring_view display_path, std::vector<Value>* values, s
 LONG ReadRegistryOperations(HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, bool recurse, std::vector<Operation>* output, std::vector<std::wstring>* skipped);
 bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, const std::atomic_bool* cancel, std::wstring* error);
 bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* cancel, std::wstring* error);
-bool ReadText(const std::wstring& path, std::wstring* content, std::wstring* error);
+bool ReadText(const std::wstring& path, std::wstring* content, std::wstring* error, const std::atomic_bool* cancel = nullptr);
 bool Load(const std::wstring& path, Document* output, std::wstring* error, const std::atomic_bool* cancel = nullptr);
 std::wstring RenderReg(const std::vector<Operation>& operations);
 
