@@ -155,34 +155,34 @@ bool ChooseExport(HWND owner, ExportRequest* request)
     return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_EXPORT_OPTIONS), DialogProc, reinterpret_cast<LPARAM>(request)) == IDOK;
 }
 
-DWORD PublishExport(HWND owner, const ExportRequest& request, HKEY key, const std::wstring& text)
+bool PublishExport(HWND owner, const ExportRequest& request, HKEY key, const std::wstring& text, DWORD* error)
 {
     const std::wstring target = request.overwrite && !key ? request.path : win32ui::ExtendedPath(request.path.c_str());
     const std::wstring staged = request.overwrite ? target : win32ui::JoinPath(win32ui::ParentDirectory(target), win32ui::RandomFileSuffix(L".part"));
-    DWORD status = key ? static_cast<DWORD>(SaveKeyToHive(key, L"", 0, staged)) : regfile::SaveRendered(staged, request.format, text);
-    if (status != ERROR_SUCCESS || request.overwrite)
+    *error = key ? static_cast<DWORD>(SaveKeyToHive(key, L"", 0, staged)) : regfile::SaveRendered(staged, request.format, text);
+    if (*error != ERROR_SUCCESS || request.overwrite)
     {
-        return status;
+        return *error == ERROR_SUCCESS;
     }
     if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
     {
-        return ERROR_SUCCESS;
+        return true;
     }
-    status = GetLastError();
-    if (status == ERROR_ALREADY_EXISTS || status == ERROR_FILE_EXISTS)
+    *error = GetLastError();
+    if (*error == ERROR_ALREADY_EXISTS || *error == ERROR_FILE_EXISTS)
     {
-        status = ERROR_CANCELLED;
+        *error = ERROR_SUCCESS;
         if (ui::ConfirmOverwrite(owner, request.path))
         {
             if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             {
-                return ERROR_SUCCESS;
+                return true;
             }
-            status = GetLastError();
+            *error = GetLastError();
         }
     }
     DeleteFileW(staged.c_str());
-    return status;
+    return false;
 }
 
 }

@@ -3,6 +3,7 @@
 
 #include "frame/window_impl.h"
 
+#include "frame/sources/source_lists.h"
 #include "frame/window_detail.h"
 #include "trace/trace_paths.h"
 #include "win32/text_transform.h"
@@ -72,10 +73,14 @@ bool MainWindow::Impl::HasUnsavedChanges() const
 
 LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
 {
-    // setup can exit without a watcher to notify the frame
-    if (handover_sealed_ && !closing_ && !updates_.SetupRunning())
+    if (!file_errors_.empty())
     {
-        ResumeAfterRestartFailure();
+        PostFileErrors();
+    }
+    // setup can exit without a watcher to notify the frame
+    if (close_.phase == ClosePhase::kSetup && !updates_.SetupRunning())
+    {
+        FinishHandover();
     }
     static constexpr std::array handlers = {
         &Impl::HandleLifecycleMessage,
@@ -178,12 +183,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         }
         break;
     case WM_CLOSE:
-        // a close from a modal loop of this close, such as an update completion, would prompt and start setup again
-        if (!std::exchange(closing_, true))
-        {
-            OnClose();
-            closing_ = false;
-        }
+        OnClose();
         return 0;
     case WM_SETCURSOR:
         if (compare_session_.running() && LOWORD(lparam) == HTCLIENT)
@@ -205,7 +205,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
     case WM_ENDSESSION:
         if (wparam && (lparam & ENDSESSION_CLOSEAPP) && updates_.SetupRunning())
         {
-            restart_on_close_ = true;
+            close_.action = CloseAction::kRestart;
             DestroyWindow(hwnd_);
         }
         else if (wparam && (lparam & ENDSESSION_CLOSEAPP) == 0)
@@ -469,7 +469,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
             {
                 return;
             }
-            // keep additions and removals made while the replacement was loading
             for (const auto& old : *loaded->previous)
             {
                 if (!std::erase_if(active, [&](const auto& entry) { return entry.data == old.data; }))
@@ -486,8 +485,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
         }
         for (auto& added : active)
         {
-            std::erase_if(loaded->sources, [&](const auto& entry) { return EqualsInsensitive(entry.source_path, added.source_path); });
-            loaded->sources.push_back(std::move(added));
+            ActivateSource(loaded->sources, std::move(added));
         }
         const bool save = loaded->previous || !active.empty();
         active = std::move(loaded->sources);
@@ -542,6 +540,11 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
     case frame::message_id::kUpdateCheckReady:
         {
             updates_.Apply(win32ui::TakePayload<frame::UpdateCheckPayload>(lparam).get());
+            // a second close request could repeat a vetoed prompt
+            if (updates_.SetupPending() && close_.action == CloseAction::kNone)
+            {
+                SendMessageW(hwnd_, WM_CLOSE, 0, 0);
+            }
             return 0;
         }
     default:
@@ -691,25 +694,15 @@ std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, 
         return 0;
     }
     session->parsing_done = true;
-    {
-        std::unique_lock<std::shared_mutex> data_lock(*session->data->mutex);
-        trace::Selection normalized = session->selection;
-        trace::NormalizeSelection(*session->data, &normalized);
-        session->selection = normalized;
-        if (active)
-        {
-            for (auto& trace : active_traces_)
-            {
-                if (EqualsInsensitive(trace.source_path, session->source_path))
-                {
-                    trace.selection = std::make_shared<trace::Selection>(normalized);
-                    break;
-                }
-            }
-        }
-    }
     if (active)
     {
+        const auto source = std::ranges::find(active_traces_, session->data, &ActiveTrace::data);
+        if (source != active_traces_.end())
+        {
+            auto selection = std::make_shared<trace::Selection>(*source->selection);
+            trace::NormalizeSelection(*source->data, selection.get());
+            source->selection = std::move(selection);
+        }
         trace_parse_sessions_.erase(it);
         if (browse_.current_node())
         {
@@ -905,7 +898,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
                 SendMessageW(list_hwnd, WM_SETREDRAW, TRUE, 0);
                 RedrawWindow(list_hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
             }
-            value_list_loading_ = false;
+            FinishValueListLoad(owned->error == ERROR_SUCCESS);
             UpdateStatus();
             StartPendingValueListRename();
             if (!merge && !retained_value_key_path_.empty() && browse_.current_node() &&
@@ -1022,7 +1015,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
             ULONG_PTR id = 0;
             auto payload = std::make_unique<HandoffPayload>();
             // the sender waits for this reply, defer file access until after it returns
-            if (handover_sealed_ || InstanceName().empty() || !GetPropW(hwnd_, InstanceName().c_str()) ||
+            if (close_.phase >= ClosePhase::kSealed || InstanceName().empty() || !GetPropW(hwnd_, InstanceName().c_str()) ||
                 !win32ui::ReadInstanceText(wparam, lparam, kExternalMessageMaxBytes / sizeof(wchar_t) - 1, &id, &payload->target) ||
                 (id != kExternalJumpCopyDataId && id != kEditRegFileCopyDataId))
             {
@@ -1034,6 +1027,11 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         {
             const std::unique_ptr<HandoffPayload> payload = win32ui::TakePayload<HandoffPayload>(lparam);
             const std::wstring& target = payload->target;
+            const bool outer = close_.phase == ClosePhase::kIdle;
+            if (outer)
+            {
+                close_.phase = ClosePhase::kOpening;
+            }
             win32ui::BringToFront(hwnd_);
             if (wparam == kEditRegFileCopyDataId)
             {
@@ -1041,20 +1039,28 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
                 {
                     OpenFile(target);
                 }
-                return 0;
-            }
-            if (deferred_startup_complete_)
-            {
-                if (!NavigateToExternalJump(target))
-                {
-                    ui::ShowWarning(hwnd_, util::TrDetail(L"Registry path not found.", target));
-                }
             }
             else
             {
-                QueueExternalJump(target);
+                if (!deferred_startup_complete_)
+                {
+                    QueueExternalJump(target);
+                }
+                else if (!NavigateToExternalJump(target))
+                {
+                    ui::ShowWarning(hwnd_, util::TrDetail(L"Registry path not found.", target));
+                }
+                FocusAddressBarForExternalJump(true);
             }
-            FocusAddressBarForExternalJump(true);
+            if (outer)
+            {
+                const bool deferred = close_.phase == ClosePhase::kDeferred;
+                close_.phase = ClosePhase::kIdle;
+                if (deferred)
+                {
+                    OnClose();
+                }
+            }
             return 0;
         }
     case WM_SETFOCUS:
@@ -1241,7 +1247,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
                 bool needs_full_data = !buffer.empty();
                 if (needs_full_data)
                 {
-                    // unfiltered loads can omit data above the eager read limit
                     needs_full_data = (value_list_loading_ && !browse_.values().HasFilter()) ||
                                       std::any_of(browse_.values().rows().begin(), browse_.values().rows().end(), [](const ListRow& row) { return row.kind == rowkind::kValue && (!row.data_ready || row.data_preview); });
                 }

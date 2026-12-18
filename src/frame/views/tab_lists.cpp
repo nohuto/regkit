@@ -517,7 +517,7 @@ bool MainWindow::Impl::ConfirmCloseAllTabs()
     {
         StopReplace();
     }
-    // the size is read each round, tabs a handoff appends during a prompt are confirmed too
+    // a handoff can append tabs during a prompt
     for (int index = 0; index < static_cast<int>(tabs_.size()); ++index)
     {
         if (!ConfirmCloseTab(index))

@@ -3,7 +3,6 @@
 
 #include "frame/tools/update_checker.h"
 
-#include "frame/tools/launch_bridge.h"
 #include "frame/window/message_ids.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
@@ -448,7 +447,6 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
     if (payload->setup_exited)
     {
         setup_running_ = false;
-        DeleteFileW(RestartSessionPath().c_str());
         EnableWindow(owner_, TRUE);
         if (payload->failed)
         {
@@ -478,8 +476,6 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
         DropSetup();
         setup_path_ = std::exchange(payload->download_path, {});
         setup_file_ = std::move(payload->verified);
-        // a full queue would refuse a posted close and leave the setup staged
-        SendMessageW(owner_, WM_CLOSE, 0, 0);
         return;
     }
     if (VersionParts(payload->version) <= VersionParts(REGKIT_VERSION_TEXT))
@@ -531,7 +527,6 @@ bool UpdateChecker::StartSetup()
         if (arguments.empty() || !ShellExecuteExW(&info) || !info.hProcess)
         {
             const DWORD error = arguments.empty() ? ERROR_INVALID_DATA : GetLastError();
-            DeleteFileW(RestartSessionPath().c_str());
             ui::ShowError(owner_, util::TrError(L"The setup couldn't be started.", error));
             return false;
         }
@@ -539,7 +534,6 @@ bool UpdateChecker::StartSetup()
     }
     catch (const std::bad_alloc&)
     {
-        DeleteFileW(RestartSessionPath().c_str());
         return false;
     }
     const uint64_t watcher = session_.Start(L"UpdateSetupThread", [owner = owner_, process = setup.get(), completion = completion.get()](uint64_t generation, std::atomic_bool& cancel) {
@@ -564,7 +558,7 @@ bool UpdateChecker::StartSetup()
     });
     if (!watcher)
     {
-        // without a watcher the close path checks the process handle
+        // without a watcher the frame polls the handle during message dispatch
         unwatched_setup_ = std::move(setup);
         return false;
     }

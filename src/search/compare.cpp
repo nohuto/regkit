@@ -13,6 +13,7 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/error_text.h>
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
@@ -87,15 +88,20 @@ LONG IdentifyLink(Key* key, const RegistryNode* node, LinkStatus identity)
         return ERROR_SUCCESS;
     }
     LONG error = ERROR_SUCCESS;
-    if (util::IsLocalRoot(node->root))
+    if (registry_backend::KernelHandle(*node))
     {
         util::OpenNativeRegistryKey(target, KEY_QUERY_VALUE, false, &error);
     }
     else
     {
-        // following the source resolves even cross hive targets on the owning machine
+        // the native target belongs to the remote machine, following the source can observe a different revision
         win32ui::UniqueHKey followed;
         error = util::OpenRegistryPath(node->root, node->subkey, KEY_QUERY_VALUE | ViewOf(*node), false, &followed);
+        std::wstring current;
+        if (RegistryStore::QuerySymbolicLinkTarget(*node, &current) != identity || current != target)
+        {
+            return ERROR_RETRY;
+        }
     }
     key->broken = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
     return key->broken ? ERROR_SUCCESS : error;
@@ -117,6 +123,7 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
 
     const bool virtual_root = RegistryStore::IsVirtualRoot(base_node.root);
     const bool offline = !virtual_root && RegistryStore::IsOfflineRoot(base_node.root);
+    const bool require_identity = !virtual_root && (offline || registry_backend::KernelHandle(base_node));
     std::vector<std::pair<RegistryNode, std::wstring>> stack;
     stack.emplace_back(base_node, L"");
     while (!stack.empty())
@@ -158,32 +165,15 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
             children.push_back(name);
             return true;
         };
-        bool enumerated = false;
-        if (virtual_root || offline)
-        {
-            enumerated = RegistryStore::EnumKeyStreaming(node, true, true, recursive, &enumeration, capture, child);
-        }
-        else
-        {
-            win32ui::UniqueHKey handle;
-            enumeration.error = util::OpenRegistryPath(node.root, node.subkey, registry_backend::kKeyReadAccess | ViewOf(node), true, &handle);
-            if (enumeration.error == ERROR_SUCCESS)
-            {
-                const registry_backend::RegistryKeyHandle opened(std::move(handle));
-                if (const auto flags = util::QueryKeyFlags(opened.get()))
-                {
-                    enumeration.link_status = (*flags & util::kKeyFlagLink) ? LinkStatus::kLink : LinkStatus::kNone;
-                }
-                enumerated = registry_backend::EnumerateKey(opened, true, true, recursive, &enumeration, capture, child, MAXDWORD, nullptr);
-            }
-        }
+        enumeration.want_link = require_identity;
+        const bool enumerated = RegistryStore::EnumKeyStreaming(node, true, true, recursive, &enumeration, capture, child, MAXDWORD, nullptr, true, true);
         if (cancel.load())
         {
             return false;
         }
         if (enumerated && enumeration.error == ERROR_SUCCESS && enumeration.info.subkey_count == 0)
         {
-            if (offline && enumeration.link_status == LinkStatus::kUnknown && (key.values.empty() || key.values.contains(L"symboliclinkvalue")))
+            if (require_identity && enumeration.link_status == LinkStatus::kUnknown && (key.values.empty() || key.values.contains(L"symboliclinkvalue")))
             {
                 enumeration.error = ERROR_INVALID_DATA;
             }
@@ -204,6 +194,10 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
                 continue;
             }
             *error = util::TrDetail(L"Couldn't read the registry key.", base_path);
+            if (enumeration.error != ERROR_SUCCESS)
+            {
+                *error += L"\n" + win32ui::FormatWin32Error(enumeration.error);
+            }
             return false;
         }
         snapshot->keys[util::ToLower(relative)] = std::move(key);
@@ -319,7 +313,6 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
 {
     const bool include_differences = filter != RowFilter::kMatches;
     const bool include_matches = filter != RowFilter::kDifferences;
-    // build key union with display paths once so sorting needs no map lookups
     std::vector<std::pair<const std::wstring*, const std::wstring*>> keys;
     keys.reserve(first.keys.size() + second.keys.size());
     for (const auto& [name, key] : first.keys)
@@ -483,6 +476,7 @@ bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring
         return false;
     }
     std::vector<Row> parsed;
+    bool legacy = false;
     size_t line_number = 0;
     for (const std::wstring_view line : win32ui::LineViews(content))
     {
@@ -492,9 +486,15 @@ bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring
             continue;
         }
         auto fields = record_fields::DecodeRecord(line, 9);
-        if (fields.size() != 9)
+        // eight fields lack the side needed to reopen a result
+        if (fields.size() == 8 && parsed.empty())
         {
-            if (error && fields.size() != 8)
+            legacy = true;
+            continue;
+        }
+        if (legacy || fields.size() != 9)
+        {
+            if (error)
             {
                 *error = util::BadLineReason(line_number);
             }
@@ -529,7 +529,16 @@ bool SaveRows(const std::wstring& path, const std::vector<Row>& rows)
 bool LoadRows(const std::wstring& path, std::vector<Row>* rows, std::wstring* error)
 {
     std::wstring content;
-    return rows && !path.empty() && util::ReadStateFile(path, &content, error, kMaxCompareFileBytes) && !content.empty() && ParseRows(content, rows, error);
+    const DWORD code = win32ui::ReadTextFile(path.c_str(), &content, kMaxCompareFileBytes);
+    if (code != ERROR_SUCCESS)
+    {
+        if (error)
+        {
+            *error = win32ui::FileReadErrorText(code);
+        }
+        return false;
+    }
+    return ParseRows(content, rows, error);
 }
 
 }

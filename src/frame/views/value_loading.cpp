@@ -318,16 +318,16 @@ void MainWindow::Impl::StartValueListWorker()
             ++payload->value_count;
             return !stopping.load() && task->generation == value_list_generation_.load();
         };
+        std::wstring link_target;
         RegistryStore::KeyEnumResult listed;
+        listed.link_target = &link_target;
         RegistryStore::EnumKeyStreaming(task->snapshot, true, true, false, &listed, append_value, RegistryStore::SubkeyStreamCallback(), max_data_size);
         // trace only simulated keys are expected to be absent
         payload->error = task->snapshot.simulated ? ERROR_SUCCESS : listed.error;
 
         // live enumeration follows links, offline enumeration includes the source value
-        std::wstring link_target;
-        const LinkStatus link = RegistryStore::QuerySymbolicLinkTarget(task->snapshot, &link_target);
         const auto marker = [](const ListRow& row) { return win32ui::EqualsInsensitive(row.extra, L"SymbolicLinkValue"); };
-        if (!link_target.empty() && ((link == LinkStatus::kLink && !RegistryStore::IsOfflineRoot(task->snapshot.root)) || std::ranges::none_of(payload->rows, marker)))
+        if (!link_target.empty() && ((listed.link_status == LinkStatus::kLink && !RegistryStore::IsOfflineRoot(task->snapshot.root)) || std::ranges::none_of(payload->rows, marker)))
         {
             ListRow row;
             row.name = L"SymbolicLinkValue";

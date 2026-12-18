@@ -121,10 +121,11 @@ struct LaunchArgs
     std::wstring error;
 };
 
-LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args, bool intercepted_regedit)
+LaunchArgs ParseLaunchArgs(const win32::RestartOptions& restart, bool intercepted_regedit)
 {
     LaunchArgs launch;
     std::wstring unquoted;
+    const auto& args = restart.launch_args;
     for (size_t index = intercepted_regedit ? 1 : 0; index < args.size(); ++index)
     {
         const std::wstring& arg = args[index];
@@ -178,6 +179,11 @@ LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args, bool intercept
         launch.error = util::StartsWithInsensitive(arg, L"HK")                      ? util::TrDetail(L"Registry path not found.", arg)
                        : GetFileAttributesW(arg.c_str()) == INVALID_FILE_ATTRIBUTES ? util::TrDetail(L"Registry file not found.", arg)
                                                                                     : util::TrLabel(L"Invalid argument", arg);
+        return launch;
+    }
+    if (!restart.missing_value.empty())
+    {
+        launch.error = util::TrLabel(L"Missing argument", restart.missing_value);
         return launch;
     }
     if (!unquoted.empty())
@@ -451,12 +457,7 @@ int Run(HINSTANCE instance, int cmd_show)
         win32ui::SetTextHook(win32ui::Translate);
     }
     ApplyStartupTheme(startup_settings);
-    if (!restart.missing_value.empty())
-    {
-        ShowStartupError(util::TrLabel(L"Missing argument", restart.missing_value));
-        return 1;
-    }
-    LaunchArgs launch = ParseLaunchArgs(restart.launch_args, intercepted);
+    LaunchArgs launch = ParseLaunchArgs(restart, intercepted);
     if (!launch.error.empty())
     {
         ShowStartupError(launch.error);

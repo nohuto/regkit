@@ -133,11 +133,6 @@ bool HasCommandLineArg(const std::vector<std::wstring>& args, std::wstring_view 
     return std::ranges::any_of(args, [arg](const std::wstring& entry) { return win32ui::EqualsInsensitive(entry, arg); });
 }
 
-std::wstring RestartUserSid()
-{
-    return GetRestartOptions().user_sid;
-}
-
 std::wstring RestartArguments(const wchar_t* target_arg, bool restore_session)
 {
     return BaseArguments(target_arg, ThisProcess(), restore_session);

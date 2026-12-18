@@ -9,8 +9,6 @@
 
 #include <win32ui/handle_owner.h>
 
-#include <algorithm>
-
 namespace regkit::registry_backend::live
 {
 namespace
@@ -37,11 +35,6 @@ class LiveKey : public RegistryKeyHandle
     LONG error_ = ERROR_INVALID_HANDLE;
 };
 
-bool KernelHandle(const RegistryNode& node)
-{
-    return util::IsLocalRoot(node.root) || util::EqualsInsensitive(node.root_name, L"REGISTRY");
-}
-
 LiveKey OpenInspected(const RegistryNode& node, const std::wstring& native, LONG* error)
 {
     if (!KernelHandle(node) || node.view || (native.empty() && node.root == HKEY_CLASSES_ROOT && !node.subkey.empty()))
@@ -51,6 +44,42 @@ LiveKey OpenInspected(const RegistryNode& node, const std::wstring& native, LONG
         return LiveKey(std::move(handle));
     }
     return LiveKey(util::OpenNativeRegistryKey(native, KEY_QUERY_VALUE, true, error));
+}
+
+LinkStatus InspectLink(const RegistryNode& node, const LiveKey& key, std::wstring* target, KeyInspection* inspection)
+{
+    if (!key)
+    {
+        return LinkStatus::kUnknown;
+    }
+    const bool local = KernelHandle(node);
+    if (!local && inspection)
+    {
+        std::wstring marker;
+        inspection->link = ReadLinkTarget(key, target ? target : &marker);
+        return LinkStatus::kUnknown;
+    }
+    const auto flags = local ? util::QueryKeyFlags(key.get()) : std::nullopt;
+    const bool link = flags.value_or(0) & util::kKeyFlagLink;
+    if (inspection)
+    {
+        inspection->is_volatile = flags.value_or(0) & util::kKeyFlagVolatile;
+        inspection->link = link;
+        if (!flags)
+        {
+            inspection->link_query_failed = true;
+            return LinkStatus::kUnknown;
+        }
+    }
+    if (flags && !link)
+    {
+        return LinkStatus::kNone;
+    }
+    if (target)
+    {
+        ReadLinkTarget(key, target);
+    }
+    return flags ? LinkStatus::kLink : LinkStatus::kUnknown;
 }
 
 LiveKey OpenSecurity(const RegistryNode& node, REGSAM access, SECURITY_INFORMATION* parts)
@@ -86,17 +115,7 @@ LinkStatus QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* targe
     target->clear();
     LONG error = ERROR_SUCCESS;
     const LiveKey key = OpenInspected(node, registry_path::BuildNative(node), &error);
-    if (!key)
-    {
-        return LinkStatus::kUnknown;
-    }
-    const auto flags = KernelHandle(node) ? util::QueryKeyFlags(key.get()) : std::nullopt;
-    if (flags && !(*flags & util::kKeyFlagLink))
-    {
-        return LinkStatus::kNone;
-    }
-    ReadLinkTarget(key, target);
-    return flags ? LinkStatus::kLink : LinkStatus::kUnknown;
+    return InspectLink(node, key, target, nullptr);
 }
 
 bool IsBrokenLink(const RegistryNode& node, std::wstring* target)
@@ -131,10 +150,8 @@ KeyInspection InspectKey(const RegistryNode& node, bool want_info, bool want_sou
         result.class_source = registry_path::ClassesSource(util::QueryKeyName(key.get()));
     }
     result.denied = error == ERROR_ACCESS_DENIED;
-    std::wstring target;
-    const std::optional<ULONG> flags = key && KernelHandle(node) ? util::QueryKeyFlags(key.get()) : std::nullopt;
-    result.link = flags ? (*flags & util::kKeyFlagLink) != 0 : key && ReadLinkTarget(key, &target) && !target.empty();
-    result.is_volatile = (flags.value_or(0) & util::kKeyFlagVolatile) || registry_path::InVolatileHive(native);
+    InspectLink(node, key, nullptr, &result);
+    result.is_volatile = result.is_volatile || registry_path::InVolatileHive(native);
     if (key && want_info && !result.link)
     {
         result.info_valid = registry_backend::QueryKeyInfo(key, &result.info);
@@ -151,6 +168,10 @@ std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
 bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool open_link)
 {
     LiveKey key(node, kKeyReadAccess, open_link);
+    if (out_info && out_info->want_link)
+    {
+        out_info->link_status = InspectLink(node, key, nullptr, nullptr);
+    }
     if (key && out_info && out_info->want_options && KernelHandle(node))
     {
         // an unknown volatility would let a before-image miss volatile keys
@@ -244,19 +265,10 @@ LONG CreateRegistryLink(const RegistryNode& node, const std::wstring& name, cons
 // opening the source directly avoids needing query access on its parent
 bool ReadKeyLink(const RegistryNode& node, std::wstring* target)
 {
-    std::wstring value;
     const LiveKey link(node, KEY_QUERY_VALUE, true);
-    const std::optional<ULONG> flags = link ? util::QueryKeyFlags(link.get()) : std::nullopt;
-    const bool read = link && (!flags || (*flags & util::kKeyFlagLink)) && ReadLinkTarget(link, &value);
-    if (flags ? !(*flags & util::kKeyFlagLink) : !read)
-    {
-        return false;
-    }
-    if (target)
-    {
-        *target = std::move(value);
-    }
-    return true;
+    KeyInspection inspection;
+    InspectLink(node, link, target, &inspection);
+    return inspection.link;
 }
 
 bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error)

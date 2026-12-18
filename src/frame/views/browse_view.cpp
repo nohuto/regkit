@@ -233,6 +233,15 @@ void MainWindow::Impl::ApplyAutoRefresh()
     UpdateValueListForNode(browse_.current_node());
 }
 
+void MainWindow::Impl::FinishValueListLoad(bool success)
+{
+    value_list_loading_ = false;
+    if (!success)
+    {
+        pending_value_.reset();
+    }
+}
+
 void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
 {
     if (updating_value_list_)
@@ -287,7 +296,7 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
         }
         UpdateStatus();
         updating_value_list_ = false;
-        value_list_loading_ = false;
+        FinishValueListLoad(false);
         return;
     }
 
@@ -364,7 +373,7 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     }
     if (!accepted)
     {
-        value_list_loading_ = false;
+        FinishValueListLoad(false);
         value_list_error_ = ERROR_NOT_ENOUGH_MEMORY;
         UpdateStatus();
     }

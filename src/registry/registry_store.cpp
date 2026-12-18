@@ -191,6 +191,10 @@ bool RegistryStore::EnumKeyStreaming(const RegistryNode& node, bool include_valu
         out_info->info = {};
         out_info->info_valid = false;
         out_info->link_status = LinkStatus::kUnknown;
+        if (out_info->link_target)
+        {
+            out_info->link_target->clear();
+        }
     }
     return Dispatch(
         node,
@@ -201,7 +205,12 @@ bool RegistryStore::EnumKeyStreaming(const RegistryNode& node, bool include_valu
             return registry_backend::offline::EnumKeyStreaming(node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
         },
         [&] {
-            return registry_backend::live::EnumKeyStreaming(node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch, open_link);
+            const bool listed = registry_backend::live::EnumKeyStreaming(node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch, open_link);
+            if (out_info && out_info->link_target)
+            {
+                out_info->link_status = registry_backend::live::QuerySymbolicLinkTarget(node, out_info->link_target);
+            }
+            return listed;
         }
     );
 }

@@ -164,31 +164,23 @@ bool ReadRule(win32ui::JsonReader& reader, CommentRule* rule)
 }
 }
 
-CommentTarget::CommentTarget(std::wstring key_path, std::wstring value_name, DWORD value_type, uint64_t size, bool is_key, std::wstring_view identity)
-    : path(std::move(key_path)), name(std::move(value_name)), type(value_type), data_size(size), key(is_key)
+CommentTarget::CommentTarget(std::wstring key_path, std::wstring value_name, DWORD value_type, uint64_t size, bool is_key, const CommentRoot& root)
+    : path(std::move(key_path)), name(std::move(value_name)), type(value_type), data_size(size), key(is_key), source(root.source)
 {
-    if (!identity.starts_with(L'\0'))
+    if (!root.mount.empty())
     {
-        source = identity;
-        return;
+        mounted_path = registry_path::JoinSubkey(root.mount, path);
     }
-    source = L"offline:";
-    while (!identity.empty())
+}
+
+bool CommentTarget::Owns(const CommentRule& rule) const
+{
+    if (rule.key_scope != CommentKeyScope::kExact || !util::EqualsInsensitive(rule.source, source))
     {
-        identity.remove_prefix(1);
-        const auto split = identity.find(L'\0');
-        const auto mount = identity.substr(0, split);
-        identity.remove_prefix(split + 1);
-        const auto end = identity.find(L'\0');
-        if (registry_path::HasComponentPrefix(path, mount))
-        {
-            source.append(identity.substr(0, end));
-            mounted_path = std::move(path);
-            path = mounted_path.substr(std::min(mount.size() + 1, mounted_path.size()));
-            return;
-        }
-        identity.remove_prefix(std::min(end, identity.size()));
+        return false;
     }
+    return key ? registry_path::HasComponentPrefix(rule.key_path, path)
+               : !rule.key && util::EqualsInsensitive(rule.key_path, path) && util::EqualsInsensitive(rule.name, name);
 }
 
 bool LoadComments(const std::wstring& path, std::vector<CommentRule>* rules, std::wstring* error)
@@ -220,12 +212,18 @@ void ValueComments::Merge(const std::vector<CommentRule>& rules)
     Reindex();
 }
 
-void ValueComments::ApplyChanges(const ValueComments& before, const ValueComments& after)
+void ValueComments::ApplyChanges(const ValueComments& before, const ValueComments& after, std::span<const CommentTarget> replaced)
 {
+    const auto reset = [&](const CommentRule& rule) {
+        return std::ranges::any_of(replaced, [&](const CommentTarget& target) { return target.Owns(rule); });
+    };
     std::unordered_map<std::wstring, std::wstring_view> previous;
     for (const CommentRule& rule : before.rules_)
     {
-        previous.emplace(ConditionKey(rule), rule.text);
+        if (!reset(rule))
+        {
+            previous.emplace(ConditionKey(rule), rule.text);
+        }
     }
     std::vector<CommentRule> updates;
     for (const CommentRule& rule : after.rules_)
@@ -240,7 +238,7 @@ void ValueComments::ApplyChanges(const ValueComments& before, const ValueComment
             previous.erase(found);
         }
     }
-    std::erase_if(rules_, [&](const CommentRule& rule) { return previous.contains(ConditionKey(rule)); });
+    std::erase_if(rules_, [&](const CommentRule& rule) { return reset(rule) || previous.contains(ConditionKey(rule)); });
     Merge(updates);
 }
 

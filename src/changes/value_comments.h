@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -34,9 +35,16 @@ struct CommentRule
     std::wstring source;
 };
 
+struct CommentRoot
+{
+    std::wstring source;
+    std::wstring mount;
+};
+
 struct CommentTarget
 {
-    CommentTarget(std::wstring key_path, std::wstring value_name, DWORD value_type, uint64_t size, bool is_key, std::wstring_view identity);
+    CommentTarget(std::wstring key_path, std::wstring value_name, DWORD value_type, uint64_t size, bool is_key, const CommentRoot& root);
+    bool Owns(const CommentRule& rule) const;
 
     std::wstring path;
     std::wstring mounted_path;
@@ -58,7 +66,7 @@ class ValueComments
   public:
     bool Save(const std::wstring& path) const;
     void Merge(const std::vector<CommentRule>& rules);
-    void ApplyChanges(const ValueComments& before, const ValueComments& after);
+    void ApplyChanges(const ValueComments& before, const ValueComments& after, std::span<const CommentTarget> replaced);
     const CommentRule* Match(const CommentTarget& target) const;
     void Erase(const CommentRule& rule);
     const std::vector<CommentRule>& rules() const noexcept;

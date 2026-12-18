@@ -44,7 +44,6 @@ struct RestartOptions
 bool IsGotoArg(std::wstring_view arg);
 const RestartOptions& GetRestartOptions();
 bool HasCommandLineArg(const std::vector<std::wstring>& args, std::wstring_view arg);
-std::wstring RestartUserSid();
 
 std::wstring RestartArguments(const wchar_t* target_arg, bool restore_session = true);
 std::wstring RestartArguments(const wchar_t* target_arg, const RestartOptions& restart);

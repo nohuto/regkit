@@ -136,6 +136,22 @@ class MainWindow::Impl
         kTreeState,
         kTemporary,
     };
+    enum class CloseAction
+    {
+        kNone,
+        kExit,
+        kRestart,
+        kReset,
+    };
+    enum class ClosePhase
+    {
+        kIdle,
+        kOpening,
+        kDeferred,
+        kClosing,
+        kSealed,
+        kSetup,
+    };
     struct TabEntry;
     struct SearchTab;
     struct SearchTabLoadPayload;
@@ -215,6 +231,7 @@ class MainWindow::Impl
     size_t SearchRowCount(int tab_index) const;
     bool OnCreate();
     void RunDeferredStartup(int show_cmd);
+    void RequestClose(CloseAction action, std::optional<CacheKind> cache = {});
     void OnClose(const RestartTarget* target = nullptr);
     bool HasUnsavedChanges() const;
     void OnDestroy();
@@ -251,6 +268,7 @@ class MainWindow::Impl
     void RefreshCompareColumnTitles();
     bool IsCompareResultColumnAvailable();
     void UpdateValueListForNode(RegistryNode* node);
+    void FinishValueListLoad(bool success);
     void AttachMainList(HWND list);
     void ResetValueFilter();
     void FocusFirstValue();
@@ -380,7 +398,6 @@ class MainWindow::Impl
     static std::wstring ResolveBundledTracePath(std::wstring_view label);
     bool LoadTraceFromPrompt();
     void ClearTrace();
-    std::wstring ResolveBundledDefaultPath(const std::wstring& label) const;
     bool LoadDefaultFromPrompt();
     void ClearDefaults();
     void RefreshFavoritesCache();
@@ -493,7 +510,13 @@ class MainWindow::Impl
     bool EnsureSearchTabResultsLoaded(int search_index);
     void StartStartupCacheLoad(bool include_tree_state);
     void ApplyStartupCachePayload(std::unique_ptr<StartupCachePayload> owned);
-    bool SaveComments(const changes::ValueComments& previous);
+    struct CommentMutation
+    {
+        changes::CommentTarget target;
+        changes::UndoOperation* operation;
+        const std::wstring* rename;
+    };
+    bool SaveComments(const changes::ValueComments& previous, std::span<CommentMutation> mutations = {});
     void UpdateComments(std::span<changes::UndoOperation> steps, search::Source source, bool redo);
     bool ImportCommentsFromFile(const std::wstring& path, size_t* imported, std::wstring* error);
     void ShowFavoritesImported(size_t imported);
@@ -501,15 +524,15 @@ class MainWindow::Impl
     bool ApplyValueComments(std::vector<ListRow>* rows) const;
     static std::wstring CommentsPath();
     static std::wstring CommentKeyPath(const RegistryNode& node);
-    std::wstring CommentSource(const search::Source& source, HKEY root = nullptr) const;
+    changes::CommentRoot CommentSource(const search::Source& source, HKEY root = nullptr) const;
     bool EditComments(const std::vector<changes::CommentTarget>& targets);
     std::vector<changes::CommentTarget> CommentTargets();
-    void RestartWindow(const RestartTarget& target);
-    bool PrepareSessionHandover(const RestartTarget* target);
-    bool LaunchRestart(const RestartTarget* target, bool restore_session);
-    void ResumeAfterRestartFailure();
+    bool PublishRestartSession();
+    bool LaunchRestart();
+    void FinishHandover();
     void LoadSettings();
     void ReportFileError(const std::wstring& path, const std::wstring& reason, const wchar_t* headline = nullptr);
+    void PostFileErrors();
     void ShowFileErrors();
     workspace::DialogState LoadDialogState();
     workspace::Settings CurrentSettings() const;
@@ -677,12 +700,15 @@ class MainWindow::Impl
     bool auto_refresh_pending_ = false;
     std::atomic<uint64_t> value_list_generation_{0};
     bool applying_theme_ = false;
-    bool restart_on_close_ = false;
-    bool closing_ = false;
-    bool handover_sealed_ = false;
+    struct CloseState
+    {
+        ClosePhase phase = ClosePhase::kIdle;
+        CloseAction action = CloseAction::kNone;
+        std::optional<CacheKind> cache;
+        const RestartTarget* target = nullptr;
+        std::wstring manifest;
+    } close_;
     bool shutdown_blocked_ = false;
-    bool reset_settings_on_close_ = false;
-    std::optional<CacheKind> cache_clear_on_close_;
     bool history_loaded_ = false;
     std::vector<HistoryEntry> pending_history_;
     bool history_unreadable_ = false;
@@ -865,7 +891,6 @@ class MainWindow::Impl
         std::wstring source_path;
         std::wstring source_lower;
         std::shared_ptr<trace::Data> data;
-        trace::Selection selection;
         win32ui::Session work;
         HWND dialog = nullptr;
         bool added_to_active = false;
@@ -876,7 +901,6 @@ class MainWindow::Impl
         std::wstring source_path;
         std::wstring source_lower;
         std::shared_ptr<defaults::Data> data;
-        trace::Selection selection;
         win32ui::Session work;
         HWND dialog = nullptr;
         bool added_to_active = false;
@@ -1014,7 +1038,12 @@ class MainWindow::Impl
     uint64_t last_trace_refresh_tick_ = 0;
     uint64_t last_default_refresh_tick_ = 0;
     changes::ValueComments value_comments_;
-    std::optional<changes::ValueComments> unsaved_comment_base_;
+    struct PendingComments
+    {
+        changes::ValueComments base;
+        std::vector<changes::CommentTarget> replaced;
+    };
+    std::optional<PendingComments> pending_comments_;
     changes::ValueComments default_comments_;
     bool comments_loaded_ = false;
     bool comments_unreadable_ = false;
@@ -1033,6 +1062,7 @@ class MainWindow::Impl
         std::wstring path;
     };
 
+    static std::wstring ResolveBundledDefaultPath(const std::wstring& label, const std::vector<BundledDefault>& catalog);
     bool bundled_defaults_loaded_ = false;
     std::vector<BundledDefault> bundled_defaults_;
 };

@@ -183,116 +183,140 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
 
 void MainWindow::Impl::UpdateComments(std::span<changes::UndoOperation> steps, search::Source source, bool redo)
 {
-    const auto relevant = [redo](const changes::UndoOperation& op) {
-        return op.type == Type::kRenameKey || op.type == Type::kRenameValue || op.comments ||
-               (redo ? op.type == Type::kDeleteKey || op.type == Type::kDeleteValue : op.type == Type::kCreateKey || op.type == Type::kCreateValue);
-    };
-    if (std::ranges::none_of(steps, relevant))
+    std::vector<CommentMutation> mutations;
+    changes::CommentRoot root;
+    for (size_t i = 0; i < steps.size(); ++i)
     {
-        return;
+        auto& op = steps[redo ? i : steps.size() - 1 - i];
+        const bool rename = op.type == Type::kRenameKey || op.type == Type::kRenameValue;
+        const bool remove = redo ? op.type == Type::kDeleteKey || op.type == Type::kDeleteValue : op.type == Type::kCreateKey || op.type == Type::kCreateValue;
+        if (!rename && !remove && !op.comments)
+        {
+            continue;
+        }
+        if (mutations.empty() || mutations.back().operation->node.root != op.node.root || source.view != op.node.view)
+        {
+            source.view = op.node.view;
+            root = CommentSource(source, op.node.root);
+        }
+        const bool key = op.type == Type::kRenameKey || op.type == Type::kCreateKey || op.type == Type::kDeleteKey;
+        const auto& value = op.type == Type::kCreateValue ? op.new_value : op.old_value;
+        const auto& name = rename ? (redo ? op.name : op.new_name) : (key ? op.key_snapshot.name : value.name);
+        const auto& next = redo ? op.new_name : op.name;
+        const auto path = CommentKeyPath(op.node);
+        changes::CommentTarget target(key ? registry_path::JoinSubkey(path, name) : path, name, 0, 0, key, root);
+        mutations.push_back({std::move(target), &op, rename ? &next : nullptr});
     }
-    if (source.kind == search::Source::Kind::kLocal)
+    if (!mutations.empty() && !SaveComments(value_comments_, mutations))
     {
-        source.view = steps.front().node.view;
+        ReportFileError(CommentsPath(), L"", util::Tr(L"The comment couldn't be saved."));
     }
-    const auto identity = CommentSource(source, steps.front().node.root);
+}
+
+bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std::span<CommentMutation> mutations)
+{
     const workspace::StateLock lock(util::GetAppDataFolder(), L"Comments");
     const auto file = CommentsPath();
     std::vector<changes::CommentRule> disk;
     const bool writable = lock.owned() && !comments_unreadable_ && changes::LoadComments(file, &disk);
-    std::vector<changes::CommentRule> rules;
-    if (writable && unsaved_comment_base_)
+    if (!writable && mutations.empty())
     {
-        changes::ValueComments merged;
-        merged.Merge(disk);
-        merged.ApplyChanges(*unsaved_comment_base_, value_comments_);
-        rules = merged.rules();
+        return false;
     }
-    else
+    changes::ValueComments updated;
+    bool changed = mutations.empty() || pending_comments_.has_value();
+    if (writable && changed)
     {
-        rules = writable ? disk : value_comments_.rules();
-    }
-    bool changed = unsaved_comment_base_.has_value();
-    for (size_t i = 0; i < steps.size(); ++i)
-    {
-        auto& op = steps[redo ? i : steps.size() - 1 - i];
-        if (!relevant(op))
+        updated.Merge(disk);
+        if (pending_comments_)
         {
-            continue;
-        }
-        const bool rename = op.type == Type::kRenameKey || op.type == Type::kRenameValue;
-        const bool restore = op.comments.has_value();
-        const bool key = op.type == Type::kRenameKey || op.type == Type::kCreateKey || op.type == Type::kDeleteKey;
-        const changes::CommentTarget parent(CommentKeyPath(op.node), {}, 0, 0, true, identity);
-        const auto& path = parent.path;
-        const auto& value = op.type == Type::kCreateValue ? op.new_value : op.old_value;
-        const auto& name = rename ? (redo ? op.name : op.new_name) : (key ? op.key_snapshot.name : value.name);
-        const auto target = key ? registry_path::JoinSubkey(path, name) : name;
-        const auto matches = [&](const changes::CommentRule& rule, std::wstring_view object) {
-            if (rule.key_scope != changes::CommentKeyScope::kExact || !EqualsInsensitive(rule.source, parent.source))
-            {
-                return false;
-            }
-            return key ? registry_path::HasComponentPrefix(rule.key_path, object)
-                       : !rule.key && EqualsInsensitive(rule.key_path, path) && EqualsInsensitive(rule.name, object);
-        };
-        if (!restore)
-        {
-            auto& captured = op.comments.emplace();
-            std::erase_if(rules, [&](const changes::CommentRule& rule) {
-                if (!matches(rule, target))
-                {
-                    return false;
-                }
-                captured.push_back(rule);
-                return true;
-            });
-            changed = changed || !captured.empty();
-        }
-        if (rename || restore)
-        {
-            const auto& next = redo ? op.new_name : op.name;
-            const auto destination = rename ? (key ? registry_path::JoinSubkey(path, next) : next) : target;
-            const auto removed = std::erase_if(rules, [&](const changes::CommentRule& rule) { return matches(rule, destination); });
-            changed = changed || removed || !op.comments->empty();
-            for (auto& rule : *op.comments)
-            {
-                if (key)
-                {
-                    rule.key_path.replace(0, target.size(), destination);
-                }
-                else
-                {
-                    rule.name = destination;
-                }
-                rules.push_back(std::move(rule));
-            }
-            op.comments.reset();
-        }
-    }
-    if (changed || writable)
-    {
-        changes::ValueComments updated;
-        updated.Merge(rules);
-        comments_loaded_ = true;
-        if (!changed || (writable && updated.Save(file)))
-        {
-            unsaved_comment_base_.reset();
+            updated.ApplyChanges(pending_comments_->base, value_comments_, pending_comments_->replaced);
         }
         else
         {
-            if (writable)
-            {
-                unsaved_comment_base_.emplace().Merge(disk);
-            }
-            else if (!unsaved_comment_base_)
-            {
-                unsaved_comment_base_ = std::move(value_comments_);
-            }
-            ReportFileError(file, L"", util::Tr(L"The comment couldn't be saved."));
+            updated.ApplyChanges(previous, value_comments_, {});
         }
-        value_comments_ = std::move(updated);
     }
+    if (!mutations.empty())
+    {
+        const auto& current = pending_comments_ ? updated.rules() : disk;
+        auto rules = writable ? current : value_comments_.rules();
+        for (auto& [target, op, rename] : mutations)
+        {
+            if (!op->comments)
+            {
+                auto& captured = op->comments.emplace();
+                std::erase_if(rules, [&](const changes::CommentRule& rule) {
+                    if (!target.Owns(rule))
+                    {
+                        return false;
+                    }
+                    captured.push_back(rule);
+                    captured.back().key_path.erase(0, target.path.size());
+                    return true;
+                });
+                changed = changed || !captured.empty();
+                if (!rename)
+                {
+                    continue;
+                }
+            }
+            if (rename)
+            {
+                if (target.key)
+                {
+                    target.path.replace(target.path.size() - target.name.size(), target.name.size(), *rename);
+                }
+                else
+                {
+                    target.name = *rename;
+                }
+            }
+            const auto removed = std::erase_if(rules, [&](const changes::CommentRule& rule) { return target.Owns(rule); });
+            changed = changed || removed || !op->comments->empty();
+            for (auto& rule : *op->comments)
+            {
+                rule.source = target.source;
+                rule.key_path.insert(0, target.path);
+                if (!target.key)
+                {
+                    rule.name = target.name;
+                }
+                rules.push_back(std::move(rule));
+            }
+            op->comments.reset();
+        }
+        updated = {};
+        updated.Merge(rules);
+    }
+    const bool saved = writable && (!changed || updated.Save(file));
+    if (saved)
+    {
+        pending_comments_.reset();
+    }
+    else if (mutations.empty())
+    {
+        return false;
+    }
+    else
+    {
+        if (!pending_comments_)
+        {
+            pending_comments_.emplace().base = std::move(value_comments_);
+        }
+        if (writable)
+        {
+            pending_comments_->base = {};
+            pending_comments_->base.Merge(disk);
+        }
+        for (auto& mutation : mutations)
+        {
+            pending_comments_->replaced.push_back(std::move(mutation.target));
+        }
+    }
+    value_comments_ = std::move(updated);
+    comments_loaded_ = true;
+    return saved;
 }
 
 MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, LONG* error)

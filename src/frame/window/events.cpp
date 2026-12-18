@@ -87,7 +87,7 @@ void MainWindow::Impl::Show(int cmd_show)
             }
         }
     }
-    // the window stays hidden until deferred startup
+    // defer the normal show to avoid painting unfinished panes
     if (!PostMessageW(hwnd_, frame::message_id::kDeferredStartup, static_cast<WPARAM>(show_cmd), 0))
     {
         RunDeferredStartup(show_cmd);

@@ -48,12 +48,13 @@ bool ValidateExportKey(const RegistryNode& node, std::wstring* error)
 
 bool SaveExport(HWND owner, const editors::ExportRequest& options, HKEY key, const std::wstring& text, std::wstring* error)
 {
-    const DWORD status = editors::PublishExport(owner, options, key, text);
-    if (status != ERROR_SUCCESS && status != ERROR_CANCELLED)
+    DWORD status;
+    const bool saved = editors::PublishExport(owner, options, key, text, &status);
+    if (status != ERROR_SUCCESS)
     {
         *error = key ? HiveTransferError(static_cast<LONG>(status), options.path) : util::TrError(L"Failed to write the exported registry file.", status) + L"\n" + options.path;
     }
-    return status == ERROR_SUCCESS;
+    return saved;
 }
 
 LONG OpenExportKey(HKEY root, const std::wstring& subkey, REGSAM view, REGSAM access, win32ui::UniqueHKey* key, bool* is_volatile)

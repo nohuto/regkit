@@ -22,7 +22,7 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
     std::wstring use_label = label;
     if (!util::IsFile(source.c_str()))
     {
-        std::wstring bundled = ResolveBundledDefaultPath(path);
+        std::wstring bundled = ResolveBundledDefaultPath(path, bundled_defaults_);
         if (!bundled.empty() && util::IsFile(bundled.c_str()))
         {
             source = bundled;
@@ -62,7 +62,6 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
     session->source_path = source;
     session->source_lower = source_lower;
     session->data = std::make_shared<defaults::Data>();
-    session->selection.select_all = true;
     const wchar_t* title = util::Tr(L"Default entries");
     if (!RegisterSource(hwnd_, use_label, title, std::move(session), default_parse_sessions_, active_defaults_, [this](DefaultParseSession* pending) { return StartDefaultParseThread(pending); }))
     {

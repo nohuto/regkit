@@ -4,6 +4,7 @@
 #include "frame/window_impl.h"
 
 #include "frame/sources/source_lists.h"
+#include "frame/tools/launch_bridge.h"
 #include "frame/window/message_ids.h"
 #include "frame/window/shortcut_bindings.h"
 #include "frame/window_detail.h"
@@ -16,6 +17,7 @@
 #include <win32ui/dialog/edit.h>
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/tooltip.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system_api.h>
 
 #include <dwmapi.h>
@@ -443,22 +445,60 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
     }
 }
 
-void MainWindow::Impl::OnClose(const RestartTarget* target)
+void MainWindow::Impl::RequestClose(CloseAction action, std::optional<CacheKind> cache)
 {
-    if (updates_.SetupRunning())
+    if (close_.phase >= ClosePhase::kClosing || action < close_.action)
     {
         return;
     }
+    if (close_.phase != ClosePhase::kDeferred && close_.action == CloseAction::kNone && !PostMessageW(hwnd_, WM_CLOSE, 0, 0))
+    {
+        return;
+    }
+    close_.action = action;
+    if (cache || action == CloseAction::kReset)
+    {
+        close_.cache = cache;
+    }
+}
+
+void MainWindow::Impl::OnClose(const RestartTarget* target)
+{
+    if (close_.phase >= ClosePhase::kDeferred)
+    {
+        return;
+    }
+    if (target)
+    {
+        close_.target = target;
+        if (close_.action != CloseAction::kNone)
+        {
+            return;
+        }
+    }
+    if (close_.phase == ClosePhase::kOpening)
+    {
+        close_.phase = ClosePhase::kDeferred;
+        return;
+    }
+    close_.phase = ClosePhase::kClosing;
+    if (close_.target && close_.target->title && win32ui::IsProcessElevated() && !ui::ConfirmPrivilegedRestart(hwnd_, util::Tr(close_.target->title)))
+    {
+        close_.target = nullptr;
+        if (close_.action == CloseAction::kNone && !updates_.SetupPending())
+        {
+            close_.phase = ClosePhase::kIdle;
+            return;
+        }
+    }
     if (!ConfirmCloseAllTabs())
     {
-        restart_on_close_ = false;
-        reset_settings_on_close_ = false;
-        cache_clear_on_close_.reset();
+        close_ = {};
         updates_.DropSetup();
         return;
     }
 
-    const bool restart = target || restart_on_close_ || reset_settings_on_close_ || cache_clear_on_close_;
+    const bool restart = close_.target || close_.action >= CloseAction::kRestart;
     if (!restart)
     {
         for (size_t i = 0; i < tabs_.size() && !updates_.SetupPending(); ++i)
@@ -478,13 +518,13 @@ void MainWindow::Impl::OnClose(const RestartTarget* target)
             OfferRemoteServiceRestore(session, false);
         }
     }
-    if (!reset_settings_on_close_)
+    if (close_.action != CloseAction::kReset)
     {
         SaveSettings();
     }
 
     // a modal save can accept files whose posted opens have not run yet
-    handover_sealed_ = true;
+    close_.phase = ClosePhase::kSealed;
     MSG message;
     constexpr UINT handoff = frame::message_id::kExternalHandoff;
     while (PeekMessageW(&message, hwnd_, handoff, handoff, PM_REMOVE))
@@ -496,34 +536,97 @@ void MainWindow::Impl::OnClose(const RestartTarget* target)
         }
         DispatchMessageW(&message);
     }
-    if (restart || updates_.SetupPending())
+    if (!restart && !updates_.SetupPending())
     {
-        restart_on_close_ = PrepareSessionHandover(target);
-        if (!restart_on_close_)
+        DestroyWindow(hwnd_);
+        return;
+    }
+
+    if (!PublishRestartSession())
+    {
+        updates_.DropSetup();
+        close_ = {};
+        return;
+    }
+
+    bool ready = true;
+    if (close_.action == CloseAction::kReset)
+    {
+        const std::wstring path = SettingsPath();
+        const auto defaults = workspace::DefaultOptions(CurrentSettings());
+        ready = false;
+        if (path.empty())
         {
-            updates_.DropSetup();
-            if (!updates_.SetupRunning())
+            ui::ShowError(hwnd_, util::Tr(L"Failed to find the settings file."));
+        }
+        else if (const DWORD error = workspace::SaveSettings(path, defaults); error != ERROR_SUCCESS)
+        {
+            ui::ShowError(hwnd_, util::TrError(L"The settings file couldn't be reset.", error));
+        }
+        else
+        {
+            saved_settings_ = defaults;
+            ready = true;
+        }
+        if (!ready)
+        {
+            close_.action = CloseAction::kRestart;
+            if (updates_.SetupPending())
             {
-                ResumeAfterRestartFailure();
+                SaveSettings();
             }
-            return;
         }
     }
-    DestroyWindow(hwnd_);
+    else if (close_.cache && !ClearCache(*close_.cache))
+    {
+        ui::ShowError(hwnd_, util::Tr(L"One or more cache files couldn't be removed."));
+        ready = false;
+    }
+    if (ready && !updates_.SetupPending() && LaunchRestart())
+    {
+        close_.action = CloseAction::kRestart;
+        DestroyWindow(hwnd_);
+        return;
+    }
+    FinishHandover();
 }
 
-void MainWindow::Impl::ResumeAfterRestartFailure()
+void MainWindow::Impl::FinishHandover()
 {
-    handover_sealed_ = false;
-    if (std::exchange(reset_settings_on_close_, false))
+    close_.phase = ClosePhase::kSealed;
+    for (;;)
     {
+        if (updates_.SetupPending() && PublishRestartSession())
+        {
+            const bool watched = updates_.StartSetup();
+            if (watched || updates_.SetupRunning())
+            {
+                close_.phase = ClosePhase::kSetup;
+                if (watched)
+                {
+                    EnableWindow(hwnd_, FALSE);
+                }
+                return;
+            }
+        }
+        updates_.DropSetup();
+        if (close_.action != CloseAction::kReset)
+        {
+            break;
+        }
+        // rollback can pump another update completion
+        close_.action = CloseAction::kRestart;
         SaveSettings();
     }
-    const auto cache = std::exchange(cache_clear_on_close_, std::nullopt);
-    if (cache == CacheKind::kAll || cache == CacheKind::kTreeState)
+    if (!close_.manifest.empty())
+    {
+        DeleteFileW(close_.manifest.c_str());
+    }
+    if (close_.cache == CacheKind::kAll || close_.cache == CacheKind::kTreeState)
     {
         StartTreeStateWorker();
     }
+    close_ = {};
 }
 
 void MainWindow::Impl::OnDestroy()
@@ -548,8 +651,7 @@ void MainWindow::Impl::OnDestroy()
     trace_load_session_.CancelAndJoin();
     default_load_session_.CancelAndJoin();
     StopValueListWorker();
-    const bool clearing_tree_state = cache_clear_on_close_ && (*cache_clear_on_close_ == CacheKind::kAll ||
-                                                               *cache_clear_on_close_ == CacheKind::kTreeState);
+    const bool clearing_tree_state = close_.cache == CacheKind::kAll || close_.cache == CacheKind::kTreeState;
     tree_state_saver_.Stop();
     workspace::TreeState state;
     if (!clearing_tree_state && workspace_owner_ && CaptureLocalTreeState(&state, false))
@@ -559,7 +661,7 @@ void MainWindow::Impl::OnDestroy()
     updates_.Cancel();
     DiscardWorkerMessages();
     // preserve saved tabs if creation fails before deferred startup begins
-    if (deferred_startup_complete_ && !restart_on_close_ && !reset_settings_on_close_)
+    if (deferred_startup_complete_ && close_.action < CloseAction::kRestart)
     {
         if (settings_.clear_tabs_on_exit && workspace_owner_)
         {

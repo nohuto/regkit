@@ -459,14 +459,9 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 }
                 changes::KeySnapshot snapshot = *clipboard_.key_snapshot;
                 snapshot.name = *unique;
-                const LONG status = changes::RestoreKey(*browse_.current_node(), snapshot, nullptr, nullptr, true);
-                if (status != ERROR_SUCCESS)
-                {
-                    RefreshTreeSelection();
-                    UpdateValueListForNode(browse_.current_node());
-                    ui::ShowError(hwnd_, util::TrError(L"Failed to paste key.", status));
-                }
-                else
+                bool changed = false;
+                const LONG status = changes::RestoreKey(*browse_.current_node(), snapshot, &changed, nullptr, true);
+                if (status == ERROR_SUCCESS)
                 {
                     AppendHistoryEntry(L"Create key " + *unique, L"", L"");
                     MarkOfflineDirty();
@@ -475,8 +470,16 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                     op.node = *browse_.current_node();
                     op.key_snapshot = std::move(snapshot);
                     PushUndo(std::move(op));
-                    RefreshTreeSelection();
-                    UpdateValueListForNode(browse_.current_node());
+                }
+                else if (changed)
+                {
+                    MarkOfflineDirty();
+                }
+                RefreshTreeSelection();
+                UpdateValueListForNode(browse_.current_node());
+                if (status != ERROR_SUCCESS)
+                {
+                    ui::ShowError(hwnd_, changed ? util::TrError(L"Failed to paste key. The partial key couldn't be removed.", status) : util::TrError(L"Failed to paste key.", status));
                 }
                 return true;
             }

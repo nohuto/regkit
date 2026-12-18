@@ -24,7 +24,10 @@
 #include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
 #include <win32ui/system/worker.h>
+#include <win32ui/system_api.h>
 #include <win32ui/window.h>
+
+#include <ktmw32.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -53,10 +56,8 @@ struct Suggestions : win32ui::PostedPayload
 struct Destination
 {
     std::wstring path;
-    DWORD volume = 0;
-    ULONGLONG index = 0;
-
-    bool operator==(const Destination&) const = default;
+    win32ui::UniqueFile file;
+    BY_HANDLE_FILE_INFORMATION info = {};
 };
 
 struct State
@@ -159,7 +160,7 @@ void PopulateKeys(HWND dialog, State* state)
     state->suggestions.Submit(std::move(request));
 }
 
-DWORD ResolveOutput(const std::wstring& output, Destination* resolved)
+DWORD ResolveOutput(const std::wstring& output, std::wstring* resolved)
 {
     const std::filesystem::path target(win32ui::ExtendedPath(output.c_str()));
     std::error_code code;
@@ -168,21 +169,76 @@ DWORD ResolveOutput(const std::wstring& output, Destination* resolved)
     {
         return static_cast<DWORD>(code.value());
     }
-    resolved->path = (directory / target.filename()).native();
-    const win32ui::UniqueFile file(CreateFileW(resolved->path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
-    if (!file)
+    *resolved = (directory / target.filename()).native();
+    return ERROR_SUCCESS;
+}
+
+DWORD PublishOutput(const std::wstring& staged, const std::wstring& requested, const Destination& approved)
+{
+    std::wstring output;
+    const DWORD status = ResolveOutput(requested, &output);
+    if (status != ERROR_SUCCESS)
     {
-        const DWORD error = GetLastError();
-        return error == ERROR_FILE_NOT_FOUND ? ERROR_SUCCESS : error;
+        return status;
     }
-    BY_HANDLE_FILE_INFORMATION info = {};
-    if (!GetFileInformationByHandle(file.get(), &info))
+    if (output != approved.path)
+    {
+        return ERROR_FILE_EXISTS;
+    }
+    if (!approved.file)
+    {
+        return MoveFileExW(staged.c_str(), output.c_str(), MOVEFILE_WRITE_THROUGH) ? ERROR_SUCCESS : GetLastError();
+    }
+
+    // a replacement by name can hit a different file after the identity check
+    const win32ui::UniqueNullable<HMODULE, win32ui::NativeCloser<FreeLibrary>> ktm(LoadLibraryExW(L"ktmw32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32));
+    const auto create = win32ui::ImportProc<decltype(&CreateTransaction)>(ktm.get(), "CreateTransaction");
+    const auto commit = win32ui::ImportProc<decltype(&CommitTransaction)>(ktm.get(), "CommitTransaction");
+    if (!create || !commit)
+    {
+        return ERROR_NOT_SUPPORTED;
+    }
+    const win32ui::UniqueHandle transaction(create(nullptr, nullptr, 0, 0, 0, 0, nullptr));
+    if (!transaction)
     {
         return GetLastError();
     }
-    resolved->volume = info.dwVolumeSerialNumber;
-    resolved->index = (static_cast<ULONGLONG>(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
-    return resolved->index ? ERROR_SUCCESS : ERROR_INVALID_DATA;
+    win32ui::UniqueFile current;
+    for (int retry = 0;; ++retry)
+    {
+        current.reset(CreateFileTransactedW(output.c_str(), FILE_READ_ATTRIBUTES | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr, transaction.get(), nullptr, nullptr));
+        if (current)
+        {
+            break;
+        }
+        const DWORD error = GetLastError();
+        if (retry == 20 || (error != ERROR_SHARING_VIOLATION && error != ERROR_ACCESS_DENIED && error != ERROR_TRANSACTIONAL_CONFLICT))
+        {
+            return error;
+        }
+        Sleep(25);
+    }
+    BY_HANDLE_FILE_INFORMATION info = {};
+    if (!GetFileInformationByHandle(current.get(), &info))
+    {
+        return GetLastError();
+    }
+    if (approved.info.dwVolumeSerialNumber != info.dwVolumeSerialNumber || approved.info.nFileIndexHigh != info.nFileIndexHigh ||
+        approved.info.nFileIndexLow != info.nFileIndexLow)
+    {
+        return ERROR_FILE_EXISTS;
+    }
+    FILE_DISPOSITION_INFO dispose = {TRUE};
+    if (!SetFileInformationByHandle(current.get(), FileDispositionInfo, &dispose, sizeof(dispose)))
+    {
+        return GetLastError();
+    }
+    current.reset();
+    if (!MoveFileTransactedW(staged.c_str(), output.c_str(), nullptr, nullptr, MOVEFILE_WRITE_THROUGH, transaction.get()))
+    {
+        return GetLastError();
+    }
+    return commit(transaction.get()) ? ERROR_SUCCESS : GetLastError();
 }
 
 bool Convert(HWND dialog, State* state)
@@ -265,13 +321,30 @@ bool Convert(HWND dialog, State* state)
         return false;
     }
     Destination output;
-    DWORD status = ResolveOutput(settings.output_path, &output);
+    DWORD status = ResolveOutput(settings.output_path, &output.path);
+    if (status == ERROR_SUCCESS)
+    {
+        output.file.reset(CreateFileW(output.path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        if (!output.file)
+        {
+            const DWORD code = GetLastError();
+            status = code == ERROR_FILE_NOT_FOUND ? ERROR_SUCCESS : code;
+        }
+        else if (!GetFileInformationByHandle(output.file.get(), &output.info))
+        {
+            status = GetLastError();
+        }
+        else if (!output.info.nFileIndexHigh && !output.info.nFileIndexLow)
+        {
+            status = ERROR_INVALID_DATA;
+        }
+    }
     if (status != ERROR_SUCCESS)
     {
         ui::ShowError(dialog, util::TrError(L"The output file couldn't be written.", status) + L"\n" + settings.output_path);
         return false;
     }
-    if (output.index && !ui::ConfirmOverwrite(dialog, settings.output_path))
+    if (output.file && !ui::ConfirmOverwrite(dialog, settings.output_path))
     {
         return false;
     }
@@ -279,24 +352,18 @@ bool Convert(HWND dialog, State* state)
     {
         return false;
     }
-    Destination current;
-    status = ResolveOutput(settings.output_path, &current);
-    if (status == ERROR_SUCCESS && output != current)
-    {
-        status = ERROR_FILE_EXISTS;
-    }
-    if (status == ERROR_SUCCESS && !registry && std::filesystem::equivalent(settings.input_path, output.path, file_error))
+    if (!registry && std::filesystem::equivalent(settings.input_path, output.path, file_error))
     {
         ui::ShowError(dialog, util::Tr(L"The output file can't be the input file."));
         return false;
     }
+    const std::wstring staged = win32ui::JoinPath(win32ui::ParentDirectory(output.path), win32ui::RandomFileSuffix(L".part"));
+    status = regfile::SaveRendered(staged, settings.format, text);
     if (status == ERROR_SUCCESS)
     {
-        const std::wstring staged = output.index ? output.path : win32ui::JoinPath(win32ui::ParentDirectory(output.path), win32ui::RandomFileSuffix(L".part"));
-        status = regfile::SaveRendered(staged, settings.format, text);
-        if (status == ERROR_SUCCESS && !output.index && !MoveFileExW(staged.c_str(), output.path.c_str(), MOVEFILE_WRITE_THROUGH))
+        status = PublishOutput(staged, settings.output_path, output);
+        if (status != ERROR_SUCCESS)
         {
-            status = GetLastError();
             DeleteFileW(staged.c_str());
         }
     }

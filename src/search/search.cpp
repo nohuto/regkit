@@ -311,7 +311,6 @@ void SortResults(std::vector<Result>* results, int column, bool ascending, const
     {
         return;
     }
-    // cache labels because sorting calls the comparator repeatedly
     std::map<std::pair<ResultKind, DWORD>, std::wstring> labels;
     auto label_of = [&labels](const Result& row) -> const std::wstring& {
         const auto key = std::make_pair(row.kind, row.type);

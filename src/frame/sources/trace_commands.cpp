@@ -128,7 +128,7 @@ bool MainWindow::Impl::LoadBundledTrace(const std::wstring& label)
     return AddTraceFromFile(label, path);
 }
 
-std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& label) const
+std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& label, const std::vector<BundledDefault>& catalog)
 {
     std::wstring file = TrimWhitespace(label);
     if (file.empty())
@@ -153,7 +153,7 @@ std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& lab
         return direct;
     }
     std::wstring requested = util::FileBaseName(file);
-    for (const auto& entry : bundled_defaults_)
+    for (const auto& entry : catalog)
     {
         if (EqualsInsensitive(entry.label, util::FileBaseName(label)) ||
             EqualsInsensitive(util::FileBaseName(entry.path), requested))
@@ -229,7 +229,6 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
     session->source_path = source;
     session->source_lower = source_lower;
     session->data = std::make_shared<trace::Data>();
-    session->selection.select_all = true;
     const wchar_t* title = util::Tr(L"Trace entries");
     if (!RegisterSource(hwnd_, use_label, title, std::move(session), trace_parse_sessions_, active_traces_, [this](TraceParseSession* pending) { return StartTraceParseThread(pending); }))
     {

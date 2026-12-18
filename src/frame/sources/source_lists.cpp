@@ -137,13 +137,13 @@ void MainWindow::Impl::StartDefaultLoadWorker(const std::wstring* edit)
         entries = win32ui::SplitLines(*edit);
         payload->previous = active_defaults_;
     }
-    auto task = [this, payload = std::move(payload), entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
+    auto task = [catalog = bundled_defaults_, payload = std::move(payload), entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
         auto resolve = [&](const std::wstring& label) {
             if (payload->previous && label.find_first_of(L"\\/:") != std::wstring::npos)
             {
                 return std::wstring();
             }
-            return ResolveBundledDefaultPath(label);
+            return ResolveBundledDefaultPath(label, catalog);
         };
         auto load = [&](const std::wstring& source, const std::wstring& label, const std::wstring& source_lower) {
             std::vector<defaults::Entry> parsed;
@@ -410,7 +410,7 @@ void MainWindow::Impl::SaveActiveDefaults() const
     {
         return;
     }
-    std::wstring content = SerializeActiveList(active_defaults_, [this](const std::wstring& label) { return ResolveBundledDefaultPath(label); });
+    std::wstring content = SerializeActiveList(active_defaults_, [this](const std::wstring& label) { return ResolveBundledDefaultPath(label, bundled_defaults_); });
     auto append = [&](std::initializer_list<std::wstring_view> fields) {
         content.append(L"#selection=");
         record_fields::AppendRecord(&content, fields);

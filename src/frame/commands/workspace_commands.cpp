@@ -41,8 +41,7 @@ bool MainWindow::Impl::HandleWorkspaceAppearanceCommand(int command_id)
             BuildMenus();
             if (ui::PromptChoice(hwnd_, util::Tr(L"Restart RegKit now to apply the language?"), util::Tr(L"Language"), util::Tr(L"Restart"), L"", util::Tr(L"Later")) == IDYES)
             {
-                restart_on_close_ = true;
-                PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+                RequestClose(CloseAction::kRestart);
             }
         }
         return true;
@@ -61,7 +60,7 @@ bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
         }
         return true;
     case cmd::kWindowClose:
-        PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+        RequestClose(CloseAction::kExit);
         return true;
     case cmd::kWindowAlwaysOnTop:
         settings_.always_on_top = !settings_.always_on_top;
@@ -116,7 +115,7 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
     {
         if (command_id == policy.direct)
         {
-            RestartWindow(policy.target);
+            OnClose(&policy.target);
             return true;
         }
         if (command_id != policy.toggle)
@@ -134,7 +133,7 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
         SaveSettings();
         if (policy.enabled && !policy.target.is_current())
         {
-            RestartWindow(policy.target);
+            OnClose(&policy.target);
         }
         return true;
     }
@@ -143,7 +142,7 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
     case cmd::kOptionsRestartUser:
         {
             static const RestartTarget user = {win32::kRestartUserArg, nullptr, win32ui::LaunchAsShellUser, nullptr, util::TrNoop(L"Failed to restart as the signed-in user."), nullptr};
-            RestartWindow(user);
+            OnClose(&user);
             return true;
         }
     case cmd::kOptionsReplaceRegEdit:
@@ -215,8 +214,7 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
     case cmd::kOptionsResetSettings:
         if (ui::PromptChoice(hwnd_, util::Tr(L"Reset all settings and restart RegKit?"), util::Tr(L"Reset Settings"), util::Tr(L"Reset"), L"", util::Tr(L"Cancel")) == IDYES)
         {
-            reset_settings_on_close_ = true;
-            PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+            RequestClose(CloseAction::kReset);
         }
         return true;
     case cmd::kHelpAbout:

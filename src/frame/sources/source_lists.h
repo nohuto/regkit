@@ -4,12 +4,14 @@
 #pragma once
 
 #include "dialogs/trace_dialog.h"
-#include "frame/detail/file_detail.h"
+#include "ui/feedback.h"
+#include "win32/shell_paths.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/system/strings.h>
 
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -21,6 +23,22 @@
 
 namespace regkit::window_detail
 {
+
+template <typename Source>
+void ActivateSource(std::vector<Source>& active, Source source)
+{
+    const auto it = std::ranges::find_if(active, [&](const Source& entry) {
+        return win32ui::EqualsInsensitive(entry.source_path, source.source_path);
+    });
+    if (it == active.end())
+    {
+        active.push_back(std::move(source));
+    }
+    else
+    {
+        *it = std::move(source);
+    }
+}
 
 template <typename Session>
 bool RegisterSource(HWND owner, const std::wstring& label, const wchar_t* title, std::unique_ptr<Session> session, auto& sessions, auto& active, auto start)
@@ -74,9 +92,8 @@ bool RegisterSource(HWND owner, const std::wstring& label, const wchar_t* title,
         return false;
     }
     current.dialog = nullptr;
-    current.selection = std::move(selection);
+    ActivateSource(active, {label, current.source_path, data, std::make_shared<trace::Selection>(std::move(selection))});
     current.added_to_active = true;
-    active.push_back({label, current.source_path, data, std::make_shared<trace::Selection>(current.selection)});
     if (current.parsing_done)
     {
         sessions.erase(it);

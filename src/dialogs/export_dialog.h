@@ -25,6 +25,6 @@ struct ExportRequest
 };
 
 bool ChooseExport(HWND owner, ExportRequest* request);
-DWORD PublishExport(HWND owner, const ExportRequest& request, HKEY key, const std::wstring& text);
+bool PublishExport(HWND owner, const ExportRequest& request, HKEY key, const std::wstring& text, DWORD* error);
 
 }

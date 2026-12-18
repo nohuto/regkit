@@ -5,11 +5,14 @@
 
 #include "win32/translation.h"
 
+#include <win32ui/system/strings.h>
+
 #include <pcre2.h>
 
 #include <algorithm>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace regkit::search::regex
 {
@@ -53,13 +56,57 @@ Status MapError(int code)
     return Status::kFailed;
 }
 
+size_t FailedScan(std::wstring_view item)
+{
+    if (item.starts_with(L"(?P=") || (item.size() > 1 && item.front() == L'\\' && std::wstring_view(L"Xgk123456789").find(item[1]) != item.npos))
+    {
+        return item.npos;
+    }
+    if (item.find(L'{') == item.npos)
+    {
+        return 0;
+    }
+    // a failed atom can consume its mandatory repetitions without reaching another callout
+    size_t end = item.front() == L'\\' ? 2 : 1;
+    if (item.front() == L'[')
+    {
+        end = item.rfind(L']') + 1;
+    }
+    else if (item.starts_with(L"\\x{") || item.starts_with(L"\\o{"))
+    {
+        end = item.find(L'}') + 1;
+    }
+    for (size_t pos = item.find_first_of(L"{#", end); pos != item.npos; pos = item.find_first_of(L"{#", pos + 1))
+    {
+        if (item[pos] == L'#')
+        {
+            pos = item.find(item.substr(0, pos).ends_with(L"(?") ? L')' : L'\n', pos);
+            if (pos == item.npos)
+            {
+                break;
+            }
+            continue;
+        }
+        const auto limit = item.find_first_of(L",}", pos + 1);
+        if (limit == item.npos)
+        {
+            break;
+        }
+        if (const auto count = win32ui::ParseUnsigned(item.substr(pos + 1, limit - pos - 1)))
+        {
+            return static_cast<size_t>(*count);
+        }
+    }
+    return 0;
+}
+
 }
 
 struct Pattern
 {
     std::unique_ptr<pcre2_code_16, decltype(&pcre2_code_free_16)> code;
     bool whole;
-    std::wstring text;
+    std::vector<size_t> retry_units;
 };
 
 struct SessionState
@@ -67,12 +114,12 @@ struct SessionState
     pcre2_match_data_16* data = nullptr;
     pcre2_match_context_16* context = nullptr;
     const std::atomic_bool* cancel = nullptr;
-    std::wstring_view pattern;
+    const Pattern* pattern = nullptr;
     struct
     {
         uint64_t steps = 0;
         size_t position = 0;
-        bool may_repeat = false;
+        size_t retry_units = 0;
     } budget;
 
     ~SessionState()
@@ -127,7 +174,15 @@ PatternRef Compile(const std::wstring& pattern, const Options& options, Error* e
         }
         return nullptr;
     }
-    return std::make_shared<const Pattern>(std::move(compiled), options.whole, pattern);
+    std::vector<size_t> retry_units(pattern.size() + 1);
+    std::pair<std::wstring_view, std::vector<size_t>&> items(pattern, retry_units);
+    auto record = [](pcre2_callout_enumerate_block_16* block, void* context) {
+        auto& [text, units] = *static_cast<decltype(items)*>(context);
+        units[block->pattern_position] = FailedScan(text.substr(block->pattern_position, block->next_item_length));
+        return 0;
+    };
+    pcre2_callout_enumerate_16(compiled.get(), record, &items);
+    return std::make_shared<const Pattern>(std::move(compiled), options.whole, std::move(retry_units));
 }
 
 Session::Session() noexcept = default;
@@ -151,21 +206,15 @@ Session::Session(PatternRef pattern, const std::atomic_bool* cancel)
     pcre2_set_depth_limit_16(state->context, kDepthLimit);
     pcre2_set_heap_limit_16(state->context, static_cast<uint32_t>(kHeapLimitKib));
     state->cancel = cancel;
-    state->pattern = pattern_->text;
+    state->pattern = pattern_.get();
     auto check = [](pcre2_callout_block_16* block, void* context) {
         auto& current = *static_cast<SessionState*>(context);
         auto& budget = current.budget;
-        // a failed repeat can scan the entire subject without advancing the next callout
-        if (budget.may_repeat)
-        {
-            const bool retried = block->callout_flags != 0 || block->current_position < budget.position;
-            const size_t scanned = retried ? block->subject_length : block->current_position - budget.position;
-            budget.steps += scanned / 256;
-        }
+        const bool retried = block->callout_flags != 0 || block->current_position < budget.position;
+        const size_t scanned = retried ? std::min(block->subject_length, budget.retry_units) : block->current_position - budget.position;
+        budget.steps += scanned / 256;
         budget.position = block->current_position;
-        const auto item = current.pattern.substr(block->pattern_position, block->next_item_length);
-        const bool escape = item.size() > 1 && item.front() == L'\\' && std::wstring_view(L"Xgk123456789").find(item[1]) != item.npos;
-        budget.may_repeat = escape || item.starts_with(L"(?P=") || item.find_first_of(L"*+{") != item.npos;
+        budget.retry_units = current.pattern->retry_units[block->pattern_position];
         if ((current.cancel && current.cancel->load()) || ++budget.steps > kMatchLimit)
         {
             return PCRE2_ERROR_MATCHLIMIT;

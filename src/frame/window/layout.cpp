@@ -200,7 +200,6 @@ void MainWindow::Impl::ApplyTabSelection(int index)
     const TabEntry& entry = tabs_[static_cast<size_t>(index)];
     if (entry.kind == TabEntry::Kind::kRegistry)
     {
-        // remote/offline tabs without a session connect when shown, including restored or disconnected tabs
         const bool connect = !entry.session && entry.registry_mode != RegistryMode::kLocal;
         const bool fresh = ActivateTabTree(index);
         if (!entry.tree)

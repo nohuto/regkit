@@ -1317,18 +1317,29 @@ class Interpreter
             const Item* drive = Find(arguments, {L"name"}, 0);
             const Item* provider = Find(arguments, {L"psprovider"}, 1);
             const Item* root = Find(arguments, {L"root"}, 2);
-            std::wstring path;
-            if (!drive || !provider || !root || !util::EqualsInsensitive(Text(*provider), L"Registry") ||
-                !NormalizeKeyPath(util::StartsWithInsensitive(Text(*root), L"Registry::") ? Text(*root).substr(10) : Text(*root), &path))
+            if (!drive || !provider || !root || !util::EqualsInsensitive(Text(*provider), L"Registry"))
             {
                 Fail(util::Tr(L"Only registry drives are supported."));
             }
-            const auto [entry, inserted] = drives_.try_emplace(util::ToLower(Text(*drive)), std::move(path));
-            if (!inserted)
+            const std::wstring text = Text(*root);
+            constexpr std::wstring_view kPrefix = L"Registry::";
+            std::wstring_view root_path = text;
+            if (util::StartsWithInsensitive(root_path, kPrefix))
+            {
+                root_path.remove_prefix(kPrefix.size());
+            }
+            std::wstring path;
+            if (!NormalizeKeyPath(root_path, &path))
+            {
+                Fail(util::Tr(L"Only registry drives are supported."));
+            }
+            std::wstring drive_name = util::ToLower(Text(*drive));
+            if (drives_.contains(drive_name))
             {
                 Fail(util::Tr(L"The drive name is already in use."));
             }
-            Charge(&stored_bytes_, sizeof(*entry) + (entry->first.size() + entry->second.size()) * sizeof(wchar_t));
+            Charge(&stored_bytes_, sizeof(decltype(drives_)::value_type) + (drive_name.size() + path.size()) * sizeof(wchar_t));
+            drives_.emplace(std::move(drive_name), std::move(path));
             return;
         }
         size_t shift = 0;

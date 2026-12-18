@@ -29,7 +29,7 @@ const ShellUserRoots& ShellRoots()
     static const ShellUserRoots roots = [] {
         ShellUserRoots result;
         const win32ui::UniqueHandle token = OpenShellToken(TOKEN_QUERY);
-        result.sid = token ? win32ui::TokenUserSid(token.get()) : win32::RestartUserSid();
+        result.sid = token ? win32ui::TokenUserSid(token.get()) : win32::GetRestartOptions().user_sid;
         if (result.sid.empty() || EqualsInsensitive(result.sid, win32ui::ProcessUserSid()) ||
             RegOpenKeyExW(HKEY_USERS, result.sid.c_str(), 0, MAXIMUM_ALLOWED, result.user.put()) != ERROR_SUCCESS)
         {

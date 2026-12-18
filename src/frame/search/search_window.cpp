@@ -11,6 +11,7 @@
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/process_token.h>
 
+#include <unordered_map>
 #include <unordered_set>
 
 namespace regkit
@@ -368,11 +369,7 @@ bool MainWindow::Impl::SyncRegFileTabSelection(bool opening)
     }
     if (parse)
     {
-        if (entry.reg_file_session_key.empty())
-        {
-            entry.reg_file_session_key = ToLower(entry.reg_file_path) + L"|" + std::to_wstring(++reg_file_session_serial_);
-        }
-        StartRegFileParse(entry.reg_file_path, entry.reg_file_session_key);
+        StartRegFileParse(entry.reg_file_path, RegFileSessionKey(entry));
     }
     return true;
 }
@@ -679,13 +676,16 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     if (criteria.search_comments)
     {
         const auto comments = std::make_shared<const std::pair<changes::ValueComments, changes::ValueComments>>(value_comments_, default_comments_);
-        std::vector<std::wstring> identities;
-        for (const auto& source : sources)
+        std::unordered_map<HKEY, std::pair<changes::CommentRoot, std::wstring>> roots;
+        for (const auto& start : criteria.start_nodes)
         {
-            identities.push_back(CommentSource(source));
+            auto node = start.node;
+            node.subkey.clear();
+            roots.try_emplace(node.root, CommentSource(sources[start.source], node.root), CommentKeyPath(node));
         }
-        criteria.comment_text = [comments, identities = std::move(identities)](const RegistryNode& node, uint16_t source, const std::wstring* name, DWORD type, DWORD size) {
-            return changes::ResolveComment(comments->first, comments->second, {CommentKeyPath(node), name ? *name : std::wstring(), type, size, !name, identities[source]}).rule.text;
+        criteria.comment_text = [comments, roots = std::move(roots)](const RegistryNode& node, uint16_t, const std::wstring* name, DWORD type, DWORD size) {
+            const auto& [root, prefix] = roots.at(node.root);
+            return changes::ResolveComment(comments->first, comments->second, {registry_path::JoinSubkey(prefix, node.subkey), name ? *name : std::wstring(), type, size, !name, root}).rule.text;
         };
     }
     if (options.search_default_data && !active_defaults_.empty() && !anomalies)
@@ -845,13 +845,26 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         {
             std::vector<std::wstring> trace_excludes;
             std::vector<std::wstring> display_excludes;
+            auto unresolved = [](const std::wstring& display) {
+                RegistryNode node;
+                if (!registry_path::ParseRoot(L"[" + display + L"]", &node))
+                {
+                    return display;
+                }
+                auto native = registry_path::BuildNative(node, true);
+                if (native.empty())
+                {
+                    return registry_path::Build(node);
+                }
+                return native;
+            };
             for (const auto& path : trace_paths)
             {
                 if (should_stop())
                 {
                     break;
                 }
-                auto& display = display_excludes.emplace_back(trace::NormalizeSelectionPath(path));
+                auto& display = display_excludes.emplace_back(unresolved(trace::NormalizeSelectionPath(path)));
                 display.resize(display.find_last_not_of(L'\\') + 1);
                 auto& recorded = trace_excludes.emplace_back(trace::LookupPathLower(path, false));
                 recorded.resize(recorded.find_last_not_of(L'\\') + 1);
@@ -909,7 +922,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                             {
                                 break;
                             }
-                            if (search::IsExcludedPath(display, display_excludes) && !search::IsExcludedPath(target, trace_excludes))
+                            if (search::IsExcludedPath(unresolved(display), display_excludes))
                             {
                                 excluded_targets.insert(ToLower(target));
                             }
@@ -1302,7 +1315,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
             };
             auto can_visit = [](const RegistryNode& node) {
                 const KeyInspection inspected = RegistryStore::InspectKey(node, false);
-                return !inspected.link && !inspected.denied;
+                return !inspected.link && !inspected.link_query_failed && !inspected.denied;
             };
             std::vector<RegistryNode> stack;
             const auto committed_write = [&](LONG status) {
@@ -1390,7 +1403,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                         }
                         else if (outcome == DataReplace::kChanged)
                         {
-                            // a case-only change collides with the name itself, renamevalue handles it
+                            // a case-only change collides with the name itself
                             LONG status = util::EqualsInsensitive(replaced_name, current_name) ? ERROR_SUCCESS : MakeUniqueValueName(node, &replaced_name);
                             auto& change = payload->changes.emplace_back();
                             change.undo.type = changes::UndoOperation::Type::kRenameValue;

@@ -492,9 +492,9 @@ bool MainWindow::Impl::EnsureSearchTabResultsLoaded(int search_index)
             ReportFileError(path, win32ui::FormatWin32Error(ERROR_LOCK_VIOLATION));
             return true;
         }
-        if (!search::compare::LoadRows(path, &tab.compare_rows, &error) && (!error.empty() || win32ui::IsMissing(path.c_str())))
+        if (!search::compare::LoadRows(path, &tab.compare_rows, &error))
         {
-            ReportFileError(path, error.empty() ? win32ui::FormatWin32Error(ERROR_FILE_NOT_FOUND) : error);
+            ReportFileError(path, error);
             return true;
         }
         tab.cache_reader.reset();
@@ -606,8 +606,9 @@ bool MainWindow::Impl::ClearTabsCache()
         return false;
     }
     std::unordered_set<std::wstring> reserved;
-    bool cleared = DeleteCacheFile(TabsCachePath());
-    if (!ReserveTabFiles(folder, TabsCachePath(), &reserved))
+    const auto tabs = TabsCachePath();
+    bool cleared = DeleteCacheFile(tabs);
+    if (!ReserveTabFiles(folder, tabs, &reserved))
     {
         return cleared;
     }
@@ -620,6 +621,10 @@ bool MainWindow::Impl::ClearTabsCache()
 
 bool MainWindow::Impl::ClearCache(CacheKind kind)
 {
+    if (kind == CacheKind::kTabs)
+    {
+        return ClearTabsCache();
+    }
     bool cleared = true;
     const bool all = kind == CacheKind::kAll;
     const std::wstring folder = util::GetCacheFolder();
@@ -636,10 +641,6 @@ bool MainWindow::Impl::ClearCache(CacheKind kind)
     if (!lock.owned())
     {
         return false;
-    }
-    if (kind == CacheKind::kTabs)
-    {
-        cleared = ClearTabsCache() && cleared;
     }
     if (all || kind == CacheKind::kHistory)
     {
@@ -1105,67 +1106,45 @@ std::wstring MainWindow::Impl::CommentsPath()
 
 std::wstring MainWindow::Impl::CommentKeyPath(const RegistryNode& node)
 {
+    if (RegistryStore::IsOfflineRoot(node.root))
+    {
+        return node.subkey;
+    }
     return registry_path::JoinSubkey(node.root_name.empty() ? registry_path::RootName(node.root) : node.root_name, node.subkey);
 }
 
-std::wstring MainWindow::Impl::CommentSource(const search::Source& source, HKEY root) const
+changes::CommentRoot MainWindow::Impl::CommentSource(const search::Source& source, HKEY root) const
 {
     switch (source.kind)
     {
     case search::Source::Kind::kRemote:
-        return L"remote:" + StripMachinePrefix(source.name);
+        return {L"remote:" + StripMachinePrefix(source.name)};
     case search::Source::Kind::kOffline:
         {
-            const RegistrySession* session = session_.get();
-            if (root)
+            if (!root)
             {
-                for (const auto& tab : tabs_)
+                root = browse_.current_node()->root;
+            }
+            for (const auto& tab : tabs_)
+            {
+                if (!tab.session || tab.session->mode != RegistryMode::kOffline)
                 {
-                    if (tab.session && std::ranges::find(tab.session->roots, root, &RegistryRootEntry::root) != tab.session->roots.end())
-                    {
-                        session = tab.session.get();
-                        break;
-                    }
+                    continue;
+                }
+                const auto& roots = tab.session->roots;
+                const auto found = std::ranges::find(roots, root, &RegistryRootEntry::root);
+                if (found != roots.end())
+                {
+                    return {L"offline:" + tab.session->offline_root_paths[found - roots.begin()], found->path_name};
                 }
             }
-            // find snapshots one string per source, keep mount and file pairs together
-            std::wstring mounts;
-            for (size_t i = 0; i < session->offline_root_paths.size(); ++i)
-            {
-                mounts.push_back(L'\0');
-                mounts.append(session->roots[i].path_name);
-                mounts.push_back(L'\0');
-                mounts.append(session->offline_root_paths[i]);
-            }
-            return mounts.empty() ? L"offline:" + source.name : mounts;
+            return {L"offline:" + source.name};
         }
     case search::Source::Kind::kRegFile:
-        return L"regfile:" + source.name;
+        return {L"regfile:" + source.name};
     default:
-        return source.view == win32::kAlternateRegistryView ? L"32" : L"";
+        return {source.view == win32::kAlternateRegistryView ? L"32" : L""};
     }
-}
-
-bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous)
-{
-    const workspace::StateLock lock(util::GetAppDataFolder(), L"Comments");
-    const std::wstring path = CommentsPath();
-    std::vector<changes::CommentRule> rules;
-    if (!lock.owned() || comments_unreadable_ || !changes::LoadComments(path, &rules))
-    {
-        return false;
-    }
-    changes::ValueComments merged;
-    merged.Merge(rules);
-    merged.ApplyChanges(unsaved_comment_base_ ? *unsaved_comment_base_ : previous, value_comments_);
-    if (!merged.Save(path))
-    {
-        return false;
-    }
-    value_comments_ = std::move(merged);
-    unsaved_comment_base_.reset();
-    comments_loaded_ = true;
-    return true;
 }
 
 bool MainWindow::Impl::ImportCommentsFromFile(const std::wstring& path, size_t* imported, std::wstring* error)
@@ -1189,9 +1168,9 @@ bool MainWindow::Impl::ImportCommentsFromFile(const std::wstring& path, size_t* 
     value_comments_.Merge(rules);
     if (!SaveComments(previous))
     {
-        if (!unsaved_comment_base_)
+        if (!pending_comments_)
         {
-            unsaved_comment_base_ = std::move(previous);
+            pending_comments_.emplace().base = std::move(previous);
         }
         ui::ShowError(hwnd_, util::Tr(L"Comments were imported but couldn't be saved."));
     }
@@ -1287,7 +1266,7 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
     request.text = same_text ? shown.rule.text : std::wstring();
     request.scope.key_path = registry_path::DisplayName(first.mounted_path.empty() ? first.path : first.mounted_path);
     const auto selected_path = request.scope.key_path;
-    const auto source = CommentSource(CurrentTabSource());
+    const auto session = session_;
     if (broad)
     {
         request.scope.rule = true;
@@ -1345,11 +1324,15 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
                 }
                 else if (!target.mounted_path.empty())
                 {
-                    const changes::CommentTarget scoped(rule.key_path, {}, 0, 0, true, source);
-                    if (!scoped.mounted_path.empty())
+                    for (size_t i = 0; i < session->offline_root_paths.size(); ++i)
                     {
-                        rule.source = scoped.source;
-                        rule.key_path = scoped.path;
+                        const auto& mount = session->roots[i].path_name;
+                        if (registry_path::HasComponentPrefix(rule.key_path, mount))
+                        {
+                            rule.source = L"offline:" + session->offline_root_paths[i];
+                            rule.key_path.erase(0, mount.size() + 1);
+                            break;
+                        }
                     }
                 }
             }
@@ -1388,6 +1371,11 @@ void MainWindow::Impl::ReportFileError(const std::wstring& path, const std::wstr
         text.append(L"\n").append(reason);
     }
     file_errors_.push_back(std::move(text));
+    PostFileErrors();
+}
+
+void MainWindow::Impl::PostFileErrors()
+{
     if (!file_errors_posted_ && hwnd_ && deferred_startup_complete_)
     {
         file_errors_posted_ = PostMessageW(hwnd_, frame::message_id::kShowFileErrors, 0, 0) != FALSE;

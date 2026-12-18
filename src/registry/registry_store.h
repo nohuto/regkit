@@ -89,6 +89,7 @@ enum class LinkStatus
 struct KeyInspection
 {
     bool link = false;
+    bool link_query_failed = false;
     bool denied = false;
     bool is_volatile = false;
     ClassSource class_source = ClassSource::kNone;
@@ -119,7 +120,6 @@ class RegistryStore
   public:
     static std::vector<RegistryRootEntry> DefaultRoots(bool include_extra = false);
     static bool HasSubKeys(const RegistryNode& node);
-    // counts key creates, deletes, renames and access changes so other views can detect stale data
     static uint64_t KeyRevision() noexcept;
     static void NoteKeyChange() noexcept;
     static std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted = true);
@@ -130,9 +130,11 @@ class RegistryStore
         KeyInfo info;
         bool info_valid = false;
         bool want_options = false;
+        bool want_link = false;
         LONG error = ERROR_SUCCESS;
         KeyCreateOptions options;
         LinkStatus link_status = LinkStatus::kUnknown;
+        std::wstring* link_target = nullptr;
     };
     static bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, KeyEnumResult* out_info, const ValueStreamCallback& value_callback, const SubkeyStreamCallback& subkey_callback, DWORD max_data_size = MAXDWORD, EnumerationScratch* scratch = nullptr, bool ordered = true, bool open_link = false);
     static bool IsOfflineRoot(HKEY root);

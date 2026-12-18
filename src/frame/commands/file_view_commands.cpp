@@ -179,15 +179,14 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
     {
         if (command_id == id)
         {
-            cache_clear_on_close_ = kind;
-            PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+            RequestClose(CloseAction::kRestart, kind);
             return true;
         }
     }
     switch (command_id)
     {
     case cmd::kFileExit:
-        PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+        RequestClose(CloseAction::kExit);
         return true;
     case cmd::kFileImport:
         {
@@ -467,8 +466,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
         SaveSettings();
         return true;
     case cmd::kFileRestart:
-        restart_on_close_ = true;
-        PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+        RequestClose(CloseAction::kRestart);
         return true;
     default:
         return false;

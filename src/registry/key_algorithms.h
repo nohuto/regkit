@@ -28,6 +28,11 @@ inline constexpr DWORD kValueDataProbe = 64 * 1024;
 inline constexpr SECURITY_INFORMATION kKeySecurityInformation =
     OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
 
+inline bool KernelHandle(const RegistryNode& node)
+{
+    return util::IsLocalRoot(node.root) || util::EqualsInsensitive(node.root_name, L"REGISTRY");
+}
+
 inline bool HasNull(std::wstring_view name)
 {
     return name.find(L'\0') != std::wstring::npos;

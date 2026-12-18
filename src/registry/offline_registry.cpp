@@ -245,6 +245,16 @@ class OfflineKey
         return *api_;
     }
 
+    LinkStatus ReadLink(std::wstring* target) const
+    {
+        const LinkStatus status = key_ ? LinkIdentity() : LinkStatus::kUnknown;
+        if (target && status == LinkStatus::kLink)
+        {
+            registry_backend::ReadLinkTarget(*this, target);
+        }
+        return status;
+    }
+
     LinkStatus LinkIdentity() const
     {
         if (api_->query_info_ex)
@@ -459,13 +469,7 @@ bool QueryKeyInfo(const RegistryNode& node, KeyInfo* info)
 
 LinkStatus QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target)
 {
-    const OfflineKey key(node);
-    const LinkStatus status = key ? key.LinkIdentity() : LinkStatus::kUnknown;
-    if (target && status == LinkStatus::kLink)
-    {
-        ReadLinkTarget(key, target);
-    }
-    return status;
+    return OfflineKey(node).ReadLink(target);
 }
 
 std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
@@ -485,9 +489,9 @@ bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool includ
         }
         return false;
     }
-    if (out_info)
+    if (out_info && (out_info->want_link || out_info->link_target))
     {
-        out_info->link_status = key.LinkIdentity();
+        out_info->link_status = key.ReadLink(out_info->link_target);
     }
     return EnumerateKey(key, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
 }

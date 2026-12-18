@@ -89,10 +89,11 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
             return false;
         }
     }
-    const DWORD status = editors::PublishExport(hwnd_, {.path = *path, .format = format}, nullptr, content);
-    if (status == ERROR_SUCCESS || status == ERROR_CANCELLED)
+    DWORD status;
+    const bool saved = editors::PublishExport(hwnd_, {.path = *path, .format = format}, nullptr, content, &status);
+    if (status == ERROR_SUCCESS)
     {
-        return status == ERROR_SUCCESS;
+        return saved;
     }
     if (format == regfile::Format::kReg)
     {
