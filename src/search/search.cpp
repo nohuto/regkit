@@ -1045,12 +1045,13 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                         }
                     }
                     const std::wstring name_anomaly = NameAnomaly(key_anomalies, name);
+                    const bool empty_source = watch_links && !enum_result.info.subkey_count && !enum_result.info.value_count;
                     std::wstring target;
                     if (!name_anomaly.empty())
                     {
                         key_anomaly = name_anomaly;
                     }
-                    else if ((key_anomalies & kAnomalyBrokenLink) && (!enumerated || saw_link) && RegistryStore::IsBrokenLink(node, &target))
+                    else if ((key_anomalies & kAnomalyBrokenLink) && (!enumerated || saw_link || empty_source) && RegistryStore::IsBrokenLink(node, &target))
                     {
                         key_anomaly = util::TrLabel(L"Link target missing", registry_path::DisplayName(target));
                     }

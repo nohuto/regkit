@@ -588,7 +588,6 @@ bool ResolveJumpTarget(std::wstring_view target, const std::function<std::wstrin
             missing_key = missing_key.empty() ? key : missing_key;
             continue;
         }
-        // only a confirmed missing value rules out this split
         if (name.empty() || RegistryStore::QueryValue(node, name, &value, &missing) || !missing)
         {
             *key_path = key;

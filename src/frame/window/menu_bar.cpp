@@ -56,7 +56,7 @@ CacheAvailability InspectCacheFiles(const std::wstring& folder)
         available.any = true;
         const wchar_t* name = data.cFileName;
         available.tabs = available.tabs || util::EqualsInsensitive(name, L"tabs.ini") ||
-                         util::EqualsInsensitive(name, L"session.ini") || HasCachePattern(name, L"search_", L".tsv") ||
+                         HasCachePattern(name, L"search_", L".tsv") ||
                          HasCachePattern(name, L"compare_", L".tsv");
         available.history = available.history || util::EqualsInsensitive(name, L"history.tsv");
         available.search_history = available.search_history || util::EqualsInsensitive(name, L"search_history.txt");
@@ -493,7 +493,6 @@ void MainWindow::Impl::BuildMenus()
     HMENU defaults = win32ui::MenuContains(menu, default_menu) ? default_menu : nullptr;
 
     menu_bar_.Attach(hwnd_, menu);
-    // a failed attach destroys the new bar and keeps the old one with its popups
     if (GetMenu(hwnd_) != menu)
     {
         return;

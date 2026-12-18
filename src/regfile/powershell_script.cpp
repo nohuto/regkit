@@ -399,7 +399,6 @@ std::vector<Token> Tokenize(std::wstring_view text)
             Token& token = push(Kind::kNumber, std::wstring(text.substr(start, index - start)));
             token.wide = suffix || (hex ? value > 0xFFFFFFFFull : value > (negative ? 0x80000000ull : 0x7FFFFFFFull));
             token.number = hex && !token.wide ? static_cast<int>(static_cast<unsigned int>(value)) : static_cast<long long>(value);
-            // negating the minimum signed integer overflows
             if ((!hex && value > (negative ? 0x8000000000000000ull : 0x7FFFFFFFFFFFFFFFull)) || (hex && negative && token.number == LLONG_MIN))
             {
                 fail(util::TrLabel(L"Unsupported number", token.text));
@@ -541,19 +540,18 @@ class Interpreter
         Take();
     }
 
-    void ChargeCopy(const Item& item)
+    void Charge(size_t* used, size_t bytes) const
     {
-        const size_t bytes = item.Storage();
-        if (bytes > remaining_bytes_)
+        if (bytes > kMaxRetained - *used)
         {
             Fail(util::Tr(L"Input is too large to decode."));
         }
-        remaining_bytes_ -= bytes;
+        *used += bytes;
     }
 
     bool Statement()
     {
-        remaining_bytes_ = kMaxRetained - stored_bytes_;
+        statement_bytes_ = stored_bytes_;
         if (At(Kind::kWord, L"exit") || At(Kind::kWord, L"return"))
         {
             return true;
@@ -577,12 +575,7 @@ class Interpreter
             {
                 Item& slot = variables_[name];
                 stored_bytes_ -= slot.Storage();
-                const size_t bytes = value.Storage();
-                if (bytes > kMaxRetained - stored_bytes_)
-                {
-                    Fail(util::Tr(L"Input is too large to decode."));
-                }
-                stored_bytes_ += bytes;
+                Charge(&stored_bytes_, value.Storage());
                 slot = std::move(value);
             }
             return false;
@@ -791,6 +784,23 @@ class Interpreter
         return item;
     }
 
+    const Item& Variable(const std::wstring& name) const
+    {
+        const std::wstring lower = util::ToLower(name);
+        if (lower == L"true" || lower == L"false")
+        {
+            static const Item yes{.type = Item::Type::kNumber, .number = 1, .cast = L"bool"};
+            static const Item no{.type = Item::Type::kNumber, .cast = L"bool"};
+            return lower == L"true" ? yes : no;
+        }
+        const auto variable = variables_.find(lower);
+        if (variable == variables_.end())
+        {
+            Fail(util::TrLabel(L"Variable can't be resolved", L"$" + name));
+        }
+        return variable->second;
+    }
+
     Item Primary(bool argument_mode)
     {
         const Token& token = Take();
@@ -802,24 +812,13 @@ class Interpreter
             return NumberItem(token.number, token.wide);
         case Kind::kVariable:
             {
-                const std::wstring name = util::ToLower(token.text);
-                if (name == L"true" || name == L"false")
-                {
-                    Item item = NumberItem(name == L"true", false);
-                    item.cast = L"bool";
-                    return item;
-                }
-                if (name == L"null")
+                if (util::EqualsInsensitive(token.text, L"null"))
                 {
                     return {};
                 }
-                const auto variable = variables_.find(name);
-                if (variable == variables_.end())
-                {
-                    Fail(util::TrLabel(L"Variable can't be resolved", L"$" + token.text));
-                }
-                ChargeCopy(variable->second);
-                return variable->second;
+                const Item& variable = Variable(token.text);
+                Charge(&statement_bytes_, variable.Storage());
+                return variable;
             }
         case Kind::kWord:
             if (argument_mode)
@@ -871,13 +870,13 @@ class Interpreter
                 text += value;
                 continue;
             }
-            const auto found = variables_.find(util::ToLower(value));
-            if (found == variables_.end() || (found->second.type != Item::Type::kString && found->second.type != Item::Type::kNumber))
+            const Item& item = Variable(value);
+            if (item.type != Item::Type::kString && item.type != Item::Type::kNumber)
             {
                 Fail(util::TrLabel(L"Variable can't be resolved", L"$" + value));
             }
             // $a = "$a$a" doubles per line
-            const std::wstring part = Text(found->second);
+            const std::wstring part = Text(item);
             interpolated_ += part.size();
             if (interpolated_ > kMaxInterpolated)
             {
@@ -1133,7 +1132,7 @@ class Interpreter
             list.type = Item::Type::kList;
             list.cast = type;
             const bool strings = type == L"string[]";
-            ChargeCopy(value);
+            Charge(&statement_bytes_, value.Storage());
             list.items.reserve(Elements(value).size());
             for (const Item& element : Elements(value))
             {
@@ -1143,7 +1142,7 @@ class Interpreter
         }
         if (type == L"string")
         {
-            ChargeCopy(value);
+            Charge(&statement_bytes_, value.Storage());
             return StringItem(Text(value));
         }
         if (value.type == Item::Type::kNumber && (type == L"int" || type == L"int32"))
@@ -1232,15 +1231,11 @@ class Interpreter
     void Emit(Operation operation)
     {
         const size_t bytes = (operation.path.size() + operation.value.name.size()) * sizeof(wchar_t) + operation.value.data.size();
-        if (bytes > kMaxRetained - retained_)
-        {
-            Fail(util::Tr(L"Input is too large to decode."));
-        }
-        retained_ += bytes;
+        Charge(&retained_, bytes);
         output_->push_back(std::move(operation));
     }
 
-    std::vector<std::wstring> Paths(const Item& item, bool literal, bool wildcards_literal) const
+    std::vector<std::wstring> Paths(const Item& item, bool literal, bool wildcards_literal)
     {
         std::vector<std::wstring> paths;
         for (const Item& element : Elements(item))
@@ -1250,7 +1245,6 @@ class Interpreter
             {
                 text.erase(0, 26);
             }
-            std::wstring root;
             if (util::StartsWithInsensitive(text, L"Registry::"))
             {
                 text.erase(0, 10);
@@ -1263,9 +1257,8 @@ class Interpreter
                 {
                     Fail(util::TrLabel(L"Not a registry path", text));
                 }
-                root = mapped->second;
                 text.erase(0, colon + 1);
-                text = root + (text.empty() || text.front() == L'\\' ? L"" : L"\\") + text;
+                text = mapped->second + (text.empty() || text.front() == L'\\' ? L"" : L"\\") + text;
             }
             if (!literal)
             {
@@ -1280,12 +1273,13 @@ class Interpreter
             {
                 Fail(util::TrLabel(L"Not a registry path", text));
             }
+            Charge(&statement_bytes_, sizeof(std::wstring) + path.size() * sizeof(wchar_t));
             paths.push_back(std::move(path));
         }
         return paths;
     }
 
-    std::vector<std::wstring> TargetKeys(const std::vector<Argument>& arguments, bool wildcards_literal, size_t* shift) const
+    std::vector<std::wstring> TargetKeys(const std::vector<Argument>& arguments, bool wildcards_literal, size_t* shift)
     {
         const Item* literal = Find(arguments, {L"literalpath", L"lp", L"pspath"}, SIZE_MAX);
         const Item* named = literal ? literal : Find(arguments, {L"path"}, SIZE_MAX);
@@ -1329,10 +1323,12 @@ class Interpreter
             {
                 Fail(util::Tr(L"Only registry drives are supported."));
             }
-            if (!drives_.try_emplace(util::ToLower(Text(*drive)), std::move(path)).second)
+            const auto [entry, inserted] = drives_.try_emplace(util::ToLower(Text(*drive)), std::move(path));
+            if (!inserted)
             {
                 Fail(util::Tr(L"The drive name is already in use."));
             }
+            Charge(&stored_bytes_, sizeof(*entry) + (entry->first.size() + entry->second.size()) * sizeof(wchar_t));
             return;
         }
         size_t shift = 0;
@@ -1428,7 +1424,7 @@ class Interpreter
     std::unordered_map<std::wstring, std::wstring> drives_{{L"hkcu", L"HKEY_CURRENT_USER"}, {L"hklm", L"HKEY_LOCAL_MACHINE"}};
     Condition condition_ = Condition::kNone;
     size_t stored_bytes_ = 0;
-    size_t remaining_bytes_ = 0;
+    size_t statement_bytes_ = 0;
     std::wstring tested_;
     int depth_ = 0;
     size_t interpolated_ = 0;

@@ -57,41 +57,48 @@ std::wstring EntryText(const Value* value)
     return data.empty() ? type : type + L": " + data;
 }
 
-void IdentifyLink(Key* key, const RegistryNode* node, LinkStatus identity)
+LONG IdentifyLink(Key* key, const RegistryNode* node, LinkStatus identity)
 {
     if (identity == LinkStatus::kNone)
     {
-        return;
+        return ERROR_SUCCESS;
     }
     if (key->values.empty())
     {
         key->link = identity == LinkStatus::kLink;
         key->broken = key->link;
-        return;
+        return ERROR_SUCCESS;
     }
     const auto& [name, value] = *key->values.begin();
     if (key->values.size() != 1 || name != L"symboliclinkvalue" || value.type != REG_LINK)
     {
-        return;
+        return ERROR_SUCCESS;
     }
     std::wstring target;
-    if (node && identity == LinkStatus::kUnknown && !registry_backend::DecodeLinkTarget(value.data, &target))
+    const bool valid = node && registry_backend::DecodeLinkTarget(value.data, &target);
+    if (node && identity == LinkStatus::kUnknown && !valid)
     {
-        return;
+        return ERROR_SUCCESS;
     }
     key->link = true;
-    key->broken = value.data.empty();
-    if (!key->broken && node && util::IsLocalRoot(node->root))
+    key->broken = node ? !valid : value.data.empty();
+    if (!node || key->broken)
     {
-        if (target.empty() && !registry_backend::DecodeLinkTarget(value.data, &target))
-        {
-            key->broken = true;
-            return;
-        }
-        LONG error = ERROR_SUCCESS;
-        util::OpenNativeRegistryKey(target, KEY_QUERY_VALUE, false, &error);
-        key->broken = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+        return ERROR_SUCCESS;
     }
+    LONG error = ERROR_SUCCESS;
+    if (util::IsLocalRoot(node->root))
+    {
+        util::OpenNativeRegistryKey(target, KEY_QUERY_VALUE, false, &error);
+    }
+    else
+    {
+        // following the source resolves even cross hive targets on the owning machine
+        win32ui::UniqueHKey followed;
+        error = util::OpenRegistryPath(node->root, node->subkey, KEY_QUERY_VALUE | ViewOf(*node), false, &followed);
+    }
+    key->broken = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+    return key->broken ? ERROR_SUCCESS : error;
 }
 
 bool DecodeLinkTarget(const Key& key, std::wstring* target)
@@ -152,7 +159,6 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
             return true;
         };
         bool enumerated = false;
-        LinkStatus identity = LinkStatus::kUnknown;
         if (virtual_root || offline)
         {
             enumerated = RegistryStore::EnumKeyStreaming(node, true, true, recursive, &enumeration, capture, child);
@@ -166,7 +172,7 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
                 const registry_backend::RegistryKeyHandle opened(std::move(handle));
                 if (const auto flags = util::QueryKeyFlags(opened.get()))
                 {
-                    identity = (*flags & util::kKeyFlagLink) ? LinkStatus::kLink : LinkStatus::kNone;
+                    enumeration.link_status = (*flags & util::kKeyFlagLink) ? LinkStatus::kLink : LinkStatus::kNone;
                 }
                 enumerated = registry_backend::EnumerateKey(opened, true, true, recursive, &enumeration, capture, child, MAXDWORD, nullptr);
             }
@@ -174,6 +180,17 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
         if (cancel.load())
         {
             return false;
+        }
+        if (enumerated && enumeration.error == ERROR_SUCCESS && enumeration.info.subkey_count == 0)
+        {
+            if (offline && enumeration.link_status == LinkStatus::kUnknown && (key.values.empty() || key.values.contains(L"symboliclinkvalue")))
+            {
+                enumeration.error = ERROR_INVALID_DATA;
+            }
+            else
+            {
+                enumeration.error = IdentifyLink(&key, virtual_root || offline ? nullptr : &node, enumeration.link_status);
+            }
         }
         if (!enumerated || enumeration.error != ERROR_SUCCESS)
         {
@@ -188,14 +205,6 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
             }
             *error = util::TrDetail(L"Couldn't read the registry key.", base_path);
             return false;
-        }
-        if (enumeration.info.subkey_count == 0)
-        {
-            if (offline && (key.values.empty() || key.values.contains(L"symboliclinkvalue")))
-            {
-                identity = RegistryStore::ReadKeyLink(node, nullptr) ? LinkStatus::kLink : LinkStatus::kNone;
-            }
-            IdentifyLink(&key, virtual_root ? nullptr : &node, identity);
         }
         snapshot->keys[util::ToLower(relative)] = std::move(key);
 

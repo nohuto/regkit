@@ -211,117 +211,121 @@ bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const
     return true;
 }
 
-bool CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& name)
+LONG CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& name)
 {
     const auto depth = std::ranges::count_if(std::views::split(node.subkey, L'\\'), [](const auto& part) { return !part.empty(); });
     if (depth >= kMaxVirtualKeyDepth)
     {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
     std::unique_lock lock(data.mutex);
     VirtualRegistryKey* parent = FindKey(data.root.get(), node.subkey);
     if (!parent)
     {
-        return false;
+        return ERROR_FILE_NOT_FOUND;
     }
     const std::wstring lower_name = util::ToLower(name);
-    if (parent->children.find(lower_name) != parent->children.end())
+    if (parent->children.contains(lower_name))
     {
-        return false;
+        return ERROR_ALREADY_EXISTS;
     }
     auto child = std::make_unique<VirtualRegistryKey>();
     child->name = name;
     parent->children.emplace(lower_name, std::move(child));
-    return true;
+    return ERROR_SUCCESS;
 }
 
-bool DeleteKey(VirtualRegistryData& data, const RegistryNode& node)
+LONG DeleteKey(VirtualRegistryData& data, const RegistryNode& node)
 {
     std::unique_lock lock(data.mutex);
     RegistryNode parent_node;
     std::wstring name;
     if (!SplitNode(node, &parent_node, &name))
     {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
     VirtualRegistryKey* parent = FindKey(data.root.get(), parent_node.subkey);
-    return parent && parent->children.erase(util::ToLower(name)) != 0;
+    return parent && parent->children.erase(util::ToLower(name)) ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
 }
 
-bool RenameKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& new_name)
+LONG RenameKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& new_name)
 {
     std::unique_lock lock(data.mutex);
     RegistryNode parent_node;
     std::wstring old_name;
     if (!SplitNode(node, &parent_node, &old_name))
     {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
     VirtualRegistryKey* parent = FindKey(data.root.get(), parent_node.subkey);
     if (!parent)
     {
-        return false;
+        return ERROR_FILE_NOT_FOUND;
     }
     std::wstring new_lower = util::ToLower(new_name);
     auto source = parent->children.find(util::ToLower(old_name));
-    if (source == parent->children.end() || !source->second || parent->children.find(new_lower) != parent->children.end())
+    if (source == parent->children.end() || !source->second)
     {
-        return false;
+        return ERROR_FILE_NOT_FOUND;
+    }
+    if (parent->children.contains(new_lower))
+    {
+        return ERROR_ALREADY_EXISTS;
     }
     std::wstring name = new_name;
     auto node_handle = parent->children.extract(source);
     node_handle.key() = std::move(new_lower);
     node_handle.mapped()->name.swap(name);
     parent->children.insert(std::move(node_handle));
-    return true;
+    return ERROR_SUCCESS;
 }
 
-bool DeleteValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name)
+LONG DeleteValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name)
 {
     std::unique_lock lock(data.mutex);
     VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
-    return key && key->values.erase(util::ToLower(value_name)) != 0;
+    return key && key->values.erase(util::ToLower(value_name)) ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
 }
 
-bool SetValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& value_data)
+LONG SetValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& value_data)
 {
     std::unique_lock lock(data.mutex);
     VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
     if (!key)
     {
-        return false;
+        return ERROR_FILE_NOT_FOUND;
     }
     RegistryValue& value = key->values[util::ToLower(value_name)];
     value.name = value_name;
     value.type = type;
     value.data = value_data;
-    return true;
+    return ERROR_SUCCESS;
 }
 
-bool RenameValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)
+LONG RenameValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name)
 {
-    if (both_names_left)
-    {
-        *both_names_left = false;
-    }
     std::unique_lock lock(data.mutex);
     VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
     if (!key)
     {
-        return false;
+        return ERROR_FILE_NOT_FOUND;
     }
     std::wstring new_lower = util::ToLower(new_name);
     auto source = key->values.find(util::ToLower(old_name));
-    if (source == key->values.end() || key->values.find(new_lower) != key->values.end())
+    if (source == key->values.end())
     {
-        return false;
+        return ERROR_FILE_NOT_FOUND;
+    }
+    if (key->values.contains(new_lower))
+    {
+        return ERROR_ALREADY_EXISTS;
     }
     std::wstring name = new_name;
     auto node_handle = key->values.extract(source);
     node_handle.key() = std::move(new_lower);
     node_handle.mapped().name.swap(name);
     key->values.insert(std::move(node_handle));
-    return true;
+    return ERROR_SUCCESS;
 }
 
 }

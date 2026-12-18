@@ -52,20 +52,17 @@ bool StartParse(HWND hwnd, Session* session, const wchar_t* name, UINT message, 
 
 bool MainWindow::Impl::StartTraceParseThread(TraceParseSession* session)
 {
-    return StartParse(hwnd_, session, L"TraceParseThread", frame::message_id::kTraceParseBatch, [session, picker = session->dialog != nullptr](const std::atomic_bool& cancel, auto send, std::wstring* error) {
+    return StartParse(hwnd_, session, L"TraceParseThread", frame::message_id::kTraceParseBatch, [session](const std::atomic_bool& cancel, auto send, std::wstring* error) {
         std::vector<trace::Entry> entries;
         entries.reserve(kBatchSize);
         uint64_t last_post = GetTickCount64();
         auto flush = [&] {
             auto batch = std::make_unique<ParseBatch>();
             trace::Merge(session->data.get(), entries, &batch->affected_keys);
-            if (picker)
+            batch->entries.reserve(entries.size());
+            for (auto& entry : entries)
             {
-                batch->entries.reserve(entries.size());
-                for (auto& entry : entries)
-                {
-                    batch->entries.push_back({std::move(entry.key_path), std::move(entry.display_path), entry.has_value, std::move(entry.value_name)});
-                }
+                batch->entries.push_back({std::move(entry.key_path), std::move(entry.display_path), entry.has_value, std::move(entry.value_name)});
             }
             send(std::move(batch));
             entries.clear();
@@ -100,7 +97,7 @@ bool MainWindow::Impl::StartTraceParseThread(TraceParseSession* session)
 
 bool MainWindow::Impl::StartDefaultParseThread(DefaultParseSession* session)
 {
-    return StartParse(hwnd_, session, L"DefaultParseThread", frame::message_id::kDefaultParseBatch, [session, picker = session->dialog != nullptr](const std::atomic_bool& cancel, auto send, std::wstring* error) {
+    return StartParse(hwnd_, session, L"DefaultParseThread", frame::message_id::kDefaultParseBatch, [session](const std::atomic_bool& cancel, auto send, std::wstring* error) {
         std::vector<defaults::Entry> entries;
         if (!defaults::Load(session->source_path, trace::NormalizeKeyPathBasic, &entries, error, &cancel))
         {
@@ -110,26 +107,23 @@ bool MainWindow::Impl::StartDefaultParseThread(DefaultParseSession* session)
         while (!remaining.empty() && !cancel.load())
         {
             auto batch = std::make_unique<ParseBatch>();
-            size_t count = std::min(kBatchSize, remaining.size());
-            if (picker)
+            const auto chunk = remaining.first(std::min(kBatchSize, remaining.size()));
+            batch->entries.reserve(chunk.size());
+            const uint64_t start = GetTickCount64();
+            for (const auto& entry : chunk)
             {
-                batch->entries.reserve(count);
-                const uint64_t start = GetTickCount64();
-                for (const auto& entry : remaining.first(count))
+                std::wstring display = trace::NormalizeSelectionPath(entry.source_path);
+                if (display.empty())
                 {
-                    std::wstring display = trace::NormalizeSelectionPath(entry.source_path);
-                    if (display.empty())
-                    {
-                        display = entry.key_path;
-                    }
-                    batch->entries.push_back({entry.key_path, std::move(display), entry.has_value, entry.value_name});
-                    if (GetTickCount64() - start >= kBatchMs)
-                    {
-                        break;
-                    }
+                    display = entry.key_path;
                 }
-                count = batch->entries.size();
+                batch->entries.push_back({entry.key_path, std::move(display), entry.has_value, entry.value_name});
+                if (GetTickCount64() - start >= kBatchMs)
+                {
+                    break;
+                }
             }
+            const size_t count = batch->entries.size();
             defaults::Merge(session->data.get(), remaining.first(count), trace::MapControlSetToCurrent, &batch->affected_keys);
             send(std::move(batch));
             remaining = remaining.subspan(count);

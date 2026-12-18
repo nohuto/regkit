@@ -870,7 +870,7 @@ int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view, bo
     }
     if (written != ERROR_SUCCESS)
     {
-        PrintError(L"Failed to write " + path);
+        PrintError(util::TrError(L"The output file couldn't be written.", static_cast<DWORD>(written)) + L"\n" + path);
         return kFailed;
     }
     return skipped.empty() ? kOk : kFailed;

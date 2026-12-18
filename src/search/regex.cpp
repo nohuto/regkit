@@ -59,6 +59,7 @@ struct Pattern
 {
     std::unique_ptr<pcre2_code_16, decltype(&pcre2_code_free_16)> code;
     bool whole;
+    std::wstring text;
 };
 
 struct SessionState
@@ -66,7 +67,13 @@ struct SessionState
     pcre2_match_data_16* data = nullptr;
     pcre2_match_context_16* context = nullptr;
     const std::atomic_bool* cancel = nullptr;
-    uint32_t callouts = 0;
+    std::wstring_view pattern;
+    struct
+    {
+        uint64_t steps = 0;
+        size_t position = 0;
+        bool may_repeat = false;
+    } budget;
 
     ~SessionState()
     {
@@ -120,7 +127,7 @@ PatternRef Compile(const std::wstring& pattern, const Options& options, Error* e
         }
         return nullptr;
     }
-    return std::make_shared<const Pattern>(std::move(compiled), options.whole);
+    return std::make_shared<const Pattern>(std::move(compiled), options.whole, pattern);
 }
 
 Session::Session() noexcept = default;
@@ -144,10 +151,22 @@ Session::Session(PatternRef pattern, const std::atomic_bool* cancel)
     pcre2_set_depth_limit_16(state->context, kDepthLimit);
     pcre2_set_heap_limit_16(state->context, static_cast<uint32_t>(kHeapLimitKib));
     state->cancel = cancel;
-    // the engine resets its match limit at every unanchored start
-    auto check = [](pcre2_callout_block_16*, void* context) {
+    state->pattern = pattern_->text;
+    auto check = [](pcre2_callout_block_16* block, void* context) {
         auto& current = *static_cast<SessionState*>(context);
-        if ((current.cancel && current.cancel->load()) || ++current.callouts > kMatchLimit)
+        auto& budget = current.budget;
+        // a failed repeat can scan the entire subject without advancing the next callout
+        if (budget.may_repeat)
+        {
+            const bool retried = block->callout_flags != 0 || block->current_position < budget.position;
+            const size_t scanned = retried ? block->subject_length : block->current_position - budget.position;
+            budget.steps += scanned / 256;
+        }
+        budget.position = block->current_position;
+        const auto item = current.pattern.substr(block->pattern_position, block->next_item_length);
+        const bool escape = item.size() > 1 && item.front() == L'\\' && std::wstring_view(L"Xgk123456789").find(item[1]) != item.npos;
+        budget.may_repeat = escape || item.starts_with(L"(?P=") || item.find_first_of(L"*+{") != item.npos;
+        if ((current.cancel && current.cancel->load()) || ++budget.steps > kMatchLimit)
         {
             return PCRE2_ERROR_MATCHLIMIT;
         }
@@ -174,7 +193,7 @@ Found Session::Find(std::wstring_view subject) const
         found.status = Status::kFailed;
         return found;
     }
-    state_->callouts = 0;
+    state_->budget = {};
     const int rc =
         pcre2_match_16(pattern_->code.get(), Units(subject.data()), subject.size(), 0, 0, state_->data, state_->context);
     if (rc < 0)
@@ -201,7 +220,7 @@ Status Session::Replace(std::wstring_view subject, const std::wstring& replaceme
         options |= PCRE2_SUBSTITUTE_GLOBAL;
     }
     std::wstring buffer(std::min(subject.size() + replacement.size() + 32, kMaxReplaceLength + 1), L'\0');
-    state_->callouts = 0;
+    state_->budget = {};
     for (int attempt = 0; attempt < 2; ++attempt)
     {
         PCRE2_SIZE length = buffer.size();

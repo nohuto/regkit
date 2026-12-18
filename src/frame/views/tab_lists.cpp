@@ -652,6 +652,7 @@ void MainWindow::Impl::SelectTabAfterClose(int closed_index, int previous_index)
                                                      : previous_index;
     if (closed_active)
     {
+        pending_value_.reset();
         search_results_view_tab_index_ = -1;
     }
     TabCtrl_SetCurSel(tab_, next);

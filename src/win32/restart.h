@@ -5,6 +5,7 @@
 
 #include <windows.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,14 +30,23 @@ struct RestartParent
     ULONGLONG created = 0;
 };
 
-bool ArgTakesValue(std::wstring_view arg);
-bool IsInternalRestartArg(std::wstring_view arg);
-std::wstring RestartDataDir(const std::vector<std::wstring>& args);
+struct RestartOptions
+{
+    RestartParent parent;
+    bool restore_session = false;
+    std::optional<std::wstring> data_dir;
+    std::wstring user_sid;
+    std::vector<std::wstring> targets;
+    std::vector<std::wstring> launch_args;
+    std::wstring missing_value;
+};
+
+bool IsGotoArg(std::wstring_view arg);
+const RestartOptions& GetRestartOptions();
 bool HasCommandLineArg(const std::vector<std::wstring>& args, std::wstring_view arg);
 std::wstring RestartUserSid();
-RestartParent RestartParentOf(const std::vector<std::wstring>& args);
 
 std::wstring RestartArguments(const wchar_t* target_arg, bool restore_session = true);
-std::wstring RestartArguments(const wchar_t* target_arg, const RestartParent& parent, const std::vector<std::wstring>& original_args);
+std::wstring RestartArguments(const wchar_t* target_arg, const RestartOptions& restart);
 
 }

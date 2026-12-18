@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -35,7 +36,10 @@ struct CommentRule
 
 struct CommentTarget
 {
+    CommentTarget(std::wstring key_path, std::wstring value_name, DWORD value_type, uint64_t size, bool is_key, std::wstring_view identity);
+
     std::wstring path;
+    std::wstring mounted_path;
     std::wstring name;
     DWORD type = 0;
     uint64_t data_size = 0;

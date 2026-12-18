@@ -394,169 +394,108 @@ void MainWindow::Impl::RestartWindow(const RestartTarget& target)
     {
         return;
     }
-    bool launched = false;
     const bool allowed = !target.title || !win32ui::IsProcessElevated() || ui::ConfirmPrivilegedRestart(hwnd_, util::Tr(target.title));
-    if (allowed && !ConfirmCloseAllTabs())
+    if (allowed || updates_.SetupPending())
     {
-        updates_.DropSetup();
-        closing_ = false;
-        return;
+        OnClose(allowed ? &target : nullptr);
     }
-    if (allowed && PrepareSessionHandover())
+    closing_ = false;
+}
+
+bool MainWindow::Impl::LaunchRestart(const RestartTarget* target, bool restore_session)
+{
+    if (target)
     {
         DWORD restore_error = ERROR_SUCCESS;
         std::wstring failure;
-        launched = LaunchTarget(hwnd_, target, win32::RestartArguments(target.arg), &failure, &restore_error);
+        const bool launched = LaunchTarget(hwnd_, *target, win32::RestartArguments(target->arg), &failure, &restore_error);
         if (restore_error != ERROR_SUCCESS)
         {
             ui::ShowError(hwnd_, util::TrError(L"RegKit couldn't restore its own security context and must close now.", restore_error));
             ExitProcess(launched ? 0u : 1u);
         }
-        if (!launched)
-        {
-            DeleteFileW(RestartSessionPath().c_str());
-        }
         if (!failure.empty())
         {
             ui::ShowError(hwnd_, failure);
         }
-    }
-    if (launched)
-    {
-        restart_on_close_ = true;
-        DestroyWindow(hwnd_);
-    }
-    closing_ = false;
-    if (!launched && updates_.SetupPending())
-    {
-        SendMessageW(hwnd_, WM_CLOSE, 0, 0);
-    }
-    close_settings_attempted_ = false;
-}
-
-bool MainWindow::Impl::PrepareSessionHandover()
-{
-    if (!SaveSessionForRestart())
-    {
-        return false;
-    }
-    SaveSettings();
-    close_settings_attempted_ = true;
-    if (updates_.SetupPending())
-    {
-        StartPendingSetup();
-        return false;
-    }
-    return true;
-}
-
-bool MainWindow::Impl::SaveSessionForRestart(bool save_tabs)
-{
-    const std::wstring path = RestartSessionPath();
-    if (!path.empty() && SaveTabState(path, save_tabs ? workspace::kSaveTabsAll : 0))
-    {
-        return true;
-    }
-    DeleteFileW(path.c_str());
-    ui::ShowError(hwnd_, util::Tr(L"The current session couldn't be saved for the restart."));
-    return false;
-}
-
-bool MainWindow::Impl::LaunchRestart(bool restore_session)
-{
-    if (!restore_session && (!pending_remote_services_.empty() || std::ranges::any_of(tabs_, [](const TabEntry& tab) {
-            return tab.session && tab.session->remote_service_start_type;
-        })))
-    {
-        if (!SaveSessionForRestart(false))
-        {
-            return false;
-        }
-        restore_session = true;
-    }
-    if (updates_.SetupPending())
-    {
-        return false;
+        return launched;
     }
     const DWORD error = win32ui::LaunchProcess(hwnd_, win32ui::ModulePath().c_str(), win32::RestartArguments(nullptr, restore_session).c_str());
-    if (error == ERROR_SUCCESS)
+    if (error != ERROR_SUCCESS)
+    {
+        ui::ShowError(hwnd_, util::TrError(L"RegKit couldn't be restarted.", error));
+    }
+    return error == ERROR_SUCCESS;
+}
+
+bool MainWindow::Impl::PrepareSessionHandover(const RestartTarget* target)
+{
+    const bool reset = std::exchange(reset_settings_on_close_, false);
+    const bool save_tabs = cache_clear_on_close_ != CacheKind::kAll && cache_clear_on_close_ != CacheKind::kTabs;
+    const bool restore_session = save_tabs || updates_.SetupPending() || !pending_remote_services_.empty() ||
+                                 std::ranges::any_of(tabs_, [](const TabEntry& tab) {
+                                     return tab.session && tab.session->remote_service_start_type;
+                                 });
+    const std::wstring manifest = restore_session ? RestartSessionPath() : std::wstring();
+    if (restore_session)
+    {
+        // tabs carry their own tree state
+        drop_tree_state_ = cache_clear_on_close_ == CacheKind::kTreeState;
+        const bool saved = !manifest.empty() && SaveTabState(manifest, save_tabs ? workspace::kSaveTabsAll : 0);
+        drop_tree_state_ = false;
+        if (!saved)
+        {
+            ui::ShowError(hwnd_, util::Tr(L"The current session couldn't be saved for the restart."));
+            return false;
+        }
+    }
+
+    bool ready = true;
+    if (reset)
+    {
+        const std::wstring path = SettingsPath();
+        const auto defaults = workspace::DefaultOptions(CurrentSettings());
+        if (path.empty())
+        {
+            ui::ShowError(hwnd_, util::Tr(L"Failed to find the settings file."));
+        }
+        else if (const DWORD error = workspace::SaveSettings(path, defaults); error != ERROR_SUCCESS)
+        {
+            ui::ShowError(hwnd_, util::TrError(L"The settings file couldn't be reset.", error));
+        }
+        else
+        {
+            saved_settings_ = defaults;
+            reset_settings_on_close_ = true;
+        }
+        ready = reset_settings_on_close_;
+        if (!ready && updates_.SetupPending())
+        {
+            SaveSettings();
+        }
+    }
+    else if (cache_clear_on_close_ && !ClearCache(*cache_clear_on_close_))
+    {
+        ui::ShowError(hwnd_, util::Tr(L"One or more cache files couldn't be removed."));
+        ready = false;
+    }
+
+    if (ready && !updates_.SetupPending() && LaunchRestart(target, restore_session))
     {
         return true;
     }
-    if (restore_session)
-    {
-        DeleteFileW(RestartSessionPath().c_str());
-    }
-    ui::ShowError(hwnd_, util::TrError(L"RegKit couldn't be restarted.", error));
-    return false;
-}
-
-bool MainWindow::Impl::RestartAfterCacheClear(CacheKind kind)
-{
-    const bool restore_session = kind != CacheKind::kAll && kind != CacheKind::kTabs;
-    // tabs carry their own tree state
-    drop_tree_state_ = kind == CacheKind::kTreeState;
-    const bool saved = !restore_session || SaveSessionForRestart();
-    drop_tree_state_ = false;
-    if (!saved)
-    {
-        return false;
-    }
-    SaveSettings();
-    close_settings_attempted_ = true;
     if (updates_.SetupPending())
     {
-        return false;
-    }
-    const bool cleared = ClearCache(kind);
-    if (!cleared || !LaunchRestart(restore_session))
-    {
-        if ((kind == CacheKind::kAll || kind == CacheKind::kTreeState) && settings_.save_tree_state)
+        if (updates_.StartSetup())
         {
-            StartTreeStateWorker();
+            EnableWindow(hwnd_, FALSE);
         }
-        if (!cleared)
-        {
-            if (restore_session)
-            {
-                DeleteFileW(RestartSessionPath().c_str());
-            }
-            ui::ShowError(hwnd_, util::Tr(L"One or more cache files couldn't be removed."));
-        }
-        return false;
     }
-    restart_on_close_ = true;
-    return true;
-}
-
-bool MainWindow::Impl::RestartAfterSettingsReset()
-{
-    if (!SaveSessionForRestart())
+    else if (restore_session)
     {
-        return false;
+        DeleteFileW(manifest.c_str());
     }
-    const std::wstring path = SettingsPath();
-    if (path.empty())
-    {
-        DeleteFileW(RestartSessionPath().c_str());
-        ui::ShowError(hwnd_, util::Tr(L"Failed to find the settings file."));
-        return false;
-    }
-    const auto reset = workspace::DefaultOptions(CurrentSettings());
-    close_settings_attempted_ = true;
-    if (const DWORD error = workspace::SaveSettings(path, reset); error != ERROR_SUCCESS)
-    {
-        DeleteFileW(RestartSessionPath().c_str());
-        ui::ShowError(hwnd_, util::TrError(L"The settings file couldn't be reset.", error));
-        return false;
-    }
-    if (!LaunchRestart(true))
-    {
-        saved_settings_ = reset;
-        SaveSettings();
-        return false;
-    }
-    return true;
+    return false;
 }
 
 void MainWindow::Impl::ReplaceRegEdit(bool enable)

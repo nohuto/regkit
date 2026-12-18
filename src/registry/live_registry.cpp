@@ -187,12 +187,12 @@ bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_li
     return read;
 }
 
-bool CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options, bool* created_volatile)
+LONG CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options, bool* created_volatile)
 {
     LiveKey parent(node, KEY_WRITE);
     if (!parent)
     {
-        return false;
+        return parent.error();
     }
     win32ui::UniqueHKey created;
     DWORD disposition = 0;
@@ -207,41 +207,38 @@ bool CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCrea
     {
         *created_volatile = flags == REG_OPTION_VOLATILE;
     }
-    return result == ERROR_SUCCESS && disposition == REG_CREATED_NEW_KEY;
+    return result == ERROR_SUCCESS && disposition != REG_CREATED_NEW_KEY ? ERROR_ALREADY_EXISTS : result;
 }
 
-bool CreateRegistryLink(const RegistryNode& node, const std::wstring& name, const std::wstring& nt_target, DWORD* error, const KeyCreateOptions& options)
+LONG CreateRegistryLink(const RegistryNode& node, const std::wstring& name, const std::wstring& nt_target, const KeyCreateOptions& options)
 {
-    LONG result = ERROR_ACCESS_DENIED;
     LiveKey parent(node, KEY_WRITE);
+    if (!parent)
+    {
+        return parent.error();
+    }
     win32ui::UniqueHKey created;
     DWORD disposition = 0;
-    if (parent)
+    const DWORD flags = (options.is_volatile ? REG_OPTION_VOLATILE : REG_OPTION_NON_VOLATILE) | REG_OPTION_CREATE_LINK;
+    LONG result = util::CreateRegistryKey(parent.get(), name, KEY_SET_VALUE | KEY_CREATE_LINK | DELETE | ViewOf(node), flags, &created, &disposition, options.class_name);
+    if (result == ERROR_CHILD_MUST_BE_VOLATILE && !options.exact)
     {
-        const DWORD flags = (options.is_volatile ? REG_OPTION_VOLATILE : REG_OPTION_NON_VOLATILE) | REG_OPTION_CREATE_LINK;
-        result = util::CreateRegistryKey(parent.get(), name, KEY_SET_VALUE | KEY_CREATE_LINK | DELETE | ViewOf(node), flags, &created, &disposition, options.class_name);
-        if (result == ERROR_CHILD_MUST_BE_VOLATILE && !options.exact)
-        {
-            result = util::CreateRegistryKey(parent.get(), name, KEY_SET_VALUE | KEY_CREATE_LINK | DELETE | ViewOf(node), flags | REG_OPTION_VOLATILE, &created, &disposition, options.class_name);
-        }
-        if (result == ERROR_SUCCESS && disposition != REG_CREATED_NEW_KEY)
-        {
-            result = ERROR_ALREADY_EXISTS;
-        }
+        result = util::CreateRegistryKey(parent.get(), name, KEY_SET_VALUE | KEY_CREATE_LINK | DELETE | ViewOf(node), flags | REG_OPTION_VOLATILE, &created, &disposition, options.class_name);
     }
-    if (result == ERROR_SUCCESS)
+    if (result != ERROR_SUCCESS)
     {
-        result = RegSetValueExW(created.get(), L"SymbolicLinkValue", 0, REG_LINK, reinterpret_cast<const BYTE*>(nt_target.c_str()), static_cast<DWORD>(nt_target.size() * sizeof(wchar_t)));
-        if (result != ERROR_SUCCESS)
-        {
-            util::DeleteNativeRegistryKey(created.get());
-        }
+        return result;
     }
-    if (error)
+    if (disposition != REG_CREATED_NEW_KEY)
     {
-        *error = static_cast<DWORD>(result);
+        return ERROR_ALREADY_EXISTS;
     }
-    return result == ERROR_SUCCESS;
+    result = RegSetValueExW(created.get(), L"SymbolicLinkValue", 0, REG_LINK, reinterpret_cast<const BYTE*>(nt_target.c_str()), static_cast<DWORD>(nt_target.size() * sizeof(wchar_t)));
+    if (result != ERROR_SUCCESS)
+    {
+        util::DeleteNativeRegistryKey(created.get());
+    }
+    return result;
 }
 
 // opening the source directly avoids needing query access on its parent
@@ -287,77 +284,94 @@ bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, cons
     return !timed || util::SetKeyLastWriteTime(key.get(), *last_write) == ERROR_SUCCESS;
 }
 
-bool DeleteKey(const RegistryNode& node, bool* removed_any)
+LONG DeleteKey(const RegistryNode& node, bool* removed_any)
 {
     RegistryNode parent_node;
     std::wstring leaf;
     if (!SplitNode(node, &parent_node, &leaf))
     {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
     win32ui::UniqueHKey target;
     {
         const LiveKey parent(parent_node, KEY_ENUMERATE_SUB_KEYS);
-        const REGSAM access = DELETE | KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE | ViewOf(node);
-        if (!parent || util::OpenRegistryPath(parent.get(), leaf, access, true, &target) != ERROR_SUCCESS)
+        if (!parent)
         {
-            return false;
+            return parent.error();
+        }
+        const REGSAM access = DELETE | KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE | ViewOf(node);
+        const LONG status = util::OpenRegistryPath(parent.get(), leaf, access, true, &target);
+        if (status != ERROR_SUCCESS)
+        {
+            return status;
         }
     }
-    return util::DeleteRegistryTree(target.get(), ViewOf(node), removed_any) == ERROR_SUCCESS;
+    return util::DeleteRegistryTree(target.get(), ViewOf(node), removed_any);
 }
 
-bool RenameKey(const RegistryNode& node, const std::wstring& new_name)
+LONG RenameKey(const RegistryNode& node, const std::wstring& new_name)
 {
     RegistryNode parent_node;
     std::wstring old_name;
     if (!SplitNode(node, &parent_node, &old_name))
     {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
     LiveKey parent(parent_node, KEY_WRITE);
-    return parent && util::RenameRegistryKey(parent.get(), old_name, new_name, ViewOf(node)) == ERROR_SUCCESS;
+    return parent ? util::RenameRegistryKey(parent.get(), old_name, new_name, ViewOf(node)) : parent.error();
 }
 
-bool DeleteValue(const RegistryNode& node, const std::wstring& value_name)
+LONG DeleteValue(const RegistryNode& node, const std::wstring& value_name)
 {
     LiveKey key(node, KEY_SET_VALUE);
-    return key && key.DeleteValue(value_name) == ERROR_SUCCESS;
+    return key ? key.DeleteValue(value_name) : key.error();
 }
 
 namespace
 {
 
-bool WriteValue(const LiveKey& key, const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data)
+LONG WriteValue(const LiveKey& key, const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data)
 {
     const BYTE* bytes = data.empty() ? nullptr : data.data();
     const DWORD size = static_cast<DWORD>(data.size());
     // a trailing null outside the buffer can extend an unterminated string through win32
     if (KernelHandle(node) && (type == REG_SZ || type == REG_EXPAND_SZ || type == REG_MULTI_SZ))
     {
-        return util::SetValueCounted(key.get(), value_name, type, bytes, size) == ERROR_SUCCESS;
+        return util::SetValueCounted(key.get(), value_name, type, bytes, size);
     }
-    return key.SetValue(value_name, type, bytes, size) == ERROR_SUCCESS;
+    return key.SetValue(value_name, type, bytes, size);
 }
 
 }
 
-bool SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data)
+LONG SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data)
 {
     const LiveKey key(node, KEY_SET_VALUE);
-    return key && WriteValue(key, node, value_name, type, data);
+    return key ? WriteValue(key, node, value_name, type, data) : key.error();
 }
 
-bool SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values)
+LONG SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values)
 {
     const LiveKey key(node, KEY_SET_VALUE);
-    return key && std::all_of(values.begin(), values.end(), [&](const RegistryValue& value) { return WriteValue(key, node, value.name, value.type, value.data); });
+    if (!key)
+    {
+        return key.error();
+    }
+    for (const RegistryValue& value : values)
+    {
+        const LONG status = WriteValue(key, node, value.name, value.type, value.data);
+        if (status != ERROR_SUCCESS)
+        {
+            return status;
+        }
+    }
+    return ERROR_SUCCESS;
 }
 
-bool RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)
+LONG RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)
 {
     LiveKey key(node, KEY_QUERY_VALUE | KEY_SET_VALUE);
-    return key && registry_backend::RenameValue(key, old_name, new_name, both_names_left);
+    return key ? registry_backend::RenameValue(key, old_name, new_name, both_names_left) : key.error();
 }
 
 }

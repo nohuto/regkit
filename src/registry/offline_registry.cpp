@@ -192,7 +192,12 @@ class OfflineKey
     {
         ORHKEY root = reinterpret_cast<ORHKEY>(node.root);
         // offreg truncates embedded NUL names and would address a different key
-        if (!api_ || !root || HasNull(node.subkey))
+        if (!api_ || !root)
+        {
+            error_ = api_ ? ERROR_INVALID_HANDLE : OffregInstance().load_error();
+            return;
+        }
+        if (HasNull(node.subkey))
         {
             return;
         }
@@ -212,7 +217,12 @@ class OfflineKey
     OfflineKey(OffregApi* api, ORHKEY parent, const std::wstring& name)
         : api_(api)
     {
-        if (!HasNull(name) && api_->open_key(parent, name.c_str(), owner_.put()) == ERROR_SUCCESS)
+        if (HasNull(name))
+        {
+            return;
+        }
+        error_ = static_cast<LONG>(api_->open_key(parent, name.c_str(), owner_.put()));
+        if (error_ == ERROR_SUCCESS)
         {
             key_ = owner_.get();
         }
@@ -233,6 +243,34 @@ class OfflineKey
     OffregApi& api() const noexcept
     {
         return *api_;
+    }
+
+    LinkStatus LinkIdentity() const
+    {
+        if (api_->query_info_ex)
+        {
+            constexpr DWORD kKeyFlagsInformation = 5;
+            DWORD flags[3] = {};
+            DWORD size = sizeof(flags);
+            if (api_->query_info_ex(key_, kKeyFlagsInformation, flags, &size) != ERROR_SUCCESS)
+            {
+                return LinkStatus::kUnknown;
+            }
+            return (flags[1] & util::kKeyFlagLink) ? LinkStatus::kLink : LinkStatus::kNone;
+        }
+        // only the x86 provider needs the marker fallback
+        if constexpr (sizeof(void*) == 8)
+        {
+            return LinkStatus::kUnknown;
+        }
+        DWORD type = 0;
+        DWORD size = 0;
+        const LONG status = GetValue(L"SymbolicLinkValue", &type, nullptr, &size);
+        if (status == ERROR_SUCCESS || status == ERROR_MORE_DATA)
+        {
+            return type == REG_LINK ? LinkStatus::kLink : LinkStatus::kNone;
+        }
+        return status == ERROR_FILE_NOT_FOUND ? LinkStatus::kNone : LinkStatus::kUnknown;
     }
 
     LONG QueryInfo(DWORD* subkeys, DWORD* max_subkey_length, DWORD* values, DWORD* max_value_name_length, DWORD* max_value_data_length, FILETIME* last_write, wchar_t* class_name = nullptr, DWORD* class_length = nullptr, DWORD* max_class_length = nullptr) const
@@ -281,30 +319,42 @@ class OfflineKey
   private:
     OffregApi* api_ = nullptr;
     ORHKEY key_ = nullptr;
-    LONG error_ = ERROR_FILE_NOT_FOUND;
+    LONG error_ = ERROR_INVALID_PARAMETER;
     win32ui::UniqueNullable<ORHKEY, CloseOfflineKey> owner_;
 };
 
 std::shared_mutex g_roots_mutex;
 std::vector<HKEY> g_roots;
 
-bool DeleteSubtree(const OfflineKey& parent, const std::wstring& name)
+LONG DeleteSubtree(const OfflineKey& parent, const std::wstring& name)
 {
     {
         const OfflineKey child(&parent.api(), parent.get(), name);
         if (!child)
         {
-            return false;
+            return child.error();
         }
-        for (const std::wstring& child_name : registry_backend::SubKeyNames(child, false))
+        std::wstring child_name(registry_backend::kMaxKeyNameLength + 1, L'\0');
+        for (;;)
         {
-            if (!DeleteSubtree(child, child_name))
+            DWORD length = static_cast<DWORD>(child_name.size());
+            const LONG status = child.EnumKey(0, child_name.data(), &length);
+            if (status == ERROR_NO_MORE_ITEMS)
             {
-                return false;
+                break;
+            }
+            if (status != ERROR_SUCCESS)
+            {
+                return status;
+            }
+            const LONG removed = DeleteSubtree(child, child_name.substr(0, length));
+            if (removed != ERROR_SUCCESS)
+            {
+                return removed;
             }
         }
     }
-    return parent.api().delete_key(parent.get(), name.c_str()) == ERROR_SUCCESS;
+    return static_cast<LONG>(parent.api().delete_key(parent.get(), name.c_str()));
 }
 
 template <typename Action>
@@ -407,38 +457,15 @@ bool QueryKeyInfo(const RegistryNode& node, KeyInfo* info)
     return key && registry_backend::QueryKeyInfo(key, info);
 }
 
-bool IsLink(const RegistryNode& node, std::wstring* target)
+LinkStatus QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target)
 {
     const OfflineKey key(node);
-    if (!key)
-    {
-        return false;
-    }
-    constexpr DWORD kKeyFlagsInformation = 5;
-    DWORD flags[3] = {};
-    DWORD size = sizeof(flags);
-    if (key.api().query_info_ex && key.api().query_info_ex(key.get(), kKeyFlagsInformation, flags, &size) == ERROR_SUCCESS)
-    {
-        if (!(flags[1] & util::kKeyFlagLink))
-        {
-            return false;
-        }
-    }
-    else
-    {
-        // the x86 provider lacks the key flags query
-        DWORD type = 0;
-        const LONG status = key.GetValue(L"SymbolicLinkValue", &type, nullptr, &size);
-        if ((status != ERROR_SUCCESS && status != ERROR_MORE_DATA) || type != REG_LINK)
-        {
-            return false;
-        }
-    }
-    if (target)
+    const LinkStatus status = key ? key.LinkIdentity() : LinkStatus::kUnknown;
+    if (target && status == LinkStatus::kLink)
     {
         ReadLinkTarget(key, target);
     }
-    return true;
+    return status;
 }
 
 std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
@@ -458,6 +485,10 @@ bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool includ
         }
         return false;
     }
+    if (out_info)
+    {
+        out_info->link_status = key.LinkIdentity();
+    }
     return EnumerateKey(key, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
 }
 
@@ -473,18 +504,21 @@ bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details)
     return key && registry_backend::QueryKeyDetails(key, details) == ERROR_SUCCESS;
 }
 
-bool CreateKey(const RegistryNode& node, const std::wstring& name, const std::wstring& class_name)
+LONG CreateKey(const RegistryNode& node, const std::wstring& name, const std::wstring& class_name)
 {
     const OfflineKey parent(node);
-    if (!parent || HasNull(name))
+    if (!parent)
     {
-        return false;
+        return parent.error();
+    }
+    if (HasNull(name))
+    {
+        return ERROR_INVALID_PARAMETER;
     }
     win32ui::UniqueNullable<ORHKEY, CloseOfflineKey> created;
     DWORD disposition = 0;
-    return parent.api().create_key(parent.get(), name.c_str(), class_name.empty() ? nullptr : const_cast<PWSTR>(class_name.c_str()), 0, nullptr, created.put(), &disposition) ==
-               ERROR_SUCCESS &&
-           disposition == REG_CREATED_NEW_KEY;
+    const LONG status = parent.api().create_key(parent.get(), name.c_str(), class_name.empty() ? nullptr : const_cast<PWSTR>(class_name.c_str()), 0, nullptr, created.put(), &disposition);
+    return status == ERROR_SUCCESS && disposition != REG_CREATED_NEW_KEY ? ERROR_ALREADY_EXISTS : status;
 }
 
 bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error)
@@ -500,40 +534,44 @@ bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, cons
     return key && (descriptor.empty() || WriteSecurity(key, parts, descriptor));
 }
 
-bool DeleteKey(const RegistryNode& node)
+LONG DeleteKey(const RegistryNode& node)
 {
     RegistryNode parent_node;
     std::wstring name;
     if (!SplitNode(node, &parent_node, &name))
     {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
     const OfflineKey parent(parent_node);
-    return parent && DeleteSubtree(parent, name);
+    return parent ? DeleteSubtree(parent, name) : parent.error();
 }
 
-bool RenameKey(const RegistryNode& node, const std::wstring& new_name)
+LONG RenameKey(const RegistryNode& node, const std::wstring& new_name)
 {
     const OfflineKey key(node);
-    return key && !HasNull(new_name) && key.api().rename_key(key.get(), new_name.c_str()) == ERROR_SUCCESS;
+    if (!key)
+    {
+        return key.error();
+    }
+    return HasNull(new_name) ? ERROR_INVALID_PARAMETER : static_cast<LONG>(key.api().rename_key(key.get(), new_name.c_str()));
 }
 
-bool DeleteValue(const RegistryNode& node, const std::wstring& value_name)
+LONG DeleteValue(const RegistryNode& node, const std::wstring& value_name)
 {
     const OfflineKey key(node);
-    return key && key.DeleteValue(value_name) == ERROR_SUCCESS;
+    return key ? key.DeleteValue(value_name) : key.error();
 }
 
-bool SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data)
+LONG SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data)
 {
     const OfflineKey key(node);
-    return key && key.SetValue(value_name, type, data.empty() ? nullptr : data.data(), static_cast<DWORD>(data.size())) == ERROR_SUCCESS;
+    return key ? key.SetValue(value_name, type, data.empty() ? nullptr : data.data(), static_cast<DWORD>(data.size())) : key.error();
 }
 
-bool RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)
+LONG RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)
 {
     const OfflineKey key(node);
-    return key && registry_backend::RenameValue(key, old_name, new_name, both_names_left);
+    return key ? registry_backend::RenameValue(key, old_name, new_name, both_names_left) : key.error();
 }
 
 }

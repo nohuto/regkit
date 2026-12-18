@@ -6,6 +6,7 @@
 #include "frame/tools/launch_bridge.h"
 #include "frame/window_detail.h"
 #include "registry/value_format.h"
+#include "win32/file_text.h"
 #include "win32/translation.h"
 #include "workspace/state_file.h"
 
@@ -15,6 +16,7 @@
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_launch.h>
 #include <win32ui/system/process_token.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/window_placement.h>
 
 namespace regkit
@@ -34,10 +36,33 @@ bool ReserveTabFiles(const std::wstring& folder, const std::wstring& excluded, s
 {
     bool readable = true;
     const DWORD listed = util::ForEachFile(util::JoinPath(folder, L"*.ini").c_str(), [&](const WIN32_FIND_DATAW& data) {
-        const auto name = win32ui::ToLower(data.cFileName);
-        if (name != L"tabs.ini" && !name.starts_with(L"session_"))
+        if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
         {
             return true;
+        }
+        const auto name = win32ui::ToLower(data.cFileName);
+        uint64_t pid = 0;
+        uint64_t created = 0;
+        if (name != L"tabs.ini")
+        {
+            constexpr std::wstring_view prefix = L"session_";
+            constexpr std::wstring_view suffix = L".ini";
+            if (!name.starts_with(prefix) || !name.ends_with(suffix))
+            {
+                return true;
+            }
+            const auto identity = std::wstring_view(name).substr(prefix.size(), name.size() - prefix.size() - suffix.size());
+            const auto split = identity.find(L'_');
+            if (split == std::wstring_view::npos)
+            {
+                return true;
+            }
+            pid = win32ui::ParseUnsigned(identity.substr(0, split)).value_or(0);
+            created = win32ui::ParseUnsigned(identity.substr(split + 1)).value_or(0);
+            if (!pid || pid > MAXDWORD || name != L"session_" + std::to_wstring(pid) + L"_" + std::to_wstring(created) + L".ini")
+            {
+                return true;
+            }
         }
         const auto manifest = util::JoinPath(folder, data.cFileName);
         if (win32ui::EqualsInsensitive(manifest, excluded))
@@ -45,12 +70,36 @@ bool ReserveTabFiles(const std::wstring& folder, const std::wstring& excluded, s
             return true;
         }
         reserved->insert(name);
-        workspace::TabState state;
-        std::wstring error;
-        if (!workspace::LoadTabs(manifest, &state, &error) && !error.empty())
+        std::wstring content;
+        if (!util::ReadStateFile(manifest, &content, nullptr))
         {
             readable = false;
-            return false;
+            return true;
+        }
+        std::wstring error;
+        const auto state = workspace::ParseTabs(content, &error);
+        if (!error.empty() || (pid && content.empty()))
+        {
+            // a valid handoff can outlive its source
+            const auto process = static_cast<DWORD>(pid);
+            bool abandoned = false;
+            if (pid && created)
+            {
+                if (process == GetCurrentProcessId())
+                {
+                    const auto started = win32ui::ProcessCreationTime(process);
+                    abandoned = started && started != created;
+                }
+                else
+                {
+                    abandoned = win32ui::WaitForProcessExit(process, created, 0) == ERROR_SUCCESS;
+                }
+            }
+            if (!abandoned || !DeleteFileW(manifest.c_str()))
+            {
+                readable = false;
+            }
+            return true;
         }
         for (const auto& tab : state.tabs)
         {
@@ -72,17 +121,21 @@ bool DeleteCacheFile(const std::wstring& path)
     return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
 }
 
-bool DeleteCacheFiles(const std::wstring& folder, const wchar_t* pattern_name, const std::unordered_set<std::wstring>& reserved = {})
+bool DeleteCacheFiles(const std::wstring& folder, const wchar_t* pattern_name, const std::unordered_set<std::wstring>& reserved = {}, bool sweep_results = true)
 {
     bool deleted = true;
     const DWORD error = util::ForEachFile(util::JoinPath(folder, pattern_name).c_str(), [&](const WIN32_FIND_DATAW& data) {
         const auto name = win32ui::ToLower(data.cFileName);
+        const bool result = name.ends_with(L".tsv") && (name.starts_with(L"search_") || name.starts_with(L"compare_") || name.starts_with(L"session_"));
+        if (!sweep_results && (result || (name.starts_with(L"session_") && name.ends_with(L".ini"))))
+        {
+            return true;
+        }
         if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !reserved.contains(name))
         {
             const auto path = util::JoinPath(folder, data.cFileName);
-            // lazy readers keep result files open without delete sharing
-            if (!DeleteCacheFile(path) && (GetLastError() != ERROR_SHARING_VIOLATION || !name.ends_with(L".tsv") ||
-                                           !(name.starts_with(L"search_") || name.starts_with(L"compare_") || name.starts_with(L"session_"))))
+            // a lazy reader or another process may deny delete sharing
+            if (!DeleteCacheFile(path) && (!result || GetLastError() != ERROR_SHARING_VIOLATION))
             {
                 deleted = false;
             }
@@ -316,7 +369,7 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     const auto data_text = [](const RegistryValue& value) {
         return value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size()));
     };
-    bool ok = false;
+    LONG status = ERROR_FILE_NOT_FOUND;
     HistoryEntry revert_entry;
     RegistryValue current;
     const bool set = prepared.revert_kind == HistoryEntry::RevertKind::kSetValue;
@@ -324,25 +377,24 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     if ((set || prepared.revert_kind == HistoryEntry::RevertKind::kDeleteValue) && ResolvePathToNode(prepared.key_path, &node))
     {
         const auto& name = set ? prepared.revert_value.name : prepared.value_name;
-        // a value that can be set but not read logs empty old data like a missing one
         if (RegistryStore::QueryValue(node, name, &current))
         {
             revert_entry.old_data = data_text(current);
         }
         if (set)
         {
-            ok = RegistryStore::SetValue(node, name, prepared.revert_value.type, prepared.revert_value.data);
+            status = RegistryStore::SetValue(node, name, prepared.revert_value.type, prepared.revert_value.data);
             revert_entry.new_data = data_text(prepared.revert_value);
         }
         else
         {
-            ok = RegistryStore::DeleteValue(node, name);
+            status = RegistryStore::DeleteValue(node, name);
         }
     }
 
-    if (!ok)
+    if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::Tr(L"Failed to revert history entry."));
+        ui::ShowError(hwnd_, util::TrError(L"Failed to revert history entry.", status));
         return false;
     }
 
@@ -432,20 +484,18 @@ bool MainWindow::Impl::EnsureSearchTabResultsLoaded(int search_index)
     }
     if (tab.is_compare)
     {
+        std::wstring error;
+        const std::wstring path = SearchTabCachePath(tab.cache_file);
+        const workspace::StateLock lock(util::GetCacheFolder());
+        if (!lock.owned())
         {
-            std::wstring error;
-            const std::wstring path = SearchTabCachePath(tab.cache_file);
-            const workspace::StateLock lock(util::GetCacheFolder());
-            if (!lock.owned())
-            {
-                ReportFileError(path, win32ui::FormatWin32Error(ERROR_LOCK_VIOLATION));
-                return true;
-            }
-            if (!search::compare::LoadRows(path, &tab.compare_rows, &error) && (!error.empty() || win32ui::IsMissing(path.c_str())))
-            {
-                ReportFileError(path, error.empty() ? win32ui::FormatWin32Error(ERROR_FILE_NOT_FOUND) : error);
-                return true;
-            }
+            ReportFileError(path, win32ui::FormatWin32Error(ERROR_LOCK_VIOLATION));
+            return true;
+        }
+        if (!search::compare::LoadRows(path, &tab.compare_rows, &error) && (!error.empty() || win32ui::IsMissing(path.c_str())))
+        {
+            ReportFileError(path, error.empty() ? win32ui::FormatWin32Error(ERROR_FILE_NOT_FOUND) : error);
+            return true;
         }
         tab.cache_reader.reset();
         tab.cache_file.clear();
@@ -494,7 +544,7 @@ void MainWindow::Impl::ApplySearchTabLoad(std::unique_ptr<SearchTabLoadPayload> 
     {
         return;
     }
-    // loads run in submit order, an older load still pending was superseded before its post went through
+    // a superseded load may never post its completion
     const int current = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
     for (size_t i = 0; i < search_tabs_.size(); ++i)
     {
@@ -556,11 +606,11 @@ bool MainWindow::Impl::ClearTabsCache()
         return false;
     }
     std::unordered_set<std::wstring> reserved;
+    bool cleared = DeleteCacheFile(TabsCachePath());
     if (!ReserveTabFiles(folder, TabsCachePath(), &reserved))
     {
-        return false;
+        return cleared;
     }
-    bool cleared = DeleteCacheFile(TabsCachePath());
     for (const wchar_t* pattern_name : {L"search_*.tsv", L"compare_*.tsv", L"session_*.tsv"})
     {
         cleared = DeleteCacheFiles(folder, pattern_name, reserved) && cleared;
@@ -620,7 +670,8 @@ bool MainWindow::Impl::ClearCache(CacheKind kind)
     if (all)
     {
         std::unordered_set<std::wstring> reserved;
-        cleared = ReserveTabFiles(folder, TabsCachePath(), &reserved) && DeleteCacheFiles(folder, L"*", reserved) && cleared;
+        const bool sweep = ReserveTabFiles(folder, TabsCachePath(), &reserved);
+        cleared = DeleteCacheFiles(folder, L"*", reserved, sweep) && cleared;
     }
     return cleared;
 }
@@ -647,10 +698,8 @@ void MainWindow::Impl::LoadTabs()
     TabCtrl_DeleteAllItems(tab_);
 
     int active_index = 0;
-    const auto args = win32ui::CommandLineArgs();
-    const auto parent = win32::RestartParentOf(args);
-    const bool restore_session = parent.pid && win32::HasCommandLineArg(args, win32::kRestartSessionArg);
-    const std::wstring session_path = restore_session ? RestartSessionPath(parent) : std::wstring();
+    const auto& restart = win32::GetRestartOptions();
+    const std::wstring session_path = restart.restore_session ? RestartSessionPath(restart.parent) : std::wstring();
     workspace::TabState state;
     bool keep_tree_state = settings_.save_tree_state;
     std::wstring error;
@@ -658,7 +707,7 @@ void MainWindow::Impl::LoadTabs()
     {
         ReportFileError(TabsCachePath(), win32ui::FormatWin32Error(ERROR_LOCK_VIOLATION));
     }
-    else if (restore_session && workspace::LoadTabs(session_path, &state, &error))
+    else if (restart.restore_session && workspace::LoadTabs(session_path, &state, &error))
     {
         pending_remote_services_ = std::move(state.remote_services);
         keep_tree_state = true;
@@ -888,6 +937,18 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
             }
         }
     }
+    struct StagedResults
+    {
+        std::vector<std::wstring> files;
+        ~StagedResults()
+        {
+            for (const auto& file : files)
+            {
+                DeleteFileW(file.c_str());
+            }
+        }
+    } staged;
+    staged.files.reserve(search_tabs_.size());
     int active_index = TabCtrl_GetCurSel(tab_);
     int tab_count = TabCtrl_GetItemCount(tab_);
     for (int i = 0; i < tab_count; ++i)
@@ -935,7 +996,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
                 file = session ? L"session_" : L"";
                 file += search_tab.is_compare ? L"compare_" : L"search_";
                 file += win32ui::RandomFileSuffix(L".tsv");
-                const std::wstring destination = SearchTabCachePath(file);
+                std::wstring destination = SearchTabCachePath(file);
                 if (GetFileAttributesW(destination.c_str()) != INVALID_FILE_ATTRIBUTES || GetLastError() != ERROR_FILE_NOT_FOUND)
                 {
                     return false;
@@ -954,6 +1015,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
                 {
                     return false;
                 }
+                staged.files.push_back(std::move(destination));
             }
             reserved_files.insert(ToLower(file));
             if (saved.label.empty())
@@ -1024,6 +1086,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
     {
         return false;
     }
+    staged.files.clear();
 
     if (ReserveTabFiles(folder, path, &reserved_files))
     {
@@ -1045,14 +1108,37 @@ std::wstring MainWindow::Impl::CommentKeyPath(const RegistryNode& node)
     return registry_path::JoinSubkey(node.root_name.empty() ? registry_path::RootName(node.root) : node.root_name, node.subkey);
 }
 
-std::wstring MainWindow::Impl::CommentSource(const search::Source& source)
+std::wstring MainWindow::Impl::CommentSource(const search::Source& source, HKEY root) const
 {
     switch (source.kind)
     {
     case search::Source::Kind::kRemote:
         return L"remote:" + StripMachinePrefix(source.name);
     case search::Source::Kind::kOffline:
-        return L"offline:" + source.name;
+        {
+            const RegistrySession* session = session_.get();
+            if (root)
+            {
+                for (const auto& tab : tabs_)
+                {
+                    if (tab.session && std::ranges::find(tab.session->roots, root, &RegistryRootEntry::root) != tab.session->roots.end())
+                    {
+                        session = tab.session.get();
+                        break;
+                    }
+                }
+            }
+            // find snapshots one string per source, keep mount and file pairs together
+            std::wstring mounts;
+            for (size_t i = 0; i < session->offline_root_paths.size(); ++i)
+            {
+                mounts.push_back(L'\0');
+                mounts.append(session->roots[i].path_name);
+                mounts.push_back(L'\0');
+                mounts.append(session->offline_root_paths[i]);
+            }
+            return mounts.empty() ? L"offline:" + source.name : mounts;
+        }
     case search::Source::Kind::kRegFile:
         return L"regfile:" + source.name;
     default:
@@ -1071,12 +1157,13 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous)
     }
     changes::ValueComments merged;
     merged.Merge(rules);
-    merged.ApplyChanges(previous, value_comments_);
+    merged.ApplyChanges(unsaved_comment_base_ ? *unsaved_comment_base_ : previous, value_comments_);
     if (!merged.Save(path))
     {
         return false;
     }
     value_comments_ = std::move(merged);
+    unsaved_comment_base_.reset();
     comments_loaded_ = true;
     return true;
 }
@@ -1098,10 +1185,14 @@ bool MainWindow::Impl::ImportCommentsFromFile(const std::wstring& path, size_t* 
         return false;
     }
     *imported = rules.size();
-    const auto previous = value_comments_;
+    auto previous = value_comments_;
     value_comments_.Merge(rules);
     if (!SaveComments(previous))
     {
+        if (!unsaved_comment_base_)
+        {
+            unsaved_comment_base_ = std::move(previous);
+        }
         ui::ShowError(hwnd_, util::Tr(L"Comments were imported but couldn't be saved."));
     }
     RefreshValueListComments();
@@ -1194,7 +1285,9 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
     editors::CommentRequest request;
     request.key = first.key;
     request.text = same_text ? shown.rule.text : std::wstring();
-    request.scope.key_path = registry_path::DisplayName(first.path);
+    request.scope.key_path = registry_path::DisplayName(first.mounted_path.empty() ? first.path : first.mounted_path);
+    const auto selected_path = request.scope.key_path;
+    const auto source = CommentSource(CurrentTabSource());
     if (broad)
     {
         request.scope.rule = true;
@@ -1202,7 +1295,7 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
         request.scope.same_size = shown.rule.data_size.has_value();
         request.scope.in_key = shown.rule.key_scope != changes::CommentKeyScope::kAny;
         request.scope.include_subkeys = shown.rule.key_scope == changes::CommentKeyScope::kRecursive;
-        if (request.scope.in_key)
+        if (shown.rule.key_scope == changes::CommentKeyScope::kRecursive)
         {
             request.scope.key_path = registry_path::DisplayName(shown.rule.key_path);
         }
@@ -1246,9 +1339,18 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
                 {
                     rule.source.clear();
                 }
-                else if (result.scope.key_path == registry_path::DisplayName(target.path))
+                else if (result.scope.key_path == selected_path)
                 {
                     rule.key_path = target.path;
+                }
+                else if (!target.mounted_path.empty())
+                {
+                    const changes::CommentTarget scoped(rule.key_path, {}, 0, 0, true, source);
+                    if (!scoped.mounted_path.empty())
+                    {
+                        rule.source = scoped.source;
+                        rule.key_path = scoped.path;
+                    }
                 }
             }
             rule.text = text;

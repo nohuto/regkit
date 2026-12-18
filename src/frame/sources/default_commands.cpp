@@ -12,7 +12,7 @@ namespace regkit
 {
 using namespace window_detail;
 
-bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::wstring& path, bool interactive)
+bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::wstring& path)
 {
     if (path.empty())
     {
@@ -33,10 +33,7 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
         }
         else
         {
-            if (interactive)
-            {
-                ui::ShowError(hwnd_, util::Tr(L"Default file not found."));
-            }
+            ui::ShowError(hwnd_, util::Tr(L"Default file not found."));
             return false;
         }
     }
@@ -66,38 +63,14 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
     session->source_lower = source_lower;
     session->data = std::make_shared<defaults::Data>();
     session->selection.select_all = true;
-    session->show_errors = interactive;
-    if (!interactive)
-    {
-        DefaultSelections selections;
-        std::wstring error;
-        const auto settings = ActiveDefaultsPath();
-        if (!ReadDefaultSelections(settings, nullptr, &selections, &error))
-        {
-            ReportFileError(settings, error);
-            return false;
-        }
-        if (const auto found = selections.find(source_lower); found != selections.end())
-        {
-            session->selection = std::move(found->second);
-            if (session->selection.key_paths.empty() && session->selection.values_by_key.empty())
-            {
-                session->selection.select_all = true;
-            }
-        }
-    }
-
-    const wchar_t* title = interactive ? util::Tr(L"Default entries") : nullptr;
+    const wchar_t* title = util::Tr(L"Default entries");
     if (!RegisterSource(hwnd_, use_label, title, std::move(session), default_parse_sessions_, active_defaults_, [this](DefaultParseSession* pending) { return StartDefaultParseThread(pending); }))
     {
         return false;
     }
-    if (interactive)
-    {
-        SaveActiveDefaults();
-        UpdateValueListForNode(browse_.current_node());
-        SaveSettings();
-    }
+    SaveActiveDefaults();
+    UpdateValueListForNode(browse_.current_node());
+    SaveSettings();
     return true;
 }
 
@@ -113,7 +86,7 @@ bool MainWindow::Impl::LoadDefaultFromPrompt()
     {
         label = L"Custom";
     }
-    if (!AddDefaultFromFile(label, path, true))
+    if (!AddDefaultFromFile(label, path))
     {
         return false;
     }

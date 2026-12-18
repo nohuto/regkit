@@ -95,6 +95,7 @@ void MainWindow::Impl::ApplyRegistryRoots(const std::vector<RegistryRootEntry>& 
 {
     browse_.roots() = roots;
     ResetHiveListCache();
+    pending_value_.reset();
     browse_.set_current_node(nullptr);
     browse_.values().Clear();
     current_key_count_ = 0;
@@ -216,6 +217,10 @@ void MainWindow::Impl::SelectDefaultTreeItem()
 
 void MainWindow::Impl::CaptureRegistryTabState(int index, bool tree_state)
 {
+    if (!tree_state)
+    {
+        pending_value_.reset();
+    }
     if (index < 0 || static_cast<size_t>(index) >= tabs_.size())
     {
         return;
@@ -700,7 +705,7 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     }
     if (!open_new_tab && current)
     {
-        OfferRemoteServiceRestore(*current);
+        OfferRemoteServiceRestore(*current, true, session.get());
     }
     const std::wstring prefix = machine + L"\\";
     session->roots.push_back({session->remote_hklm.get(), L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE"});
@@ -757,7 +762,7 @@ bool MainWindow::Impl::OfferRemoteServiceStart(const std::wstring& machine, Regi
     return true;
 }
 
-void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool hand_over)
+void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool hand_over, RegistrySession* replacement)
 {
     if (session.mode != RegistryMode::kRemote || !session.remote_service_start_type)
     {
@@ -765,7 +770,11 @@ void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool 
     }
     const DWORD start_type = *session.remote_service_start_type;
     session.remote_service_start_type.reset();
-    // pass restoration to a peer tab if it needs the service
+    if (replacement && util::EqualsInsensitive(replacement->remote_machine, session.remote_machine))
+    {
+        replacement->remote_service_start_type = start_type;
+        return;
+    }
     for (TabEntry& entry : tabs_)
     {
         if (hand_over && entry.session && entry.session.get() != &session && entry.session->mode == RegistryMode::kRemote &&
@@ -1018,9 +1027,10 @@ void MainWindow::Impl::PromptMissingPath(const std::wstring& path)
         SelectTreePath(nearest);
         return;
     }
-    if (!CreateRegistryPath(path))
+    const LONG status = CreateRegistryPath(path);
+    if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::Tr(L"Failed to create registry key."));
+        ui::ShowError(hwnd_, util::TrError(L"Failed to create registry key.", status));
         return;
     }
     RefreshTreeItem(FindTreeItem(nearest));
@@ -1167,17 +1177,17 @@ bool MainWindow::Impl::NavigateToResolvedExternalJump(const std::wstring& key_pa
     ApplyTreeSelectionEffects(browse_.current_node());
     EndJumpUiBatch();
 
-    pending_external_value_generation_ = 0;
-    pending_external_value_name_.clear();
-    pending_value_command_ = 0;
+    pending_value_.reset();
     if (!value_name.empty())
     {
-        pending_external_value_name_ = value_name;
         if (!browse_.SelectValue(value_name) && browse_.current_node() && !value_list_loading_)
         {
             UpdateValueListForNode(browse_.current_node());
         }
-        pending_external_value_generation_ = value_list_generation_.load();
+        if (value_list_loading_)
+        {
+            pending_value_ = PendingValue{value_name};
+        }
     }
     return true;
 }

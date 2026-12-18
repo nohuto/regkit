@@ -59,17 +59,6 @@ bool AcceptHandoffFile(HWND owner, const std::wstring& path)
     return ui::PromptKeyChoice(owner, util::Tr(L"Another RegKit instance asked this elevated window to open a .reg file.\n\nOpen it?"), path, util::Tr(L"Open .reg File"), util::Tr(L"Open"), L"", util::Tr(L"Cancel")) == IDYES;
 }
 
-template <typename Active>
-bool MergeAdded(std::vector<Active>* loaded, std::vector<Active>&& added)
-{
-    for (Active& entry : added)
-    {
-        std::erase_if(*loaded, [&](const Active& old) { return util::EqualsInsensitive(old.source_path, entry.source_path); });
-        loaded->push_back(std::move(entry));
-    }
-    return !added.empty();
-}
-
 }
 
 bool MainWindow::Impl::HasUnsavedChanges() const
@@ -83,6 +72,11 @@ bool MainWindow::Impl::HasUnsavedChanges() const
 
 LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
 {
+    // setup can exit without a watcher to notify the frame
+    if (handover_sealed_ && !closing_ && !updates_.SetupRunning())
+    {
+        ResumeAfterRestartFailure();
+    }
     static constexpr std::array handlers = {
         &Impl::HandleLifecycleMessage,
         &Impl::HandleBrowseMessage,
@@ -240,9 +234,23 @@ MainWindow::Impl::SearchTab* MainWindow::Impl::ShownSearchTab()
     return index >= 0 ? &search_tabs_[static_cast<size_t>(index)] : nullptr;
 }
 
+void MainWindow::Impl::SearchTab::AppendBatch(search::ResultBatch&& rows)
+{
+    for (auto& row : rows)
+    {
+        row.row_id = next_row_id++;
+    }
+    results.insert(results.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+    sort_dirty = true;
+}
+
 void MainWindow::Impl::FinishSearch(SearchTab* tab)
 {
     tab->run->session.Join();
+    for (auto& batch : tab->run->batches)
+    {
+        tab->AppendBatch(std::move(batch));
+    }
     tab->incomplete = tab->run->incomplete;
     tab->duration_ms = std::max<uint64_t>(GetTickCount64() - tab->run->start_tick, 1);
     tab->run.reset();
@@ -292,11 +300,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
                     more_pending = !run.batches.empty();
                 }
                 run.space.notify_all();
-                for (auto& row : rows)
-                {
-                    row.row_id = tab->next_row_id++;
-                }
-                tab->results.insert(tab->results.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+                tab->AppendBatch(std::move(rows));
                 appended = true;
                 if (more_pending && GetTickCount64() - start_tick >= kSearchResultsMaxMs)
                 {
@@ -307,7 +311,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
                     run.posted.store(false);
                 }
             }
-            tab->sort_dirty = tab->sort_dirty || appended;
             if (appended && ShownSearchTab() == tab)
             {
                 const uint64_t now = GetTickCount64();
@@ -449,6 +452,70 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
 
 std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam)
 {
+    auto apply = [&]<typename Active>(std::vector<Active>& active, auto& sessions, win32ui::Session& worker) {
+        auto loaded = win32ui::TakePayload<SourceLoadPayload<Active>>(lparam);
+        if (!loaded || !worker.IsCurrent(loaded->generation))
+        {
+            return;
+        }
+        worker.Join();
+        for (const auto& [path, reason] : loaded->file_errors)
+        {
+            ReportFileError(path, reason);
+        }
+        if (loaded->previous)
+        {
+            if (!loaded->file_errors.empty())
+            {
+                return;
+            }
+            // keep additions and removals made while the replacement was loading
+            for (const auto& old : *loaded->previous)
+            {
+                if (!std::erase_if(active, [&](const auto& entry) { return entry.data == old.data; }))
+                {
+                    std::erase_if(loaded->sources, [&](const auto& entry) { return EqualsInsensitive(entry.source_path, old.source_path); });
+                    continue;
+                }
+                if (auto it = sessions.find(ToLower(old.source_path)); it != sessions.end())
+                {
+                    it->second->work.CancelAndJoin();
+                    sessions.erase(it);
+                }
+            }
+        }
+        for (auto& added : active)
+        {
+            std::erase_if(loaded->sources, [&](const auto& entry) { return EqualsInsensitive(entry.source_path, added.source_path); });
+            loaded->sources.push_back(std::move(added));
+        }
+        const bool save = loaded->previous || !active.empty();
+        active = std::move(loaded->sources);
+        if (save)
+        {
+            if (message == frame::message_id::kTraceLoadReady)
+            {
+                SaveActiveTraces();
+                if (loaded->previous)
+                {
+                    SaveTraceSettings();
+                }
+            }
+            else
+            {
+                SaveActiveDefaults();
+            }
+        }
+        if (message == frame::message_id::kTraceLoadReady)
+        {
+            RefreshTreeSelection();
+        }
+        UpdateValueListForNode(browse_.current_node());
+        if (loaded->previous)
+        {
+            SaveSettings();
+        }
+    };
     switch (message)
     {
     case frame::message_id::kLoadTraces:
@@ -458,56 +525,11 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
         StartDefaultLoadWorker();
         return 0;
     case frame::message_id::kTraceLoadReady:
-        {
-            auto owned = win32ui::TakePayload<TraceLoadPayload>(lparam);
-            if (!owned || !trace_load_session_.IsCurrent(owned->generation))
-            {
-                return 0;
-            }
-            trace_load_session_.Join();
-            for (const auto& [path, reason] : owned->file_errors)
-            {
-                ReportFileError(path, reason);
-            }
-            for (const ActiveTrace& added : active_traces_)
-            {
-                if (const auto cached = trace_selection_cache_.find(ToLower(added.source_path)); cached != trace_selection_cache_.end())
-                {
-                    owned->selection_cache[cached->first] = cached->second;
-                }
-            }
-            const bool edited = MergeAdded(&owned->traces, std::move(active_traces_));
-            active_traces_ = std::move(owned->traces);
-            trace_selection_cache_ = std::move(owned->selection_cache);
-            if (edited)
-            {
-                SaveActiveTraces();
-            }
-            RefreshTreeSelection();
-            UpdateValueListForNode(browse_.current_node());
-            return 0;
-        }
+        apply(active_traces_, trace_parse_sessions_, trace_load_session_);
+        return 0;
     case frame::message_id::kDefaultLoadReady:
-        {
-            auto owned = win32ui::TakePayload<DefaultLoadPayload>(lparam);
-            if (!owned || !default_load_session_.IsCurrent(owned->generation))
-            {
-                return 0;
-            }
-            default_load_session_.Join();
-            for (const auto& [path, reason] : owned->file_errors)
-            {
-                ReportFileError(path, reason);
-            }
-            const bool edited = MergeAdded(&owned->defaults, std::move(active_defaults_));
-            active_defaults_ = std::move(owned->defaults);
-            if (edited)
-            {
-                SaveActiveDefaults();
-            }
-            UpdateValueListForNode(browse_.current_node());
-            return 0;
-        }
+        apply(active_defaults_, default_parse_sessions_, default_load_session_);
+        return 0;
     case frame::message_id::kDeferredStartup:
         RunDeferredStartup(static_cast<int>(wparam));
         return 0;
@@ -529,253 +551,255 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
 
 std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    if (message == frame::message_id::kRegFileLoadReady)
+    if (message != frame::message_id::kRegFileLoadReady)
     {
-        if (auto owned = win32ui::TakePayload<RegFileParsePayload>(lparam))
-        {
-            auto session_it = reg_file_parse_sessions_.find(owned->source_lower);
-            if (session_it == reg_file_parse_sessions_.end())
-            {
-                return 0;
-            }
-            if (!session_it->second || !session_it->second->work.IsCurrent(owned->generation))
-            {
-                return 0;
-            }
-            auto session = std::move(session_it->second);
-            session->work.Join();
-            reg_file_parse_sessions_.erase(session_it);
-
-            const auto tab = std::ranges::find_if(tabs_, [&](const TabEntry& entry) {
-                return entry.kind == TabEntry::Kind::kRegFile && entry.reg_file_session_key == owned->source_lower;
-            });
-            if (tab == tabs_.end())
-            {
-                return 0;
-            }
-            const int tab_index = static_cast<int>(tab - tabs_.begin());
-            TabEntry& entry = *tab;
-            entry.reg_file_loading = false;
-            if (!owned->error.empty())
-            {
-                ui::ShowError(hwnd_, owned->error);
-                UpdateStatus();
-                return 0;
-            }
-            if (entry.reg_file_dirty)
-            {
-                UpdateStatus();
-                return 0;
-            }
-
-            ReleaseRegFileRoots(&entry);
-            std::vector<TabEntry::RegFileRoot> roots;
-            roots.reserve(owned->roots.size());
-            for (auto& parsed : owned->roots)
-            {
-                TabEntry::RegFileRoot root;
-                root.data = std::move(parsed);
-                root.root = RegistryStore::RegisterVirtualRoot(root.data);
-                if (root.root)
-                {
-                    roots.push_back(std::move(root));
-                }
-            }
-            entry.reg_file_roots = std::move(roots);
-            if (!session->selected_path.empty() && !entry.reg_file_roots.empty())
-            {
-                entry.selected_path = std::move(session->selected_path);
-                entry.selected_values = std::move(session->selected_values);
-                entry.value_top_index = 0;
-            }
-            entry.reg_file_dirty = false;
-            if (tab_ && TabCtrl_GetCurSel(tab_) == tab_index)
-            {
-                SyncRegFileTabSelection();
-                ApplyViewVisibility();
-                UpdateStatus();
-            }
-        }
+        return std::nullopt;
+    }
+    auto owned = win32ui::TakePayload<RegFileParsePayload>(lparam);
+    if (!owned)
+    {
         return 0;
     }
-    return std::nullopt;
+    auto session_it = reg_file_parse_sessions_.find(owned->source_lower);
+    if (session_it == reg_file_parse_sessions_.end())
+    {
+        return 0;
+    }
+    if (!session_it->second || !session_it->second->work.IsCurrent(owned->generation))
+    {
+        return 0;
+    }
+    auto session = std::move(session_it->second);
+    session->work.Join();
+    reg_file_parse_sessions_.erase(session_it);
+
+    const auto tab = std::ranges::find_if(tabs_, [&](const TabEntry& entry) {
+        return entry.kind == TabEntry::Kind::kRegFile && entry.reg_file_session_key == owned->source_lower;
+    });
+    if (tab == tabs_.end())
+    {
+        return 0;
+    }
+    const int tab_index = static_cast<int>(tab - tabs_.begin());
+    TabEntry& entry = *tab;
+    entry.reg_file_loading = false;
+    if (!owned->error.empty())
+    {
+        ui::ShowError(hwnd_, owned->error);
+        UpdateStatus();
+        return 0;
+    }
+    if (entry.reg_file_dirty)
+    {
+        UpdateStatus();
+        return 0;
+    }
+
+    ReleaseRegFileRoots(&entry);
+    std::vector<TabEntry::RegFileRoot> roots;
+    roots.reserve(owned->roots.size());
+    for (auto& parsed : owned->roots)
+    {
+        TabEntry::RegFileRoot root;
+        root.data = std::move(parsed);
+        root.root = RegistryStore::RegisterVirtualRoot(root.data);
+        if (root.root)
+        {
+            roots.push_back(std::move(root));
+        }
+    }
+    entry.reg_file_roots = std::move(roots);
+    if (!session->selected_path.empty() && !entry.reg_file_roots.empty())
+    {
+        entry.selected_path = std::move(session->selected_path);
+        entry.selected_values = std::move(session->selected_values);
+        entry.value_top_index = 0;
+    }
+    entry.reg_file_dirty = false;
+    if (tab_ && TabCtrl_GetCurSel(tab_) == tab_index)
+    {
+        SyncRegFileTabSelection();
+        ApplyViewVisibility();
+        UpdateStatus();
+    }
+    return 0;
 }
 
 std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    if (message == frame::message_id::kTraceParseBatch)
+    if (message != frame::message_id::kTraceParseBatch)
     {
-        if (auto owned = win32ui::TakePayload<ParseBatch>(lparam))
+        return std::nullopt;
+    }
+    auto owned = win32ui::TakePayload<ParseBatch>(lparam);
+    if (!owned)
+    {
+        return 0;
+    }
+    auto it = trace_parse_sessions_.find(owned->source_lower);
+    if (it == trace_parse_sessions_.end())
+    {
+        return 0;
+    }
+    TraceParseSession* session = it->second.get();
+    if (!session || !session->work.IsCurrent(owned->generation))
+    {
+        return 0;
+    }
+    const auto* node = browse_.current_node();
+    const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), true));
+    if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
+    {
+        TraceDialogPostEntries(session->dialog, std::move(owned->entries));
+    }
+    if (session->added_to_active && touches_current && browse_.current_node())
+    {
+        uint64_t now = GetTickCount64();
+        if (now - last_trace_refresh_tick_ >= 100)
         {
-            auto it = trace_parse_sessions_.find(owned->source_lower);
-            if (it == trace_parse_sessions_.end())
-            {
-                return 0;
-            }
-            TraceParseSession* session = it->second.get();
-            if (!session || !session->work.IsCurrent(owned->generation))
-            {
-                return 0;
-            }
-            const auto* node = browse_.current_node();
-            const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), true));
-            if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
-            {
-                TraceDialogPostEntries(session->dialog, std::move(owned->entries));
-            }
-            if (session->added_to_active && touches_current && browse_.current_node())
-            {
-                uint64_t now = GetTickCount64();
-                if (now - last_trace_refresh_tick_ >= 100)
-                {
-                    last_trace_refresh_tick_ = now;
-                    UpdateValueListForNode(browse_.current_node());
-                }
-            }
-            if (owned->affected_keys.empty())
-            {
-                session->work.Join();
-                const HWND dialog = session->dialog;
-                const bool active = session->added_to_active;
-                if (!owned->error.empty())
-                {
-                    if (active)
-                    {
-                        std::erase_if(active_traces_, [&](const ActiveTrace& trace) { return trace.data == session->data; });
-                        trace_selection_cache_.erase(session->source_lower);
-                    }
-                    trace_parse_sessions_.erase(it);
-                    ui::ShowError(IsWindow(dialog) ? dialog : hwnd_, owned->error);
-                    if (IsWindow(dialog))
-                    {
-                        win32ui::EndDialogWindow(dialog, IDCANCEL);
-                    }
-                    if (active)
-                    {
-                        SaveActiveTraces();
-                        SaveTraceSettings();
-                        RefreshTreeSelection();
-                        UpdateValueListForNode(browse_.current_node());
-                        SaveSettings();
-                    }
-                    return 0;
-                }
-                session->parsing_done = true;
-                {
-                    std::unique_lock<std::shared_mutex> data_lock(*session->data->mutex);
-                    trace::Selection normalized = session->selection;
-                    trace::NormalizeSelection(*session->data, &normalized);
-                    session->selection = normalized;
-                    trace_selection_cache_[session->source_lower] = normalized;
-                    if (active)
-                    {
-                        for (auto& trace : active_traces_)
-                        {
-                            if (EqualsInsensitive(trace.source_path, session->source_path))
-                            {
-                                trace.selection = std::make_shared<trace::Selection>(normalized);
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (active)
-                {
-                    trace_parse_sessions_.erase(it);
-                    if (browse_.current_node())
-                    {
-                        UpdateValueListForNode(browse_.current_node());
-                    }
-                }
-                else if (IsWindow(dialog))
-                {
-                    TraceDialogPostDone(dialog);
-                }
-            }
+            last_trace_refresh_tick_ = now;
+            UpdateValueListForNode(browse_.current_node());
+        }
+    }
+    if (!owned->affected_keys.empty())
+    {
+        return 0;
+    }
+    session->work.Join();
+    const HWND dialog = session->dialog;
+    const bool active = session->added_to_active;
+    if (!owned->error.empty())
+    {
+        if (active)
+        {
+            std::erase_if(active_traces_, [&](const ActiveTrace& trace) { return trace.data == session->data; });
+        }
+        trace_parse_sessions_.erase(it);
+        ui::ShowError(IsWindow(dialog) ? dialog : hwnd_, owned->error);
+        if (IsWindow(dialog))
+        {
+            win32ui::EndDialogWindow(dialog, IDCANCEL);
+        }
+        if (active)
+        {
+            SaveActiveTraces();
+            SaveTraceSettings();
+            RefreshTreeSelection();
+            UpdateValueListForNode(browse_.current_node());
+            SaveSettings();
         }
         return 0;
     }
-    return std::nullopt;
+    session->parsing_done = true;
+    {
+        std::unique_lock<std::shared_mutex> data_lock(*session->data->mutex);
+        trace::Selection normalized = session->selection;
+        trace::NormalizeSelection(*session->data, &normalized);
+        session->selection = normalized;
+        if (active)
+        {
+            for (auto& trace : active_traces_)
+            {
+                if (EqualsInsensitive(trace.source_path, session->source_path))
+                {
+                    trace.selection = std::make_shared<trace::Selection>(normalized);
+                    break;
+                }
+            }
+        }
+    }
+    if (active)
+    {
+        trace_parse_sessions_.erase(it);
+        if (browse_.current_node())
+        {
+            UpdateValueListForNode(browse_.current_node());
+        }
+    }
+    else if (IsWindow(dialog))
+    {
+        TraceDialogPostDone(dialog);
+    }
+    return 0;
 }
 
 std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    if (message == frame::message_id::kDefaultParseBatch)
+    if (message != frame::message_id::kDefaultParseBatch)
     {
-        if (auto owned = win32ui::TakePayload<ParseBatch>(lparam))
+        return std::nullopt;
+    }
+    auto owned = win32ui::TakePayload<ParseBatch>(lparam);
+    if (!owned)
+    {
+        return 0;
+    }
+    auto it = default_parse_sessions_.find(owned->source_lower);
+    if (it == default_parse_sessions_.end())
+    {
+        return 0;
+    }
+    DefaultParseSession* session = it->second.get();
+    if (!session || !session->work.IsCurrent(owned->generation))
+    {
+        return 0;
+    }
+    const auto* node = browse_.current_node();
+    const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), false));
+    if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
+    {
+        TraceDialogPostEntries(session->dialog, std::move(owned->entries));
+    }
+    if (session->added_to_active && touches_current && browse_.current_node())
+    {
+        uint64_t now = GetTickCount64();
+        if (now - last_default_refresh_tick_ >= 100)
         {
-            auto it = default_parse_sessions_.find(owned->source_lower);
-            if (it == default_parse_sessions_.end())
-            {
-                return 0;
-            }
-            DefaultParseSession* session = it->second.get();
-            if (!session || !session->work.IsCurrent(owned->generation))
-            {
-                return 0;
-            }
-            const auto* node = browse_.current_node();
-            const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), false));
-            if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
-            {
-                TraceDialogPostEntries(session->dialog, std::move(owned->entries));
-            }
-            if (session->added_to_active && touches_current && browse_.current_node())
-            {
-                uint64_t now = GetTickCount64();
-                if (now - last_default_refresh_tick_ >= 100)
-                {
-                    last_default_refresh_tick_ = now;
-                    UpdateValueListForNode(browse_.current_node());
-                }
-            }
-            if (owned->affected_keys.empty())
-            {
-                session->work.Join();
-                const HWND dialog = session->dialog;
-                const bool active = session->added_to_active;
-                if (!owned->error.empty())
-                {
-                    const bool show_errors = session->show_errors;
-                    if (active)
-                    {
-                        std::erase_if(active_defaults_, [&](const ActiveDefault& source) { return source.data == session->data; });
-                    }
-                    default_parse_sessions_.erase(it);
-                    if (show_errors)
-                    {
-                        ui::ShowError(IsWindow(dialog) ? dialog : hwnd_, owned->error);
-                    }
-                    if (IsWindow(dialog))
-                    {
-                        win32ui::EndDialogWindow(dialog, IDCANCEL);
-                    }
-                    if (active)
-                    {
-                        SaveActiveDefaults();
-                        UpdateValueListForNode(browse_.current_node());
-                        SaveSettings();
-                    }
-                    return 0;
-                }
-                session->parsing_done = true;
-                if (active)
-                {
-                    default_parse_sessions_.erase(it);
-                    if (browse_.current_node())
-                    {
-                        UpdateValueListForNode(browse_.current_node());
-                    }
-                }
-                else if (IsWindow(dialog))
-                {
-                    TraceDialogPostDone(dialog);
-                }
-            }
+            last_default_refresh_tick_ = now;
+            UpdateValueListForNode(browse_.current_node());
+        }
+    }
+    if (!owned->affected_keys.empty())
+    {
+        return 0;
+    }
+    session->work.Join();
+    const HWND dialog = session->dialog;
+    const bool active = session->added_to_active;
+    if (!owned->error.empty())
+    {
+        if (active)
+        {
+            std::erase_if(active_defaults_, [&](const ActiveDefault& source) { return source.data == session->data; });
+        }
+        default_parse_sessions_.erase(it);
+        ui::ShowError(IsWindow(dialog) ? dialog : hwnd_, owned->error);
+        if (IsWindow(dialog))
+        {
+            win32ui::EndDialogWindow(dialog, IDCANCEL);
+        }
+        if (active)
+        {
+            SaveActiveDefaults();
+            UpdateValueListForNode(browse_.current_node());
+            SaveSettings();
         }
         return 0;
     }
-    return std::nullopt;
+    session->parsing_done = true;
+    if (active)
+    {
+        default_parse_sessions_.erase(it);
+        if (browse_.current_node())
+        {
+            UpdateValueListForNode(browse_.current_node());
+        }
+    }
+    else if (IsWindow(dialog))
+    {
+        TraceDialogPostDone(dialog);
+    }
+    return 0;
 }
 
 std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, WPARAM, LPARAM lparam)
@@ -899,22 +923,12 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             {
                 RestoreValueSelection();
             }
-            if (!pending_value_name_.empty())
+            if (auto pending = std::exchange(pending_value_, std::nullopt); pending && browse_.current_node())
             {
-                browse_.SelectValue(pending_value_name_);
-                pending_value_name_.clear();
-            }
-            if (owned->generation == pending_external_value_generation_ && browse_.current_node())
-            {
-                const bool selected = browse_.SelectValue(pending_external_value_name_);
-                pending_external_value_generation_ = 0;
-                pending_external_value_name_.clear();
-                const int command = pending_value_command_;
-                pending_value_command_ = 0;
-                if (selected && command != 0)
+                if (browse_.SelectValue(pending->name) && pending->command != 0)
                 {
                     FocusPane(browse_.values().hwnd());
-                    HandleMenuCommand(command);
+                    HandleMenuCommand(pending->command);
                 }
             }
             return 0;
@@ -1008,7 +1022,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
             ULONG_PTR id = 0;
             auto payload = std::make_unique<HandoffPayload>();
             // the sender waits for this reply, defer file access until after it returns
-            if (InstanceName().empty() || !GetPropW(hwnd_, InstanceName().c_str()) ||
+            if (handover_sealed_ || InstanceName().empty() || !GetPropW(hwnd_, InstanceName().c_str()) ||
                 !win32ui::ReadInstanceText(wparam, lparam, kExternalMessageMaxBytes / sizeof(wchar_t) - 1, &id, &payload->target) ||
                 (id != kExternalJumpCopyDataId && id != kEditRegFileCopyDataId))
             {
@@ -1227,7 +1241,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
                 bool needs_full_data = !buffer.empty();
                 if (needs_full_data)
                 {
-                    // a load started without a filter brings value previews only
+                    // unfiltered loads can omit data above the eager read limit
                     needs_full_data = (value_list_loading_ && !browse_.values().HasFilter()) ||
                                       std::any_of(browse_.values().rows().begin(), browse_.values().rows().end(), [](const ListRow& row) { return row.kind == rowkind::kValue && (!row.data_ready || row.data_preview); });
                 }

@@ -717,7 +717,6 @@ bool Save(const std::wstring& path, const DefinitionFile& file, std::wstring* er
     {
         return false;
     }
-    // formatting can push a valid file over the read limit
     const auto bytes = win32ui::WideToUtf8(Serialize(copy));
     if (bytes && bytes->size() > kMaxFileBytes)
     {

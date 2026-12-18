@@ -63,8 +63,6 @@ struct State
 {
     ConvertSettings* settings = nullptr;
     RegistryNode seed;
-    std::wstring confirmed_output;
-    Destination picked;
     std::wstring suggestion_path;
     ConvertSource suggestion_source = ConvertSource::kRegistry;
     WPARAM generation = 0;
@@ -136,10 +134,7 @@ void PopulateKeys(HWND dialog, State* state)
             {
                 return;
             }
-            const bool parsed = result->format == regfile::Format::kReg
-                                    ? regfile::ParseOperations(content, &operations, &cancel, &error) && regfile::NormalizeOperations(&operations, &error, &cancel)
-                                    : regfile::ParseText(content, result->format, &operations, &error);
-            if (!parsed || operations.empty())
+            if (!regfile::ParseText(content, result->format, &operations, &error, &cancel) || operations.empty())
             {
                 return;
             }
@@ -276,11 +271,7 @@ bool Convert(HWND dialog, State* state)
         ui::ShowError(dialog, util::TrError(L"The output file couldn't be written.", status) + L"\n" + settings.output_path);
         return false;
     }
-    if (output != state->picked)
-    {
-        state->confirmed_output.clear();
-    }
-    if (!win32ui::IsMissing(settings.output_path.c_str()) && settings.output_path != state->confirmed_output && !ui::ConfirmOverwrite(dialog, settings.output_path))
+    if (output.index && !ui::ConfirmOverwrite(dialog, settings.output_path))
     {
         return false;
     }
@@ -340,12 +331,6 @@ void Browse(HWND dialog, State* state, bool input)
     SetDlgItemTextW(dialog, input ? IDC_CONVERT_INPUT : IDC_CONVERT_OUTPUT, path.c_str());
     if (!input)
     {
-        state->picked = {};
-        state->confirmed_output.clear();
-        if (ResolveOutput(path, &state->picked) == ERROR_SUCCESS && state->picked.index)
-        {
-            state->confirmed_output = path;
-        }
         SendDlgItemMessageW(dialog, IDC_CONVERT_FORMAT, CB_SETCURSEL, known ? static_cast<int>(format) : Selection(dialog, IDC_CONVERT_FORMAT), 0);
         return;
     }

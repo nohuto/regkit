@@ -72,7 +72,7 @@ void KeepEarlier(changes::KeySnapshot* current, const changes::KeySnapshot& earl
     }
 }
 
-bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_both_names, bool* changed, SECURITY_INFORMATION* dropped, size_t* replayed = nullptr)
+LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_both_names, bool* changed, SECURITY_INFORMATION* dropped, size_t* replayed = nullptr)
 {
     switch (operation.type)
     {
@@ -81,35 +81,35 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
         {
             if (redo != (operation.type == Type::kDeleteKey))
             {
-                return changes::RestoreKey(operation.node, operation.key_snapshot, changed, dropped);
+                return changes::RestoreKey(operation.node, operation.key_snapshot, changed, dropped) ? ERROR_SUCCESS : ERROR_GEN_FAILURE;
             }
             const RegistryNode key = ChildNode(operation.node, operation.key_snapshot.name);
             // rollback also needs children added after the operation
             changes::KeySnapshot current = changes::CaptureKey(key);
             if (!current.complete)
             {
-                return false;
+                return ERROR_CANTREAD;
             }
             bool removed = false;
-            if (RegistryStore::DeleteKey(key, &removed))
+            LONG status = ERROR_SUCCESS;
+            if (RegistryStore::DeleteKey(key, &removed, &status))
             {
                 operation.key_snapshot = std::move(current);
-                return true;
+                return ERROR_SUCCESS;
             }
             if (!removed)
             {
-                return false;
+                return status;
             }
             std::vector<std::pair<RegistryNode, changes::KeySnapshot>> lost;
             changes::RestoreMissingKeys(key, current, &lost);
-            // retries need the keys that earlier attempts couldnt recreate
             if (!lost.empty())
             {
                 *changed = true;
                 KeepEarlier(&current, operation.key_snapshot);
                 operation.key_snapshot = std::move(current);
             }
-            return false;
+            return status;
         }
     case Type::kRenameKey:
         return RegistryStore::RenameKey(ChildNode(operation.node, redo ? operation.name : operation.new_name), redo ? operation.new_name : operation.name);
@@ -127,21 +127,28 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
     case Type::kReplaceKey:
         {
             const auto& copy = redo ? operation.hive_after : operation.hive_before;
-            if (!copy || RestoreKeyCopy(operation.node.root, operation.node.subkey, ViewOf(operation.node), copy->get(), &operation.native_name) != ERROR_SUCCESS)
+            if (!copy)
             {
-                return false;
+                return ERROR_INVALID_HANDLE;
+            }
+            LONG status = RestoreKeyCopy(operation.node.root, operation.node.subkey, ViewOf(operation.node), copy->get(), &operation.native_name);
+            if (status != ERROR_SUCCESS)
+            {
+                return status;
             }
             *changed = true;
             if (redo)
             {
-                return true;
+                return ERROR_SUCCESS;
             }
-            bool restored = true;
             for (const auto& [parent, snapshot] : operation.volatile_keys)
             {
-                restored = changes::RestoreKey(parent, snapshot) && restored;
+                if (!changes::RestoreKey(parent, snapshot))
+                {
+                    status = ERROR_GEN_FAILURE;
+                }
             }
-            return restored;
+            return status;
         }
     case Type::kRenameValue:
         return RegistryStore::RenameValue(operation.node, redo ? operation.name : operation.new_name, redo ? operation.new_name : operation.name, rename_left_both_names);
@@ -150,8 +157,14 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
             // the steps after a failed one may depend on it
             const size_t count = operation.steps.size();
             size_t index = replayed ? *replayed : 0;
-            while (index < count && ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names, changed, dropped))
+            LONG status = ERROR_SUCCESS;
+            while (index < count)
             {
+                status = ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names, changed, dropped);
+                if (status != ERROR_SUCCESS)
+                {
+                    break;
+                }
                 *dropped = 0;
                 ++index;
             }
@@ -159,10 +172,10 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
             {
                 *replayed = index;
             }
-            return index == count;
+            return status;
         }
     }
-    return false;
+    return ERROR_INVALID_PARAMETER;
 }
 
 }
@@ -170,7 +183,7 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
 void MainWindow::Impl::UpdateComments(std::span<changes::UndoOperation> steps, search::Source source, bool redo)
 {
     const auto relevant = [redo](const changes::UndoOperation& op) {
-        return op.type == Type::kRenameKey || op.type == Type::kRenameValue || !op.comments.empty() ||
+        return op.type == Type::kRenameKey || op.type == Type::kRenameValue || op.comments ||
                (redo ? op.type == Type::kDeleteKey || op.type == Type::kDeleteValue : op.type == Type::kCreateKey || op.type == Type::kCreateValue);
     };
     if (std::ranges::none_of(steps, relevant))
@@ -181,16 +194,24 @@ void MainWindow::Impl::UpdateComments(std::span<changes::UndoOperation> steps, s
     {
         source.view = steps.front().node.view;
     }
-    const auto identity = CommentSource(source);
+    const auto identity = CommentSource(source, steps.front().node.root);
     const workspace::StateLock lock(util::GetAppDataFolder(), L"Comments");
     const auto file = CommentsPath();
+    std::vector<changes::CommentRule> disk;
+    const bool writable = lock.owned() && !comments_unreadable_ && changes::LoadComments(file, &disk);
     std::vector<changes::CommentRule> rules;
-    const bool writable = lock.owned() && !comments_unreadable_ && changes::LoadComments(file, &rules);
-    if (!writable)
+    if (writable && unsaved_comment_base_)
     {
-        rules = value_comments_.rules();
+        changes::ValueComments merged;
+        merged.Merge(disk);
+        merged.ApplyChanges(*unsaved_comment_base_, value_comments_);
+        rules = merged.rules();
     }
-    bool changed = false;
+    else
+    {
+        rules = writable ? disk : value_comments_.rules();
+    }
+    bool changed = unsaved_comment_base_.has_value();
     for (size_t i = 0; i < steps.size(); ++i)
     {
         auto& op = steps[redo ? i : steps.size() - 1 - i];
@@ -199,14 +220,15 @@ void MainWindow::Impl::UpdateComments(std::span<changes::UndoOperation> steps, s
             continue;
         }
         const bool rename = op.type == Type::kRenameKey || op.type == Type::kRenameValue;
-        const bool restore = !op.comments.empty();
+        const bool restore = op.comments.has_value();
         const bool key = op.type == Type::kRenameKey || op.type == Type::kCreateKey || op.type == Type::kDeleteKey;
-        const auto path = CommentKeyPath(op.node);
+        const changes::CommentTarget parent(CommentKeyPath(op.node), {}, 0, 0, true, identity);
+        const auto& path = parent.path;
         const auto& value = op.type == Type::kCreateValue ? op.new_value : op.old_value;
         const auto& name = rename ? (redo ? op.name : op.new_name) : (key ? op.key_snapshot.name : value.name);
         const auto target = key ? registry_path::JoinSubkey(path, name) : name;
         const auto matches = [&](const changes::CommentRule& rule, std::wstring_view object) {
-            if (rule.key_scope != changes::CommentKeyScope::kExact || !EqualsInsensitive(rule.source, identity))
+            if (rule.key_scope != changes::CommentKeyScope::kExact || !EqualsInsensitive(rule.source, parent.source))
             {
                 return false;
             }
@@ -215,26 +237,24 @@ void MainWindow::Impl::UpdateComments(std::span<changes::UndoOperation> steps, s
         };
         if (!restore)
         {
+            auto& captured = op.comments.emplace();
             std::erase_if(rules, [&](const changes::CommentRule& rule) {
                 if (!matches(rule, target))
                 {
                     return false;
                 }
-                op.comments.push_back(rule);
+                captured.push_back(rule);
                 return true;
             });
+            changed = changed || !captured.empty();
         }
-        if (op.comments.empty())
-        {
-            continue;
-        }
-        changed = true;
         if (rename || restore)
         {
             const auto& next = redo ? op.new_name : op.name;
             const auto destination = rename ? (key ? registry_path::JoinSubkey(path, next) : next) : target;
-            std::erase_if(rules, [&](const changes::CommentRule& rule) { return matches(rule, destination); });
-            for (auto& rule : op.comments)
+            const auto removed = std::erase_if(rules, [&](const changes::CommentRule& rule) { return matches(rule, destination); });
+            changed = changed || removed || !op.comments->empty();
+            for (auto& rule : *op.comments)
             {
                 if (key)
                 {
@@ -246,22 +266,35 @@ void MainWindow::Impl::UpdateComments(std::span<changes::UndoOperation> steps, s
                 }
                 rules.push_back(std::move(rule));
             }
-            op.comments.clear();
+            op.comments.reset();
         }
     }
-    if (changed)
+    if (changed || writable)
     {
-        value_comments_ = {};
-        value_comments_.Merge(rules);
+        changes::ValueComments updated;
+        updated.Merge(rules);
         comments_loaded_ = true;
-        if (!writable || !value_comments_.Save(file))
+        if (!changed || (writable && updated.Save(file)))
         {
+            unsaved_comment_base_.reset();
+        }
+        else
+        {
+            if (writable)
+            {
+                unsaved_comment_base_.emplace().Merge(disk);
+            }
+            else if (!unsaved_comment_base_)
+            {
+                unsaved_comment_base_ = std::move(value_comments_);
+            }
             ReportFileError(file, L"", util::Tr(L"The comment couldn't be saved."));
         }
+        value_comments_ = std::move(updated);
     }
 }
 
-MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names)
+MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, LONG* error)
 {
     if (!browse_.current_node())
     {
@@ -277,17 +310,17 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
     SECURITY_INFORMATION dropped = 0;
     const auto replay = [&] {
         const size_t start = steps;
-        const bool done = ReplayStep(operation, redo, &rename_left_both_names, &changed, &dropped, &steps);
+        *error = ReplayStep(operation, redo, &rename_left_both_names, &changed, &dropped, &steps);
         if (operation.type == Type::kGroup)
         {
             const auto completed = std::span(operation.steps).subspan(redo ? start : operation.steps.size() - steps, steps - start);
             UpdateComments(completed, source, redo);
         }
-        else if (done)
+        else if (*error == ERROR_SUCCESS)
         {
             UpdateComments({&operation, 1}, source, redo);
         }
-        return done;
+        return *error == ERROR_SUCCESS;
     };
     bool ok = replay();
     bool cancelled = false;
@@ -404,7 +437,7 @@ bool MainWindow::Impl::EnsureSameTarget(const RegistrySession* session, const Re
     return false;
 }
 
-std::optional<std::wstring> MainWindow::Impl::MakeUniqueValueName(const RegistryNode& node, std::wstring_view base) const
+LONG MainWindow::Impl::MakeUniqueValueName(const RegistryNode& node, std::wstring* name) const
 {
     std::unordered_set<std::wstring> names;
     RegistryStore::KeyEnumResult result;
@@ -421,9 +454,15 @@ std::optional<std::wstring> MainWindow::Impl::MakeUniqueValueName(const Registry
                                                         {});
     if (!listed || result.error != ERROR_SUCCESS)
     {
-        return std::nullopt;
+        return result.error == ERROR_SUCCESS ? ERROR_CANTREAD : result.error;
     }
-    return FreeName(names, base.empty() && names.contains(L"") ? L"Default" : std::wstring(base));
+    auto unique = FreeName(names, name->empty() && names.contains(L"") ? L"Default" : *name);
+    if (!unique)
+    {
+        return ERROR_ALREADY_EXISTS;
+    }
+    *name = std::move(*unique);
+    return ERROR_SUCCESS;
 }
 
 std::optional<std::wstring> MainWindow::Impl::MakeUniqueKeyName(const RegistryNode& node, std::wstring_view base) const

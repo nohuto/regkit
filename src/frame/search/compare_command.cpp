@@ -20,14 +20,8 @@ namespace
 
 bool ResolveRemoteNode(const std::wstring& machine, const std::wstring& base, win32ui::UniqueHKey* key, RegistryNode* node, std::wstring* error)
 {
-    std::wstring rest = base;
-    const std::wstring prefix = machine + L"\\";
-    if (StartsWithInsensitive(rest, prefix))
-    {
-        rest = rest.substr(prefix.size());
-    }
-    const size_t slash = rest.find(L'\\');
-    const std::wstring root_name = slash == std::wstring::npos ? rest : rest.substr(0, slash);
+    const size_t slash = base.find(L'\\');
+    const std::wstring root_name = base.substr(0, slash);
     HKEY root = registry_path::RootFromName(root_name);
     if (root == HKEY_LOCAL_MACHINE || root == HKEY_USERS)
     {
@@ -39,7 +33,7 @@ bool ResolveRemoteNode(const std::wstring& machine, const std::wstring& base, wi
         }
         node->root = key->get();
         node->root_name = machine + L"\\" + root_name;
-        node->subkey = slash == std::wstring::npos ? std::wstring() : rest.substr(slash + 1);
+        node->subkey = slash == std::wstring::npos ? std::wstring() : base.substr(slash + 1);
         return true;
     }
     *error = util::TrDetail(L"Network registry path not found.", base);
@@ -97,7 +91,9 @@ void MainWindow::Impl::StartCompareRegistries()
     std::array<Side, 2> sides = {Side{selection.left}, Side{selection.right}};
     for (Side& side : sides)
     {
-        side.base = NormalizeRegistryPath(side.source.key_path, sid, contexts);
+        side.base = side.source.type == CompareSourceType::kNetwork
+                        ? NormalizeRegistryPath(side.source.key_path, sid, {window_detail::StripMachinePrefix(side.source.file_path)})
+                        : NormalizeRegistryPath(side.source.key_path, sid, contexts);
         if (side.base.empty() && side.source.type != CompareSourceType::kOfflineHive)
         {
             ui::ShowError(hwnd_, util::Tr(L"Invalid registry path."));
@@ -187,7 +183,7 @@ void MainWindow::Impl::StartCompareRegistries()
                     win32ui::UniqueHKey key;
                     RegistryNode node;
                     return ResolveRemoteNode(source.file_path, side.base, &key, &node, error) &&
-                           search::compare::CaptureRegistry(side.base, node, source.recursive, snapshot, error, cancel);
+                           search::compare::CaptureRegistry(registry_path::Build(node), node, source.recursive, snapshot, error, cancel);
                 }
                 return search::compare::CaptureRegistry(side.base, side.node, source.recursive, snapshot, error, cancel);
             };
@@ -383,7 +379,9 @@ std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session,
     }
     const auto& root = session.roots.front();
     const auto& mount = root.path_name;
-    for (const std::wstring& prefix : {mount, root.display_name, util::FileName(hive_path)})
+    const auto file = util::FileName(hive_path);
+    const std::wstring_view prefixes[] = {mount, root.display_name, file};
+    for (const auto prefix : prefixes)
     {
         if (!prefix.empty() && registry_path::HasComponentPrefix(path, prefix))
         {
@@ -394,7 +392,7 @@ std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session,
     return path.empty() ? mount : mount + L"\\" + path;
 }
 
-bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row)
+bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row, bool accept_pending)
 {
     if (!tab_ || path.empty())
     {
@@ -409,44 +407,43 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
     bool selected = false;
     if (source.kind == search::Source::Kind::kRegFile)
     {
+        std::wstring expected;
         if (new_tab)
         {
-            if (!OpenRegFileTab(source.name, true))
+            if (!OpenRegFileTab(source.name, true, &expected))
             {
                 return false;
             }
         }
-        else if (existing == TabCtrl_GetCurSel(tab_))
+        else
         {
-            if (!SyncRegFileTabSelection())
+            expected = RegFileSessionKey(tabs_[static_cast<size_t>(existing)]);
+            if (existing == TabCtrl_GetCurSel(tab_) ? !SyncRegFileTabSelection() : !ActivateTabIndex(existing))
             {
                 return false;
             }
-        }
-        else if (!ActivateTabIndex(existing))
-        {
-            return false;
         }
         const int index = TabCtrl_GetCurSel(tab_);
-        if (!IsTabKind(index, TabEntry::Kind::kRegFile))
+        if (!IsTabKind(index, TabEntry::Kind::kRegFile) || tabs_[static_cast<size_t>(index)].reg_file_session_key != expected)
         {
             return false;
         }
-        const auto& entry = tabs_[static_cast<size_t>(index)];
+        auto& entry = tabs_[static_cast<size_t>(index)];
         if (entry.reg_file_roots.empty())
         {
-            const auto pending = reg_file_parse_sessions_.find(entry.reg_file_session_key);
-            if (pending != reg_file_parse_sessions_.end())
+            const auto pending = reg_file_parse_sessions_.find(expected);
+            if (pending == reg_file_parse_sessions_.end())
             {
-                tabs_[static_cast<size_t>(index)].pending_history_target = false;
-                pending->second->selected_path = path;
-                pending->second->selected_values.clear();
-                if (select_value)
-                {
-                    pending->second->selected_values.push_back(value_name);
-                }
+                return false;
             }
-            return false;
+            entry.pending_history_target = false;
+            pending->second->selected_path = path;
+            pending->second->selected_values.clear();
+            if (select_value)
+            {
+                pending->second->selected_values.push_back(value_name);
+            }
+            return accept_pending;
         }
         RegistryNode node;
         if (!KeyPathExists(path, &node))
@@ -487,12 +484,6 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
     if (selected && select_value)
     {
         SelectValueWhenReady(value_name);
-        if (value_name.empty() && value_list_loading_)
-        {
-            pending_value_command_ = 0;
-            pending_external_value_generation_ = value_list_generation_.load();
-            pending_external_value_name_.clear();
-        }
     }
     return selected;
 }

@@ -58,41 +58,74 @@ RestartParent ThisProcess()
 
 }
 
-bool ArgTakesValue(std::wstring_view arg)
+bool IsGotoArg(std::wstring_view arg)
 {
-    for (const wchar_t* flag : {kRestartParentArg, kRestartParentTimeArg, kRestartDataDirArg, kRestartUserSidArg})
-    {
-        if (util::EqualsInsensitive(arg, flag))
-        {
-            return true;
-        }
-    }
-    return false;
+    return util::EqualsInsensitive(arg, L"--goto") || util::EqualsInsensitive(arg, L"/goto");
 }
 
-bool IsInternalRestartArg(std::wstring_view arg)
+const RestartOptions& GetRestartOptions()
 {
-    for (const wchar_t* flag :
-         {kRestartSystemArg, kRestartTiArg, kRestartUserArg, kRestartAdminArg, kRestartSessionArg})
-    {
-        if (util::EqualsInsensitive(arg, flag))
+    static const RestartOptions options = [] {
+        RestartOptions result;
+        const auto args = win32ui::CommandLineArgs();
+        for (size_t i = 0; i < args.size(); ++i)
         {
-            return true;
+            const auto& arg = args[i];
+            if (util::EqualsInsensitive(arg, kRestartSessionArg))
+            {
+                result.restore_session = true;
+            }
+            else if (util::EqualsInsensitive(arg, kRestartSystemArg) || util::EqualsInsensitive(arg, kRestartTiArg) ||
+                     util::EqualsInsensitive(arg, kRestartUserArg) || util::EqualsInsensitive(arg, kRestartAdminArg))
+            {
+                result.targets.push_back(arg);
+            }
+            else if (util::EqualsInsensitive(arg, kRestartParentArg) || util::EqualsInsensitive(arg, kRestartParentTimeArg) ||
+                     util::EqualsInsensitive(arg, kRestartDataDirArg) || util::EqualsInsensitive(arg, kRestartUserSidArg))
+            {
+                if (++i == args.size())
+                {
+                    result.missing_value = arg;
+                    break;
+                }
+                const auto& value = args[i];
+                if (util::EqualsInsensitive(arg, kRestartParentArg))
+                {
+                    const ULONGLONG pid = win32ui::ParseUnsigned(value).value_or(0);
+                    result.parent.pid = pid <= MAXDWORD ? static_cast<DWORD>(pid) : 0;
+                }
+                else if (util::EqualsInsensitive(arg, kRestartParentTimeArg))
+                {
+                    result.parent.created = win32ui::ParseUnsigned(value).value_or(0);
+                }
+                else if (util::EqualsInsensitive(arg, kRestartDataDirArg))
+                {
+                    if (!result.data_dir)
+                    {
+                        result.data_dir = value;
+                    }
+                }
+                else if (result.user_sid.empty() && util::StartsWithInsensitive(value, L"S-") && value.find(L'\\') == std::wstring::npos)
+                {
+                    result.user_sid = value;
+                }
+            }
+            else
+            {
+                result.launch_args.push_back(arg);
+                if (IsGotoArg(arg) && i + 1 < args.size())
+                {
+                    result.launch_args.push_back(args[++i]);
+                }
+            }
         }
-    }
-    return ArgTakesValue(arg);
-}
-
-std::wstring RestartDataDir(const std::vector<std::wstring>& args)
-{
-    for (size_t i = 0; i + 1 < args.size(); ++i)
-    {
-        if (util::EqualsInsensitive(args[i], kRestartDataDirArg))
+        if (!result.parent.pid)
         {
-            return args[i + 1];
+            result.parent.created = 0;
         }
-    }
-    return L"";
+        return result;
+    }();
+    return options;
 }
 
 bool HasCommandLineArg(const std::vector<std::wstring>& args, std::wstring_view arg)
@@ -102,34 +135,7 @@ bool HasCommandLineArg(const std::vector<std::wstring>& args, std::wstring_view 
 
 std::wstring RestartUserSid()
 {
-    const std::vector<std::wstring> args = win32ui::CommandLineArgs();
-    for (size_t i = 0; i + 1 < args.size(); ++i)
-    {
-        if (util::EqualsInsensitive(args[i], kRestartUserSidArg) && util::StartsWithInsensitive(args[i + 1], L"S-") &&
-            args[i + 1].find(L'\\') == std::wstring::npos)
-        {
-            return args[i + 1];
-        }
-    }
-    return {};
-}
-
-RestartParent RestartParentOf(const std::vector<std::wstring>& args)
-{
-    RestartParent parent;
-    for (size_t i = 0; i + 1 < args.size(); ++i)
-    {
-        if (util::EqualsInsensitive(args[i], kRestartParentArg))
-        {
-            const ULONGLONG pid = win32ui::ParseUnsigned(args[i + 1]).value_or(0);
-            parent.pid = pid <= MAXDWORD ? static_cast<DWORD>(pid) : 0;
-        }
-        else if (util::EqualsInsensitive(args[i], kRestartParentTimeArg))
-        {
-            parent.created = win32ui::ParseUnsigned(args[i + 1]).value_or(0);
-        }
-    }
-    return parent.pid != 0 ? parent : RestartParent{};
+    return GetRestartOptions().user_sid;
 }
 
 std::wstring RestartArguments(const wchar_t* target_arg, bool restore_session)
@@ -137,20 +143,11 @@ std::wstring RestartArguments(const wchar_t* target_arg, bool restore_session)
     return BaseArguments(target_arg, ThisProcess(), restore_session);
 }
 
-std::wstring RestartArguments(const wchar_t* target_arg, const RestartParent& parent, const std::vector<std::wstring>& original_args)
+std::wstring RestartArguments(const wchar_t* target_arg, const RestartOptions& restart)
 {
-    std::wstring arguments = BaseArguments(target_arg, parent.pid != 0 ? parent : ThisProcess(), true);
-    for (size_t i = 0; i < original_args.size(); ++i)
+    std::wstring arguments = BaseArguments(target_arg, restart.parent.pid ? restart.parent : ThisProcess(), true);
+    for (const auto& arg : restart.launch_args)
     {
-        const std::wstring& arg = original_args[i];
-        if (IsInternalRestartArg(arg))
-        {
-            if (ArgTakesValue(arg))
-            {
-                ++i;
-            }
-            continue;
-        }
         win32ui::AppendArgument(&arguments, arg);
     }
     return arguments;

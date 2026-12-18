@@ -118,7 +118,6 @@ void MainWindow::Impl::LayoutContent(bool dragging)
             batch = DeferWindowPos(batch, p.hwnd, nullptr, p.rect.left, p.rect.top, p.rect.right - p.rect.left, p.rect.bottom - p.rect.top, flags);
         }
     }
-    // failed batches are abandoned, reposition every control
     if (!batch || !EndDeferWindowPos(batch))
     {
         for (int i = 0; i < count; ++i)

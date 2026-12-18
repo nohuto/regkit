@@ -408,26 +408,32 @@ bool ReadLinkTarget(const Key& key, std::wstring* target)
 }
 
 template <typename Key>
-bool RenameValue(const Key& key, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)
+LONG RenameValue(const Key& key, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)
 {
     DWORD type = 0;
-    DWORD existing_size = 0;
     std::vector<BYTE> data;
-    if (ReadValue(key, old_name, &type, &data) != ERROR_SUCCESS ||
-        key.GetValue(new_name, nullptr, nullptr, &existing_size) != ERROR_FILE_NOT_FOUND ||
-        key.SetValue(new_name, type, data.empty() ? nullptr : data.data(), static_cast<DWORD>(data.size())) != ERROR_SUCCESS)
+    LONG status = ReadValue(key, old_name, &type, &data);
+    if (status != ERROR_SUCCESS)
     {
-        return false;
+        return status;
     }
-    if (key.DeleteValue(old_name) != ERROR_SUCCESS)
+    DWORD existing_size = 0;
+    status = key.GetValue(new_name, nullptr, nullptr, &existing_size);
+    if (status != ERROR_FILE_NOT_FOUND)
     {
-        if (key.DeleteValue(new_name) != ERROR_SUCCESS && both_names_left)
-        {
-            *both_names_left = true;
-        }
-        return false;
+        return status == ERROR_SUCCESS || status == ERROR_MORE_DATA ? ERROR_ALREADY_EXISTS : status;
     }
-    return true;
+    status = key.SetValue(new_name, type, data.empty() ? nullptr : data.data(), static_cast<DWORD>(data.size()));
+    if (status != ERROR_SUCCESS)
+    {
+        return status;
+    }
+    status = key.DeleteValue(old_name);
+    if (status != ERROR_SUCCESS && key.DeleteValue(new_name) != ERROR_SUCCESS && both_names_left)
+    {
+        *both_names_left = true;
+    }
+    return status;
 }
 
 template <typename Key>

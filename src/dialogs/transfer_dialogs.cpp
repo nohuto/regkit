@@ -11,7 +11,6 @@
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
 #include "ui/feedback.h"
-#include "win32/file_text.h"
 #include "win32/process_rights.h"
 #include "win32/registry_native.h"
 #include "win32/registry_view.h"
@@ -47,35 +46,14 @@ bool ValidateExportKey(const RegistryNode& node, std::wstring* error)
     return true;
 }
 
-bool PublishExport(HWND owner, const editors::ExportRequest& options, HKEY key, const std::wstring& text, std::wstring* error)
+bool SaveExport(HWND owner, const editors::ExportRequest& options, HKEY key, const std::wstring& text, std::wstring* error)
 {
-    const std::wstring target = options.overwrite && !key ? options.path : win32ui::ExtendedPath(options.path.c_str());
-    const std::wstring staged = options.overwrite ? target : win32ui::JoinPath(win32ui::ParentDirectory(target), win32ui::RandomFileSuffix(L".part"));
-    DWORD status = key ? static_cast<DWORD>(SaveKeyToHive(key, L"", 0, staged)) : regfile::SaveRendered(staged, options.format, text);
-    if (status == ERROR_SUCCESS)
+    const DWORD status = editors::PublishExport(owner, options, key, text);
+    if (status != ERROR_SUCCESS && status != ERROR_CANCELLED)
     {
-        if (options.overwrite || MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
-        {
-            return true;
-        }
-        status = GetLastError();
-        if (status == ERROR_ALREADY_EXISTS || status == ERROR_FILE_EXISTS)
-        {
-            if (!ui::ConfirmOverwrite(owner, options.path))
-            {
-                DeleteFileW(staged.c_str());
-                return false;
-            }
-            if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            {
-                return true;
-            }
-            status = GetLastError();
-        }
-        DeleteFileW(staged.c_str());
+        *error = key ? HiveTransferError(static_cast<LONG>(status), options.path) : util::TrError(L"Failed to write the exported registry file.", status) + L"\n" + options.path;
     }
-    *error = key ? HiveTransferError(static_cast<LONG>(status), options.path) : util::TrError(L"Failed to write the exported registry file.", status) + L"\n" + options.path;
-    return false;
+    return status == ERROR_SUCCESS;
 }
 
 LONG OpenExportKey(HKEY root, const std::wstring& subkey, REGSAM view, REGSAM access, win32ui::UniqueHKey* key, bool* is_volatile)
@@ -90,7 +68,7 @@ LONG OpenExportKey(HKEY root, const std::wstring& subkey, REGSAM view, REGSAM ac
         const LONG status = util::OpenRegistryPath(root, part, (last ? access : KEY_QUERY_VALUE) | view, true, &child);
         if (!last && status == ERROR_ACCESS_DENIED)
         {
-            // link sources have no children, one child rules out a link without querying values
+            // link sources have no children
             const LONG opened = util::OpenRegistryPath(root, part, KEY_ENUMERATE_SUB_KEYS | view, true, &child);
             if (opened != ERROR_SUCCESS)
             {
@@ -265,7 +243,7 @@ bool ExportRegFile(HWND owner, const RegistryNode& node, bool allow_hive, std::w
             *error = opened == ERROR_SYMLINK_CLASS_DISABLED ? util::TrDetail(L"A registry link cannot be verified in a hive export.", key_path) : win32ui::FormatWin32Error(opened) + L"\n" + key_path;
             return false;
         }
-        if (!PublishExport(owner, options, key.get(), {}, error))
+        if (!SaveExport(owner, options, key.get(), {}, error))
         {
             return false;
         }
@@ -290,7 +268,7 @@ bool ExportRegFile(HWND owner, const RegistryNode& node, bool allow_hive, std::w
     {
         return false;
     }
-    if (!PublishExport(owner, options, nullptr, text, error))
+    if (!SaveExport(owner, options, nullptr, text, error))
     {
         return false;
     }
@@ -383,7 +361,7 @@ bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vec
             --emitted_keys;
         }
     }
-    if (!PublishExport(owner, options, nullptr, text, error))
+    if (!SaveExport(owner, options, nullptr, text, error))
     {
         return false;
     }

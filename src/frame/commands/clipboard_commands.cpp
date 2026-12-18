@@ -401,7 +401,8 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             if (clipboard_.value)
             {
                 bool same_parent = SameNode(*browse_.current_node(), clipboard_.source_parent);
-                std::wstring base_name = clipboard_.value->name;
+                RegistryValue new_value = *clipboard_.value;
+                std::wstring& base_name = new_value.name;
                 if (same_parent)
                 {
                     if (base_name.empty())
@@ -413,18 +414,19 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                         base_name += L" - Copy";
                     }
                 }
-                const std::optional<std::wstring> free_name = MakeUniqueValueName(*browse_.current_node(), base_name);
-                const std::wstring unique = free_name.value_or(L"");
-                RegistryValue new_value = *clipboard_.value;
-                new_value.name = unique;
-                if (!free_name || !RegistryStore::SetValue(*browse_.current_node(), unique, new_value.type, new_value.data))
+                LONG status = MakeUniqueValueName(*browse_.current_node(), &new_value.name);
+                if (status == ERROR_SUCCESS)
                 {
-                    ui::ShowError(hwnd_, util::Tr(L"Failed to paste value."));
+                    status = RegistryStore::SetValue(*browse_.current_node(), new_value.name, new_value.type, new_value.data);
+                }
+                if (status != ERROR_SUCCESS)
+                {
+                    ui::ShowError(hwnd_, util::TrError(L"Failed to paste value.", status));
                 }
                 else
                 {
                     std::wstring data_text = value_format::Data(new_value.type, new_value.data.data(), static_cast<DWORD>(new_value.data.size()));
-                    AppendValueHistoryEntry(L"Create value " + unique, L"", data_text, *browse_.current_node(), unique, HistoryEntry::RevertKind::kDeleteValue);
+                    AppendValueHistoryEntry(L"Create value " + new_value.name, L"", data_text, *browse_.current_node(), new_value.name, HistoryEntry::RevertKind::kDeleteValue);
                     MarkOfflineDirty();
                     changes::UndoOperation op;
                     op.type = changes::UndoOperation::Type::kCreateValue;
@@ -532,7 +534,8 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             }
             size_t replayed = 0;
             bool left_both_names = false;
-            const ReplayResult result = ApplyUndoOperation(*operation, redo, &replayed, &left_both_names);
+            LONG error = ERROR_GEN_FAILURE;
+            const ReplayResult result = ApplyUndoOperation(*operation, redo, &replayed, &left_both_names, &error);
             const auto type = operation->type;
             const bool moved = result == ReplayResult::kSuccess || (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kReplaceKey);
             if (type == changes::UndoOperation::Type::kGroup && (result == ReplayResult::kPartial || (result == ReplayResult::kCancelled && replayed)))
@@ -555,12 +558,11 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             UpdateToolbarStates();
             if (left_both_names)
             {
-                ui::ShowError(hwnd_, util::Tr(L"The value was copied to the new name but the old name "
-                                              L"couldn't be removed. Both names now exist."));
+                ui::ShowError(hwnd_, util::TrError(L"The value was copied to the new name but the old name couldn't be removed. Both names now exist.", error));
             }
             else if (result != ReplayResult::kSuccess && result != ReplayResult::kCancelled)
             {
-                ui::ShowError(hwnd_, redo ? util::Tr(L"The change couldn't be redone.") : util::Tr(L"The change couldn't be undone."));
+                ui::ShowError(hwnd_, redo ? util::TrError(L"The change couldn't be redone.", error) : util::TrError(L"The change couldn't be undone.", error));
             }
             return true;
         }

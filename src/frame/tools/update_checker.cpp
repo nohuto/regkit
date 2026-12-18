@@ -564,7 +564,7 @@ bool UpdateChecker::StartSetup()
     });
     if (!watcher)
     {
-        // shutdown needs to distinguish setup from other close requests
+        // without a watcher the close path checks the process handle
         unwatched_setup_ = std::move(setup);
         return false;
     }

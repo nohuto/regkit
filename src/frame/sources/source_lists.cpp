@@ -50,9 +50,9 @@ bool RemoveSource(const std::wstring& target, auto& sessions, auto& sources)
     return std::erase_if(sources, [&](const auto& source) { return EqualsInsensitive(source.source_path, target); }) != 0;
 }
 
-}
+using DefaultSelections = std::unordered_map<std::wstring, trace::Selection>;
 
-bool window_detail::ReadDefaultSelections(const std::wstring& path, std::vector<std::wstring>* entries, DefaultSelections* selections, std::wstring* error)
+bool ReadDefaultSelections(const std::wstring& path, std::vector<std::wstring>* entries, DefaultSelections* selections, std::wstring* error)
 {
     std::wstring content;
     if (!util::ReadStateFile(path, &content, error))
@@ -111,9 +111,11 @@ bool window_detail::ReadDefaultSelections(const std::wstring& path, std::vector<
     return true;
 }
 
-void MainWindow::Impl::StartDefaultLoadWorker()
+}
+
+void MainWindow::Impl::StartDefaultLoadWorker(const std::wstring* edit)
 {
-    if (default_load_session_.running())
+    if (!edit && default_load_session_.running())
     {
         return;
     }
@@ -121,7 +123,7 @@ void MainWindow::Impl::StartDefaultLoadWorker()
     std::vector<std::wstring> entries;
     std::wstring error;
     DefaultSelections selections;
-    if (!ReadDefaultSelections(active_path, &entries, &selections, &error) || entries.empty())
+    if (!ReadDefaultSelections(active_path, edit ? nullptr : &entries, &selections, &error) || (!edit && entries.empty()))
     {
         if (!error.empty())
         {
@@ -129,12 +131,29 @@ void MainWindow::Impl::StartDefaultLoadWorker()
         }
         return;
     }
-    auto task = [this, payload = std::make_unique<DefaultLoadPayload>(), entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
-        auto resolve = [this](const std::wstring& label) { return ResolveBundledDefaultPath(label); };
+    auto payload = std::make_unique<SourceLoadPayload<ActiveDefault>>();
+    if (edit)
+    {
+        entries = win32ui::SplitLines(*edit);
+        payload->previous = active_defaults_;
+    }
+    auto task = [this, payload = std::move(payload), entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
+        auto resolve = [&](const std::wstring& label) {
+            if (payload->previous && label.find_first_of(L"\\/:") != std::wstring::npos)
+            {
+                return std::wstring();
+            }
+            return ResolveBundledDefaultPath(label);
+        };
         auto load = [&](const std::wstring& source, const std::wstring& label, const std::wstring& source_lower) {
             std::vector<defaults::Entry> parsed;
-            if (!defaults::Load(source, trace::NormalizeKeyPathBasic, &parsed, nullptr, &cancel))
+            std::wstring error;
+            if (!defaults::Load(source, trace::NormalizeKeyPathBasic, &parsed, &error, &cancel))
             {
+                if (payload->previous)
+                {
+                    payload->file_errors.emplace_back(source, std::move(error));
+                }
                 return;
             }
             auto default_data = std::make_shared<defaults::Data>();
@@ -144,12 +163,17 @@ void MainWindow::Impl::StartDefaultLoadWorker()
             if (auto found = selections.find(source_lower); found != selections.end())
             {
                 selection = std::move(found->second);
+                if (payload->previous && selection.key_paths.empty() && selection.values_by_key.empty())
+                {
+                    selection.select_all = true;
+                }
             }
-            payload->defaults.push_back(
+            payload->sources.push_back(
                 {label, source, default_data, std::make_shared<trace::Selection>(std::move(selection))}
             );
         };
-        LoadSources(entries, cancel, L"Default", nullptr, resolve, load, &payload->file_errors);
+        const wchar_t* missing = payload->previous ? util::Tr(L"Default file not found.") : nullptr;
+        LoadSources(entries, cancel, L"Default", missing, resolve, load, payload->file_errors);
         publish(payload);
     };
     if (!StartSourceWorker(default_load_session_, L"DefaultsLoadThread", hwnd_, frame::message_id::kDefaultLoadReady, std::move(task)))
@@ -173,25 +197,25 @@ std::wstring MainWindow::Impl::TraceSettingsPath()
     return util::GetAppDataFolder(L"trace_settings.ini");
 }
 
-void MainWindow::Impl::LoadTraceSettings()
+bool MainWindow::Impl::LoadTraceSettings(std::unordered_map<std::wstring, trace::Selection>* selections)
 {
-    trace_selection_cache_.clear();
     std::wstring path = TraceSettingsPath();
     if (path.empty())
     {
-        return;
+        return true;
     }
     std::wstring content;
     std::wstring error;
     if (!util::ReadStateFile(path, &content, &error))
     {
         ReportFileError(path, error);
-        return;
+        return false;
     }
     size_t line_number = 0;
     const auto unreadable = [&] {
-        trace_selection_cache_.clear();
+        selections->clear();
         ReportFileError(path, util::BadLineReason(line_number));
+        return false;
     };
 
     trace::Selection selection = {};
@@ -220,7 +244,7 @@ void MainWindow::Impl::LoadTraceSettings()
         key = TrimWhitespace(key);
         if (!key.empty())
         {
-            trace_selection_cache_[ToLower(key)] = std::move(selection);
+            (*selections)[ToLower(key)] = std::move(selection);
         }
         selection = {};
         selection.select_all = true;
@@ -244,8 +268,7 @@ void MainWindow::Impl::LoadTraceSettings()
             const std::vector<std::wstring> fields = record_fields::DecodeRecord(raw.substr(5), 2);
             if (fields.empty() || fields[0].empty() || fields.size() > 2)
             {
-                unreadable();
-                return;
+                return unreadable();
             }
             auto& values = selection.values_by_key[fields[0]];
             if (fields.size() == 2)
@@ -274,8 +297,7 @@ void MainWindow::Impl::LoadTraceSettings()
         std::wstring key = sep == std::wstring::npos ? std::wstring() : TrimWhitespace(line.substr(0, sep));
         if (key.empty())
         {
-            unreadable();
-            return;
+            return unreadable();
         }
         std::wstring value = line.substr(sep + 1);
         has_entry = true;
@@ -301,11 +323,11 @@ void MainWindow::Impl::LoadTraceSettings()
         }
         else
         {
-            unreadable();
-            return;
+            return unreadable();
         }
     }
     flush_entry();
+    return true;
 }
 
 void MainWindow::Impl::SaveTraceSettings() const
@@ -435,7 +457,6 @@ bool MainWindow::Impl::RemoveTraceByPath(const std::wstring& path)
     {
         return false;
     }
-    trace_selection_cache_.erase(ToLower(target));
     SaveActiveTraces();
     SaveTraceSettings();
     RefreshTreeSelection();
@@ -466,17 +487,6 @@ bool MainWindow::Impl::RemoveTraceByLabel(const std::wstring& label)
     if (removed == 0)
     {
         return false;
-    }
-    trace_selection_cache_.clear();
-    for (const auto& trace : active_traces_)
-    {
-        if (!trace.source_path.empty())
-        {
-            if (trace.selection)
-            {
-                trace_selection_cache_[ToLower(trace.source_path)] = *trace.selection;
-            }
-        }
     }
     SaveActiveTraces();
     SaveTraceSettings();

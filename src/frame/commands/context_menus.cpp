@@ -612,9 +612,10 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
             HandleMenuCommand(command);
             return;
         }
-        pending_external_value_generation_ = value_list_generation_.load();
-        pending_external_value_name_ = row_value_name;
-        pending_value_command_ = command;
+        if (pending_value_ && value_list_loading_)
+        {
+            pending_value_->command = command;
+        }
     };
     auto run_on_target = [&](int command) {
         if (is_key_row)

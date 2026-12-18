@@ -3,8 +3,9 @@
 
 #include "trace/trace_loader.h"
 
-#include "win32/file_text.h"
 #include "win32/translation.h"
+
+#include <win32ui/system/file_io.h>
 
 #include <string_view>
 #include <utility>
@@ -34,6 +35,10 @@ bool LoadEntries(const std::wstring& path, const Normalizers& normalizers, const
 
 bool Load(const std::wstring& path, const Normalizers& normalizers, Data* data, std::wstring* error, const std::atomic_bool* cancel)
 {
+    if (!data)
+    {
+        return false;
+    }
     Data parsed;
     const bool ok = LoadEntries(
         path,

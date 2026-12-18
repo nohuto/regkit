@@ -132,18 +132,14 @@ LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args, bool intercept
         {
             continue;
         }
-        const bool goto_arg = util::EqualsInsensitive(arg, L"--goto") || util::EqualsInsensitive(arg, L"/goto");
-        if (goto_arg || win32::ArgTakesValue(arg))
+        if (win32::IsGotoArg(arg))
         {
             if (++index >= args.size())
             {
                 launch.error = util::TrLabel(L"Missing argument", arg);
                 return launch;
             }
-            if (goto_arg)
-            {
-                launch.jump_target = args[index];
-            }
+            launch.jump_target = args[index];
             continue;
         }
         if (arg[0] == L'-' || arg[0] == L'/')
@@ -152,7 +148,7 @@ LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args, bool intercept
             const bool regedit_switch = intercepted_regedit || util::EqualsInsensitive(name, L"m") || util::EqualsInsensitive(name, L"c") ||
                                         util::StartsWithInsensitive(name, L"l:") || util::StartsWithInsensitive(name, L"r:");
             launch.edit_reg = launch.edit_reg || util::EqualsInsensitive(arg, kEditRegFileArg);
-            if (!regedit_switch && !launch.edit_reg && !win32::IsInternalRestartArg(arg))
+            if (!regedit_switch && !launch.edit_reg)
             {
                 launch.error = util::TrLabel(L"Invalid option", arg);
                 return launch;
@@ -233,7 +229,7 @@ void ShowStartupError(const std::wstring& message)
     }
 }
 
-bool RestartAs(const RestartTarget& target, const win32::RestartParent& parent, const std::vector<std::wstring>& original_args, int* exit_code)
+bool RestartAs(const RestartTarget& target, const win32::RestartOptions& restart, int* exit_code)
 {
     if (target.is_current())
     {
@@ -241,7 +237,7 @@ bool RestartAs(const RestartTarget& target, const win32::RestartParent& parent, 
     }
     std::wstring failure;
     DWORD restore_error = ERROR_SUCCESS;
-    const bool launched = LaunchTarget(nullptr, target, win32::RestartArguments(target.arg, parent, original_args), &failure, &restore_error);
+    const bool launched = LaunchTarget(nullptr, target, win32::RestartArguments(target.arg, restart), &failure, &restore_error);
     if (restore_error != ERROR_SUCCESS)
     {
         ShowStartupError(util::Tr(L"RegKit couldn't restore its own security context and must close now."));
@@ -369,7 +365,7 @@ int MergeRegFiles(const std::vector<std::wstring>& reg_files)
     return 0;
 }
 
-// the outgoing window can receive requests until it closes
+// requests sent to the outgoing window can be lost at shutdown
 bool HandOffToRunningInstance(std::wstring* jump_target, std::vector<std::wstring>* edit_files, const win32::RestartParent& replaced, DWORD wait_ms)
 {
     const HWND existing = win32ui::FindInstanceWindow(MainWindow::InstanceName().c_str(), wait_ms, replaced.pid, replaced.created);
@@ -443,22 +439,31 @@ int Run(HINSTANCE instance, int cmd_show)
     {
         return cli_exit;
     }
-    ApplyDataDirOverride(win32::RestartDataDir(args));
+    const auto& restart = win32::GetRestartOptions();
+    if (restart.data_dir && !ApplyDataDirOverride(*restart.data_dir))
+    {
+        ShowStartupError(util::TrDetail(L"The data folder couldn't be used.", *restart.data_dir));
+        return 1;
+    }
     const auto& startup_settings = LoadStartupSettings().settings;
     if (util::LoadLanguage(startup_settings.language))
     {
         win32ui::SetTextHook(win32ui::Translate);
     }
     ApplyStartupTheme(startup_settings);
-    LaunchArgs launch = ParseLaunchArgs(args, intercepted);
+    if (!restart.missing_value.empty())
+    {
+        ShowStartupError(util::TrLabel(L"Missing argument", restart.missing_value));
+        return 1;
+    }
+    LaunchArgs launch = ParseLaunchArgs(restart.launch_args, intercepted);
     if (!launch.error.empty())
     {
         ShowStartupError(launch.error);
         return 1;
     }
-    const win32::RestartParent restart_parent = win32::RestartParentOf(args);
-    const bool restore_session = win32::HasCommandLineArg(args, win32::kRestartSessionArg);
-    if (restore_session && !restart_parent.pid)
+    const auto& restart_parent = restart.parent;
+    if (restart.restore_session && !restart_parent.pid)
     {
         ShowStartupError(util::TrLabel(L"Invalid option", win32::kRestartSessionArg));
         return 1;
@@ -466,13 +471,13 @@ int Run(HINSTANCE instance, int cmd_show)
     const RestartTarget* restart_target = nullptr;
     for (const RestartTarget* target : {&kTrustedInstallerTarget, &kSystemTarget, &kAdminTarget})
     {
-        if (win32::HasCommandLineArg(args, target->arg))
+        if (win32::HasCommandLineArg(restart.targets, target->arg))
         {
             restart_target = target;
             break;
         }
     }
-    if (!restart_target && !win32::HasCommandLineArg(args, kRestartUserArg))
+    if (!restart_target && !win32::HasCommandLineArg(restart.targets, kRestartUserArg))
     {
         restart_target = startup_settings.always_run_as_trustedinstaller ? &kTrustedInstallerTarget
                          : startup_settings.always_run_as_system         ? &kSystemTarget
@@ -480,7 +485,7 @@ int Run(HINSTANCE instance, int cmd_show)
                                                                          : nullptr;
     }
     int restart_exit = 0;
-    if (restart_target && RestartAs(*restart_target, restart_parent, args, &restart_exit))
+    if (restart_target && RestartAs(*restart_target, restart, &restart_exit))
     {
         return restart_exit;
     }
@@ -519,7 +524,7 @@ int Run(HINSTANCE instance, int cmd_show)
         instance_mutex.reset(CreateMutexW(nullptr, TRUE, MainWindow::InstanceName().c_str()));
         const DWORD mutex_error = GetLastError();
         // mutex creation can precede window registration in a concurrent launch
-        if ((mutex_error == ERROR_ALREADY_EXISTS || mutex_error == ERROR_ACCESS_DENIED) && !restore_session &&
+        if ((mutex_error == ERROR_ALREADY_EXISTS || mutex_error == ERROR_ACCESS_DENIED) && !restart.restore_session &&
             HandOffToRunningInstance(&launch.jump_target, &edit_files, restart_parent, restart_parent.pid == 0 ? 3000 : 0))
         {
             return 0;

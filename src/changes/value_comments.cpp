@@ -55,7 +55,7 @@ bool KeyMatches(const CommentRule& rule, const CommentTarget& target)
     case CommentKeyScope::kExact:
         return util::EqualsInsensitive(target.source, rule.source) && util::EqualsInsensitive(target.path, rule.key_path);
     case CommentKeyScope::kRecursive:
-        return registry_path::HasComponentPrefix(registry_path::DisplayName(target.path), rule.key_path);
+        return registry_path::HasComponentPrefix(registry_path::DisplayName(target.mounted_path.empty() ? target.path : target.mounted_path), rule.key_path);
     default:
         return true;
     }
@@ -141,9 +141,7 @@ bool ReadRule(win32ui::JsonReader& reader, CommentRule* rule)
         if (member == L"key" || member == L"tree")
         {
             rule->key_scope = member == L"key" ? CommentKeyScope::kExact : CommentKeyScope::kRecursive;
-            return claim(16) && reader.String(&rule->key_path, kMaxPathLength) &&
-                   (!(rule->key_path = NormalizeKeyPath(std::move(rule->key_path))).empty() ||
-                    reader.Fail(util::Tr(L"A comment has an empty key.")));
+            return claim(16) && reader.String(&rule->key_path, kMaxPathLength);
         }
         return reader.Fail(util::Tr(L"A comment contains an unknown member."));
     });
@@ -155,10 +153,42 @@ bool ReadRule(win32ui::JsonReader& reader, CommentRule* rule)
     {
         return reader.Fail(util::Tr(L"A comment source requires an exact key."));
     }
+    rule->key_path = NormalizeKeyPath(std::move(rule->key_path));
+    if ((seen & 16) && rule->key_path.empty() && !rule->source.starts_with(L"offline:"))
+    {
+        return reader.Fail(util::Tr(L"A comment has an empty key."));
+    }
     rule->key = (seen & 1) == 0;
     return !rule->key || ((seen & 12) == 0 && rule->key_scope == CommentKeyScope::kExact) ||
            reader.Fail(util::Tr(L"A key comment needs a key and can't have a name, type, size or tree."));
 }
+}
+
+CommentTarget::CommentTarget(std::wstring key_path, std::wstring value_name, DWORD value_type, uint64_t size, bool is_key, std::wstring_view identity)
+    : path(std::move(key_path)), name(std::move(value_name)), type(value_type), data_size(size), key(is_key)
+{
+    if (!identity.starts_with(L'\0'))
+    {
+        source = identity;
+        return;
+    }
+    source = L"offline:";
+    while (!identity.empty())
+    {
+        identity.remove_prefix(1);
+        const auto split = identity.find(L'\0');
+        const auto mount = identity.substr(0, split);
+        identity.remove_prefix(split + 1);
+        const auto end = identity.find(L'\0');
+        if (registry_path::HasComponentPrefix(path, mount))
+        {
+            source.append(identity.substr(0, end));
+            mounted_path = std::move(path);
+            path = mounted_path.substr(std::min(mount.size() + 1, mounted_path.size()));
+            return;
+        }
+        identity.remove_prefix(std::min(end, identity.size()));
+    }
 }
 
 bool LoadComments(const std::wstring& path, std::vector<CommentRule>* rules, std::wstring* error)

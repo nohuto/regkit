@@ -78,11 +78,11 @@ bool MainWindow::Impl::SelectTreePath(const std::wstring& path)
 
 void MainWindow::Impl::SelectValueWhenReady(std::wstring_view name)
 {
-    pending_value_name_ = name;
+    pending_value_ = PendingValue{std::wstring(name)};
     FocusPane(browse_.values().hwnd());
     if (!value_list_loading_ && browse_.SelectValue(name))
     {
-        pending_value_name_.clear();
+        pending_value_.reset();
     }
 }
 

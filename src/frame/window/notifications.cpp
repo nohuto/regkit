@@ -226,20 +226,8 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
     bool opened = false;
     if (source.kind != search::Source::Kind::kLocal || source.view)
     {
-        opened = OpenSourceEntry(source, path, L"", new_tab || (source.instance.empty() && FindSourceTab(source) < 0));
-        const int selected = TabCtrl_GetCurSel(tab_);
-        if (!opened && source.kind == search::Source::Kind::kRegFile && IsTabKind(selected, TabEntry::Kind::kRegFile))
-        {
-            const auto pending = reg_file_parse_sessions_.find(tabs_[static_cast<size_t>(selected)].reg_file_session_key);
-            if (pending != reg_file_parse_sessions_.end() && pending->second->selected_path == path)
-            {
-                if (value_row)
-                {
-                    pending->second->selected_values.push_back(value_name);
-                }
-                return true;
-            }
-        }
+        const bool create = new_tab || (source.instance.empty() && FindSourceTab(source) < 0);
+        opened = OpenSourceEntry(source, path, value_name, create, value_row, true);
     }
     else
     {
@@ -258,25 +246,14 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
         UpdateStatus();
         RegistryNode node;
         opened = KeyPathExists(path, &node) && SelectTreePath(path);
+        if (opened && value_row)
+        {
+            SelectValueWhenReady(value_name);
+        }
     }
     if (!opened)
     {
         ui::ShowError(hwnd_, util::TrDetail(L"The source key couldn't be opened.", path));
-    }
-    else if (value_row)
-    {
-        FocusPane(browse_.values().hwnd());
-        pending_value_command_ = 0;
-        pending_value_name_.clear();
-        if (value_list_loading_)
-        {
-            pending_external_value_generation_ = value_list_generation_.load();
-            pending_external_value_name_ = value_name;
-        }
-        else
-        {
-            browse_.SelectValue(value_name);
-        }
     }
     return true;
 }
@@ -402,9 +379,10 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
                 RetryRename(browse_.tree().hwnd(), disp->item.pszText);
                 return FALSE;
             }
-            if (!RegistryStore::RenameKey(*node, new_name))
+            const LONG status = RegistryStore::RenameKey(*node, new_name);
+            if (status != ERROR_SUCCESS)
             {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to rename key."));
+                ui::ShowError(hwnd_, util::TrError(L"Failed to rename key.", status));
                 return FALSE;
             }
             UpdateLeafName(node, new_name);
@@ -438,7 +416,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             }
             // a pending rename or value selection belongs to the key it was scheduled on
             pending_value_list_name_.clear();
-            pending_value_name_.clear();
+            pending_value_.reset();
             if (!jump_ui_batch_active_)
             {
                 ApplyTreeSelectionEffects(node);
@@ -575,9 +553,10 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         }
         if (key)
         {
-            if (!RegistryStore::RenameKey(ChildNode(*browse_.current_node(), old_name), new_name))
+            const LONG status = RegistryStore::RenameKey(ChildNode(*browse_.current_node(), old_name), new_name);
+            if (status != ERROR_SUCCESS)
             {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to rename key."));
+                ui::ShowError(hwnd_, util::TrError(L"Failed to rename key.", status));
                 return FALSE;
             }
             AppendHistoryEntry(L"Rename key " + registry_path::DisplayName(old_name), registry_path::DisplayName(old_name), registry_path::DisplayName(new_name));
@@ -585,18 +564,18 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         else
         {
             bool both_names_left = false;
-            if (!RegistryStore::RenameValue(*browse_.current_node(), old_name, new_name, &both_names_left))
+            const LONG status = RegistryStore::RenameValue(*browse_.current_node(), old_name, new_name, &both_names_left);
+            if (status != ERROR_SUCCESS)
             {
                 if (both_names_left)
                 {
                     MarkOfflineDirty();
                     UpdateValueListForNode(browse_.current_node());
-                    ui::ShowError(hwnd_, util::Tr(L"The value was copied to the new name but the old name "
-                                                  L"couldn't be removed. Both names now exist."));
+                    ui::ShowError(hwnd_, util::TrError(L"The value was copied to the new name but the old name couldn't be removed. Both names now exist.", status));
                 }
                 else
                 {
-                    ui::ShowError(hwnd_, util::Tr(L"Failed to rename value."));
+                    ui::ShowError(hwnd_, util::TrError(L"Failed to rename value.", status));
                 }
                 return FALSE;
             }

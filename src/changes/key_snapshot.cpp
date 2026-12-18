@@ -145,16 +145,16 @@ bool WriteAttributes(const RegistryNode& node, const KeySnapshot& snapshot, SECU
     return *dropped != named;
 }
 
-bool Restore(const RegistryNode& parent, const KeySnapshot& snapshot, bool* created, SECURITY_INFORMATION* dropped, bool paste)
+bool Restore(const RegistryNode& parent, const RegistryNode& node, const KeySnapshot& snapshot, bool* created, SECURITY_INFORMATION* dropped, bool paste)
 {
     if (snapshot.name.empty())
     {
         return false;
     }
-    const RegistryNode node = registry_path::ChildNode(parent, snapshot.name);
     const KeyCreateOptions options = {snapshot.class_name, snapshot.is_volatile, !paste};
     const bool link = !snapshot.link_target.empty();
-    if (!(link ? RegistryStore::CreateKeyLink(parent, snapshot.name, snapshot.link_target, options) : RegistryStore::CreateKey(parent, snapshot.name, options)))
+    const LONG status = link ? RegistryStore::CreateKeyLink(parent, snapshot.name, snapshot.link_target, options) : RegistryStore::CreateKey(parent, snapshot.name, options);
+    if (status != ERROR_SUCCESS)
     {
         return false;
     }
@@ -164,13 +164,13 @@ bool Restore(const RegistryNode& parent, const KeySnapshot& snapshot, bool* crea
     }
     if (!link)
     {
-        if (!RegistryStore::SetValues(node, snapshot.values))
+        if (RegistryStore::SetValues(node, snapshot.values) != ERROR_SUCCESS)
         {
             return false;
         }
         for (const KeySnapshot& child : snapshot.children)
         {
-            if (!Restore(node, child, nullptr, dropped, paste))
+            if (!Restore(node, registry_path::ChildNode(node, child.name), child, nullptr, dropped, paste))
             {
                 return false;
             }
@@ -247,39 +247,42 @@ bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* c
     {
         return false;
     }
-    const util::PrivilegeScope owner({SE_RESTORE_NAME});
-    const util::PrivilegeScope audit({SE_SECURITY_NAME});
     const SECURITY_INFORMATION skipped = dropped ? *dropped : 0;
     bool created = false;
     bool restored = false;
     try
     {
-        restored = Restore(parent, snapshot, &created, dropped, paste);
+        const util::PrivilegeScope owner({SE_RESTORE_NAME});
+        const util::PrivilegeScope audit({SE_SECURITY_NAME});
+        const RegistryNode root = registry_path::ChildNode(parent, snapshot.name);
+        try
+        {
+            restored = Restore(parent, root, snapshot, &created, dropped, paste);
+        }
+        catch (const std::exception&)
+        {
+        }
+        if (restored && (!dropped || *dropped == skipped))
+        {
+            return true;
+        }
+        if (created)
+        {
+            // an earlier sibling may already deny the delete open
+            const util::PrivilegeScope backup({SE_BACKUP_NAME});
+            const util::RegistryRollback rollback;
+            created = !RegistryStore::DeleteKey(root);
+        }
     }
     catch (const std::exception&)
     {
-        // replay can run out of memory after creating part of the tree
     }
-    if (restored && (!dropped || *dropped == skipped))
+    if (created && changed)
     {
-        return true;
-    }
-    if (created)
-    {
-        // an earlier sibling may already deny the delete open
-        const util::PrivilegeScope backup({SE_BACKUP_NAME});
-        const util::RegistryRollback rollback;
-        if (!RegistryStore::DeleteKey(registry_path::ChildNode(parent, snapshot.name)))
-        {
-            restored = false;
-            if (changed)
-            {
-                *changed = true;
-            }
-        }
+        *changed = true;
     }
     // a retry without the named parts needs a clean rollback of a restore that failed on them alone
-    if (!restored && dropped)
+    if ((!restored || created) && dropped)
     {
         *dropped = 0;
     }

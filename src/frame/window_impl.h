@@ -78,7 +78,7 @@ class MainWindow::Impl
     ~Impl();
     bool Create(HINSTANCE instance);
     void Show(int cmd_show);
-    bool OpenRegFileTab(const std::wstring& path, bool force_new_tab = false);
+    bool OpenRegFileTab(const std::wstring& path, bool force_new_tab = false, std::wstring* opened_key = nullptr);
     bool OpenFile(const std::wstring& path);
     void OpenSavedFile(const std::wstring& path, win32::OpenAfter open_after);
     void StartRegFileParse(const std::wstring& path, const std::wstring& session_key);
@@ -166,9 +166,11 @@ class MainWindow::Impl
         std::weak_ptr<RegistrySession> session;
         std::optional<search::Source> source;
         std::vector<Change> changes;
+        LONG write_error = ERROR_SUCCESS;
         int failures = 0;
         int partial_renames = 0;
         int rejected = 0;
+        search::regex::Status regex_status = search::regex::Status::kNoMatch;
         bool cancelled = false;
     };
     struct ComparePayload : win32ui::PostedPayload
@@ -213,7 +215,7 @@ class MainWindow::Impl
     size_t SearchRowCount(int tab_index) const;
     bool OnCreate();
     void RunDeferredStartup(int show_cmd);
-    void OnClose();
+    void OnClose(const RestartTarget* target = nullptr);
     bool HasUnsavedChanges() const;
     void OnDestroy();
     // after the child controls are destroyed, they hold the font and image lists until then
@@ -267,9 +269,9 @@ class MainWindow::Impl
     void StartSearchPreviewWorker();
     void StartValueListWorker();
     void StopValueListWorker();
-    void StartTraceLoadWorker();
+    void StartTraceLoadWorker(const std::wstring* edit = nullptr);
     bool StartTraceParseThread(TraceParseSession* session);
-    void StartDefaultLoadWorker();
+    void StartDefaultLoadWorker(const std::wstring* edit = nullptr);
     bool StartDefaultParseThread(DefaultParseSession* session);
     void UpdateAddressBar(RegistryNode* node);
     void UpdateGoButtonState();
@@ -302,7 +304,7 @@ class MainWindow::Impl
     bool SwitchToRemoteRegistry();
     bool ConnectRemoteRegistry(const std::wstring& name, bool open_new_tab = false);
     bool OfferRemoteServiceStart(const std::wstring& machine, RegistrySession* session);
-    void OfferRemoteServiceRestore(RegistrySession& session, bool hand_over = true);
+    void OfferRemoteServiceRestore(RegistrySession& session, bool hand_over = true, RegistrySession* replacement = nullptr);
     bool SwitchToOfflineRegistry();
     bool SaveOfflineRegistry(RegistrySession& session, bool choose_path = false);
     bool LoadOfflineRegistryFromPath(const std::wstring& path, bool open_new_tab);
@@ -467,7 +469,7 @@ class MainWindow::Impl
     std::vector<std::wstring> RegistryPathContexts() const;
     static std::wstring NormalizeRegistryPath(std::wstring_view input, std::wstring_view sid, const std::vector<std::wstring>& contexts);
     bool FindNearestExistingPath(const std::wstring& path, std::wstring* nearest_path) const;
-    bool CreateRegistryPath(const std::wstring& path);
+    LONG CreateRegistryPath(const std::wstring& path);
     bool SelectInFocusedList(bool invert);
     void FocusPane(HWND pane);
     bool IsCompareTabSelected();
@@ -475,7 +477,7 @@ class MainWindow::Impl
     void ApplyComparePayload(std::unique_ptr<ComparePayload> payload);
     static std::wstring OfflineSourcePath(const RegistrySession& session, std::wstring path, std::wstring_view hive_path);
     static std::wstring OfflineTreePrefix(const RegistrySession& session);
-    bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row = false);
+    bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row = false, bool accept_pending = false);
     int FindSourceTab(const search::Source& source) const;
     void AppendHistoryCache(const std::vector<HistoryEntry>& entries);
     static bool HistoryStaysInMemory();
@@ -499,16 +501,13 @@ class MainWindow::Impl
     bool ApplyValueComments(std::vector<ListRow>* rows) const;
     static std::wstring CommentsPath();
     static std::wstring CommentKeyPath(const RegistryNode& node);
-    static std::wstring CommentSource(const search::Source& source);
+    std::wstring CommentSource(const search::Source& source, HKEY root = nullptr) const;
     bool EditComments(const std::vector<changes::CommentTarget>& targets);
     std::vector<changes::CommentTarget> CommentTargets();
     void RestartWindow(const RestartTarget& target);
-    bool RestartAfterCacheClear(CacheKind kind);
-    bool RestartAfterSettingsReset();
-    void StartPendingSetup();
-    bool PrepareSessionHandover();
-    bool SaveSessionForRestart(bool save_tabs = true);
-    bool LaunchRestart(bool restore_session);
+    bool PrepareSessionHandover(const RestartTarget* target);
+    bool LaunchRestart(const RestartTarget* target, bool restore_session);
+    void ResumeAfterRestartFailure();
     void LoadSettings();
     void ReportFileError(const std::wstring& path, const std::wstring& reason, const wchar_t* headline = nullptr);
     void ShowFileErrors();
@@ -521,13 +520,14 @@ class MainWindow::Impl
     static std::wstring ActiveDefaultsPath();
     void SaveActiveDefaults() const;
     static std::wstring TraceSettingsPath();
-    void LoadTraceSettings();
+    bool LoadTraceSettings(std::unordered_map<std::wstring, trace::Selection>* selections);
     void SaveTraceSettings() const;
-    bool AddTraceFromFile(const std::wstring& label, const std::wstring& path, bool interactive);
+    bool AddTraceFromFile(const std::wstring& label, const std::wstring& path);
     bool RemoveTraceByPath(const std::wstring& path);
     bool RemoveTraceByLabel(const std::wstring& label);
     bool HasActiveTraces() const;
-    bool AddDefaultFromFile(const std::wstring& label, const std::wstring& path, bool interactive);
+    bool AddDefaultFromFile(const std::wstring& label, const std::wstring& path);
+    const std::wstring& RegFileSessionKey(TabEntry& entry);
     bool SaveRegFileTab(int tab_index);
     bool ExportRegFileTab(int tab_index, std::wstring* path, win32::OpenAfter* open_after);
     static std::wstring BuildRegFileContent(const TabEntry& entry);
@@ -592,10 +592,10 @@ class MainWindow::Impl
         kPartial,
         kCancelled,
     };
-    ReplayResult ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names);
+    ReplayResult ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, LONG* error);
     bool SameNode(const RegistryNode& left, const RegistryNode& right) const;
     bool EnsureSameTarget(const RegistrySession* session, const RegistryTree* tree, const RegistryNode* node);
-    std::optional<std::wstring> MakeUniqueValueName(const RegistryNode& node, std::wstring_view base) const;
+    LONG MakeUniqueValueName(const RegistryNode& node, std::wstring* name) const;
     std::optional<std::wstring> MakeUniqueKeyName(const RegistryNode& node, std::wstring_view base) const;
     bool ResolvePathToNode(std::wstring_view path, RegistryNode* node) const;
     static bool ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, std::wstring_view path, RegistryNode* node);
@@ -679,7 +679,7 @@ class MainWindow::Impl
     bool applying_theme_ = false;
     bool restart_on_close_ = false;
     bool closing_ = false;
-    bool close_settings_attempted_ = false;
+    bool handover_sealed_ = false;
     bool shutdown_blocked_ = false;
     bool reset_settings_on_close_ = false;
     std::optional<CacheKind> cache_clear_on_close_;
@@ -696,10 +696,14 @@ class MainWindow::Impl
     RegistryNode retry_rename_key_;
     std::wstring appended_value_name_;
     HWND last_focus_ = nullptr;
-    int pending_value_command_ = 0;
+    struct PendingValue
+    {
+        std::wstring name;
+        int command = 0;
+    };
+    std::optional<PendingValue> pending_value_;
     std::wstring retained_value_name_;
     bool retained_value_link_ = false;
-    std::wstring pending_value_name_;
     std::vector<std::wstring> pending_value_selection_;
     bool pending_link_selection_ = false;
     std::wstring pending_value_selection_key_;
@@ -714,9 +718,6 @@ class MainWindow::Impl
     bool drop_tree_state_ = false;
     bool status_update_pending_ = false;
     bool tree_painted_ = false;
-    // value list load the pending value selection and command wait for, an empty name is the default value
-    uint64_t pending_external_value_generation_ = 0;
-    std::wstring pending_external_value_name_;
     std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> hive_list_;
     bool deferred_startup_complete_ = false;
     win32ui::Session startup_cache_session_;
@@ -754,6 +755,8 @@ class MainWindow::Impl
 
     struct SearchTab
     {
+        void AppendBatch(search::ResultBatch&& rows);
+
         std::wstring label;
         std::vector<search::Result> results;
         std::vector<search::compare::Row> compare_rows;
@@ -816,9 +819,6 @@ class MainWindow::Impl
     };
     bool IsTabKind(int index, TabEntry::Kind kind) const;
 
-    struct TraceLoadPayload;
-    struct DefaultLoadPayload;
-
     HWND search_results_list_ = nullptr;
     std::vector<TabEntry> tabs_;
     std::vector<std::pair<std::wstring, DWORD>> pending_remote_services_;
@@ -851,18 +851,12 @@ class MainWindow::Impl
     };
     static void CollectTraceChildren(const std::vector<ActiveTrace>& traces, const std::wstring& key_lower, const std::unordered_set<std::wstring>& existing_lower, std::vector<std::wstring>* out);
 
-    struct TraceLoadPayload : win32ui::PostedPayload
+    template <typename Active>
+    struct SourceLoadPayload : win32ui::PostedPayload
     {
         uint64_t generation = 0;
-        std::vector<ActiveTrace> traces;
-        std::vector<std::pair<std::wstring, std::wstring>> file_errors;
-        std::unordered_map<std::wstring, trace::Selection> selection_cache;
-    };
-
-    struct DefaultLoadPayload : win32ui::PostedPayload
-    {
-        uint64_t generation = 0;
-        std::vector<ActiveDefault> defaults;
+        std::vector<Active> sources;
+        std::optional<std::vector<Active>> previous;
         std::vector<std::pair<std::wstring, std::wstring>> file_errors;
     };
     struct TraceParseSession
@@ -887,7 +881,6 @@ class MainWindow::Impl
         HWND dialog = nullptr;
         bool added_to_active = false;
         bool parsing_done = false;
-        bool show_errors = true;
     };
     struct RegFileParseSession
     {
@@ -1007,7 +1000,6 @@ class MainWindow::Impl
     win32ui::LatestTask<SearchTabLoadTask> search_tab_loader_;
     uint64_t search_tab_load_generation_ = 0;
     std::vector<ActiveTrace> active_traces_;
-    std::unordered_map<std::wstring, trace::Selection> trace_selection_cache_;
     win32ui::RecentList recent_trace_paths_{10};
     std::vector<ActiveDefault> active_defaults_;
     win32ui::RecentList recent_default_paths_{10};
@@ -1022,6 +1014,7 @@ class MainWindow::Impl
     uint64_t last_trace_refresh_tick_ = 0;
     uint64_t last_default_refresh_tick_ = 0;
     changes::ValueComments value_comments_;
+    std::optional<changes::ValueComments> unsaved_comment_base_;
     changes::ValueComments default_comments_;
     bool comments_loaded_ = false;
     bool comments_unreadable_ = false;

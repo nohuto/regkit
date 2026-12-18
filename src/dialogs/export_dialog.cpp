@@ -3,6 +3,7 @@
 
 #include "dialogs/export_dialog.h"
 
+#include "regfile/registry_transfer.h"
 #include "resource.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
@@ -12,6 +13,8 @@
 
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
+#include <win32ui/system/file_io.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/window.h>
 
 #include <algorithm>
@@ -150,6 +153,36 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 bool ChooseExport(HWND owner, ExportRequest* request)
 {
     return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_EXPORT_OPTIONS), DialogProc, reinterpret_cast<LPARAM>(request)) == IDOK;
+}
+
+DWORD PublishExport(HWND owner, const ExportRequest& request, HKEY key, const std::wstring& text)
+{
+    const std::wstring target = request.overwrite && !key ? request.path : win32ui::ExtendedPath(request.path.c_str());
+    const std::wstring staged = request.overwrite ? target : win32ui::JoinPath(win32ui::ParentDirectory(target), win32ui::RandomFileSuffix(L".part"));
+    DWORD status = key ? static_cast<DWORD>(SaveKeyToHive(key, L"", 0, staged)) : regfile::SaveRendered(staged, request.format, text);
+    if (status != ERROR_SUCCESS || request.overwrite)
+    {
+        return status;
+    }
+    if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
+    {
+        return ERROR_SUCCESS;
+    }
+    status = GetLastError();
+    if (status == ERROR_ALREADY_EXISTS || status == ERROR_FILE_EXISTS)
+    {
+        status = ERROR_CANCELLED;
+        if (ui::ConfirmOverwrite(owner, request.path))
+        {
+            if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            {
+                return ERROR_SUCCESS;
+            }
+            status = GetLastError();
+        }
+    }
+    DeleteFileW(staged.c_str());
+    return status;
 }
 
 }

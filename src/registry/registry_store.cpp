@@ -138,7 +138,7 @@ LinkStatus RegistryStore::QuerySymbolicLinkTarget(const RegistryNode& node, std:
     return Dispatch(
         node,
         [&](VirtualRegistryData&) { return LinkStatus::kNone; },
-        [&] { return registry_backend::offline::IsLink(node, target) ? LinkStatus::kLink : LinkStatus::kNone; },
+        [&] { return registry_backend::offline::QuerySymbolicLinkTarget(node, target); },
         [&] { return registry_backend::live::QuerySymbolicLinkTarget(node, target); }
     );
 }
@@ -160,7 +160,7 @@ KeyInspection RegistryStore::InspectKey(const RegistryNode& node, bool want_info
         [&](VirtualRegistryData&) { return KeyInspection(); },
         [&] {
             KeyInspection offline;
-            offline.link = registry_backend::offline::IsLink(node, nullptr);
+            offline.link = registry_backend::offline::QuerySymbolicLinkTarget(node, nullptr) == LinkStatus::kLink;
             return offline;
         },
         [&] { return registry_backend::live::InspectKey(node, want_info, want_source); }
@@ -190,6 +190,7 @@ bool RegistryStore::EnumKeyStreaming(const RegistryNode& node, bool include_valu
     {
         out_info->info = {};
         out_info->info_valid = false;
+        out_info->link_status = LinkStatus::kUnknown;
     }
     return Dispatch(
         node,
@@ -257,7 +258,7 @@ bool RegistryStore::QueryKeyDetails(const RegistryNode& node, KeyDetails* detail
     );
 }
 
-bool RegistryStore::CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options, bool* created_volatile)
+LONG RegistryStore::CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options, bool* created_volatile)
 {
     NoteKeyChange();
     if (created_volatile)
@@ -266,26 +267,26 @@ bool RegistryStore::CreateKey(const RegistryNode& node, const std::wstring& name
     }
     if (name.empty())
     {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
     return Dispatch(
         node,
         [&](VirtualRegistryData& data) {
-            return (!options.exact || (options.class_name.empty() && !options.is_volatile)) && registry_backend::virtual_store::CreateKey(data, node, name);
+            return options.exact && (!options.class_name.empty() || options.is_volatile) ? ERROR_NOT_SUPPORTED : registry_backend::virtual_store::CreateKey(data, node, name);
         },
-        [&] { return (!options.exact || !options.is_volatile) && registry_backend::offline::CreateKey(node, name, options.class_name); },
+        [&] { return options.exact && options.is_volatile ? ERROR_NOT_SUPPORTED : registry_backend::offline::CreateKey(node, name, options.class_name); },
         [&] { return registry_backend::live::CreateKey(node, name, options, created_volatile); }
     );
 }
 
-bool RegistryStore::CreateKeyLink(const RegistryNode& node, const std::wstring& name, const std::wstring& nt_target, const KeyCreateOptions& options)
+LONG RegistryStore::CreateKeyLink(const RegistryNode& node, const std::wstring& name, const std::wstring& nt_target, const KeyCreateOptions& options)
 {
     NoteKeyChange();
     return Dispatch(
         node,
-        [&](VirtualRegistryData&) { return false; },
-        [&] { return false; },
-        [&] { return registry_backend::live::CreateRegistryLink(node, name, nt_target, nullptr, options); }
+        [&](VirtualRegistryData&) { return ERROR_NOT_SUPPORTED; },
+        [&] { return ERROR_NOT_SUPPORTED; },
+        [&] { return registry_backend::live::CreateRegistryLink(node, name, nt_target, options); }
     );
 }
 
@@ -298,8 +299,7 @@ bool RegistryStore::ReadKeyLink(const RegistryNode& node, std::wstring* target)
     return Dispatch(
         node,
         [&](VirtualRegistryData&) { return false; },
-        // compare needs only identity, offline snapshots cannot recreate links
-        [&] { return !target && registry_backend::offline::IsLink(node, nullptr); },
+        [&] { return false; },
         [&] { return registry_backend::live::ReadKeyLink(node, target); }
     );
 }
@@ -326,7 +326,7 @@ bool RegistryStore::WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMAT
     );
 }
 
-bool RegistryStore::DeleteKey(const RegistryNode& node, bool* may_have_removed)
+bool RegistryStore::DeleteKey(const RegistryNode& node, bool* may_have_removed, LONG* error)
 {
     NoteKeyChange();
     if (may_have_removed)
@@ -335,9 +335,13 @@ bool RegistryStore::DeleteKey(const RegistryNode& node, bool* may_have_removed)
     }
     if (node.subkey.empty())
     {
+        if (error)
+        {
+            *error = ERROR_INVALID_PARAMETER;
+        }
         return false;
     }
-    return Dispatch(
+    const LONG status = Dispatch(
         node,
         [&](VirtualRegistryData& data) { return registry_backend::virtual_store::DeleteKey(data, node); },
         [&] {
@@ -349,14 +353,19 @@ bool RegistryStore::DeleteKey(const RegistryNode& node, bool* may_have_removed)
         },
         [&] { return registry_backend::live::DeleteKey(node, may_have_removed); }
     );
+    if (error)
+    {
+        *error = status;
+    }
+    return status == ERROR_SUCCESS;
 }
 
-bool RegistryStore::RenameKey(const RegistryNode& node, const std::wstring& new_name)
+LONG RegistryStore::RenameKey(const RegistryNode& node, const std::wstring& new_name)
 {
     NoteKeyChange();
     if (node.subkey.empty() || new_name.empty())
     {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
     const std::wstring old_name = registry_path::Leaf(node.subkey);
     if (const std::wstring step = CaseRenameStep(old_name, new_name); !step.empty())
@@ -364,7 +373,17 @@ bool RegistryStore::RenameKey(const RegistryNode& node, const std::wstring& new_
         RegistryNode moved = node;
         moved.subkey = registry_path::Parent(node.subkey);
         moved = registry_path::ChildNode(moved, step);
-        return RenameKey(node, step) && (RenameKey(moved, new_name) || (RenameKey(moved, old_name), false));
+        LONG status = RenameKey(node, step);
+        if (status != ERROR_SUCCESS)
+        {
+            return status;
+        }
+        status = RenameKey(moved, new_name);
+        if (status != ERROR_SUCCESS)
+        {
+            RenameKey(moved, old_name);
+        }
+        return status;
     }
     return Dispatch(
         node,
@@ -374,7 +393,7 @@ bool RegistryStore::RenameKey(const RegistryNode& node, const std::wstring& new_
     );
 }
 
-bool RegistryStore::DeleteValue(const RegistryNode& node, const std::wstring& value_name)
+LONG RegistryStore::DeleteValue(const RegistryNode& node, const std::wstring& value_name)
 {
     return Dispatch(
         node,
@@ -384,7 +403,7 @@ bool RegistryStore::DeleteValue(const RegistryNode& node, const std::wstring& va
     );
 }
 
-bool RegistryStore::SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data)
+LONG RegistryStore::SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data)
 {
     return Dispatch(
         node,
@@ -396,20 +415,28 @@ bool RegistryStore::SetValue(const RegistryNode& node, const std::wstring& value
     );
 }
 
-bool RegistryStore::SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values)
+LONG RegistryStore::SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values)
 {
     if (values.empty())
     {
-        return true;
+        return ERROR_SUCCESS;
     }
-    if (IsVirtualRoot(node.root) || IsOfflineRoot(node.root))
+    if (!IsVirtualRoot(node.root) && !IsOfflineRoot(node.root))
     {
-        return std::all_of(values.begin(), values.end(), [&](const RegistryValue& value) { return SetValue(node, value.name, value.type, value.data); });
+        return registry_backend::live::SetValues(node, values);
     }
-    return registry_backend::live::SetValues(node, values);
+    for (const RegistryValue& value : values)
+    {
+        const LONG status = SetValue(node, value.name, value.type, value.data);
+        if (status != ERROR_SUCCESS)
+        {
+            return status;
+        }
+    }
+    return ERROR_SUCCESS;
 }
 
-bool RegistryStore::RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)
+LONG RegistryStore::RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)
 {
     if (both_names_left)
     {
@@ -417,16 +444,26 @@ bool RegistryStore::RenameValue(const RegistryNode& node, const std::wstring& ol
     }
     if (new_name.empty())
     {
-        return false;
+        return ERROR_INVALID_PARAMETER;
     }
     if (const std::wstring step = CaseRenameStep(old_name, new_name); !step.empty())
     {
-        return RenameValue(node, old_name, step, both_names_left) && (RenameValue(node, step, new_name, both_names_left) || (RenameValue(node, step, old_name, nullptr), false));
+        LONG status = RenameValue(node, old_name, step, both_names_left);
+        if (status != ERROR_SUCCESS)
+        {
+            return status;
+        }
+        status = RenameValue(node, step, new_name, both_names_left);
+        if (status != ERROR_SUCCESS)
+        {
+            RenameValue(node, step, old_name);
+        }
+        return status;
     }
     return Dispatch(
         node,
         [&](VirtualRegistryData& data) {
-            return registry_backend::virtual_store::RenameValue(data, node, old_name, new_name, both_names_left);
+            return registry_backend::virtual_store::RenameValue(data, node, old_name, new_name);
         },
         [&] { return registry_backend::offline::RenameValue(node, old_name, new_name, both_names_left); },
         [&] { return registry_backend::live::RenameValue(node, old_name, new_name, both_names_left); }

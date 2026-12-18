@@ -38,7 +38,7 @@ struct UndoOperation
     RegistryValue old_value;
     RegistryValue new_value;
     KeySnapshot key_snapshot;
-    std::vector<CommentRule> comments;
+    std::optional<std::vector<CommentRule>> comments;
     std::shared_ptr<win32ui::UniqueFile> hive_before;
     std::shared_ptr<win32ui::UniqueFile> hive_after;
     std::wstring native_name;

@@ -252,7 +252,6 @@ bool Matches(const Row& row, const std::wstring& filter)
     return filter.empty() || std::any_of(row.text.begin(), row.text.end(), [&](const std::wstring& text) { return util::ContainsInsensitive(text, filter); });
 }
 
-// extended filters only remove rows, scan the visible subset
 void FilterRows(State* state, std::wstring filter)
 {
     const bool narrower = !state->filter.empty() && util::ContainsInsensitive(filter, state->filter);

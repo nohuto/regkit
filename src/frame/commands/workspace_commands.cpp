@@ -172,18 +172,6 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
                 if (tab.run)
                 {
                     tab.run->Stop();
-                    if (tab.max_results)
-                    {
-                        for (auto& batch : tab.run->batches)
-                        {
-                            for (auto& row : batch)
-                            {
-                                row.row_id = tab.next_row_id++;
-                                tab.results.push_back(std::move(row));
-                            }
-                        }
-                        tab.sort_dirty = !tab.results.empty();
-                    }
                     tab.stopped = true;
                     FinishSearch(&tab);
                 }

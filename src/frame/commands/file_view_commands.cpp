@@ -4,7 +4,6 @@
 #include "frame/window_impl.h"
 
 #include "frame/commands/command_detail.h"
-#include "frame/sources/source_lists.h"
 #include "regfile/script_convert.h"
 #include "win32/registry_view.h"
 #include "win32/translation.h"
@@ -126,7 +125,7 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
             {
                 return true;
             }
-            AddDefaultFromFile(entry.label, entry.path, true);
+            AddDefaultFromFile(entry.label, entry.path);
             return true;
         }
     }
@@ -147,12 +146,12 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
             {
                 return true;
             }
-            if (recent_default && AddDefaultFromFile(label, path, true))
+            if (recent_default && AddDefaultFromFile(label, path))
             {
                 recent_default_paths_.Add(TrimWhitespace(path));
                 SaveSettings();
             }
-            else if (!recent_default && AddTraceFromFile(label, path, true))
+            else if (!recent_default && AddTraceFromFile(label, path))
             {
                 recent_trace_paths_.Add(TrimWhitespace(path));
                 SaveSettings();
@@ -739,18 +738,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             std::wstring content = JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Defaults"), .label = util::Tr(L"One default path per line."), .multiline = true}, &content) == 0)
             {
-                std::vector<std::wstring> lines = SplitLines(content);
-                default_load_session_.Cancel();
-                // an unfinished parse would count as an added source
-                window_detail::StopSessions(default_parse_sessions_);
-                active_defaults_.clear();
-                for (const auto& line : lines)
-                {
-                    AddDefaultFromFile(L"", line, false);
-                }
-                SaveActiveDefaults();
-                UpdateValueListForNode(browse_.current_node());
-                SaveSettings();
+                StartDefaultLoadWorker(&content);
             }
             return true;
         }
@@ -762,20 +750,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             std::wstring content = JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Traces"), .label = util::Tr(L"One trace path per line."), .multiline = true}, &content) == 0)
             {
-                std::vector<std::wstring> lines = SplitLines(content);
-                LoadTraceSettings();
-                trace_load_session_.Cancel();
-                window_detail::StopSessions(trace_parse_sessions_);
-                active_traces_.clear();
-                for (const auto& line : lines)
-                {
-                    AddTraceFromFile(L"", line, false);
-                }
-                SaveActiveTraces();
-                SaveTraceSettings();
-                RefreshTreeSelection();
-                UpdateValueListForNode(browse_.current_node());
-                SaveSettings();
+                StartTraceLoadWorker(&content);
             }
             return true;
         }

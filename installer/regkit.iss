@@ -208,9 +208,12 @@ var
   Upgrade: Boolean;
   AppPath: String;
   SourceProcess: THandle;
+  SourceExited: Boolean;
 
 function OpenProcess(Access: Cardinal; Inherit: Boolean; Pid: Cardinal): THandle;
   external 'OpenProcess@kernel32.dll stdcall';
+function GetProcessTimes(Handle: THandle; var Created, Exited, Kernel, User: Int64): Boolean;
+  external 'GetProcessTimes@kernel32.dll stdcall';
 function WaitForSingleObject(Handle: THandle; Timeout: Cardinal): Cardinal;
   external 'WaitForSingleObject@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): Boolean;
@@ -241,7 +244,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then begin
-    if SourceProcess <> 0 then
+    if (SourceProcess <> 0) or SourceExited then
       AppPath := ExpandConstant('{app}');
     RemoveEmptyUninstallLogs;
   end;
@@ -256,14 +259,12 @@ var
   ResultCode: Integer;
   Args, DataDir: String;
 begin
-  if SourceProcess = 0 then
-    Exit;
-  try
-    if (AppPath = '') or (WaitForSingleObject(SourceProcess, 0) <> 0) then
-      Exit;
-  finally
+  if SourceProcess <> 0 then begin
+    SourceExited := WaitForSingleObject(SourceProcess, 0) = 0;
     CloseHandle(SourceProcess);
   end;
+  if (AppPath = '') or not SourceExited then
+    Exit;
   Args := '--restore-session --restart-user --restart-from-pid ' + ExpandConstant('{param:FROMPID|0}') +
     ' --restart-from-time ' + ExpandConstant('{param:FROMTIME|0}') + ' --user-sid "' + ExpandConstant('{param:USERSID|}') + '"';
   DataDir := ExpandConstant('{param:DATA|}');
@@ -295,11 +296,22 @@ function InitializeSetup: Boolean;
 var
   Installed: String;
   InstalledVersion, ThisVersion: Int64;
+  Expected, Created, Exited, Kernel, User: Int64;
 begin
   Result := True;
-  // silent updates can stop before installation
   if WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1') then begin
-    SourceProcess := OpenProcess($00100000, False, StrToIntDef(ExpandConstant('{param:FROMPID|0}'), 0));
+    Expected := StrToInt64Def(ExpandConstant('{param:FROMTIME|0}'), 0);
+    if Expected > 0 then
+      SourceProcess := OpenProcess($00101000, False, StrToIntDef(ExpandConstant('{param:FROMPID|0}'), 0));
+    if SourceProcess <> 0 then begin
+      if not GetProcessTimes(SourceProcess, Created, Exited, Kernel, User) then
+        Created := 0;
+      if Created <> Expected then begin
+        SourceExited := Created <> 0;
+        CloseHandle(SourceProcess);
+        SourceProcess := 0;
+      end;
+    end;
     RegQueryStringValue(HKA, UninstallKey, 'Inno Setup: App Path', AppPath);
   end;
   Upgrade := RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', Installed);

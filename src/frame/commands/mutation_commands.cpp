@@ -8,8 +8,6 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
-#include <win32ui/system/error_text.h>
-
 #include <algorithm>
 #include <iterator>
 
@@ -82,10 +80,10 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id)
             {
                 return true;
             }
-            DWORD error = ERROR_SUCCESS;
-            if (!registry_backend::live::CreateRegistryLink(node, link.name, native, &error))
+            const LONG status = registry_backend::live::CreateRegistryLink(node, link.name, native, {});
+            if (status != ERROR_SUCCESS)
             {
-                ui::ShowError(hwnd_, util::TrDetail(L"Failed to create the symbolic link.", win32ui::FormatWin32Error(error)));
+                ui::ShowError(hwnd_, util::TrError(L"Failed to create the symbolic link.", status));
                 return true;
             }
             AppendHistoryEntry(L"Create symbolic link " + link.name, L"", native);
@@ -166,9 +164,10 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id)
                 return true;
             }
             std::wstring path = registry_path::Build(target);
-            if (!CreateRegistryPath(path))
+            const LONG status = CreateRegistryPath(path);
+            if (status != ERROR_SUCCESS)
             {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to create the key."));
+                ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
                 return true;
             }
             UpdateSimulatedChain(TreeView_GetSelection(browse_.tree().hwnd()));
@@ -195,9 +194,10 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id)
             }
             const std::wstring& name = *free_name;
             bool made_volatile = false;
-            if (!RegistryStore::CreateKey(*browse_.current_node(), name, {.is_volatile = command_id == cmd::kNewVolatileKey}, &made_volatile))
+            const LONG status = RegistryStore::CreateKey(*browse_.current_node(), name, {.is_volatile = command_id == cmd::kNewVolatileKey}, &made_volatile);
+            if (status != ERROR_SUCCESS)
             {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to create the key."));
+                ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
             }
             else
             {
@@ -296,18 +296,17 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id)
             {
                 return true;
             }
-            const auto free_name = MakeUniqueValueName(*browse_.current_node(), value->base_name);
-            if (!free_name)
-            {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to set value."));
-                return true;
-            }
-            const std::wstring& value_name = *free_name;
+            std::wstring value_name(value->base_name);
             const DWORD type = value->type;
             const std::vector<BYTE> data(value->bytes);
-            if (!RegistryStore::SetValue(*browse_.current_node(), value_name, type, data))
+            LONG status = MakeUniqueValueName(*browse_.current_node(), &value_name);
+            if (status == ERROR_SUCCESS)
             {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to set value."));
+                status = RegistryStore::SetValue(*browse_.current_node(), value_name, type, data);
+            }
+            if (status != ERROR_SUCCESS)
+            {
+                ui::ShowError(hwnd_, util::TrError(L"Failed to set value.", status));
             }
             else
             {
@@ -436,9 +435,10 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
             }
             if (trace && node.simulated)
             {
-                if (!CreateRegistryPath(path))
+                const LONG status = CreateRegistryPath(path);
+                if (status != ERROR_SUCCESS)
                 {
-                    ui::ShowError(hwnd_, util::Tr(L"Failed to create the key."));
+                    ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
                     return true;
                 }
                 UpdateSimulatedChain(TreeView_GetSelection(browse_.tree().hwnd()));
@@ -469,9 +469,10 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
             return true;
         }
     }
-    if (!RegistryStore::SetValue(node, draft.name, draft.type, draft.data))
+    const LONG status = RegistryStore::SetValue(node, draft.name, draft.type, draft.data);
+    if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, trace ? util::Tr(L"Failed to set value.") : util::Tr(L"Failed to update value."));
+        ui::ShowError(hwnd_, trace ? util::TrError(L"Failed to set value.", status) : util::TrError(L"Failed to update value.", status));
         return true;
     }
     const std::wstring old_text = missing ? L"" : value_format::Data(current.type, current.data.data(), static_cast<DWORD>(current.data.size()));
@@ -648,9 +649,10 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
             }
             return true;
         }
-        if (!RegistryStore::DeleteValue(node, name))
+        const LONG status = RegistryStore::DeleteValue(node, name);
+        if (status != ERROR_SUCCESS)
         {
-            ui::ShowError(hwnd_, util::Tr(L"Failed to delete value."));
+            ui::ShowError(hwnd_, util::TrError(L"Failed to delete value.", status));
             return true;
         }
         AppendValueHistoryEntry(L"Delete value " + display_name, display_name, L"", node, name, HistoryEntry::RevertKind::kSetValue, &entry);
@@ -668,9 +670,10 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
     {
         return true;
     }
-    if (!RegistryStore::SetValue(node, name, choice.type, choice.data))
+    const LONG status = RegistryStore::SetValue(node, name, choice.type, choice.data);
+    if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::Tr(L"Failed to update value."));
+        ui::ShowError(hwnd_, util::TrError(L"Failed to update value.", status));
         return true;
     }
     const std::wstring old_text =
@@ -772,10 +775,16 @@ bool MainWindow::Impl::HandleDeleteCommand()
         std::vector<HistoryEntry> history;
         steps.reserve(entries.size());
         history.reserve(entries.size());
+        LONG first_error = ERROR_SUCCESS;
         for (auto& entry : entries)
         {
-            if (!RegistryStore::DeleteValue(node, entry.name))
+            const LONG status = RegistryStore::DeleteValue(node, entry.name);
+            if (status != ERROR_SUCCESS)
             {
+                if (first_error == ERROR_SUCCESS)
+                {
+                    first_error = status;
+                }
                 continue;
             }
             std::wstring display_name = entry.name.empty() ? L"(Default)" : entry.name;
@@ -795,9 +804,9 @@ bool MainWindow::Impl::HandleDeleteCommand()
             MarkOfflineDirty();
             UpdateValueListForNode(browse_.current_node());
         }
-        if (deleted != selected_rows.size())
+        if (first_error != ERROR_SUCCESS)
         {
-            ui::ShowError(hwnd_, util::Tr(L"Some of the selected values couldn't be deleted."));
+            ui::ShowError(hwnd_, util::TrError(L"Some of the selected values couldn't be deleted.", first_error));
         }
         return true;
     }
@@ -829,7 +838,8 @@ bool MainWindow::Impl::HandleDeleteCommand()
         HTREEITEM parent_item = deleted_item ? TreeView_GetParent(browse_.tree().hwnd(), deleted_item) : nullptr;
         const std::wstring neighbour_path = TreeNeighbourPath(deleted_item);
         bool removed = false;
-        if (!RegistryStore::DeleteKey(target, &removed))
+        LONG status = ERROR_SUCCESS;
+        if (!RegistryStore::DeleteKey(target, &removed, &status))
         {
             if (removed)
             {
@@ -837,7 +847,7 @@ bool MainWindow::Impl::HandleDeleteCommand()
             }
             RefreshTreeSelection();
             UpdateValueListForNode(browse_.current_node());
-            ui::ShowError(hwnd_, util::Tr(L"Failed to delete key."));
+            ui::ShowError(hwnd_, util::TrError(L"Failed to delete key.", status));
             return true;
         }
         AppendHistoryEntry(L"Delete key " + name, name, L"");
@@ -893,9 +903,10 @@ bool MainWindow::Impl::HandleDeleteCommand()
         ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
         return true;
     }
-    if (!RegistryStore::DeleteValue(node, name))
+    const LONG status = RegistryStore::DeleteValue(node, name);
+    if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::Tr(L"Failed to delete value."));
+        ui::ShowError(hwnd_, util::TrError(L"Failed to delete value.", status));
         return true;
     }
     const std::wstring display_name = name.empty() ? L"(Default)" : name;

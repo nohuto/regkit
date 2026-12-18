@@ -125,7 +125,7 @@ bool MainWindow::Impl::LoadBundledTrace(const std::wstring& label)
     {
         return false;
     }
-    return AddTraceFromFile(label, path, true);
+    return AddTraceFromFile(label, path);
 }
 
 std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& label) const
@@ -177,7 +177,7 @@ std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& lab
     return found.empty() ? direct : found;
 }
 
-bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::wstring& path, bool interactive)
+bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::wstring& path)
 {
     std::wstring source = TrimWhitespace(path);
     if (source.empty())
@@ -199,10 +199,7 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
         }
         else
         {
-            if (interactive)
-            {
-                ui::ShowError(hwnd_, util::Tr(L"Trace file not found."));
-            }
+            ui::ShowError(hwnd_, util::Tr(L"Trace file not found."));
             return false;
         }
     }
@@ -233,28 +230,16 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
     session->source_lower = source_lower;
     session->data = std::make_shared<trace::Data>();
     session->selection.select_all = true;
-    if (!interactive)
-    {
-        if (const auto it = trace_selection_cache_.find(source_lower); it != trace_selection_cache_.end())
-        {
-            session->selection = it->second;
-        }
-    }
-
-    const wchar_t* title = interactive ? util::Tr(L"Trace entries") : nullptr;
+    const wchar_t* title = util::Tr(L"Trace entries");
     if (!RegisterSource(hwnd_, use_label, title, std::move(session), trace_parse_sessions_, active_traces_, [this](TraceParseSession* pending) { return StartTraceParseThread(pending); }))
     {
         return false;
     }
-    trace_selection_cache_[source_lower] = *active_traces_.back().selection;
-    if (interactive)
-    {
-        SaveActiveTraces();
-        SaveTraceSettings();
-        RefreshTreeSelection();
-        UpdateValueListForNode(browse_.current_node());
-        SaveSettings();
-    }
+    SaveActiveTraces();
+    SaveTraceSettings();
+    RefreshTreeSelection();
+    UpdateValueListForNode(browse_.current_node());
+    SaveSettings();
     return true;
 }
 
@@ -271,7 +256,7 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
     {
         label = L"Custom";
     }
-    if (!AddTraceFromFile(label, path, true))
+    if (!AddTraceFromFile(label, path))
     {
         return false;
     }
@@ -285,7 +270,6 @@ void MainWindow::Impl::ClearTrace()
     trace_load_session_.Cancel();
     StopSessions(trace_parse_sessions_);
     active_traces_.clear();
-    trace_selection_cache_.clear();
     SaveActiveTraces();
     SaveTraceSettings();
     RefreshTreeSelection();

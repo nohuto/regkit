@@ -60,18 +60,17 @@ bool ReadOperations(const std::wstring& path, Format format, std::vector<Operati
     return true;
 }
 
-bool ParseText(std::wstring_view content, Format format, std::vector<Operation>* operations, std::wstring* error)
+bool ParseText(std::wstring_view content, Format format, std::vector<Operation>* operations, std::wstring* error, const std::atomic_bool* cancel)
 {
     if (format == Format::kBatch)
     {
         return ParseBatch(content, operations, error);
     }
-    const bool parsed = format == Format::kReg ? ParseOperations(content, operations, nullptr, error) : ParsePowerShell(content, operations, error);
-    return parsed && NormalizeOperations(operations, error, nullptr);
-}
-
-bool NormalizeOperations(std::vector<Operation>* operations, std::wstring* error, const std::atomic_bool* cancel)
-{
+    const bool parsed = format == Format::kReg ? ParseOperations(content, operations, cancel, error) : ParsePowerShell(content, operations, error);
+    if (!parsed)
+    {
+        return false;
+    }
     for (Operation& operation : *operations)
     {
         if (cancel && cancel->load())

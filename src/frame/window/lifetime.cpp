@@ -443,39 +443,23 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
     }
 }
 
-void MainWindow::Impl::OnClose()
+void MainWindow::Impl::OnClose(const RestartTarget* target)
 {
-    const bool confirmed = ConfirmCloseAllTabs();
-    bool close = false;
-    if (!confirmed || updates_.SetupPending())
+    if (updates_.SetupRunning())
+    {
+        return;
+    }
+    if (!ConfirmCloseAllTabs())
     {
         restart_on_close_ = false;
         reset_settings_on_close_ = false;
         cache_clear_on_close_.reset();
-        if (!confirmed)
-        {
-            updates_.DropSetup();
-        }
+        updates_.DropSetup();
+        return;
     }
-    else if (reset_settings_on_close_)
-    {
-        reset_settings_on_close_ = RestartAfterSettingsReset();
-        close = reset_settings_on_close_;
-    }
-    else if (cache_clear_on_close_)
-    {
-        close = RestartAfterCacheClear(*cache_clear_on_close_);
-        if (!close)
-        {
-            cache_clear_on_close_.reset();
-        }
-    }
-    else if (restart_on_close_)
-    {
-        restart_on_close_ = PrepareSessionHandover() && LaunchRestart(true);
-        close = restart_on_close_;
-    }
-    else
+
+    const bool restart = target || restart_on_close_ || reset_settings_on_close_ || cache_clear_on_close_;
+    if (!restart)
     {
         for (size_t i = 0; i < tabs_.size() && !updates_.SetupPending(); ++i)
         {
@@ -493,43 +477,53 @@ void MainWindow::Impl::OnClose()
             pending_remote_services_.pop_back();
             OfferRemoteServiceRestore(session, false);
         }
-        if (!updates_.SetupPending())
-        {
-            SaveSettings();
-            close_settings_attempted_ = true;
-        }
-        close = !updates_.SetupPending();
+    }
+    if (!reset_settings_on_close_)
+    {
+        SaveSettings();
     }
 
-    const bool settings_attempted = std::exchange(close_settings_attempted_, false);
-    if (close)
+    // a modal save can accept files whose posted opens have not run yet
+    handover_sealed_ = true;
+    MSG message;
+    constexpr UINT handoff = frame::message_id::kExternalHandoff;
+    while (PeekMessageW(&message, hwnd_, handoff, handoff, PM_REMOVE))
     {
-        DestroyWindow(hwnd_);
-    }
-    else if (updates_.SetupPending())
-    {
-        if (SaveSessionForRestart())
+        if (message.message == WM_QUIT)
         {
-            if (!settings_attempted)
-            {
-                SaveSettings();
-            }
-            StartPendingSetup();
+            PostQuitMessage(static_cast<int>(message.wParam));
+            break;
         }
-        else
+        DispatchMessageW(&message);
+    }
+    if (restart || updates_.SetupPending())
+    {
+        restart_on_close_ = PrepareSessionHandover(target);
+        if (!restart_on_close_)
         {
             updates_.DropSetup();
+            if (!updates_.SetupRunning())
+            {
+                ResumeAfterRestartFailure();
+            }
+            return;
         }
     }
+    DestroyWindow(hwnd_);
 }
 
-void MainWindow::Impl::StartPendingSetup()
+void MainWindow::Impl::ResumeAfterRestartFailure()
 {
-    if (updates_.StartSetup())
+    handover_sealed_ = false;
+    if (std::exchange(reset_settings_on_close_, false))
     {
-        EnableWindow(hwnd_, FALSE);
+        SaveSettings();
     }
-    updates_.DropSetup();
+    const auto cache = std::exchange(cache_clear_on_close_, std::nullopt);
+    if (cache == CacheKind::kAll || cache == CacheKind::kTreeState)
+    {
+        StartTreeStateWorker();
+    }
 }
 
 void MainWindow::Impl::OnDestroy()
@@ -564,7 +558,7 @@ void MainWindow::Impl::OnDestroy()
     }
     updates_.Cancel();
     DiscardWorkerMessages();
-    // preserve saved tabs and history if creation fails before deferred startup
+    // preserve saved tabs if creation fails before deferred startup begins
     if (deferred_startup_complete_ && !restart_on_close_ && !reset_settings_on_close_)
     {
         if (settings_.clear_tabs_on_exit && workspace_owner_)

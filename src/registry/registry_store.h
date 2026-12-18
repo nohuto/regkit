@@ -132,6 +132,7 @@ class RegistryStore
         bool want_options = false;
         LONG error = ERROR_SUCCESS;
         KeyCreateOptions options;
+        LinkStatus link_status = LinkStatus::kUnknown;
     };
     static bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, KeyEnumResult* out_info, const ValueStreamCallback& value_callback, const SubkeyStreamCallback& subkey_callback, DWORD max_data_size = MAXDWORD, EnumerationScratch* scratch = nullptr, bool ordered = true, bool open_link = false);
     static bool IsOfflineRoot(HKEY root);
@@ -156,17 +157,17 @@ class RegistryStore
     static bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link = false);
     static std::wstring OfflineControlSet(const RegistryNode& node);
     static LONG SetKeyControlFlags(const RegistryNode& node, ULONG flags);
-    static bool CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options = {}, bool* created_volatile = nullptr);
-    static bool CreateKeyLink(const RegistryNode& node, const std::wstring& name, const std::wstring& nt_target, const KeyCreateOptions& options = {});
+    static LONG CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options = {}, bool* created_volatile = nullptr);
+    static LONG CreateKeyLink(const RegistryNode& node, const std::wstring& name, const std::wstring& nt_target, const KeyCreateOptions& options = {});
     static bool ReadKeyLink(const RegistryNode& node, std::wstring* target);
     static bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error = nullptr);
     static bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, const std::vector<BYTE>& descriptor, const FILETIME* last_write = nullptr);
-    static bool DeleteKey(const RegistryNode& node, bool* may_have_removed = nullptr);
-    static bool RenameKey(const RegistryNode& node, const std::wstring& new_name);
-    static bool DeleteValue(const RegistryNode& node, const std::wstring& value_name);
-    static bool SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data);
-    static bool SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values);
-    static bool RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left = nullptr);
+    static bool DeleteKey(const RegistryNode& node, bool* may_have_removed = nullptr, LONG* error = nullptr);
+    static LONG RenameKey(const RegistryNode& node, const std::wstring& new_name);
+    static LONG DeleteValue(const RegistryNode& node, const std::wstring& value_name);
+    static LONG SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data);
+    static LONG SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values);
+    static LONG RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left = nullptr);
 };
 
 }

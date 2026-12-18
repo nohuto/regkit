@@ -15,16 +15,12 @@
 #include <memory>
 #include <new>
 #include <string>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 namespace regkit::window_detail
 {
-
-using DefaultSelections = std::unordered_map<std::wstring, trace::Selection>;
-bool ReadDefaultSelections(const std::wstring& path, std::vector<std::wstring>* entries, DefaultSelections* selections, std::wstring* error);
 
 template <typename Session>
 bool RegisterSource(HWND owner, const std::wstring& label, const wchar_t* title, std::unique_ptr<Session> session, auto& sessions, auto& active, auto start)
@@ -48,22 +44,14 @@ bool RegisterSource(HWND owner, const std::wstring& label, const wchar_t* title,
             {
             }
         }
-        if (!started && dialog)
+        if (!started)
         {
             win32ui::EndDialogWindow(dialog, IDABORT);
         }
     };
-    INT_PTR result = IDOK;
-    if (title)
-    {
-        TraceDialogOptions options;
-        options.title = std::wstring(title) + L" - " + label;
-        result = ShowTraceDialog(owner, options, &selection, [](HWND dialog, void* context) { (*static_cast<decltype(ready)*>(context))(dialog); }, &ready);
-    }
-    else
-    {
-        ready(nullptr);
-    }
+    TraceDialogOptions options;
+    options.title = std::wstring(title) + L" - " + label;
+    const INT_PTR result = ShowTraceDialog(owner, options, &selection, [](HWND dialog, void* context) { (*static_cast<decltype(ready)*>(context))(dialog); }, &ready);
 
     const auto it = sessions.find(key);
     if (it == sessions.end() || it->second->data != data)
@@ -85,11 +73,8 @@ bool RegisterSource(HWND owner, const std::wstring& label, const wchar_t* title,
         }
         return false;
     }
-    if (title)
-    {
-        current.dialog = nullptr;
-        current.selection = std::move(selection);
-    }
+    current.dialog = nullptr;
+    current.selection = std::move(selection);
     current.added_to_active = true;
     active.push_back({label, current.source_path, data, std::make_shared<trace::Selection>(current.selection)});
     if (current.parsing_done)
@@ -106,7 +91,7 @@ void LoadSources(
     const wchar_t* missing,
     const std::function<std::wstring(const std::wstring&)>& resolve,
     const auto& load,
-    std::vector<std::pair<std::wstring, std::wstring>>* errors
+    std::vector<std::pair<std::wstring, std::wstring>>& errors
 )
 {
     std::unordered_set<std::wstring> loaded;
@@ -124,7 +109,7 @@ void LoadSources(
             {
                 if (missing)
                 {
-                    errors->emplace_back(entry, missing);
+                    errors.emplace_back(entry, missing);
                 }
                 continue;
             }
@@ -141,7 +126,7 @@ void LoadSources(
         }
         catch (...)
         {
-            errors->emplace_back(entry, util::Tr(L"The file couldn't be read."));
+            errors.emplace_back(entry, util::Tr(L"The file couldn't be read."));
         }
     }
 }

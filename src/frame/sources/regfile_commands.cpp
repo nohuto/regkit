@@ -3,6 +3,7 @@
 
 #include "frame/window_impl.h"
 
+#include "dialogs/export_dialog.h"
 #include "frame/sources/source_worker.h"
 #include "frame/window_detail.h"
 #include "regfile/script_convert.h"
@@ -13,7 +14,6 @@
 #include "win32/translation.h"
 
 #include <win32ui/system/file_io.h>
-#include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
 
 #include <algorithm>
@@ -89,30 +89,10 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
             return false;
         }
     }
-    const std::wstring target = win32ui::ExtendedPath(path->c_str());
-    const std::wstring staged = win32ui::JoinPath(win32ui::ParentDirectory(target), win32ui::RandomFileSuffix(L".part"));
-    DWORD status = regfile::SaveRendered(staged, format, content);
-    if (status == ERROR_SUCCESS)
+    const DWORD status = editors::PublishExport(hwnd_, {.path = *path, .format = format}, nullptr, content);
+    if (status == ERROR_SUCCESS || status == ERROR_CANCELLED)
     {
-        if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
-        {
-            return true;
-        }
-        status = GetLastError();
-        if (status == ERROR_ALREADY_EXISTS || status == ERROR_FILE_EXISTS)
-        {
-            if (!ui::ConfirmOverwrite(hwnd_, *path))
-            {
-                DeleteFileW(staged.c_str());
-                return false;
-            }
-            if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            {
-                return true;
-            }
-            status = GetLastError();
-        }
-        DeleteFileW(staged.c_str());
+        return status == ERROR_SUCCESS;
     }
     if (format == regfile::Format::kReg)
     {
@@ -190,10 +170,9 @@ void MainWindow::Impl::ReleaseRegFileRoots(TabEntry* entry)
     {
         return;
     }
-    for (auto& root : entry->reg_file_roots)
+    for (const auto& root : entry->reg_file_roots)
     {
         RegistryStore::UnregisterVirtualRoot(root.root);
-        root.data.reset();
     }
     entry->reg_file_roots.clear();
     // clear undo and hidden tree references, released roots would reach the live registry
@@ -249,7 +228,7 @@ void MainWindow::Impl::StartRegFileParse(const std::wstring& path, const std::ws
     if (tab != tabs_.end())
     {
         tab->reg_file_loading = false;
-        ui::ShowError(hwnd_, util::Tr(L"Failed to read registry file."));
+        ReportFileError(L"", L"", util::Tr(L"Failed to read registry file."));
         UpdateStatus();
     }
 }
@@ -271,7 +250,16 @@ bool MainWindow::Impl::OpenFile(const std::wstring& path)
     return IsHiveFile(path) ? LoadOfflineRegistryFromPath(path, true) : OpenRegFileTab(path);
 }
 
-bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_tab)
+const std::wstring& MainWindow::Impl::RegFileSessionKey(TabEntry& entry)
+{
+    if (entry.reg_file_session_key.empty())
+    {
+        entry.reg_file_session_key = ToLower(entry.reg_file_path) + L"|" + std::to_wstring(++reg_file_session_serial_);
+    }
+    return entry.reg_file_session_key;
+}
+
+bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_tab, std::wstring* opened_key)
 {
     if (!tab_ || path.empty())
     {
@@ -308,15 +296,11 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
     entry.kind = TabEntry::Kind::kRegFile;
     entry.reg_file_path = path;
     entry.reg_file_label = label;
-    if (entry.reg_file_session_key.empty())
-    {
-        entry.reg_file_session_key = ToLower(path) + L"|" + std::to_wstring(++reg_file_session_serial_);
-    }
+    const std::wstring session_key = RegFileSessionKey(entry);
     if (!insert)
     {
         TabCtrl_SetItem(tab_, index, &item);
     }
-    const std::wstring session_key = entry.reg_file_session_key;
     if (insert)
     {
         UpdateTabWidth();
@@ -337,6 +321,10 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
     UpdateStatus();
     StartRegFileParse(path, session_key);
     AppendHistoryEntry(L"Open .reg file " + util::FileName(path), L"", path);
+    if (opened_key)
+    {
+        *opened_key = session_key;
+    }
     return true;
 }
 

@@ -87,7 +87,7 @@ void MainWindow::Impl::Show(int cmd_show)
             }
         }
     }
-    // a refused post runs its step here, the window is not visible before the deferred startup
+    // the window stays hidden until deferred startup
     if (!PostMessageW(hwnd_, frame::message_id::kDeferredStartup, static_cast<WPARAM>(show_cmd), 0))
     {
         RunDeferredStartup(show_cmd);

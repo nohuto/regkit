@@ -11,6 +11,8 @@
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/process_token.h>
 
+#include <unordered_set>
+
 namespace regkit
 {
 
@@ -67,16 +69,12 @@ bool MainWindow::Impl::FindNearestExistingPath(const std::wstring& path, std::ws
     return false;
 }
 
-bool MainWindow::Impl::CreateRegistryPath(const std::wstring& path)
+LONG MainWindow::Impl::CreateRegistryPath(const std::wstring& path)
 {
     RegistryNode node;
     if (!ResolvePathToNode(path, &node))
     {
-        return false;
-    }
-    if (node.subkey.empty())
-    {
-        return true;
+        return ERROR_INVALID_PARAMETER;
     }
     const std::vector<std::wstring> parts = registry_path::Split(node.subkey);
     RegistryNode current = node;
@@ -88,9 +86,10 @@ bool MainWindow::Impl::CreateRegistryPath(const std::wstring& path)
         KeyInfo info = {};
         if (!RegistryStore::QueryKeyInfo(child, &info))
         {
-            if (!RegistryStore::CreateKey(current, part))
+            const LONG status = RegistryStore::CreateKey(current, part);
+            if (status != ERROR_SUCCESS)
             {
-                return false;
+                return status;
             }
             created = true;
         }
@@ -100,7 +99,7 @@ bool MainWindow::Impl::CreateRegistryPath(const std::wstring& path)
     {
         MarkOfflineDirty();
     }
-    return true;
+    return ERROR_SUCCESS;
 }
 
 void MainWindow::Impl::SetStatusMessage(const std::wstring& text, UINT ms)
@@ -667,13 +666,15 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         criteria.use_min_size = false;
         criteria.use_max_size = false;
     }
+    std::vector<std::wstring> trace_paths;
+    if (want_trace)
+    {
+        trace_paths = criteria.exclude_paths;
+    }
     for (std::wstring& path : criteria.exclude_paths)
     {
         path = NormalizeRegistryPath(path);
-        while (path.ends_with(L'\\'))
-        {
-            path.pop_back();
-        }
+        path.resize(path.find_last_not_of(L'\\') + 1);
     }
     if (criteria.search_comments)
     {
@@ -805,7 +806,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
 
     criteria.remote = options.scope == SearchScope::kEntireRegistry ? remote_nodes : session_->mode == RegistryMode::kRemote;
 
-    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = active_traces_, scope_lower = ToLower(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
+    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = active_traces_, trace_paths = std::move(trace_paths), scope_lower = ToLower(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
         auto should_stop = [&]() { return cancel.load(); };
 
         // a lost wake up can strand a producer waiting for queue space
@@ -843,13 +844,23 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         if (want_trace)
         {
             std::vector<std::wstring> trace_excludes;
-            for (const auto& path : criteria.exclude_paths)
+            std::vector<std::wstring> display_excludes;
+            for (const auto& path : trace_paths)
             {
                 if (should_stop())
                 {
                     break;
                 }
-                trace_excludes.push_back(trace::LookupPathLower(path, true));
+                auto& display = display_excludes.emplace_back(trace::NormalizeSelectionPath(path));
+                display.resize(display.find_last_not_of(L'\\') + 1);
+                auto& recorded = trace_excludes.emplace_back(trace::LookupPathLower(path, false));
+                recorded.resize(recorded.find_last_not_of(L'\\') + 1);
+                auto resolved = trace::LookupPathLower(path, true);
+                resolved.resize(resolved.find_last_not_of(L'\\') + 1);
+                if (resolved != recorded)
+                {
+                    trace_excludes.push_back(std::move(resolved));
+                }
             }
             const search::Matcher trace_matcher(*matcher, &cancel);
             auto accept = [&](search::Result&& result) {
@@ -885,9 +896,25 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                 }
                 // parsing can sort the keys, queue waits must not hold the parser lock
                 std::vector<std::wstring> keys;
+                std::unordered_set<std::wstring> excluded_targets;
                 {
                     std::shared_lock lock(*trace.data->mutex);
                     keys = trace.data->key_paths;
+                    if (!display_excludes.empty())
+                    {
+                        // a link may point elsewhere by the time the search runs
+                        for (const auto& [display, target] : trace.data->display_to_key)
+                        {
+                            if (should_stop())
+                            {
+                                break;
+                            }
+                            if (search::IsExcludedPath(display, display_excludes) && !search::IsExcludedPath(target, trace_excludes))
+                            {
+                                excluded_targets.insert(ToLower(target));
+                            }
+                        }
+                    }
                 }
                 for (const auto& key_path : keys)
                 {
@@ -900,6 +927,10 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                         continue;
                     }
                     const std::wstring key_lower = ToLower(key_path);
+                    if (excluded_targets.contains(key_lower))
+                    {
+                        continue;
+                    }
                     if (!scope_lower.empty() && key_lower != scope_lower &&
                         (!criteria.recursive || !key_lower.starts_with(scope_lower) || key_lower[scope_lower.size()] != L'\\'))
                     {
@@ -1041,7 +1072,8 @@ enum class DataReplace
 {
     kUnchanged,
     kChanged,
-    kRejected
+    kRejected,
+    kFailed
 };
 
 bool ParseHexBytesStrict(std::wstring_view text, std::vector<BYTE>* out)
@@ -1062,17 +1094,7 @@ bool ParseHexBytesStrict(std::wstring_view text, std::vector<BYTE>* out)
     return win32ui::ParseHexBytes(text, out);
 }
 
-DataReplace ApplyReplace(const search::Matcher& matcher, const std::wstring& replacement, const std::wstring& text, std::wstring* updated)
-{
-    const search::regex::Status status = matcher.Replace(text, replacement, updated);
-    if (status == search::regex::Status::kMatch)
-    {
-        return *updated == text ? DataReplace::kUnchanged : DataReplace::kChanged;
-    }
-    return status == search::regex::Status::kNoMatch ? DataReplace::kUnchanged : DataReplace::kRejected;
-}
-
-DataReplace ReplaceValueData(const search::Matcher& matcher, const search::ReplaceOptions& options, DWORD type, const std::vector<BYTE>& data, std::vector<BYTE>* out)
+DataReplace ReplaceValueData(const auto& apply, const search::ReplaceOptions& options, DWORD type, const std::vector<BYTE>& data, std::vector<BYTE>* out)
 {
     switch (value_format::HasTypedForm(type, data) ? type : REG_BINARY)
     {
@@ -1096,8 +1118,8 @@ DataReplace ReplaceValueData(const search::Matcher& matcher, const search::Repla
                     break;
                 }
                 std::wstring replaced;
-                const DataReplace applied = ApplyReplace(matcher, options.replace_text, part, &replaced);
-                if (applied == DataReplace::kRejected)
+                const DataReplace applied = apply(part, &replaced);
+                if (applied == DataReplace::kRejected || applied == DataReplace::kFailed)
                 {
                     return applied;
                 }
@@ -1160,8 +1182,8 @@ DataReplace ReplaceValueData(const search::Matcher& matcher, const search::Repla
             for (const auto& form : forms)
             {
                 std::wstring updated;
-                const DataReplace applied = ApplyReplace(matcher, options.replace_text, *form.text, &updated);
-                if (applied == DataReplace::kRejected)
+                const DataReplace applied = apply(*form.text, &updated);
+                if (applied == DataReplace::kRejected || applied == DataReplace::kFailed)
                 {
                     return applied;
                 }
@@ -1183,7 +1205,7 @@ DataReplace ReplaceValueData(const search::Matcher& matcher, const search::Repla
         {
             const std::wstring text = win32ui::HexBytes(data);
             std::wstring updated;
-            const DataReplace applied = ApplyReplace(matcher, options.replace_text, text, &updated);
+            const DataReplace applied = apply(text, &updated);
             if (applied != DataReplace::kChanged)
             {
                 return applied;
@@ -1256,11 +1278,47 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
             payload->session = session;
             payload->source = std::move(source);
             const search::Matcher matcher(*base, &cancel);
+            auto apply = [&](const std::wstring& text, std::wstring* updated) {
+                const auto status = matcher.Replace(text, options.replace_text, updated);
+                if (cancel.load())
+                {
+                    return DataReplace::kFailed;
+                }
+                if (status == search::regex::Status::kMatch)
+                {
+                    return *updated == text ? DataReplace::kUnchanged : DataReplace::kChanged;
+                }
+                if (status == search::regex::Status::kNoMatch)
+                {
+                    return DataReplace::kUnchanged;
+                }
+                if (!options.use_regex)
+                {
+                    return DataReplace::kRejected;
+                }
+                ++payload->failures;
+                payload->regex_status = status;
+                return DataReplace::kFailed;
+            };
             auto can_visit = [](const RegistryNode& node) {
                 const KeyInspection inspected = RegistryStore::InspectKey(node, false);
                 return !inspected.link && !inspected.denied;
             };
             std::vector<RegistryNode> stack;
+            const auto committed_write = [&](LONG status) {
+                if (status == ERROR_SUCCESS)
+                {
+                    ++committed;
+                    return true;
+                }
+                payload->changes.pop_back();
+                ++payload->failures;
+                if (payload->write_error == ERROR_SUCCESS)
+                {
+                    payload->write_error = status;
+                }
+                return false;
+            };
             std::vector<std::pair<RegistryNode, std::wstring>> key_renames;
             RegistryNode prefix = start;
             size_t end = 0;
@@ -1325,7 +1383,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                     if (options.replace_values && !current_name.empty())
                     {
                         std::wstring replaced_name;
-                        const auto outcome = ApplyReplace(matcher, options.replace_text, current_name, &replaced_name);
+                        const auto outcome = apply(current_name, &replaced_name);
                         if (outcome == DataReplace::kRejected || (outcome == DataReplace::kChanged && replaced_name.empty()))
                         {
                             ++payload->rejected;
@@ -1333,10 +1391,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                         else if (outcome == DataReplace::kChanged)
                         {
                             // a case-only change collides with the name itself, renamevalue handles it
-                            if (!util::EqualsInsensitive(replaced_name, current_name))
-                            {
-                                replaced_name = MakeUniqueValueName(node, replaced_name).value_or(L"");
-                            }
+                            LONG status = util::EqualsInsensitive(replaced_name, current_name) ? ERROR_SUCCESS : MakeUniqueValueName(node, &replaced_name);
                             auto& change = payload->changes.emplace_back();
                             change.undo.type = changes::UndoOperation::Type::kRenameValue;
                             change.undo.node = node;
@@ -1344,19 +1399,17 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                             change.undo.new_name = replaced_name;
                             change.history = ValueHistoryEntry(L"Rename value " + current_name, current_name, replaced_name, node, replaced_name, HistoryEntry::RevertKind::kNone);
                             bool both_names_left = false;
-                            if (replaced_name.empty() || !RegistryStore::RenameValue(node, current_name, replaced_name, &both_names_left))
+                            if (status == ERROR_SUCCESS)
                             {
-                                payload->changes.pop_back();
-                                ++payload->failures;
-                                if (both_names_left)
-                                {
-                                    ++payload->partial_renames;
-                                }
+                                status = RegistryStore::RenameValue(node, current_name, replaced_name, &both_names_left);
                             }
-                            else
+                            if (committed_write(status))
                             {
-                                ++committed;
                                 current_name = std::move(replaced_name);
+                            }
+                            else if (both_names_left)
+                            {
+                                ++payload->partial_renames;
                             }
                         }
                     }
@@ -1367,13 +1420,13 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                     }
 
                     std::vector<BYTE> new_data;
-                    const DataReplace outcome = ReplaceValueData(matcher, options, value.type, value.data, &new_data);
+                    const DataReplace outcome = ReplaceValueData(apply, options, value.type, value.data, &new_data);
                     if (outcome == DataReplace::kRejected)
                     {
                         ++payload->rejected;
                         continue;
                     }
-                    if (outcome == DataReplace::kUnchanged)
+                    if (outcome != DataReplace::kChanged)
                     {
                         continue;
                     }
@@ -1392,20 +1445,14 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                         &change.undo.old_value
                     );
                     change.undo.new_value = {current_name, value.type, std::move(new_data)};
-                    if (!RegistryStore::SetValue(node, current_name, value.type, change.undo.new_value.data))
-                    {
-                        payload->changes.pop_back();
-                        ++payload->failures;
-                        continue;
-                    }
-                    ++committed;
+                    committed_write(RegistryStore::SetValue(node, current_name, value.type, change.undo.new_value.data));
                 }
 
                 if (options.replace_keys && !node.subkey.empty())
                 {
                     const std::wstring leaf = LeafName(node);
                     std::wstring renamed;
-                    const auto outcome = ApplyReplace(matcher, options.replace_text, leaf, &renamed);
+                    const auto outcome = apply(leaf, &renamed);
                     if (outcome == DataReplace::kRejected || (outcome == DataReplace::kChanged && renamed.empty()))
                     {
                         ++payload->rejected;
@@ -1447,13 +1494,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                 change.history.old_data = leaf;
                 change.history.new_data = rename.second;
                 change.history.key_path = registry_path::Build(parent);
-                if (!RegistryStore::RenameKey(rename.first, rename.second))
-                {
-                    payload->changes.pop_back();
-                    ++payload->failures;
-                    continue;
-                }
-                ++committed;
+                committed_write(RegistryStore::RenameKey(rename.first, rename.second));
             }
         }
         catch (...)
@@ -1558,6 +1599,10 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
     {
         std::wstring message = util::TrDetail(L"Replace finished with some failures.", util::TrLabel(L"Replaced", std::to_wstring(payload->changes.size()))) + L"\n" +
                                util::TrLabel(L"Failed", std::to_wstring(payload->failures));
+        if (payload->regex_status != search::regex::Status::kNoMatch)
+        {
+            message += L"\n" + search::regex::StatusText(payload->regex_status);
+        }
         if (payload->rejected > 0)
         {
             message += L"\n" + util::TrLabel(L"Skipped, the replacement isn't valid for the value type", std::to_wstring(payload->rejected));
@@ -1565,6 +1610,10 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
         if (payload->partial_renames > 0)
         {
             message += L"\n" + util::TrLabel(L"Copied to the new name, the old name couldn't be removed", std::to_wstring(payload->partial_renames));
+        }
+        if (payload->write_error != ERROR_SUCCESS)
+        {
+            message += L"\n" + win32ui::FormatWin32Error(payload->write_error);
         }
         ui::ShowError(hwnd_, message);
     }

@@ -12,17 +12,27 @@ namespace regkit
 {
 using namespace window_detail;
 
-void MainWindow::Impl::StartTraceLoadWorker()
+void MainWindow::Impl::StartTraceLoadWorker(const std::wstring* edit)
 {
-    if (trace_load_session_.running())
+    if (!edit && trace_load_session_.running())
     {
         return;
     }
-    LoadTraceSettings();
+    std::unordered_map<std::wstring, trace::Selection> selections;
+    if (!LoadTraceSettings(&selections) && edit)
+    {
+        return;
+    }
     const std::wstring active_path = ActiveTracesPath();
+    auto payload = std::make_unique<SourceLoadPayload<ActiveTrace>>();
     std::vector<std::wstring> entries;
     std::wstring error;
-    if (!ReadActiveEntries(active_path, &entries, &error))
+    if (edit)
+    {
+        entries = win32ui::SplitLines(*edit);
+        payload->previous = active_traces_;
+    }
+    else if (!ReadActiveEntries(active_path, &entries, &error))
     {
         if (!error.empty())
         {
@@ -30,9 +40,7 @@ void MainWindow::Impl::StartTraceLoadWorker()
         }
         return;
     }
-    auto payload = std::make_unique<TraceLoadPayload>();
-    payload->selection_cache = trace_selection_cache_;
-    auto task = [payload = std::move(payload), entries = std::move(entries)](const std::atomic_bool& cancel, auto publish) mutable {
+    auto task = [payload = std::move(payload), entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
         auto load = [&](const std::wstring& source, const std::wstring& label, const std::wstring& source_lower) {
             auto trace_data = std::make_shared<trace::Data>();
             std::wstring error;
@@ -43,18 +51,16 @@ void MainWindow::Impl::StartTraceLoadWorker()
             }
             trace::Selection selection = {};
             selection.select_all = true;
-            auto it = payload->selection_cache.find(source_lower);
-            if (it != payload->selection_cache.end())
+            if (auto it = selections.find(source_lower); it != selections.end())
             {
-                selection = it->second;
+                selection = std::move(it->second);
             }
             trace::NormalizeSelection(*trace_data, &selection);
-            payload->selection_cache[source_lower] = selection;
-            payload->traces.push_back(
+            payload->sources.push_back(
                 {label, source, trace_data, std::make_shared<trace::Selection>(std::move(selection))}
             );
         };
-        LoadSources(entries, cancel, L"Trace", util::Tr(L"Trace file not found."), ResolveBundledTracePath, load, &payload->file_errors);
+        LoadSources(entries, cancel, L"Trace", util::Tr(L"Trace file not found."), ResolveBundledTracePath, load, payload->file_errors);
         publish(payload);
     };
     if (!StartSourceWorker(trace_load_session_, L"TraceLoadThread", hwnd_, frame::message_id::kTraceLoadReady, std::move(task)))
