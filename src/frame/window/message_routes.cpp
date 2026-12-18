@@ -55,7 +55,6 @@ bool AcceptHandoffFile(HWND owner, const std::wstring& path)
     return ui::PromptKeyChoice(owner, util::Tr(L"Another RegKit instance asked this elevated window to open a .reg file.\n\nOpen it?"), path, util::Tr(L"Open .reg File"), util::Tr(L"Open"), L"", util::Tr(L"Cancel")) == IDYES;
 }
 
-// entries added during startup replace loaded entries for the same source
 template <typename Active>
 bool MergeAdded(std::vector<Active>* loaded, std::vector<Active>&& added)
 {
@@ -67,6 +66,15 @@ bool MergeAdded(std::vector<Active>* loaded, std::vector<Active>&& added)
     return !added.empty();
 }
 
+}
+
+bool MainWindow::Impl::HasUnsavedChanges() const
+{
+    const auto pending = replace_result_pending_ ? replace_target_.lock() : nullptr;
+    return std::ranges::any_of(tabs_, [&](const TabEntry& tab) {
+        return tab.reg_file_dirty || (tab.session && tab.session->offline_dirty) ||
+               (pending && tab.session == pending && (tab.kind == TabEntry::Kind::kRegFile || pending->mode == RegistryMode::kOffline));
+    });
 }
 
 LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
@@ -91,6 +99,12 @@ LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
         break;
     case frame::MessageArea::kUnknown:
         break;
+    }
+    if (shutdown_blocked_ && (message == WM_ENDSESSION || message == WM_DESTROY ||
+                              (message == WM_QUERYENDSESSION ? result == TRUE : !HasUnsavedChanges())))
+    {
+        ShutdownBlockReasonDestroy(hwnd_);
+        shutdown_blocked_ = false;
     }
     return result ? *result : DefWindowProcW(hwnd_, message, wparam, lparam);
 }
@@ -122,12 +136,14 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
             {
                 const UINT dpi = win32ui::DpiForWindow(hwnd_);
                 win32ui::RaiseMinTrackSize(hwnd_, info, {400, 200}, dpi, false);
-                // room above/below panels plus minimum history height
                 RECT window = {};
                 if (content_rect_.right > 0 && GetWindowRect(hwnd_, &window))
                 {
-                    const int panels = TextRowHeight(kPanelHeaderHeight) +
-                                       (settings_.show_history && !settings_.simple_mode && !IsSearchTabSelected() ? win32ui::Scale(kMinHistoryHeight + kHistoryGap + kHistorySplitterHeight, dpi) : 0);
+                    int panels = TextRowHeight(kPanelHeaderHeight);
+                    if (settings_.show_history && !settings_.simple_mode && !IsSearchTabSelected())
+                    {
+                        panels += MinimumHistoryHeight(dpi) + win32ui::Scale(kHistoryGap + kHistorySplitterHeight, dpi);
+                    }
                     const int chrome = (window.bottom - window.top) - (content_rect_.bottom - content_rect_.top);
                     info->ptMinTrackSize.y = std::max<LONG>(info->ptMinTrackSize.y, chrome + panels);
                 }
@@ -135,7 +151,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
             return 0;
         }
     case WM_SIZE:
-        OnSize(LOWORD(lparam), HIWORD(lparam));
+        LayoutControls(LOWORD(lparam), HIWORD(lparam));
         return 0;
     case frame::message_id::kDpiChanged:
         win32ui::ApplySuggestedRect(hwnd_, reinterpret_cast<const RECT*>(lparam));
@@ -183,24 +199,23 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         }
         return std::nullopt;
     case WM_QUERYENDSESSION:
-        // unsaved .reg or hive edits refuse, the shutdown screen shows the reason and the user decides
-        if ((lparam & ENDSESSION_CLOSEAPP) == 0 &&
-            std::any_of(tabs_.begin(), tabs_.end(), [](const TabEntry& tab) { return tab.reg_file_dirty || (tab.session && tab.session->offline_dirty); }))
+        if ((lparam & ENDSESSION_CLOSEAPP) == 0 && HasUnsavedChanges())
         {
-            ShutdownBlockReasonCreate(hwnd_, util::Tr(L"Unsaved Changes"));
+            if (!shutdown_blocked_)
+            {
+                shutdown_blocked_ = ShutdownBlockReasonCreate(hwnd_, util::Tr(L"Unsaved Changes")) != FALSE;
+            }
             return FALSE;
         }
-        ShutdownBlockReasonDestroy(hwnd_);
         return TRUE;
     case WM_ENDSESSION:
-        if (wparam && updates_.SetupRunning())
+        if (wparam && (lparam & ENDSESSION_CLOSEAPP) && updates_.SetupRunning())
         {
             restart_on_close_ = true;
             DestroyWindow(hwnd_);
         }
         else if (wparam && (lparam & ENDSESSION_CLOSEAPP) == 0)
         {
-            // windows ends the process once this returns, a close without prompts keeps settings and tabs
             workspace::SaveSettings(SettingsPath(), CurrentSettings());
             DestroyWindow(hwnd_);
         }
@@ -330,7 +345,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
                     {
                         break;
                     }
-                    // without the repost nobody wakes this handler again, it keeps draining
                     run.posted.store(false);
                 }
             }
@@ -1170,7 +1184,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
             return reinterpret_cast<LRESULT>(brush);
         }
     case WM_INITMENUPOPUP:
-        // Windows manages window menu state
         if (!HIWORD(lparam))
         {
             UpdateMenuState(reinterpret_cast<HMENU>(wparam));
@@ -1212,7 +1225,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
                 const int padding = win32ui::Scale(kHeaderTextPadding, dpi);
                 RECT text_rect = rect;
                 text_rect.left += padding;
-                // close button covers the right end of the header
                 text_rect.right -= padding + win32ui::Scale(kPanelCloseInset + kPanelCloseSize, dpi);
                 DrawTextW(hdc, text, -1, &text_rect, format);
                 if (old_font)

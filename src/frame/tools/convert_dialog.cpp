@@ -3,6 +3,9 @@
 
 #include "frame/tools/convert_dialog.h"
 
+#include "registry/registry_path.h"
+#include "registry/registry_store.h"
+#include "resource.h"
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
@@ -10,18 +13,19 @@
 #include "win32/translation.h"
 #include "workspace/dialog_state.h"
 
-#include "resource.h"
-
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/file_dialog.h>
+#include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
+#include <win32ui/system/worker.h>
 #include <win32ui/window.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <initializer_list>
 #include <set>
 
@@ -30,10 +34,29 @@ namespace regkit
 namespace
 {
 
+constexpr UINT kKeysReady = WM_APP + 1;
+
+struct Suggestions : win32ui::PostedPayload
+{
+    static constexpr auto kLess = [](const std::wstring& left, const std::wstring& right) {
+        return util::CompareInsensitive(left, right) < 0;
+    };
+
+    WPARAM generation = 0;
+    std::wstring path;
+    regfile::Format format = regfile::Format::kReg;
+    std::set<std::wstring, decltype(kLess)> keys;
+};
+
 struct State
 {
     ConvertSettings* settings = nullptr;
+    RegistryNode seed;
     std::wstring confirmed_output;
+    std::wstring suggestion_path;
+    ConvertSource suggestion_source = ConvertSource::kRegistry;
+    WPARAM generation = 0;
+    win32ui::LatestTask<Suggestions> suggestions;
 };
 
 int Selection(HWND dialog, int id)
@@ -73,29 +96,50 @@ void UpdateInputControls(HWND dialog)
     EnableWindow(GetDlgItem(dialog, IDC_CONVERT_INPUT_BROWSE), file);
 }
 
-void PopulateKeys(HWND dialog)
+void PopulateKeys(HWND dialog, State* state)
 {
+    const ConvertSource source = SourceAt(dialog);
+    const std::wstring path = win32ui::DialogItemText(dialog, IDC_CONVERT_INPUT);
+    if (source == state->suggestion_source && path == state->suggestion_path)
+    {
+        return;
+    }
+    state->suggestion_source = source;
+    state->suggestion_path = path;
     HWND combo = GetDlgItem(dialog, IDC_CONVERT_KEY);
     const std::wstring current = win32ui::DialogItemText(dialog, IDC_CONVERT_KEY);
     SendMessageW(combo, CB_RESETCONTENT, 0, 0);
-    const std::wstring path = win32ui::DialogItemText(dialog, IDC_CONVERT_INPUT);
-    std::vector<regfile::Operation> operations;
-    std::wstring error;
-    if (SourceAt(dialog) != ConvertSource::kRegistry && !path.empty() &&
-        regfile::ReadOperations(path, SourceFormat(SourceAt(dialog)), &operations, &error))
-    {
-        auto less = [](const std::wstring& left, const std::wstring& right) { return util::CompareInsensitive(left, right) < 0; };
-        std::set<std::wstring, decltype(less)> keys(less);
-        for (const regfile::Operation& operation : operations)
-        {
-            keys.insert(operation.path);
-        }
-        for (const std::wstring& key : keys)
-        {
-            SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(key.c_str()));
-        }
-    }
     SetWindowTextW(combo, current.c_str());
+    ++state->generation;
+    if (source == ConvertSource::kRegistry || path.empty())
+    {
+        return;
+    }
+    if (!state->suggestions.running())
+    {
+        state->suggestions.Start(L"ConvertKeys", [dialog](std::unique_ptr<Suggestions> result, const std::atomic_bool& cancel) {
+            std::vector<regfile::Operation> operations;
+            std::wstring error;
+            if (!regfile::ReadOperations(result->path, result->format, &operations, &error))
+            {
+                return;
+            }
+            for (regfile::Operation& operation : operations)
+            {
+                if (cancel.load())
+                {
+                    return;
+                }
+                result->keys.insert(std::move(operation.path));
+            }
+            win32ui::PostPayload(dialog, kKeysReady, result->generation, result);
+        });
+    }
+    auto request = std::make_unique<Suggestions>();
+    request->generation = state->generation;
+    request->format = SourceFormat(source);
+    request->path = path;
+    state->suggestions.Submit(std::move(request));
 }
 
 bool Convert(HWND dialog, State* state)
@@ -103,7 +147,13 @@ bool Convert(HWND dialog, State* state)
     ConvertSettings& settings = *state->settings;
     settings.source = SourceAt(dialog);
     settings.input_path = util::TrimWhitespace(win32ui::DialogItemText(dialog, IDC_CONVERT_INPUT));
-    settings.key_path = util::TrimWhitespace(win32ui::DialogItemText(dialog, IDC_CONVERT_KEY));
+    settings.key_path = win32ui::DialogItemText(dialog, IDC_CONVERT_KEY);
+    const bool registry = settings.source == ConvertSource::kRegistry;
+    const bool seeded = registry && state->seed.root && settings.key_path == registry_path::Build(state->seed);
+    if (!seeded && (registry || SendDlgItemMessageW(dialog, IDC_CONVERT_KEY, CB_GETCURSEL, 0, 0) == CB_ERR))
+    {
+        settings.key_path = util::TrimWhitespace(settings.key_path);
+    }
     settings.recursive = IsDlgButtonChecked(dialog, IDC_CONVERT_RECURSIVE) == BST_CHECKED;
     settings.format = FormatAt(dialog);
     settings.output_path = WithExtension(util::TrimWhitespace(win32ui::DialogItemText(dialog, IDC_CONVERT_OUTPUT)), settings.format);
@@ -111,7 +161,6 @@ bool Convert(HWND dialog, State* state)
     settings.open_in_editor = IsDlgButtonChecked(dialog, IDC_CONVERT_OPEN) == BST_CHECKED;
     SetDlgItemTextW(dialog, IDC_CONVERT_OUTPUT, settings.output_path.c_str());
 
-    const bool registry = settings.source == ConvertSource::kRegistry;
     if (registry ? settings.key_path.empty() : settings.input_path.empty())
     {
         ui::ShowError(dialog, registry ? util::Tr(L"Registry key is required.") : util::Tr(L"Input file path is required."));
@@ -122,7 +171,9 @@ bool Convert(HWND dialog, State* state)
         ui::ShowError(dialog, util::Tr(L"Output file path is required."));
         return false;
     }
-    if (!registry && util::EqualsInsensitive(settings.input_path, settings.output_path))
+    std::error_code file_error;
+    if (!registry && (util::EqualsInsensitive(settings.input_path, settings.output_path) ||
+                      std::filesystem::equivalent(settings.input_path, settings.output_path, file_error)))
     {
         ui::ShowError(dialog, util::Tr(L"The output file can't be the input file."));
         return false;
@@ -132,9 +183,26 @@ bool Convert(HWND dialog, State* state)
     std::wstring error;
     std::vector<std::wstring> skipped;
     HCURSOR cursor = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
-    const bool read = registry ? regfile::ReadRegistry(settings.key_path, settings.recursive, &operations, &error, &skipped)
-                               : regfile::ReadOperations(settings.input_path, SourceFormat(settings.source), &operations, &error) &&
-                                     (settings.key_path.empty() || regfile::SelectKey(settings.key_path, settings.recursive, &operations, &error));
+    bool read = false;
+    if (seeded)
+    {
+        const RegistryNode& node = state->seed;
+        const LONG status = regfile::ReadRegistryOperations(node.root, node.subkey, settings.key_path, ViewOf(node), settings.recursive, &operations, &skipped, &skipped);
+        read = status == ERROR_SUCCESS;
+        if (!read)
+        {
+            error = win32ui::FormatWin32Error(static_cast<DWORD>(status)) + L"\n" + settings.key_path;
+        }
+    }
+    else if (registry)
+    {
+        read = regfile::ReadRegistry(settings.key_path, settings.recursive, &operations, &error, &skipped);
+    }
+    else
+    {
+        read = regfile::ReadOperations(settings.input_path, SourceFormat(settings.source), &operations, &error) &&
+               (settings.key_path.empty() || regfile::SelectKey(settings.key_path, settings.recursive, &operations, &error));
+    }
     const std::wstring text = read ? regfile::RenderOperations(settings.format, operations, settings.admin_check, &skipped) : std::wstring();
     SetCursor(cursor);
     if (!read)
@@ -152,7 +220,7 @@ bool Convert(HWND dialog, State* state)
     }
     if (!regfile::SaveRendered(settings.output_path, settings.format, text))
     {
-        ui::ShowError(dialog, util::TrDetail(L"The output file couldn't be written.", settings.output_path));
+        ui::ShowError(dialog, util::TrError(L"The output file couldn't be written.", GetLastError()) + L"\n" + settings.output_path);
         return false;
     }
     if (settings.open_in_editor)
@@ -190,7 +258,7 @@ void Browse(HWND dialog, State* state, bool input)
         SendDlgItemMessageW(dialog, IDC_CONVERT_SOURCE, CB_SETCURSEL, static_cast<int>(format) + 1, 0);
     }
     SetDlgItemTextW(dialog, IDC_CONVERT_KEY, L"");
-    PopulateKeys(dialog);
+    PopulateKeys(dialog, state);
     if (FormatAt(dialog) != SourceFormat(SourceAt(dialog)))
     {
         SetDlgItemTextW(dialog, IDC_CONVERT_OUTPUT, WithExtension(path, FormatAt(dialog)).c_str());
@@ -211,7 +279,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         state = reinterpret_cast<State*>(lparam);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         const ConvertSettings& settings = *state->settings;
-        Fill(dialog, IDC_CONVERT_SOURCE, {util::Tr(L"Registry"), util::Tr(L"Reg File"), util::Tr(L"Batch File"), util::Tr(L"PowerShell Script")}, static_cast<int>(settings.source));
+        Fill(dialog, IDC_CONVERT_SOURCE, {util::Tr(L"Local Registry"), util::Tr(L"Reg File"), util::Tr(L"Batch File"), util::Tr(L"PowerShell Script")}, static_cast<int>(settings.source));
         Fill(dialog, IDC_CONVERT_FORMAT, {util::Tr(L"Reg File"), util::Tr(L"Batch File"), util::Tr(L"PowerShell Script")}, static_cast<int>(settings.format));
         SetDlgItemTextW(dialog, IDC_CONVERT_INPUT, settings.input_path.c_str());
         SetDlgItemTextW(dialog, IDC_CONVERT_OUTPUT, settings.output_path.c_str());
@@ -219,7 +287,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         CheckDlgButton(dialog, IDC_CONVERT_ADMIN, settings.admin_check ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(dialog, IDC_CONVERT_OPEN, settings.open_in_editor ? BST_CHECKED : BST_UNCHECKED);
         SetDlgItemTextW(dialog, IDC_CONVERT_KEY, settings.key_path.c_str());
-        PopulateKeys(dialog);
+        PopulateKeys(dialog, state);
         UpdateInputControls(dialog);
         HWND key = GetDlgItem(dialog, IDC_CONVERT_KEY);
         win32ui::AttachAutoComplete(key, [dialog, key](const std::wstring& text) {
@@ -227,6 +295,27 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         });
         win32ui::MatchComboHeights(GetDlgItem(dialog, IDC_CONVERT_INPUT), {GetDlgItem(dialog, IDC_CONVERT_SOURCE), GetDlgItem(dialog, IDC_CONVERT_KEY), GetDlgItem(dialog, IDC_CONVERT_FORMAT)});
         return TRUE;
+    }
+    if (message == kKeysReady)
+    {
+        auto result = win32ui::TakePayload<Suggestions>(lparam);
+        if (state && wparam == state->generation && result->path == win32ui::DialogItemText(dialog, IDC_CONVERT_INPUT))
+        {
+            for (const auto& key : result->keys)
+            {
+                SendDlgItemMessageW(dialog, IDC_CONVERT_KEY, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(key.c_str()));
+            }
+        }
+        return TRUE;
+    }
+    if (message == WM_DESTROY && state)
+    {
+        state->suggestions.Stop();
+        MSG pending = {};
+        while (PeekMessageW(&pending, dialog, kKeysReady, kKeysReady, PM_REMOVE))
+        {
+            win32ui::TakePayload<Suggestions>(pending.lParam).reset();
+        }
     }
     if (message != WM_COMMAND || !state)
     {
@@ -236,13 +325,13 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     const int code = HIWORD(wparam);
     if (code == EN_KILLFOCUS && id == IDC_CONVERT_INPUT)
     {
-        PopulateKeys(dialog);
+        PopulateKeys(dialog, state);
     }
     else if (code == CBN_SELCHANGE && id == IDC_CONVERT_SOURCE)
     {
         SetDlgItemTextW(dialog, IDC_CONVERT_KEY, L"");
         UpdateInputControls(dialog);
-        PopulateKeys(dialog);
+        PopulateKeys(dialog, state);
     }
     else if (code == CBN_SELCHANGE && id == IDC_CONVERT_FORMAT)
     {
@@ -272,10 +361,14 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 
 }
 
-void ShowConvertDialog(HWND owner, ConvertSettings* settings)
+void ShowConvertDialog(HWND owner, ConvertSettings* settings, const RegistryNode* seed)
 {
     State state;
     state.settings = settings;
+    if (seed)
+    {
+        state.seed = *seed;
+    }
     win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_CONVERT), DialogProc, reinterpret_cast<LPARAM>(&state));
 }
 

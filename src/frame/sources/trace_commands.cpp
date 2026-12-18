@@ -3,9 +3,9 @@
 
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
+#include "trace/trace_paths.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
-#include "trace/trace_paths.h"
 
 namespace regkit
 {
@@ -92,7 +92,6 @@ void MainWindow::Impl::CollectTraceChildren(const std::vector<ActiveTrace>& trac
         {
             continue;
         }
-        // show selected trace children and ancestors retained by IncludesKey
         for (const auto& child : it->second)
         {
             if (child.second.empty() || existing_lower.find(child.first) != existing_lower.end() ||
@@ -120,10 +119,6 @@ void MainWindow::Impl::AppendTraceChildren(const RegistryNode& node, const std::
         return;
     }
     if (!AllowTraceSimulation(node))
-    {
-        return;
-    }
-    if (active_traces_.empty())
     {
         return;
     }
@@ -291,6 +286,7 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
     session->selection = selection;
 
     TraceParseSession* session_ptr = session.get();
+    const auto data = session->data;
     trace_parse_sessions_.emplace(source_lower, std::move(session));
 
     if (prompt_for_selection)
@@ -302,7 +298,14 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
         TraceDialogStartContext context;
         context.window = this;
         context.session = session_ptr;
-        if (!ShowTraceDialog(hwnd_, options, &dialog_selection, StartTraceDialogLoad, &context))
+        const bool accepted = ShowTraceDialog(hwnd_, options, &dialog_selection, StartTraceDialogLoad, &context);
+        const auto current = trace_parse_sessions_.find(source_lower);
+        if (current == trace_parse_sessions_.end() || current->second->data != data)
+        {
+            return false;
+        }
+        session_ptr = current->second.get();
+        if (!accepted)
         {
             session_ptr->work.CancelAndJoin();
             trace_parse_sessions_.erase(source_lower);
@@ -314,12 +317,11 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
     else
     {
         StartTraceParseThread(session_ptr);
-    }
-
-    if (!session_ptr->selection.select_all && session_ptr->selection.key_paths.empty() &&
-        session_ptr->selection.values_by_key.empty())
-    {
-        session_ptr->selection.select_all = true;
+        const auto current = trace_parse_sessions_.find(source_lower);
+        if (current == trace_parse_sessions_.end() || current->second->data != data)
+        {
+            return false;
+        }
     }
 
     session_ptr->added_to_active = true;
@@ -327,6 +329,11 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
         {use_label, source, session_ptr->data, std::make_shared<trace::Selection>(session_ptr->selection)}
     );
     trace_selection_cache_[source_lower] = session_ptr->selection;
+    if (session_ptr->parsing_done)
+    {
+        session_ptr->work.Join();
+        trace_parse_sessions_.erase(source_lower);
+    }
 
     if (update_ui)
     {
@@ -335,14 +342,6 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
         RefreshTreeSelection();
         UpdateValueListForNode(browse_.current_node());
         SaveSettings();
-    }
-    if (session_ptr->parsing_done)
-    {
-        session_ptr->work.Join();
-    }
-    if (session_ptr->parsing_done && !session_ptr->dialog)
-    {
-        trace_parse_sessions_.erase(source_lower);
     }
     return true;
 }

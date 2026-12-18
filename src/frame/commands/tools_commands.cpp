@@ -40,13 +40,23 @@ bool MainWindow::Impl::HandleToolsCommand(int command_id)
             workspace::DialogState state = LoadDialogState();
             workspace::DialogFields last(&state, false);
             ConvertDialogFields(last, &settings);
-            if (settings.source == ConvertSource::kRegistry && browse_.current_node())
+            const RegistryNode* seed = nullptr;
+            if (settings.source == ConvertSource::kRegistry)
             {
-                settings.key_path = registry_path::Build(*browse_.current_node());
-                settings.output_path = DefaultExportPath(settings.key_path, regfile::FormatExtension(settings.format));
+                const RegistryNode* node = browse_.current_node();
+                if (session_->mode == RegistryMode::kLocal && node && node->root && !node->simulated &&
+                    !RegistryStore::IsVirtualRoot(node->root) && regfile::NormalizeKeyPath(registry_path::Build(*node), &settings.key_path))
+                {
+                    seed = node;
+                    settings.output_path = DefaultExportPath(settings.key_path, regfile::FormatExtension(settings.format));
+                }
+                else if (node || session_->mode != RegistryMode::kLocal)
+                {
+                    settings.key_path.clear();
+                }
             }
             const workspace::DialogState before = state;
-            ShowConvertDialog(hwnd_, &settings);
+            ShowConvertDialog(hwnd_, &settings, seed);
             workspace::DialogFields store(&state, true);
             ConvertDialogFields(store, &settings);
             if (state != before)

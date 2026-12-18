@@ -1,11 +1,12 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window_impl.h"
+
 #include "dialogs/bitfield_definition.h"
 #include "frame/commands/command_detail.h"
 #include "frame/tools/research_links.h"
 #include "frame/window/shortcut_bindings.h"
-#include "frame/window_impl.h"
 #include "win32/shell_integration.h"
 #include "win32/shell_paths.h"
 #include "win32/text_transform.h"
@@ -135,7 +136,7 @@ constexpr int kSelectionCommands[] = {
 
 }
 
-std::wstring MainWindow::Impl::CommandTooltipText(int command_id) const
+std::wstring MainWindow::Impl::CommandTooltipText(int command_id)
 {
     switch (command_id)
     {
@@ -191,7 +192,10 @@ bool MainWindow::Impl::ShowsRegFile() const
     return std::any_of(session_->roots.begin(), session_->roots.end(), [](const RegistryRootEntry& root) { return RegistryStore::IsVirtualRoot(root.root); });
 }
 
-void MainWindow::Impl::FillBitfieldMenu(HMENU menu)
+namespace
+{
+
+void FillBitfieldMenu(HMENU menu)
 {
     if (GetMenuItemCount(menu) != 1 || GetMenuItemID(menu, 0) != cmd::kToolsBitfieldDefinitions)
     {
@@ -208,6 +212,8 @@ void MainWindow::Impl::FillBitfieldMenu(HMENU menu)
         label.append(L"   (").append(std::to_wstring(files[i].definitions.size())).append(L")");
         AppendMenuW(menu, MF_STRING, cmd::kToolsBitfieldFileBase + i, MenuName(label).c_str());
     }
+}
+
 }
 
 void MainWindow::Impl::BuildMenus()
@@ -517,7 +523,7 @@ struct MainWindow::Impl::CommandState
     Impl* window = nullptr;
     // one lookup per popup, shared by all items
     std::optional<CacheAvailability> cache;
-    std::optional<std::vector<DefaultValueChoice>> reset_choices;
+    bool reset_enabled = false;
     bool row_known = false;
     const ListRow* row = nullptr;
 };
@@ -567,21 +573,15 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kEditCopyValueData:
         return selected_value() && !selected_value()->missing;
     case cmd::kEditResetDefault:
-        if (!state->reset_choices)
-        {
-            state->reset_choices = SelectedValueDefaultChoices();
-        }
-        return !state->reset_choices->empty();
+        return state->reset_enabled;
     case cmd::kFileLoadHive:
         return writable && mode != RegistryMode::kRemote;
     case cmd::kFileUnloadHive:
         return writable && mode != RegistryMode::kRemote && node && IsMountedHive(node->root, node->subkey);
     case cmd::kOptionsHiveFileDir:
         return !ResolveSelectedHiveFilePath().empty();
-    // .reg files and hives have no volatile keys
     case cmd::kNewVolatileKey:
         return writable && mode != RegistryMode::kOffline && !ShowsRegFile();
-    // only the local registry has native paths
     case cmd::kEditCopyKeyPathNative:
     case cmd::kEditCopyKeyPathNativeResolved:
         return mode == RegistryMode::kLocal && !ShowsRegFile();
@@ -930,9 +930,6 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
 
 void MainWindow::Impl::RefreshBundledDefaultsCache()
 {
-    bundled_defaults_.clear();
-    bundled_defaults_loaded_ = true;
-
     std::wstring module_dir = util::ModuleDirectory();
     if (module_dir.empty())
     {
@@ -941,73 +938,76 @@ void MainWindow::Impl::RefreshBundledDefaultsCache()
     std::wstring assets = util::JoinPath(module_dir, L"assets");
     std::wstring defaults_dir = util::JoinPath(assets, L"defaults");
     std::error_code error;
-    const std::filesystem::path root(defaults_dir);
-    for (const auto& folder :
-         std::filesystem::directory_iterator(root, std::filesystem::directory_options::skip_permission_denied, error))
+    const auto options = std::filesystem::directory_options::skip_permission_denied;
+    const std::filesystem::directory_iterator end;
+    std::vector<BundledDefault> entries;
+    for (std::filesystem::directory_iterator folder(defaults_dir, options, error); folder != end; folder.increment(error))
     {
-        if (!folder.is_directory(error))
+        if (!folder->is_directory(error))
         {
-            error.clear();
+            if (error)
+            {
+                return;
+            }
             continue;
         }
-        for (const auto& file : std::filesystem::directory_iterator(
-                 folder.path(),
-                 std::filesystem::directory_options::skip_permission_denied,
-                 error
-             ))
+        for (std::filesystem::directory_iterator file(folder->path(), options, error); file != end; file.increment(error))
         {
-            if (!file.is_regular_file(error) || !util::EqualsInsensitive(file.path().extension().c_str(), L".reg"))
+            if (file->is_regular_file(error) && util::EqualsInsensitive(file->path().extension().c_str(), L".reg"))
             {
-                error.clear();
-                continue;
+                entries.push_back({folder->path().filename().wstring(), file->path().stem().wstring(), file->path().wstring()});
             }
-            BundledDefault entry;
-            entry.group = folder.path().filename().wstring();
-            entry.label = file.path().stem().wstring();
-            entry.path = file.path().wstring();
-            bundled_defaults_.push_back(std::move(entry));
+            if (error)
+            {
+                return;
+            }
         }
-        error.clear();
+        if (error)
+        {
+            return;
+        }
+    }
+    if (error)
+    {
+        return;
     }
 
-    std::sort(bundled_defaults_.begin(), bundled_defaults_.end(), [](const BundledDefault& left, const BundledDefault& right) {
+    std::sort(entries.begin(), entries.end(), [](const BundledDefault& left, const BundledDefault& right) {
         const int group = util::CompareInsensitive(left.group, right.group);
         return group != 0 ? group < 0 : util::CompareInsensitive(left.label, right.label) < 0;
     });
-    size_t bundled_limit =
-        std::min(bundled_defaults_.size(), static_cast<size_t>(cmd::kDefaultBundledMax - cmd::kDefaultBundledBase + 1));
-    if (bundled_defaults_.size() > bundled_limit)
+    constexpr size_t kLimit = cmd::kDefaultBundledMax - cmd::kDefaultBundledBase + 1;
+    if (entries.size() > kLimit)
     {
-        bundled_defaults_.resize(bundled_limit);
+        entries.resize(kLimit);
     }
+    bundled_defaults_ = std::move(entries);
+    bundled_defaults_loaded_ = true;
 }
 
 bool MainWindow::Impl::HandleMenuCommand(int command_id)
 {
+    if (command_id == cmd::kEditResetDefault || (command_id >= cmd::kResetDefaultBase && command_id <= cmd::kResetDefaultMax))
+    {
+        const auto rows = SelectedListRows(browse_.values());
+        if (reset_menu_.session.lock() != session_ || reset_menu_.tree != &browse_.tree() ||
+            !browse_.current_node() || !SameNode(reset_menu_.node, *browse_.current_node()) ||
+            rows.size() != 1 || rows.front()->kind != rowkind::kValue || rows.front()->simulated ||
+            rows.front()->extra != reset_menu_.name || (command_id == cmd::kEditResetDefault) != (reset_menu_.choices.size() == 1))
+        {
+            ui::ShowError(hwnd_, util::Tr(L"The selection changed. Reopen the menu and choose again."));
+            return true;
+        }
+    }
     return HandleDynamicCommand(command_id) || HandleFileCommand(command_id) || HandleViewCommand(command_id) ||
            HandleTraceDefaultCommand(command_id) || HandleWorkspaceAppearanceCommand(command_id) ||
            HandleNavigateClipboardCommand(command_id) || HandleMutationCommand(command_id) || HandleToolsCommand(command_id);
 }
 
-std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::SelectedValueDefaultChoices() const
-{
-    if (!settings_.default_reset_enabled || settings_.read_only || active_defaults_.empty())
-    {
-        return {};
-    }
-    const std::vector<const ListRow*> rows = SelectedListRows(browse_.values());
-    if (rows.size() != 1 || rows.front()->kind != rowkind::kValue || rows.front()->simulated)
-    {
-        return {};
-    }
-    return CollectDefaultChoices(rows.front()->extra);
-}
-
-HMENU MainWindow::Impl::BuildResetDefaultMenu(const std::vector<DefaultValueChoice>& choices) const
+HMENU MainWindow::Impl::BuildResetDefaultMenu(const std::vector<DefaultValueChoice>& choices)
 {
     HMENU menu = CreatePopupMenu();
-    const int limit = cmd::kResetDefaultMax - cmd::kResetDefaultBase + 1;
-    for (size_t i = 0; i < choices.size() && static_cast<int>(i) < limit; ++i)
+    for (size_t i = 0; i < choices.size(); ++i)
     {
         std::wstring text = choices[i].label.empty() ? std::wstring(util::Tr(L"Default")) : choices[i].label;
         if (!choices[i].present)
@@ -1031,15 +1031,33 @@ void MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, CommandState* state)
         {
             continue;
         }
-        if (!state->reset_choices)
+        reset_menu_ = {};
+        const RegistryNode* node = browse_.current_node();
+        if (node && settings_.default_reset_enabled && !settings_.read_only && !active_defaults_.empty())
         {
-            state->reset_choices = SelectedValueDefaultChoices();
+            const auto rows = SelectedListRows(browse_.values());
+            if (rows.size() == 1 && rows.front()->kind == rowkind::kValue && !rows.front()->simulated)
+            {
+                const auto& name = rows.front()->extra;
+                reset_menu_ = {session_, &browse_.tree(), *node, name, CollectDefaultChoices(name, true)};
+            }
         }
-        const std::vector<DefaultValueChoice>& choices = *state->reset_choices;
+        const auto& choices = reset_menu_.choices;
         item.fMask = MIIM_STATE | MIIM_SUBMENU;
-        item.hSubMenu = choices.size() < 2 ? nullptr : BuildResetDefaultMenu(choices);
+        win32ui::UniqueNullable<HMENU, decltype([](HMENU popup) { DestroyMenu(popup); })> submenu(
+            choices.size() < 2 ? nullptr : BuildResetDefaultMenu(choices)
+        );
+        item.hSubMenu = submenu.get();
         item.fState = choices.empty() ? MFS_GRAYED : MFS_ENABLED;
-        SetMenuItemInfoW(menu, position, TRUE, &item);
+        if ((choices.size() < 2 || submenu) && SetMenuItemInfoW(menu, position, TRUE, &item))
+        {
+            submenu.release();
+            state->reset_enabled = !choices.empty();
+        }
+        else
+        {
+            reset_menu_ = {};
+        }
         return;
     }
 }

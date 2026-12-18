@@ -73,7 +73,7 @@ void KeepEarlier(changes::KeySnapshot* current, const changes::KeySnapshot& earl
     }
 }
 
-bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_both_names, bool* changed, size_t* replayed = nullptr)
+bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_both_names, bool* changed, SECURITY_INFORMATION* dropped, size_t* replayed = nullptr)
 {
     switch (operation.type)
     {
@@ -82,7 +82,7 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
         {
             if (redo != (operation.type == Type::kDeleteKey))
             {
-                return changes::RestoreKey(operation.node, operation.key_snapshot, changed);
+                return changes::RestoreKey(operation.node, operation.key_snapshot, changed, dropped);
             }
             const RegistryNode key = ChildNode(operation.node, operation.name);
             // captured before the delete, the rollback recreates children added after the operation too
@@ -93,6 +93,7 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
             }
             if (RegistryStore::DeleteKey(key))
             {
+                operation.key_snapshot = std::move(current);
                 return true;
             }
             std::vector<std::pair<RegistryNode, changes::KeySnapshot>> lost;
@@ -144,8 +145,8 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
         {
             // the steps after a failed one may depend on it
             const size_t count = operation.steps.size();
-            size_t index = 0;
-            while (index < count && ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names, changed))
+            size_t index = replayed ? *replayed : 0;
+            while (index < count && ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names, changed, dropped))
             {
                 ++index;
             }
@@ -167,13 +168,37 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
     {
         return ReplayResult::kUnchanged;
     }
+    const RegistrySession* session = session_.get();
+    const RegistryTree* tree = &browse_.tree();
     bool rename_left_both_names = false;
     std::optional<std::wstring> restored_value;
     size_t steps = 0;
     bool changed = false;
-    is_replaying_ = true;
-    const bool ok = ReplayStep(operation, redo, &rename_left_both_names, &changed, &steps);
-    is_replaying_ = false;
+    SECURITY_INFORMATION dropped = 0;
+    const auto replay = [&] {
+        is_replaying_ = true;
+        const bool done = ReplayStep(operation, redo, &rename_left_both_names, &changed, &dropped, &steps);
+        is_replaying_ = false;
+        return done;
+    };
+    bool ok = replay();
+    if (dropped)
+    {
+        std::wstring names;
+        for (const auto& [part, name] : {std::pair{OWNER_SECURITY_INFORMATION, util::Tr(L"Owner")}, {GROUP_SECURITY_INFORMATION, util::Tr(L"Group")}, {LABEL_SECURITY_INFORMATION, util::Tr(L"Integrity level")}, {SACL_SECURITY_INFORMATION, L"SACL"}})
+        {
+            if (dropped & part)
+            {
+                names.append(names.empty() ? L"" : L"\r\n").append(name);
+            }
+        }
+        // exact replay stays the default, the user can let go of what this token cannot write
+        if (ui::PromptKeyChoice(hwnd_, util::Tr(L"These security settings can't be restored with the current rights. Restore the key and its values without them?"), names, redo ? util::Tr(L"Redo") : util::Tr(L"Undo"), util::Tr(L"Restore"), L"", util::Tr(L"Cancel")) == IDYES &&
+            EnsureSameTarget(session, tree, nullptr))
+        {
+            ok = replay();
+        }
+    }
     *replayed = steps;
 
     const bool changed_some = changed || steps > 0;
@@ -318,23 +343,16 @@ bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& 
         {
             continue;
         }
-        const std::wstring_view tail = path.substr(name_size);
-        const auto subkey = [](std::wstring rest) {
-            if (!rest.empty() && (rest.front() == L'\\' || rest.front() == L'/'))
-            {
-                rest.erase(rest.begin());
-            }
-            return rest;
-        };
+        const std::wstring_view tail = path.substr(std::min(path.size(), name_size + 1));
         node->root = root_entry.root;
         node->view = root_entry.view;
         node->root_name = root_entry.path_name;
-        node->subkey = subkey(registry_path::RawName(tail));
+        node->subkey = registry_path::RawName(tail);
         // a literal U+2400 is a valid name character too
         if (tail.find(L'\x2400') != std::wstring_view::npos && !RegistryStore::KeyExists(*node))
         {
             RegistryNode literal = *node;
-            literal.subkey = subkey(std::wstring(tail));
+            literal.subkey = std::wstring(tail);
             if (RegistryStore::KeyExists(literal))
             {
                 node->subkey = std::move(literal.subkey);

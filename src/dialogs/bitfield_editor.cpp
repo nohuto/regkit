@@ -3,17 +3,15 @@
 
 #include "dialogs/bitfield_editor.h"
 
+#include "dialogs/bitfield_definition_editor.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
-
-#include "dialogs/bitfield_definition_editor.h"
+#include "resource.h"
 #include "ui/dialog_layout.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
-#include "win32/translation.h"
-
-#include "resource.h"
 #include "win32/text_transform.h"
+#include "win32/translation.h"
 
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
@@ -324,7 +322,7 @@ void ApplyChoice(HWND dialog, Editor* editor, int choice)
     editor->choice = choice;
     RefreshCombo(dialog, editor);
     const Definition& definition = editor->definition();
-    if (editor->binary_mode && choice != 0)
+    if (editor->binary_mode)
     {
         editor->width = definition.bit_width;
         editor->offset = definition.byte_offset;
@@ -333,7 +331,13 @@ void ApplyChoice(HWND dialog, Editor* editor, int choice)
     SetDlgItemTextW(dialog, IDC_BITFIELD_COMMENT, win32ui::EditLineBreaks(definition.comment).c_str());
     EnableWindow(GetDlgItem(dialog, IDC_BITFIELD_EDIT_DEF), choice != 0);
     EnableWindow(GetDlgItem(dialog, IDC_BITFIELD_SAVE_AS), choice != 0);
+    LPARAM bit = -1;
+    win32ui::SelectedListViewData(GetDlgItem(dialog, IDC_BITFIELD_LIST), &bit);
     FillList(dialog, editor);
+    if (bit >= 0)
+    {
+        SelectRow(dialog, *editor, static_cast<unsigned>(bit));
+    }
 }
 
 void AddChoice(HWND dialog, Editor* editor, Definition definition)
@@ -349,13 +353,17 @@ bool AcceptDefinition(HWND dialog, const Editor& editor, const Definition& defin
         ui::ShowError(dialog, editor.binary_mode ? util::Tr(L"The definition describes bytes outside this value.") : util::Tr(L"The definition was made for a different value width."));
         return false;
     }
-    if (!definition.value_name.empty() && !util::EqualsInsensitive(definition.value_name, editor.value_name))
+    if (!util::EqualsInsensitive(definition.value_name, editor.value_name))
     {
         std::wstring message = util::Tr(L"This definition was made for a different value. Use it anyway?");
         message.append(L"\r\n\r\n")
-            .append(util::TrLabel(L"Definition", definition.value_name))
+            .append(util::Tr(L"Definition"))
             .append(L"\r\n")
-            .append(util::TrLabel(L"This value", editor.value_name.empty() ? util::Tr(L"(Default)") : editor.value_name));
+            .append(definition.value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(definition.value_name))
+            .append(L"\r\n")
+            .append(util::Tr(L"This value"))
+            .append(L"\r\n")
+            .append(editor.value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(editor.value_name));
         if (ui::PromptChoice(dialog, message, util::Tr(L"Bit Definition"), util::Tr(L"Use"), util::Tr(L"Cancel"), L"") != IDYES)
         {
             return false;
@@ -471,7 +479,7 @@ void EditOrCreate(HWND dialog, Editor* editor, bool create)
     ApplyChoice(dialog, editor, editor->choice);
 }
 
-void SetBit(HWND dialog, Editor* editor, unsigned bit, bool set)
+void SetBit(HWND dialog, Editor* editor, unsigned bit, bool set, int row)
 {
     if (editor->read_only || bit >= editor->width)
     {
@@ -486,14 +494,17 @@ void SetBit(HWND dialog, Editor* editor, unsigned bit, bool set)
         editor->value &= ~(1ull << bit);
     }
     const HWND list = GetDlgItem(dialog, IDC_BITFIELD_LIST);
-    const int row = RowForBit(list, bit);
     if (row < 0)
     {
-        return;
+        row = RowForBit(list, bit);
+        if (row < 0)
+        {
+            return;
+        }
+        editor->updating = true;
+        ListView_SetCheckState(list, row, set);
+        editor->updating = false;
     }
-    editor->updating = true;
-    ListView_SetCheckState(list, row, set);
-    editor->updating = false;
     if (const Field* field = editor->definition().FieldForBit(bit))
     {
         RefreshFieldRows(dialog, *editor, *field);
@@ -540,7 +551,7 @@ void EditRowField(HWND dialog, Editor* editor, unsigned bit)
     {
         definition.bit_width = editor->width;
     }
-    const int index = definition.FieldIndexForBit(bit);
+    int index = definition.FieldIndexForBit(bit);
     Field field;
     if (index >= 0)
     {
@@ -550,7 +561,7 @@ void EditRowField(HWND dialog, Editor* editor, unsigned bit)
     {
         field.bits.push_back(bit);
     }
-    if (!EditBitfieldField(dialog, &definition, index, std::move(field)))
+    if (!EditBitfieldField(dialog, &definition, &index, std::move(field)))
     {
         return;
     }
@@ -645,10 +656,8 @@ bool BitRowMenu(void*, HWND list, int row, POINT screen)
         SetAllBits(dialog, editor, chosen == kMenuSetAllBits);
         return true;
     case kMenuEnable:
-        SetBit(dialog, editor, bit, true);
-        return true;
     case kMenuDisable:
-        SetBit(dialog, editor, bit, false);
+        SetBit(dialog, editor, bit, chosen == kMenuEnable, -1);
         return true;
     case kMenuEditField:
         EditRowField(dialog, editor, bit);
@@ -683,28 +692,10 @@ void HandleItemChanged(HWND dialog, Editor* editor, const NMLISTVIEW* info)
     }
     unsigned bit = 0;
     const HWND list = GetDlgItem(dialog, IDC_BITFIELD_LIST);
-    if (!BitForRow(list, info->iItem, &bit) || bit >= editor->width)
+    if (BitForRow(list, info->iItem, &bit))
     {
-        return;
+        SetBit(dialog, editor, bit, new_image == INDEXTOSTATEIMAGEMASK(2), info->iItem);
     }
-    const bool set = new_image == INDEXTOSTATEIMAGEMASK(2);
-    if (set)
-    {
-        editor->value |= 1ull << bit;
-    }
-    else
-    {
-        editor->value &= ~(1ull << bit);
-    }
-    if (const Field* field = editor->definition().FieldForBit(bit))
-    {
-        RefreshFieldRows(dialog, *editor, *field);
-    }
-    else
-    {
-        SetRowText(list, *editor, info->iItem);
-    }
-    UpdateValueText(dialog, *editor);
 }
 
 void PopulateChoices(HWND dialog, Editor* editor)
@@ -807,7 +798,14 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             editor->filtering = false;
             if (index >= 0)
             {
-                ApplyChoice(dialog, editor, static_cast<int>(SendMessageW(combo, CB_GETITEMDATA, static_cast<WPARAM>(index), 0)));
+                const int choice = static_cast<int>(SendMessageW(combo, CB_GETITEMDATA, static_cast<WPARAM>(index), 0));
+                if (choice > 0 && choice != editor->choice && static_cast<size_t>(choice) < editor->choices.size() &&
+                    !AcceptDefinition(dialog, *editor, editor->choices[static_cast<size_t>(choice)]))
+                {
+                    RefreshCombo(dialog, editor);
+                    return TRUE;
+                }
+                ApplyChoice(dialog, editor, choice);
             }
             return TRUE;
         }

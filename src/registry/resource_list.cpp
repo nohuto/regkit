@@ -178,24 +178,8 @@ constexpr const wchar_t* kKindTitles[kKindCount] = {
 
 Kind KindOf(BYTE type)
 {
-    switch (type)
-    {
-    case 1:
-        return kPort;
-    case 2:
-        return kInterrupt;
-    case 3:
-    case 7:
-        return kMemory;
-    case 4:
-        return kDma;
-    case 5:
-        return kDeviceSpecific;
-    case 6:
-        return kBusNumber;
-    default:
-        return kOther;
-    }
+    static constexpr std::array kKinds = {kOther, kPort, kInterrupt, kMemory, kDma, kDeviceSpecific, kBusNumber, kMemory};
+    return type < kKinds.size() ? kKinds[type] : kOther;
 }
 
 struct Tables

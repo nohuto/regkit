@@ -43,7 +43,7 @@ std::wstring ConditionKey(const CommentRule& rule)
            std::to_wstring(static_cast<int>(rule.key_scope)) + L'\t' + util::ToLower(NormalizeKeyPath(rule.key_path));
 }
 
-bool KeyMatches(const CommentRule& rule, const std::wstring& path)
+bool KeyMatches(const CommentRule& rule, std::wstring_view path)
 {
     switch (rule.key_scope)
     {
@@ -261,7 +261,7 @@ void ValueComments::Reindex()
     }
 }
 
-bool ParseComments(const std::wstring& content, std::vector<CommentRule>* out, std::wstring* error)
+bool ParseComments(std::wstring_view content, std::vector<CommentRule>* out, std::wstring* error)
 {
     std::vector<CommentRule> rules;
     win32ui::JsonReader reader(content, error, 4);

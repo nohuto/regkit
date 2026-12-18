@@ -1,9 +1,9 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
 
+#include "frame/window_detail.h"
 #include "registry/key_algorithms.h"
 
 #include <win32ui/dialog/dialog_metrics.h>
@@ -22,6 +22,12 @@ int MainWindow::Impl::TextRowHeight(int nominal, int padding) const
 {
     const UINT dpi = win32ui::DpiForWindow(hwnd_);
     return std::max(win32ui::Scale(nominal, dpi), static_cast<int>(win32ui::FontMetrics(ui_font_).tmHeight) + win32ui::Scale(padding, dpi));
+}
+
+int MainWindow::Impl::MinimumHistoryHeight(UINT dpi) const
+{
+    // leave room for the panel title, column header and one row
+    return std::max(win32ui::Scale(kMinHistoryHeight, dpi), 3 * TextRowHeight(kPanelHeaderHeight));
 }
 
 void MainWindow::Impl::LayoutContent(bool dragging)
@@ -59,7 +65,7 @@ void MainWindow::Impl::LayoutContent(bool dragging)
     history_shown_height_ = 0;
     if (show_history)
     {
-        const int minimum = win32ui::Scale(kMinHistoryHeight, dpi);
+        const int minimum = MinimumHistoryHeight(dpi);
         const int history_height = ClampValue(win32ui::Scale(settings_.history_height, dpi), minimum, std::max(minimum, bottom - top - win32ui::Scale(kHistoryMaxPadding, dpi)));
         const int history_top = bottom - history_height;
         const int bar_height = win32ui::Scale(kHistorySplitterHeight, dpi);
@@ -129,7 +135,6 @@ void MainWindow::Impl::LayoutContent(bool dragging)
     }
 }
 
-// clamp splitter drag like LayoutContent and store in DIPs
 void MainWindow::Impl::ResizePane(HWND splitter, int size, bool done)
 {
     const UINT dpi = win32ui::DpiForWindow(hwnd_);
@@ -144,7 +149,7 @@ void MainWindow::Impl::ResizePane(HWND splitter, int size, bool done)
     }
     else if (moved)
     {
-        const int minimum = win32ui::Scale(kMinHistoryHeight, dpi);
+        const int minimum = MinimumHistoryHeight(dpi);
         const int maximum = content_rect_.bottom - content_rect_.top - win32ui::Scale(kHistoryMaxPadding, dpi);
         settings_.history_height = win32ui::Unscale(ClampValue(size, minimum, std::max(minimum, maximum)), dpi);
     }
@@ -180,15 +185,6 @@ void MainWindow::Impl::ApplyViewVisibility()
     ShowWindow(history_close_btn_, show_history ? SW_SHOW : SW_HIDE);
     ShowWindow(history_list_, show_history ? SW_SHOW : SW_HIDE);
     ShowWindow(search_results_list_, show_search ? SW_SHOW : SW_HIDE);
-    if (show_search && search_results_list_)
-    {
-        LONG_PTR style = GetWindowLongPtrW(search_results_list_, GWL_STYLE);
-        if (style & LVS_SINGLESEL)
-        {
-            SetWindowLongPtrW(search_results_list_, GWL_STYLE, style & ~LVS_SINGLESEL);
-            SetWindowPos(search_results_list_, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
-        }
-    }
     ShowWindow(status_bar_, settings_.show_status_bar ? SW_SHOW : SW_HIDE);
 
     RECT rect = {};
@@ -240,7 +236,6 @@ void MainWindow::Impl::ApplyTabSelection(int index)
         }
         if (!shown && entry.registry_mode != RegistryMode::kLocal)
         {
-            // disconnected, empty tree under its own label
             auto disconnected = std::make_shared<RegistrySession>();
             disconnected->mode = entry.registry_mode;
             disconnected->remote_machine = entry.remote_machine;
@@ -267,22 +262,16 @@ constexpr DWORD kMaxHiveValueBytes = 64 * 1024;
 
 void MainWindow::Impl::ResetHiveListCache()
 {
-    hive_list_loaded_ = false;
     hive_list_.clear();
     hive_roots_.reset();
 }
 
 void MainWindow::Impl::EnsureHiveListLoaded()
 {
-    if (hive_list_loaded_)
+    if (hive_roots_)
     {
         return;
     }
-    hive_list_loaded_ = true;
-    hive_list_.clear();
-    auto hive_roots = std::make_shared<std::unordered_set<std::wstring>>();
-    hive_roots_ = hive_roots;
-
     HKEY hklm = nullptr;
     for (const auto& root : browse_.roots())
     {
@@ -296,14 +285,14 @@ void MainWindow::Impl::EnsureHiveListLoaded()
     {
         return;
     }
-    // cache mounted hive paths for file lookup and root icons
     win32ui::UniqueHKey hive_key;
     if (RegOpenKeyExW(hklm, L"SYSTEM\\CurrentControlSet\\Control\\hivelist", 0, KEY_READ, hive_key.put()) !=
         ERROR_SUCCESS)
     {
         return;
     }
-    registry_backend::EnumerateKey(
+    auto hive_roots = std::make_shared<std::unordered_set<std::wstring>>();
+    const bool loaded = registry_backend::EnumerateKey(
         registry_backend::RegistryKeyHandle(std::move(hive_key)),
         true,
         true,
@@ -333,6 +322,14 @@ void MainWindow::Impl::EnsureHiveListLoaded()
         kMaxHiveValueBytes,
         nullptr
     );
+    if (loaded)
+    {
+        hive_roots_ = std::move(hive_roots);
+    }
+    else
+    {
+        hive_list_.clear();
+    }
 }
 
 std::wstring MainWindow::Impl::LookupHivePath(const RegistryNode& node, bool* is_root)
@@ -365,11 +362,7 @@ std::wstring MainWindow::Impl::LookupNativeHivePath(const std::wstring& nt_path,
     for (const auto& entry : hive_list_)
     {
         const std::wstring& hive_key = entry.first;
-        if (nt_lower.size() < hive_key.size())
-        {
-            continue;
-        }
-        if (nt_lower.compare(0, hive_key.size(), hive_key) != 0)
+        if (!nt_lower.starts_with(hive_key))
         {
             continue;
         }
@@ -390,16 +383,8 @@ std::wstring MainWindow::Impl::LookupNativeHivePath(const std::wstring& nt_path,
     return best_path;
 }
 
-int MainWindow::Impl::KeyIconIndex(const RegistryNode& node, bool* is_link, bool* is_hive_root)
+int MainWindow::Impl::KeyIconIndex(const RegistryNode& node)
 {
-    if (is_link)
-    {
-        *is_link = false;
-    }
-    if (is_hive_root)
-    {
-        *is_hive_root = false;
-    }
     if (node.simulated)
     {
         return kFolderSimIconIndex;
@@ -408,10 +393,6 @@ int MainWindow::Impl::KeyIconIndex(const RegistryNode& node, bool* is_link, bool
     const bool denied = inspection.denied;
     if (inspection.link)
     {
-        if (is_link)
-        {
-            *is_link = true;
-        }
         return kSymlinkIconIndex;
     }
     bool hive_root = false;
@@ -426,10 +407,6 @@ int MainWindow::Impl::KeyIconIndex(const RegistryNode& node, bool* is_link, bool
     }
     if (!hive_path.empty() && hive_root)
     {
-        if (is_hive_root)
-        {
-            *is_hive_root = true;
-        }
         return denied ? kDatabaseDeniedIconIndex : kDatabaseIconIndex;
     }
     return denied ? kFolderDeniedIconIndex : inspection.is_volatile ? kFolderVolatileIconIndex
@@ -440,7 +417,7 @@ std::wstring MainWindow::Impl::ResolveIconDir(bool use_light) const
 {
     if (util::EqualsInsensitive(settings_.icon_set, kIconSetCustom))
     {
-        // JoinPath of an empty folder would give a path relative to the current directory
+        // an empty folder would resolve icons against the current directory
         const std::wstring folder = util::GetAppDataFolder();
         if (folder.empty())
         {
@@ -462,15 +439,6 @@ std::wstring MainWindow::Impl::ResolveIconDir(bool use_light) const
     }
     const std::wstring dir = util::JoinPath(base, kIconSetClassic);
     return util::IsDirectory(dir.c_str()) ? dir : L"";
-}
-
-std::wstring MainWindow::Impl::ResolveIconPath(const wchar_t* filename) const
-{
-    if (!filename || !*filename || icon_dir_.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(icon_dir_, filename);
 }
 
 void MainWindow::Impl::ApplyGridToolbarIcons()
@@ -523,7 +491,7 @@ HICON MainWindow::Impl::ToolbarIconFor(int command, UINT dpi) const
     {
         return nullptr;
     }
-    const std::wstring path = ResolveIconPath(found->file);
+    const std::wstring path = icon_dir_.empty() ? std::wstring() : util::JoinPath(icon_dir_, found->file);
     HICON icon = win32ui::LoadIconFromFile(path.c_str(), dpi);
     return icon ? icon : win32ui::LoadIconResource(found->resource_id + (win32ui::ThemeLightGlyphs() ? IDI_ICON_LIGHT_OFFSET : 0), dpi);
 }
@@ -555,12 +523,7 @@ void MainWindow::Impl::ReloadThemeIcons()
         ListView_SetImageList(search_results_list_, list_images_.get(), LVSIL_SMALL);
     }
 
-    if (address_go_icon_)
-    {
-        DestroyIcon(address_go_icon_);
-        address_go_icon_ = nullptr;
-    }
-    address_go_icon_ = win32ui::LoadIconResource(use_light ? IDI_ICON_LIGHT_GO : IDI_ICON_DARK_GO, dpi);
+    address_go_icon_.reset(win32ui::LoadIconResource(use_light ? IDI_ICON_LIGHT_GO : IDI_ICON_DARK_GO, dpi));
     ApplyGridToolbarIcons();
 }
 
@@ -643,7 +606,6 @@ void MainWindow::Impl::LayoutControls(int width, int height)
         }
     }
 
-    // tabs wrap beside the filter up to a quarter of the window, then scroll in one row
     int rows_height = tabs_height;
     if (show_tabs)
     {

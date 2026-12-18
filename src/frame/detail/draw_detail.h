@@ -38,7 +38,6 @@
 #include <win32ui/system/worker.h>
 
 #include <windows.h>
-
 #include <pathcch.h>
 #include <richedit.h>
 #include <shellapi.h>
@@ -162,7 +161,7 @@ struct ValueListPayload : win32ui::PostedPayload
     std::vector<ListRow> rows;
     int key_count = 0;
     int value_count = 0;
-    LONG error = ERROR_SUCCESS; // reason key values could not be listed
+    LONG error = ERROR_SUCCESS;
 };
 
 constexpr int kCellTextPadding = 6;

@@ -26,7 +26,7 @@ decltype(auto) Dispatch(const RegistryNode& node, VirtualCall&& virtual_call, Of
     {
         return virtual_call(*data);
     }
-    if (registry_backend::offline::Owns(node.root))
+    if (RegistryStore::IsOfflineRoot(node.root))
     {
         return offline_call();
     }
@@ -61,46 +61,11 @@ std::vector<RegistryRootEntry> RegistryStore::DefaultRoots(bool include_extra)
     return roots;
 }
 
-bool RegistryStore::OpenOfflineHive(const std::wstring& path, HKEY* root, std::wstring* error)
-{
-    return registry_backend::offline::OpenHive(path, root, error);
-}
-
-void RegistryStore::AddOfflineRoot(HKEY root)
-{
-    registry_backend::offline::AddRoot(root);
-}
-
-void RegistryStore::RemoveOfflineRoot(HKEY root)
-{
-    registry_backend::offline::RemoveRoot(root);
-}
-
-bool RegistryStore::SaveOfflineHive(HKEY root, const std::wstring& path, std::wstring* error)
-{
-    return registry_backend::offline::SaveHive(root, path, error);
-}
-
-bool RegistryStore::CloseOfflineHive(HKEY root, std::wstring* error)
-{
-    return registry_backend::offline::CloseHive(root, error);
-}
-
-HKEY RegistryStore::RegisterVirtualRoot(const std::wstring& root_name, const std::shared_ptr<VirtualRegistryData>& data)
-{
-    return registry_backend::virtual_store::RegisterRoot(root_name, data);
-}
-
-void RegistryStore::UnregisterVirtualRoot(HKEY root)
-{
-    registry_backend::virtual_store::UnregisterRoot(root);
-}
-
 HKEY RegistryStore::DuplicateVirtualRoot(HKEY root)
 {
     std::wstring name;
     const auto data = FindRoot(root, &name);
-    return data ? registry_backend::virtual_store::RegisterRoot(name, data) : nullptr;
+    return data ? RegisterVirtualRoot(name, data) : nullptr;
 }
 
 bool RegistryStore::IsVirtualRoot(HKEY root)
@@ -245,11 +210,6 @@ bool RegistryStore::EnumKeyStreaming(const RegistryNode& node, bool include_valu
     );
 }
 
-bool RegistryStore::IsOfflineRoot(HKEY root)
-{
-    return registry_backend::offline::Owns(root);
-}
-
 bool RegistryStore::QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)
 {
     if (missing)
@@ -279,7 +239,7 @@ LONG RegistryStore::SetKeyControlFlags(const RegistryNode& node, ULONG flags)
         [&] { return static_cast<LONG>(ERROR_NOT_SUPPORTED); },
         [&] {
             win32ui::UniqueHKey key;
-            const LONG status = util::OpenRegistryPath(node.root, node.subkey, KEY_SET_VALUE | ViewOf(node), false, &key);
+            const LONG status = util::OpenRegistryPath(node.root, node.subkey, KEY_SET_VALUE | ViewOf(node), true, &key);
             return status == ERROR_SUCCESS ? util::SetKeyControlFlags(key.get(), flags) : status;
         }
     );
@@ -351,7 +311,8 @@ bool RegistryStore::ReadKeyLink(const RegistryNode& node, std::wstring* target)
     return Dispatch(
         node,
         [&](VirtualRegistryData&) { return false; },
-        [&] { return false; },
+        // compare needs only identity, offline snapshots cannot recreate links
+        [&] { return !target && registry_backend::offline::IsLink(node); },
         [&] { return registry_backend::live::ReadKeyLink(node, target); }
     );
 }

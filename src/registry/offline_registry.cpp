@@ -19,10 +19,12 @@
 #include <shared_mutex>
 #include <vector>
 
-namespace regkit::registry_backend::offline
+namespace regkit
 {
 namespace
 {
+
+using registry_backend::HasNull;
 
 using ORHKEY = void*;
 using OROpenHiveFn = DWORD(WINAPI*)(PCWSTR, ORHKEY*);
@@ -33,6 +35,7 @@ using ORCloseKeyFn = DWORD(WINAPI*)(ORHKEY);
 using ORCreateKeyFn = DWORD(WINAPI*)(ORHKEY, PCWSTR, PWSTR, DWORD, PSECURITY_DESCRIPTOR, ORHKEY*, DWORD*);
 using ORDeleteKeyFn = DWORD(WINAPI*)(ORHKEY, PCWSTR);
 using ORQueryInfoKeyFn = DWORD(WINAPI*)(ORHKEY, PWSTR, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, FILETIME*);
+using ORQueryInfoKeyExFn = DWORD(WINAPI*)(ORHKEY, DWORD, void*, DWORD*);
 using OREnumKeyFn = DWORD(WINAPI*)(ORHKEY, DWORD, PWSTR, DWORD*, PWSTR, DWORD*, FILETIME*);
 using ORGetValueFn = DWORD(WINAPI*)(ORHKEY, PCWSTR, PCWSTR, DWORD*, void*, DWORD*);
 using ORSetValueFn = DWORD(WINAPI*)(ORHKEY, PCWSTR, DWORD, const BYTE*, DWORD);
@@ -76,6 +79,7 @@ class OffregApi
         create_key = win32ui::ImportProc<ORCreateKeyFn>(module, "ORCreateKey");
         delete_key = win32ui::ImportProc<ORDeleteKeyFn>(module, "ORDeleteKey");
         query_info = win32ui::ImportProc<ORQueryInfoKeyFn>(module, "ORQueryInfoKey");
+        query_info_ex = win32ui::ImportProc<ORQueryInfoKeyExFn>(module, "ORQueryInfoKeyEx");
         enum_key = win32ui::ImportProc<OREnumKeyFn>(module, "OREnumKey");
         get_value = win32ui::ImportProc<ORGetValueFn>(module, "ORGetValue");
         set_value = win32ui::ImportProc<ORSetValueFn>(module, "ORSetValue");
@@ -108,6 +112,7 @@ class OffregApi
     ORCreateKeyFn create_key = nullptr;
     ORDeleteKeyFn delete_key = nullptr;
     ORQueryInfoKeyFn query_info = nullptr;
+    ORQueryInfoKeyExFn query_info_ex = nullptr;
     OREnumKeyFn enum_key = nullptr;
     ORGetValueFn get_value = nullptr;
     ORSetValueFn set_value = nullptr;
@@ -166,7 +171,7 @@ std::wstring SelectedControlSet(OffregApi* api, ORHKEY root)
     return control_set;
 }
 
-// the CurrentControlSet link is made at boot, offline hives use Select\Current unless a real key exists
+// only a missing currentcontrolset needs the alias made at boot
 std::wstring ResolveControlSet(OffregApi* api, ORHKEY root, const std::wstring& subkey)
 {
     constexpr std::wstring_view kLink = L"CurrentControlSet";
@@ -252,15 +257,15 @@ class OfflineKey
     }
     LONG GetValue(const std::wstring& name, DWORD* type, BYTE* data, DWORD* size) const
     {
-        return HasNull(name) ? ERROR_INVALID_PARAMETER : static_cast<LONG>(api_->get_value(key_, nullptr, ValueNameArg(name), type, data, size));
+        return HasNull(name) ? ERROR_INVALID_PARAMETER : static_cast<LONG>(api_->get_value(key_, nullptr, name.c_str(), type, data, size));
     }
     LONG SetValue(const std::wstring& name, DWORD type, const BYTE* data, DWORD size) const
     {
-        return HasNull(name) ? ERROR_INVALID_PARAMETER : static_cast<LONG>(api_->set_value(key_, ValueNameArg(name), type, data, size));
+        return HasNull(name) ? ERROR_INVALID_PARAMETER : static_cast<LONG>(api_->set_value(key_, name.c_str(), type, data, size));
     }
     LONG DeleteValue(const std::wstring& name) const
     {
-        return HasNull(name) ? ERROR_INVALID_PARAMETER : static_cast<LONG>(api_->delete_value(key_, ValueNameArg(name)));
+        return HasNull(name) ? ERROR_INVALID_PARAMETER : static_cast<LONG>(api_->delete_value(key_, name.c_str()));
     }
     LONG GetSecurity(SECURITY_INFORMATION information, PSECURITY_DESCRIPTOR descriptor, DWORD* size) const
     {
@@ -292,7 +297,7 @@ bool DeleteSubtree(const OfflineKey& parent, const std::wstring& name)
         {
             return false;
         }
-        for (const std::wstring& child_name : SubKeyNames(child, false))
+        for (const std::wstring& child_name : registry_backend::SubKeyNames(child, false))
         {
             if (!DeleteSubtree(child, child_name))
             {
@@ -329,7 +334,7 @@ bool WithApi(std::wstring* error, Action&& action)
 
 }
 
-bool OpenHive(const std::wstring& path, HKEY* root, std::wstring* error)
+bool RegistryStore::OpenOfflineHive(const std::wstring& path, HKEY* root, std::wstring* error)
 {
     *root = nullptr;
     return WithApi(error, [&](OffregApi& api) {
@@ -344,7 +349,7 @@ bool OpenHive(const std::wstring& path, HKEY* root, std::wstring* error)
     });
 }
 
-bool SaveHive(HKEY root, const std::wstring& path, std::wstring* error)
+bool RegistryStore::SaveOfflineHive(HKEY root, const std::wstring& path, std::wstring* error)
 {
     return root && WithApi(error, [&](OffregApi& api) {
                const RTL_OSVERSIONINFOW& version = win32ui::OsVersion();
@@ -352,12 +357,12 @@ bool SaveHive(HKEY root, const std::wstring& path, std::wstring* error)
            });
 }
 
-bool CloseHive(HKEY root, std::wstring* error)
+bool RegistryStore::CloseOfflineHive(HKEY root, std::wstring* error)
 {
     return !root || WithApi(error, [&](OffregApi& api) { return api.close_hive(reinterpret_cast<ORHKEY>(root)); });
 }
 
-void AddRoot(HKEY root)
+void RegistryStore::AddOfflineRoot(HKEY root)
 {
     std::unique_lock lock(g_roots_mutex);
     if (root && std::find(g_roots.begin(), g_roots.end(), root) == g_roots.end())
@@ -366,17 +371,20 @@ void AddRoot(HKEY root)
     }
 }
 
-void RemoveRoot(HKEY root)
+void RegistryStore::RemoveOfflineRoot(HKEY root)
 {
     std::unique_lock lock(g_roots_mutex);
     std::erase(g_roots, root);
 }
 
-bool Owns(HKEY root)
+bool RegistryStore::IsOfflineRoot(HKEY root)
 {
     std::shared_lock lock(g_roots_mutex);
     return root && std::find(g_roots.begin(), g_roots.end(), root) != g_roots.end();
 }
+
+namespace registry_backend::offline
+{
 
 bool HasSubKeys(const RegistryNode& node)
 {
@@ -395,6 +403,19 @@ bool QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target)
     target->clear();
     const OfflineKey key(node);
     return key && ReadLinkTarget(key, target) && !target->empty();
+}
+
+bool IsLink(const RegistryNode& node)
+{
+    const OfflineKey key(node);
+    if (!key || !key.api().query_info_ex)
+    {
+        return false;
+    }
+    constexpr DWORD kKeyFlagsInformation = 5;
+    DWORD flags[3] = {};
+    DWORD size = sizeof(flags);
+    return key.api().query_info_ex(key.get(), kKeyFlagsInformation, flags, &size) == ERROR_SUCCESS && (flags[1] & util::kKeyFlagLink);
 }
 
 std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
@@ -432,7 +453,7 @@ bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details)
 std::wstring SelectedControlSet(const RegistryNode& node)
 {
     OffregApi* api = Api();
-    return api && node.root ? SelectedControlSet(api, reinterpret_cast<ORHKEY>(node.root)) : std::wstring();
+    return api && node.root ? regkit::SelectedControlSet(api, reinterpret_cast<ORHKEY>(node.root)) : std::wstring();
 }
 
 bool CreateKey(const RegistryNode& node, const std::wstring& name, const std::wstring& class_name)
@@ -496,6 +517,8 @@ bool RenameValue(const RegistryNode& node, const std::wstring& old_name, const s
 {
     const OfflineKey key(node);
     return key && registry_backend::RenameValue(key, old_name, new_name, both_names_left);
+}
+
 }
 
 }

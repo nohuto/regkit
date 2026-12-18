@@ -6,6 +6,7 @@
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
 #include "win32/text_transform.h"
+#include "workspace/state_file.h"
 
 #include <climits>
 
@@ -155,7 +156,7 @@ bool ParseTaggedFields(const std::vector<std::wstring>& fields, PersistedTab* ta
 
 }
 
-TabState ParseTabs(const std::wstring& content, std::wstring* error)
+TabState ParseTabs(std::wstring_view content, std::wstring* error)
 {
     TabState state;
     size_t line_number = 0;
@@ -238,10 +239,12 @@ bool LoadTabs(const std::wstring& path, TabState* state, std::wstring* error)
         TabState parsed = ParseTabs(content, &reason);
         if (reason.empty())
         {
+            NoteStateRead(path, false);
             *state = std::move(parsed);
             return true;
         }
     }
+    NoteStateRead(path, !reason.empty());
     if (error)
     {
         *error = std::move(reason);
@@ -251,7 +254,7 @@ bool LoadTabs(const std::wstring& path, TabState* state, std::wstring* error)
 
 bool SaveTabs(const std::wstring& path, const TabState& state)
 {
-    return !path.empty() && win32ui::WriteTextFileAtomic(path.c_str(), SerializeTabs(state)) == ERROR_SUCCESS;
+    return WriteStateFile(path, SerializeTabs(state)) == ERROR_SUCCESS;
 }
 
 }

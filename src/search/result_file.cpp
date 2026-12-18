@@ -7,6 +7,7 @@
 #include "win32/file_text.h"
 
 #include <win32ui/system/date_time.h>
+#include <win32ui/system/strings.h>
 
 #include <cstdint>
 #include <string_view>
@@ -115,7 +116,12 @@ bool LoadResults(const std::wstring& path, std::vector<Result>* results, std::ws
 
 bool SaveResults(const std::wstring& path, const std::vector<Result>& results)
 {
-    return !path.empty() && win32ui::WriteTextFileAtomic(path.c_str(), SerializeResults(results)) == ERROR_SUCCESS;
+    if (path.empty())
+    {
+        return false;
+    }
+    const auto bytes = win32ui::WideToUtf8(SerializeResults(results));
+    return bytes && bytes->size() <= kMaxResultFileBytes && win32ui::WriteFileAtomic(path.c_str(), *bytes) == ERROR_SUCCESS;
 }
 
 }

@@ -112,10 +112,19 @@ void KeyWatcher::Run()
         }
         else if (signaled == WAIT_OBJECT_0 + 2)
         {
+            const bool posted = PostMessageW(window, message, static_cast<WPARAM>(generation), 0) != FALSE;
+            if (!posted && GetLastError() == ERROR_NOT_ENOUGH_QUOTA)
+            {
+                // keep the change signaled until the queue drains or the watch moves
+                WaitForSingleObject(stop_.get(), 50);
+                continue;
+            }
             ResetEvent(change.get());
-            PostMessageW(window, message, static_cast<WPARAM>(generation), 0);
             armed = false;
-            continue;
+            if (posted)
+            {
+                continue;
+            }
         }
         else if (signaled != WAIT_OBJECT_0 + 3)
         {

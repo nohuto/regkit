@@ -6,10 +6,9 @@
 #include "registry/registry_path.h"
 #include "registry/value_decoder.h"
 #include "registry/value_format.h"
+#include "resource.h"
 #include "ui/dialog_layout.h"
 #include "ui/feedback.h"
-
-#include "resource.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
@@ -211,7 +210,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         SendDlgItemMessageW(dialog, IDC_EDIT, EM_SETREADONLY, TRUE, 0);
         state->transforms = value_decoder::AvailableTransforms(state->request->type, state->request->data);
         FillCombo(dialog, IDC_DECODE_ENCODING, state->transforms, 0);
-        // type/size summary was set after fitting template text
         win32ui::FitDialogText(dialog);
         win32ui::SetMonoFont(dialog, {IDC_EDIT}, nullptr, &state->mono_font);
         win32ui::SetupDialogList(GetDlgItem(dialog, IDC_DECODE_FIELDS), nullptr, 0, {{util::Tr(L"Property"), 140}, {util::Tr(L"Value"), 200}});

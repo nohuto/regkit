@@ -15,7 +15,7 @@
 namespace regkit::defaults
 {
 
-bool Load(const std::wstring& path, const NormalizePath& normalize, Data* data, std::vector<Entry>* entries, std::wstring* error, const std::atomic_bool* cancel)
+bool Load(const std::wstring& path, NormalizePath normalize, Data* data, std::vector<Entry>* entries, std::wstring* error, const std::atomic_bool* cancel)
 {
     if ((!data && !entries) || !normalize)
     {

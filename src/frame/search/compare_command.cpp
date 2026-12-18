@@ -471,7 +471,7 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
     }
     ApplyViewVisibility();
     UpdateStatus();
-    if (!value_name.empty() && pending_compare_key_path_.empty())
+    if (selected && !value_name.empty())
     {
         SelectValueWhenReady(value_name);
     }

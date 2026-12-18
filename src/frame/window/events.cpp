@@ -17,6 +17,20 @@ using namespace window_detail;
 
 MainWindow::Impl::~Impl() = default;
 
+const std::wstring& MainWindow::InstanceName()
+{
+    static const std::wstring name = [] {
+        const win32ui::UniqueHandle folder(CreateFileW(util::GetAppDataFolder().c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+        BY_HANDLE_FILE_INFORMATION info = {};
+        if (!folder || !GetFileInformationByHandle(folder.get(), &info) || (!info.nFileIndexHigh && !info.nFileIndexLow))
+        {
+            return std::wstring();
+        }
+        return L"RegKit.SingleInstance." + std::to_wstring(info.dwVolumeSerialNumber) + L"." + std::to_wstring(info.nFileIndexHigh) + L"." + std::to_wstring(info.nFileIndexLow);
+    }();
+    return name;
+}
+
 bool MainWindow::Impl::Create(HINSTANCE instance)
 {
     instance_ = instance;
@@ -40,6 +54,10 @@ bool MainWindow::Impl::Create(HINSTANCE instance)
     if (hwnd_)
     {
         SetPropW(hwnd_, kRegKitWindowProperty, reinterpret_cast<HANDLE>(static_cast<INT_PTR>(1)));
+        if (!InstanceName().empty())
+        {
+            SetPropW(hwnd_, InstanceName().c_str(), reinterpret_cast<HANDLE>(static_cast<INT_PTR>(1)));
+        }
         DragAcceptFiles(hwnd_, TRUE);
     }
     return hwnd_ != nullptr;
@@ -277,6 +295,10 @@ LRESULT CALLBACK MainWindow::Impl::WndProc(HWND hwnd, UINT message, WPARAM wpara
     if (!self)
     {
         return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+    if (message == WM_DESTROY && !InstanceName().empty())
+    {
+        RemovePropW(hwnd, InstanceName().c_str());
     }
     return self->HandleMessage(message, wparam, lparam);
 }

@@ -60,7 +60,7 @@ class Session
 {
   public:
     Session() noexcept;
-    explicit Session(PatternRef pattern);
+    explicit Session(PatternRef pattern, const std::atomic_bool* cancel = nullptr);
     ~Session();
     Session(Session&&) noexcept;
     Session& operator=(Session&&) noexcept;

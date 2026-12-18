@@ -11,9 +11,10 @@
 #include <algorithm>
 #include <memory>
 #include <mutex>
+#include <ranges>
 #include <unordered_map>
 
-namespace regkit::registry_backend::virtual_store
+namespace regkit
 {
 namespace
 {
@@ -57,14 +58,14 @@ std::vector<std::wstring> ChildNames(const VirtualRegistryKey& key, bool sorted)
     }
     if (sorted)
     {
-        SortNames(&names);
+        registry_backend::SortNames(&names);
     }
     return names;
 }
 
 }
 
-HKEY RegisterRoot(const std::wstring& root_name, const std::shared_ptr<VirtualRegistryData>& data)
+HKEY RegistryStore::RegisterVirtualRoot(const std::wstring& root_name, const std::shared_ptr<VirtualRegistryData>& data)
 {
     if (!data)
     {
@@ -81,11 +82,14 @@ HKEY RegisterRoot(const std::wstring& root_name, const std::shared_ptr<VirtualRe
     return handle;
 }
 
-void UnregisterRoot(HKEY root)
+void RegistryStore::UnregisterVirtualRoot(HKEY root)
 {
     std::lock_guard<std::mutex> lock(g_roots_mutex);
     g_roots.erase(root);
 }
+
+namespace registry_backend::virtual_store
+{
 
 std::shared_ptr<VirtualRegistryData> FindRoot(HKEY root, std::wstring* root_name)
 {
@@ -112,14 +116,14 @@ std::shared_ptr<VirtualRegistryData> FindRoot(HKEY root, std::wstring* root_name
 
 bool HasSubKeys(const VirtualRegistryData& data, const RegistryNode& node)
 {
-    std::shared_lock<std::shared_mutex> lock(*data.mutex);
+    std::shared_lock lock(data.mutex);
     const VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
     return key && !key->children.empty();
 }
 
 bool QueryKeyInfo(const VirtualRegistryData& data, const RegistryNode& node, KeyInfo* info)
 {
-    std::shared_lock<std::shared_mutex> lock(*data.mutex);
+    std::shared_lock lock(data.mutex);
     if (!info)
     {
         return false;
@@ -137,7 +141,7 @@ bool QueryKeyInfo(const VirtualRegistryData& data, const RegistryNode& node, Key
 
 std::vector<std::wstring> EnumSubKeyNames(const VirtualRegistryData& data, const RegistryNode& node, bool sorted)
 {
-    std::shared_lock<std::shared_mutex> lock(*data.mutex);
+    std::shared_lock lock(data.mutex);
     const VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
     if (!key)
     {
@@ -152,7 +156,7 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
     std::vector<std::pair<RegistryValue, DWORD>> values;
     std::vector<std::wstring> children;
     {
-        std::shared_lock<std::shared_mutex> lock(*data.mutex);
+        std::shared_lock lock(data.mutex);
         const VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
         if (!key)
         {
@@ -206,7 +210,7 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
 
 bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)
 {
-    std::shared_lock<std::shared_mutex> lock(*data.mutex);
+    std::shared_lock lock(data.mutex);
     if (!out)
     {
         return false;
@@ -231,7 +235,12 @@ bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const
 
 bool CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& name)
 {
-    std::unique_lock<std::shared_mutex> lock(*data.mutex);
+    const auto depth = std::ranges::count_if(std::views::split(node.subkey, L'\\'), [](const auto& part) { return !part.empty(); });
+    if (depth >= kMaxVirtualKeyDepth)
+    {
+        return false;
+    }
+    std::unique_lock lock(data.mutex);
     VirtualRegistryKey* parent = FindKey(data.root.get(), node.subkey);
     if (!parent)
     {
@@ -250,7 +259,7 @@ bool CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::w
 
 bool DeleteKey(VirtualRegistryData& data, const RegistryNode& node)
 {
-    std::unique_lock<std::shared_mutex> lock(*data.mutex);
+    std::unique_lock lock(data.mutex);
     RegistryNode parent_node;
     std::wstring name;
     if (!SplitNode(node, &parent_node, &name))
@@ -263,7 +272,7 @@ bool DeleteKey(VirtualRegistryData& data, const RegistryNode& node)
 
 bool RenameKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& new_name)
 {
-    std::unique_lock<std::shared_mutex> lock(*data.mutex);
+    std::unique_lock lock(data.mutex);
     RegistryNode parent_node;
     std::wstring old_name;
     if (!SplitNode(node, &parent_node, &old_name))
@@ -291,14 +300,14 @@ bool RenameKey(VirtualRegistryData& data, const RegistryNode& node, const std::w
 
 bool DeleteValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name)
 {
-    std::unique_lock<std::shared_mutex> lock(*data.mutex);
+    std::unique_lock lock(data.mutex);
     VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
     return key && key->values.erase(util::ToLower(value_name)) != 0;
 }
 
 bool SetValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& value_data)
 {
-    std::unique_lock<std::shared_mutex> lock(*data.mutex);
+    std::unique_lock lock(data.mutex);
     VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
     if (!key)
     {
@@ -317,7 +326,7 @@ bool RenameValue(VirtualRegistryData& data, const RegistryNode& node, const std:
     {
         *both_names_left = false;
     }
-    std::unique_lock<std::shared_mutex> lock(*data.mutex);
+    std::unique_lock lock(data.mutex);
     VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
     if (!key)
     {
@@ -335,6 +344,8 @@ bool RenameValue(VirtualRegistryData& data, const RegistryNode& node, const std:
     node_handle.mapped().name.swap(name);
     key->values.insert(std::move(node_handle));
     return true;
+}
+
 }
 
 }

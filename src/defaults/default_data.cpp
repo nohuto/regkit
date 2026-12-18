@@ -11,7 +11,7 @@
 namespace regkit::defaults
 {
 
-void Merge(Data* data, const std::vector<Entry>& entries, const AliasPath& alias, std::unordered_set<std::wstring>* affected_keys)
+void Merge(Data* data, std::span<Entry> entries, AliasPath alias, std::unordered_set<std::wstring>* affected_keys)
 {
     if (!data || entries.empty())
     {
@@ -28,7 +28,7 @@ void Merge(Data* data, const std::vector<Entry>& entries, const AliasPath& alias
     std::unique_lock<std::shared_mutex> lock(*data->mutex);
     for (size_t index = 0; index < entries.size(); ++index)
     {
-        const Entry& entry = entries[index];
+        Entry& entry = entries[index];
         if (entry.key_path.empty())
         {
             continue;
@@ -38,18 +38,17 @@ void Merge(Data* data, const std::vector<Entry>& entries, const AliasPath& alias
         {
             affected_keys->insert(key);
         }
+        auto& values = data->values_by_key[key].values;
         if (!entry.has_value)
         {
             continue;
         }
         const std::wstring name = util::ToLower(entry.value_name);
-        Value& value = data->values_by_key[key].values[name];
-        value.type = entry.type;
-        value.data = entry.data;
-        value.raw = entry.raw;
+        Value& value = values[name];
+        value = {entry.type, std::move(entry.data), std::move(entry.raw)};
         if (!aliases[index].empty())
         {
-            data->values_by_key[aliases[index]].values[name] = value;
+            data->values_by_key[aliases[index]].values.try_emplace(name, value);
             if (affected_keys)
             {
                 affected_keys->insert(aliases[index]);

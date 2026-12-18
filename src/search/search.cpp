@@ -35,7 +35,8 @@ namespace regkit::search
 
 bool SameSource(const Source& first, const Source& second) noexcept
 {
-    return first.kind == second.kind && first.view == second.view && util::EqualsInsensitive(first.name, second.name);
+    return first.kind == second.kind && first.view == second.view && first.instance == second.instance &&
+           util::EqualsInsensitive(first.name, second.name);
 }
 
 std::wstring SourceLabel(const Source& source)
@@ -89,8 +90,8 @@ Matcher::Matcher(const TextOptions& options)
     valid_ = session_.valid();
 }
 
-Matcher::Matcher(const Matcher& other)
-    : query_(other.query_), pattern_(other.pattern_), session_(other.pattern_), error_(other.error_),
+Matcher::Matcher(const Matcher& other, const std::atomic_bool* cancel)
+    : query_(other.query_), pattern_(other.pattern_), session_(other.pattern_, cancel), error_(other.error_),
       use_regex_(other.use_regex_), match_case_(other.match_case_), match_whole_(other.match_whole_),
       match_all_(other.match_all_), valid_(other.valid_)
 {
@@ -178,12 +179,21 @@ regex::Status Matcher::Replace(std::wstring_view text, const std::wstring& repla
             break;
         }
         matched = true;
+        const size_t remaining = regex::kMaxReplaceLength - replaced.size();
+        if (match.start > remaining || replacement.size() > remaining - match.start)
+        {
+            return regex::Status::kLimit;
+        }
         replaced.append(text.substr(cursor, match.start)).append(replacement);
         cursor += match.start + match.length;
     }
     if (!matched)
     {
         return regex::Status::kNoMatch;
+    }
+    if (text.size() - cursor > regex::kMaxReplaceLength - replaced.size())
+    {
+        return regex::Status::kLimit;
     }
     replaced.append(text.substr(cursor));
     *out = std::move(replaced);
@@ -259,6 +269,8 @@ int CompareNumeric(uint64_t left, uint64_t right)
     return left < right ? -1 : 1;
 }
 
+}
+
 int CompareLocation(const Result& left, const Result& right)
 {
     int result = util::CompareListText(left.key_path, right.key_path);
@@ -268,6 +280,9 @@ int CompareLocation(const Result& left, const Result& right)
     }
     return result != 0 ? result : util::CompareInsensitive(left.value_name, right.value_name);
 }
+
+namespace
+{
 
 int CompareResult(const Result& left, const Result& right, int column)
 {
@@ -662,32 +677,20 @@ bool IsKeyInRange(const Criteria& criteria, const FILETIME& last_write)
 namespace
 {
 
-constexpr size_t kResultBatchSize = 128;
 constexpr size_t kNodeChunkSize = 24;
 constexpr uint64_t kProgressKeyInterval = 256;
 constexpr uint64_t kProgressTickInterval = 200;
 
 }
 
-bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status)
+bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool* cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status)
 {
     if ((criteria.query.empty() && !criteria.anomalies) || criteria.start_nodes.empty())
     {
         return false;
     }
 
-    TextOptions match_options;
-    match_options.query = criteria.query;
-    match_options.match_case = criteria.match_case;
-    match_options.match_whole = criteria.match_whole;
-    match_options.use_regex = criteria.use_regex;
     const bool match_all = criteria.query.empty();
-    match_options.match_all = match_all;
-    const Matcher base_matcher = criteria.matcher ? Matcher(*criteria.matcher) : Matcher(match_options);
-    if (!base_matcher.valid())
-    {
-        return false;
-    }
     std::atomic<int> worst_status(static_cast<int>(regex::Status::kNoMatch));
     const std::vector<BYTE> hex_query = criteria.use_regex || match_all ? std::vector<BYTE>() : ParseHexQuery(criteria.query);
     const bool has_excludes = !criteria.exclude_paths.empty();
@@ -803,7 +806,7 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
     };
 
     auto worker = [&]() {
-        const Matcher matcher(base_matcher);
+        const Matcher matcher(base_matcher, cancel_flag);
         auto record_status = [&](regex::Status found) {
             if (found != regex::Status::kMatch && found != regex::Status::kNoMatch)
             {
@@ -971,7 +974,14 @@ bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCal
                         }
                         if (extra_field == MatchField::kNone && criteria.default_text)
                         {
-                            extra(criteria.default_text(path_text(), value.name), MatchField::kDefault);
+                            for (const auto& text : criteria.default_text(path_text(), value.name))
+                            {
+                                extra(text, MatchField::kDefault);
+                                if (extra_field != MatchField::kNone)
+                                {
+                                    break;
+                                }
+                            }
                         }
                         if (extra_field == MatchField::kNone)
                         {

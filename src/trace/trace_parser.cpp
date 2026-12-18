@@ -87,7 +87,7 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
         {
             line.remove_suffix(1);
         }
-        if (util::IsBlank(line))
+        if (line.find(L':') == line.npos)
         {
             continue;
         }
@@ -114,13 +114,17 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
             entry.value_name = line.substr(pos + delimiter.size());
             entry.has_value = true;
         }
-        if (!entry.has_value || entry.display_path.empty() || util::EqualsInsensitive(entry.value_name, L"(Default)"))
+        if (!entry.has_value || entry.display_path.empty())
         {
             if (error)
             {
                 *error = util::TrDetail(L"Invalid or ambiguous trace entry.", util::BadLineReason(line_number));
             }
             return false;
+        }
+        if (util::EqualsInsensitive(entry.value_name, L"(Default)"))
+        {
+            entry.value_name.clear();
         }
         saw_entry = true;
         if (!callback(std::move(entry)))

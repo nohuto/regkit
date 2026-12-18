@@ -13,6 +13,8 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/strings.h>
+
 #include <algorithm>
 #include <unordered_set>
 #include <utility>
@@ -22,6 +24,8 @@ namespace regkit::search::compare
 
 namespace
 {
+
+constexpr uint64_t kMaxCompareFileBytes = 64ull * 1024 * 1024;
 
 bool Cancelled(const std::atomic_bool* cancel)
 {
@@ -243,6 +247,13 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
         {
             continue;
         }
+        const auto& source = document.keys.at(util::ToLower(original_path));
+        if (source.removed && !source.recreated)
+        {
+            matched = matched || IsWithin(normalized, base_path, true) ||
+                      registry_path::HasComponentPrefix(base_path, normalized);
+            continue;
+        }
         if (!IsWithin(normalized, base_path, recursive))
         {
             if (!recursive && IsWithin(normalized, base_path, true))
@@ -259,9 +270,7 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
         {
             relative = normalized.substr(base_path.size() + 1);
         }
-        const auto& source = document.keys.at(util::ToLower(original_path));
         snapshot->keys[util::ToLower(relative)] = Key{relative, source.values};
-        // importing the file creates the keys above each listed one
         for (std::wstring parent = relative; !parent.empty();)
         {
             parent = registry_path::Parent(parent);
@@ -520,13 +529,18 @@ bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring
 
 bool SaveRows(const std::wstring& path, const std::vector<Row>& rows)
 {
-    return !path.empty() && win32ui::WriteTextFileAtomic(path.c_str(), SerializeRows(rows)) == ERROR_SUCCESS;
+    if (path.empty())
+    {
+        return false;
+    }
+    const auto bytes = win32ui::WideToUtf8(SerializeRows(rows));
+    return bytes && bytes->size() <= kMaxCompareFileBytes && win32ui::WriteFileAtomic(path.c_str(), *bytes) == ERROR_SUCCESS;
 }
 
 bool LoadRows(const std::wstring& path, std::vector<Row>* rows, std::wstring* error)
 {
     std::wstring content;
-    return rows && !path.empty() && util::ReadStateFile(path, &content, error, 64ull * 1024ull * 1024ull) && !content.empty() && ParseRows(content, rows, error);
+    return rows && !path.empty() && util::ReadStateFile(path, &content, error, kMaxCompareFileBytes) && !content.empty() && ParseRows(content, rows, error);
 }
 
 }

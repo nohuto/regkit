@@ -19,6 +19,7 @@ struct ExportRequest
     bool include_subkeys = true;
     bool allow_hive = false;
     bool hive = false;
+    bool overwrite = false;
     regfile::Format format = regfile::Format::kReg;
     win32::OpenAfter open_after = win32::OpenAfter::kNone;
 };

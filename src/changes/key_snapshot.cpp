@@ -100,9 +100,9 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     return snapshot;
 }
 
-bool Restore(const RegistryNode& parent, const KeySnapshot& snapshot, bool* created);
+bool Restore(const RegistryNode& parent, const KeySnapshot& snapshot, bool* created, SECURITY_INFORMATION* dropped);
 
-bool Fill(const RegistryNode& node, const KeySnapshot& snapshot)
+bool Fill(const RegistryNode& node, const KeySnapshot& snapshot, SECURITY_INFORMATION* dropped)
 {
     for (const RegistryValue& value : snapshot.values)
     {
@@ -113,7 +113,7 @@ bool Fill(const RegistryNode& node, const KeySnapshot& snapshot)
     }
     for (const KeySnapshot& child : snapshot.children)
     {
-        if (!Restore(node, child, nullptr))
+        if (!Restore(node, child, nullptr, dropped))
         {
             return false;
         }
@@ -121,15 +121,32 @@ bool Fill(const RegistryNode& node, const KeySnapshot& snapshot)
     return true;
 }
 
-bool WriteAttributes(const RegistryNode& node, const KeySnapshot& snapshot)
+bool WriteAttributes(const RegistryNode& node, const KeySnapshot& snapshot, SECURITY_INFORMATION* dropped)
 {
     // restore security last so a restrictive DACL cannot block other changes
     const bool timed = snapshot.last_write.dwLowDateTime || snapshot.last_write.dwHighDateTime;
-    return (snapshot.security.empty() && !timed) ||
-           RegistryStore::WriteKeySecurity(node, snapshot.security_parts, snapshot.security, timed ? &snapshot.last_write : nullptr);
+    const SECURITY_INFORMATION parts = snapshot.security_parts & ~(dropped ? *dropped : 0);
+    if ((snapshot.security.empty() && !timed) || RegistryStore::WriteKeySecurity(node, parts, snapshot.security, timed ? &snapshot.last_write : nullptr))
+    {
+        return true;
+    }
+    if (!dropped)
+    {
+        return false;
+    }
+    // no dacl probe, the owner can always write it and a restored dacl could block the rollback
+    const SECURITY_INFORMATION named = *dropped;
+    for (const SECURITY_INFORMATION part : {OWNER_SECURITY_INFORMATION, GROUP_SECURITY_INFORMATION, LABEL_SECURITY_INFORMATION, SACL_SECURITY_INFORMATION})
+    {
+        if ((parts & part) && !RegistryStore::WriteKeySecurity(node, part, snapshot.security))
+        {
+            *dropped |= part;
+        }
+    }
+    return *dropped != named;
 }
 
-bool Restore(const RegistryNode& parent, const KeySnapshot& snapshot, bool* created)
+bool Restore(const RegistryNode& parent, const KeySnapshot& snapshot, bool* created, SECURITY_INFORMATION* dropped)
 {
     if (snapshot.name.empty())
     {
@@ -146,7 +163,7 @@ bool Restore(const RegistryNode& parent, const KeySnapshot& snapshot, bool* crea
     {
         *created = true;
     }
-    return (link || Fill(node, snapshot)) && WriteAttributes(node, snapshot);
+    return (link || Fill(node, snapshot, dropped)) && WriteAttributes(node, snapshot, dropped);
 }
 
 bool ListChildren(const RegistryNode& node, std::vector<std::wstring>* children, bool* is_volatile)
@@ -173,7 +190,8 @@ bool ListChildren(const RegistryNode& node, std::vector<std::wstring>* children,
     {
         *is_volatile = result.options.is_volatile;
     }
-    return enumerated && result.error == ERROR_SUCCESS;
+    // a subkey deleted during the enumeration ends it early without an error
+    return enumerated && result.error == ERROR_SUCCESS && (!result.info_valid || result.info.subkey_count == children->size());
 }
 
 // children of a volatile key are volatile too and ride in its snapshot
@@ -210,7 +228,7 @@ KeySnapshot CaptureKey(const RegistryNode& node, bool exact, const std::atomic_b
     return snapshot.complete ? std::move(snapshot) : KeySnapshot{.complete = false};
 }
 
-bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* changed)
+bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* changed, SECURITY_INFORMATION* dropped)
 {
     // partial snapshots would be restored as complete keys
     if (!snapshot.complete)
@@ -219,14 +237,25 @@ bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* c
     }
     const util::PrivilegeScope owner({SE_RESTORE_NAME});
     const util::PrivilegeScope audit({SE_SECURITY_NAME});
+    const SECURITY_INFORMATION skipped = dropped ? *dropped : 0;
     bool created = false;
-    if (Restore(parent, snapshot, &created))
+    bool restored = Restore(parent, snapshot, &created, dropped);
+    if (restored && (!dropped || *dropped == skipped))
     {
         return true;
     }
-    if (created && !RegistryStore::DeleteKey(registry_path::ChildNode(parent, snapshot.name)) && changed)
+    if (created && !RegistryStore::DeleteKey(registry_path::ChildNode(parent, snapshot.name)))
     {
-        *changed = true;
+        restored = false;
+        if (changed)
+        {
+            *changed = true;
+        }
+    }
+    // a retry without the named parts needs a clean rollback of a restore that failed on them alone
+    if (!restored && dropped)
+    {
+        *dropped = skipped;
     }
     return false;
 }

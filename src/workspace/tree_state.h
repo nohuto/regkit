@@ -18,7 +18,7 @@ struct TreeState
     void Normalize();
 };
 
-TreeState ParseTreeState(const std::wstring& content, std::wstring* error = nullptr);
+TreeState ParseTreeState(std::wstring_view content, std::wstring* error = nullptr);
 std::wstring SerializeTreeState(const TreeState& state);
 bool LoadTreeState(const std::wstring& path, TreeState* state, std::wstring* error = nullptr);
 bool SaveTreeState(const std::wstring& path, const TreeState& state);

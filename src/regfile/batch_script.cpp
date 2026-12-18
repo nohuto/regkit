@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <ranges>
 #include <unordered_map>
 
 namespace regkit::regfile
@@ -107,14 +108,12 @@ bool IsPadded(std::wstring_view text)
 // reg.exe rejects key names at the 255-character registry limit
 bool HasLongName(std::wstring_view path)
 {
-    for (size_t start = 0; start <= path.size();)
+    for (const auto part : std::views::split(path, L'\\'))
     {
-        const size_t end = std::min(path.find(L'\\', start), path.size());
-        if (end - start > 254)
+        if (part.size() > 254)
         {
             return true;
         }
-        start = end + 1;
     }
     return false;
 }
@@ -388,18 +387,14 @@ bool IsWord(std::wstring_view text, std::wstring_view word)
 bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::wstring* error)
 {
     output->clear();
-    std::vector<std::wstring> lines;
-    for (size_t start = 0; start <= content.size();)
+    std::vector<std::wstring_view> lines;
+    for (const auto part : std::views::split(content, L'\n'))
     {
-        size_t end = content.find(L'\n', start);
-        end = end == std::wstring_view::npos ? content.size() : end;
-        std::wstring line(content.substr(start, end - start));
-        if (!line.empty() && line.back() == L'\r')
+        auto& line = lines.emplace_back(part.begin(), part.end());
+        if (line.ends_with(L'\r'))
         {
-            line.pop_back();
+            line.remove_suffix(1);
         }
-        lines.push_back(std::move(line));
-        start = end + 1;
     }
 
     std::unordered_map<std::wstring, std::wstring> variables;
@@ -409,10 +404,10 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
     {
         const size_t number = index + 1;
         auto fail = [&](const std::wstring& message) {
-            *error = util::Tr(L"Line") + std::wstring(L" ") + std::to_wstring(number) + L": " + message;
+            *error = LineError(number, message);
             return false;
         };
-        std::wstring line = lines[index];
+        std::wstring line(lines[index]);
         while (!line.empty() && line.back() == L'^' && index + 1 < lines.size())
         {
             line.pop_back();

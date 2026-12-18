@@ -17,37 +17,48 @@ namespace regkit::trace
 namespace
 {
 
-bool IsChild(const std::wstring& path, const std::wstring& parent)
+bool SelectedKey(const Selection& selection, const std::wstring& path)
 {
-    return path.size() > parent.size() && path.starts_with(parent) && path[parent.size()] == L'\\';
+    std::wstring key = path;
+    for (;;)
+    {
+        if (const auto it = selection.selected.find(key); it != selection.selected.end() && it->second)
+        {
+            return true;
+        }
+        const auto end = key.rfind(L'\\');
+        if (!selection.recursive || end == key.npos || selection.excluded_keys.contains(key))
+        {
+            return false;
+        }
+        key.resize(end);
+    }
 }
 
+}
+
+void Selection::Prepare()
+{
+    selected.clear();
+    for (const auto& path : key_paths)
+    {
+        selected.emplace(util::ToLower(path), true);
+    }
+    for (const auto& pair : values_by_key)
+    {
+        selected.emplace(pair.first, false);
+    }
 }
 
 bool IncludesKey(const Selection& selection, const std::wstring& key_lower)
 {
-    if (selection.select_all || key_lower.empty())
+    if (selection.select_all || key_lower.empty() || selection.values_by_key.contains(key_lower) || SelectedKey(selection, key_lower))
     {
         return true;
     }
-    if (!selection.key_paths.empty())
-    {
-        for (const auto& path : selection.key_paths)
-        {
-            const std::wstring selected = util::ToLower(path);
-            if (selected.empty())
-            {
-                continue;
-            }
-            if (key_lower == selected || IsChild(selected, key_lower) ||
-                (selection.recursive && IsChild(key_lower, selected)))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-    return selection.values_by_key.contains(key_lower);
+    const std::wstring prefix = key_lower + L"\\";
+    const auto child = selection.selected.lower_bound(prefix);
+    return child != selection.selected.end() && child->first.starts_with(prefix);
 }
 
 bool IncludesValue(const Selection& selection, const std::wstring& key_lower, const std::wstring& value_lower)
@@ -57,7 +68,7 @@ bool IncludesValue(const Selection& selection, const std::wstring& key_lower, co
         return true;
     }
     const auto key = selection.values_by_key.find(key_lower);
-    return key == selection.values_by_key.end() || key->second.find(value_lower) != key->second.end();
+    return key == selection.values_by_key.end() ? SelectedKey(selection, key_lower) : key->second.contains(value_lower);
 }
 
 void NormalizeSelection(const Data& data, Selection* selection)
@@ -104,6 +115,7 @@ void NormalizeSelection(const Data& data, Selection* selection)
 
     selection->key_paths = std::move(normalized_keys);
     selection->values_by_key = std::move(normalized_values);
+    selection->Prepare();
 }
 
 void AddEntry(Data* data, const Entry& entry, std::unordered_set<std::wstring>* affected_keys)

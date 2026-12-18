@@ -52,7 +52,6 @@ class ChangeHistory
   public:
     std::vector<HistoryEntry> Append(std::vector<HistoryEntry> entries, size_t maximum);
     void Replace(std::vector<HistoryEntry> entries, size_t maximum);
-    void Clear();
     void Sort(int column, bool ascending, const util::SortKeys& earlier = {});
 
     const std::vector<HistoryEntry>& entries() const noexcept;
@@ -62,8 +61,7 @@ class ChangeHistory
     std::vector<HistoryEntry> entries_;
 };
 
-HistoryDocument ParseHistory(const std::wstring& content, std::wstring* error = nullptr);
-std::wstring SerializeHistoryEntry(const HistoryEntry& entry);
+HistoryDocument ParseHistory(std::wstring_view content, std::wstring* error = nullptr);
 bool AppendHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& entries);
 bool WriteHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& entries);
 bool PrepareRevert(const HistoryEntry& entry, HistoryEntry* prepared);

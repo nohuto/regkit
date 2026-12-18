@@ -334,34 +334,58 @@ void PrintHeader(const KeyRef& key)
 LONG QueryKey(const KeyRef& key, Query& query, bool name_matched)
 {
     const Options& options = query.options;
+    const auto wanted_type = [&](DWORD type) {
+        return query.types.empty() || std::find(query.types.begin(), query.types.end(), type) != query.types.end();
+    };
     KeyContents contents;
-    if (options.has_value && !options.recurse)
+    win32ui::UniqueHKey handle;
+    const bool single = options.has_value && !options.recurse;
+    const REGSAM access = single ? KEY_QUERY_VALUE : registry_backend::kKeyReadAccess;
+    LONG status = util::OpenRegistryPath(key.root, key.subkey, access | options.view, false, &handle);
+    if (status != ERROR_SUCCESS)
     {
-        win32ui::UniqueHKey handle;
-        LONG status = util::OpenRegistryPath(key.root, key.subkey, KEY_QUERY_VALUE | options.view, false, &handle);
-        if (status != ERROR_SUCCESS)
-        {
-            return status;
-        }
+        return status;
+    }
+    if (single)
+    {
         RegistryValue value{options.value_name};
         status = registry_backend::ReadValue(registry_backend::RegistryKeyHandle(std::move(handle)), value.name, &value.type, &value.data);
-        if (status == ERROR_SUCCESS)
-        {
-            contents.values.push_back(std::move(value));
-        }
-        else if (status != ERROR_FILE_NOT_FOUND)
+        if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND)
         {
             return status;
+        }
+        if (status == ERROR_SUCCESS && wanted_type(value.type))
+        {
+            contents.values.push_back(std::move(value));
         }
     }
     else
     {
-        const LONG status = registry_backend::ReadKeyContents(key.root, key.subkey, options.view, true, &contents);
-        if (status != ERROR_SUCCESS)
+        RegistryStore::KeyEnumResult result;
+        registry_backend::EnumerateKey(
+            registry_backend::RegistryKeyHandle(std::move(handle)),
+            true,
+            true,
+            true,
+            &result,
+            [&](const ValueInfo& info, const BYTE* data, DWORD size) {
+                if (wanted_type(info.type) && (!options.has_value || util::EqualsInsensitive(info.name, options.value_name)))
+                {
+                    contents.values.push_back({info.name, info.type, data ? std::vector<BYTE>(data, data + size) : std::vector<BYTE>()});
+                }
+                return true;
+            },
+            [&](const std::wstring& name) {
+                contents.subkeys.push_back(name);
+                return true;
+            },
+            MAXDWORD,
+            nullptr
+        );
+        if (result.error != ERROR_SUCCESS)
         {
-            return status;
+            return result.error;
         }
-        SelectValue(options, &contents.values);
     }
     const bool root = !std::exchange(query.started, true);
     if (root)
@@ -369,11 +393,10 @@ LONG QueryKey(const KeyRef& key, Query& query, bool name_matched)
         Print(L"");
     }
     const bool typed_key = name_matched && options.keys_only && !query.types.empty();
-    const bool filter_values = options.has_find && !options.has_value && !typed_key;
-    std::erase_if(contents.values, [&](const RegistryValue& value) {
-        return (!query.types.empty() && std::find(query.types.begin(), query.types.end(), value.type) == query.types.end()) ||
-               (filter_values && !query.Matches(value));
-    });
+    if (options.has_find && !options.has_value && !typed_key)
+    {
+        std::erase_if(contents.values, [&](const RegistryValue& value) { return !query.Matches(value); });
+    }
     const bool unset_default = options.default_value && !query.search && contents.values.empty();
     if (unset_default)
     {
@@ -803,8 +826,29 @@ int CmdCopy(const std::vector<std::wstring>& args)
     return kOk;
 }
 
-// write readable subkeys even after skips, exit code reports incomplete output
-int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view)
+LONG WriteOutput(const std::wstring& path, bool overwrite, const auto& write)
+{
+    if (overwrite)
+    {
+        return write(path);
+    }
+    // only the final move can rule out a file created after the prompt check
+    const std::wstring staged = path + util::RandomFileSuffix(L".part");
+    const LONG status = write(staged);
+    if (status != ERROR_SUCCESS)
+    {
+        return status;
+    }
+    if (MoveFileExW(staged.c_str(), path.c_str(), 0))
+    {
+        return ERROR_SUCCESS;
+    }
+    const LONG error = static_cast<LONG>(GetLastError());
+    DeleteFileW(staged.c_str());
+    return error;
+}
+
+int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view, bool overwrite)
 {
     regfile::Writer writer;
     std::vector<std::wstring> skipped;
@@ -818,7 +862,10 @@ int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view)
         PrintError(status == ERROR_FILE_NOT_FOUND ? L"The key doesn't exist: " + key.display : win32ui::FormatWin32Error(static_cast<DWORD>(status)));
         return kFailed;
     }
-    if (win32ui::WriteTextFileAtomic(path.c_str(), std::move(writer).Finish(), win32ui::TextEncoding::kUtf16) != ERROR_SUCCESS)
+    const LONG written = WriteOutput(path, overwrite, [&](const std::wstring& output) {
+        return static_cast<LONG>(win32ui::WriteTextFileAtomic(output.c_str(), std::move(writer).Finish(), win32ui::TextEncoding::kUtf16));
+    });
+    if (written != ERROR_SUCCESS)
     {
         PrintError(L"Failed to write " + path);
         return kFailed;
@@ -851,8 +898,9 @@ int CmdExport(const std::vector<std::wstring>& args)
         {
             return CancelCommand(status);
         }
+        options.force = true;
     }
-    const int result = ExportKeyToFile(key, positional[1], options.view);
+    const int result = ExportKeyToFile(key, positional[1], options.view, options.force);
     if (result == kOk)
     {
         PrintSuccess();
@@ -908,8 +956,11 @@ int CmdSave(const std::vector<std::wstring>& args)
         {
             return CancelCommand(status);
         }
+        options.force = true;
     }
-    const LONG status = SaveKeyToHive(key.root, key.subkey, options.view, positional[1]);
+    const LONG status = WriteOutput(positional[1], options.force, [&](const std::wstring& output) {
+        return SaveKeyToHive(key.root, key.subkey, options.view, output);
+    });
     if (status != ERROR_SUCCESS)
     {
         return Fail(status);
@@ -1312,7 +1363,10 @@ int CmdConvert(const std::vector<std::wstring>& args)
     {
         PrintError(L"Skipped " + entry);
     }
-    if (!regfile::SaveRendered(positional[1], format, text))
+    const LONG status = WriteOutput(positional[1], options.force, [&](const std::wstring& output) {
+        return regfile::SaveRendered(output, format, text) ? ERROR_SUCCESS : static_cast<LONG>(GetLastError());
+    });
+    if (status != ERROR_SUCCESS)
     {
         PrintError(L"Failed to write " + positional[1]);
         return kFailed;
@@ -1436,6 +1490,10 @@ bool HasBackupRestorePrivileges()
 
 int RunWithRights(VerbHandler run, const std::vector<std::wstring>& args, const std::wstring& option, DWORD (*impersonate)(), bool backup_restore)
 {
+    if (run == CmdImport && backup_restore)
+    {
+        return Fail(ERROR_NOT_SUPPORTED);
+    }
     if (!util::IsProcessPrivileged())
     {
         PrintError(option + L" needs an elevated terminal.");
@@ -1550,7 +1608,7 @@ bool Execute(const std::vector<std::wstring>& args, int* exit_code)
             }
             else if (ParseKey(args[i + 2], &key, true))
             {
-                *exit_code = ExportKeyToFile(key, args[i + 1], win32::kDefaultRegistryView);
+                *exit_code = ExportKeyToFile(key, args[i + 1], win32::kDefaultRegistryView, true);
             }
             return true;
         }

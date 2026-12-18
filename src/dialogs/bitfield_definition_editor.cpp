@@ -3,13 +3,12 @@
 
 #include "dialogs/bitfield_definition_editor.h"
 
+#include "resource.h"
 #include "ui/dialog_layout.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
-#include "win32/translation.h"
-
-#include "resource.h"
 #include "win32/text_transform.h"
+#include "win32/translation.h"
 
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
@@ -24,6 +23,7 @@
 #include <commctrl.h>
 
 #include <algorithm>
+#include <compare>
 #include <optional>
 #include <utility>
 
@@ -39,6 +39,51 @@ using bitfield::Field;
 using bitfield::State;
 
 constexpr unsigned kWidths[] = {8, 16, 32, 64};
+
+std::wstring EditorText(std::wstring text, bool multiline = false)
+{
+    if (!multiline && text.find_first_of(L"\0\r\n\u2400\u240a\u240d\u241b", 0, 7) == std::wstring::npos)
+    {
+        return text;
+    }
+    std::wstring result;
+    for (wchar_t ch : text)
+    {
+        if (ch == L'\0' || (!multiline && (ch == L'\r' || ch == L'\n')))
+        {
+            ch += 0x2400;
+        }
+        else if (ch == L'\u2400' || ch == L'\u240a' || ch == L'\u240d' || ch == L'\u241b')
+        {
+            result += L'\u241b';
+        }
+        result += ch;
+    }
+    return multiline ? win32ui::EditLineBreaks(result) : result;
+}
+
+std::wstring DefinitionText(std::wstring_view text, const std::wstring* multiline = nullptr)
+{
+    if (multiline && text == EditorText(*multiline, true))
+    {
+        return *multiline;
+    }
+    std::wstring result;
+    for (size_t i = 0; i < text.size(); ++i)
+    {
+        wchar_t ch = text[i];
+        if (ch == L'\u241b' && i + 1 < text.size())
+        {
+            ch = text[++i];
+        }
+        else if (ch == L'\u2400' || ch == L'\u240a' || ch == L'\u240d')
+        {
+            ch -= 0x2400;
+        }
+        result += ch;
+    }
+    return multiline ? win32ui::PlainLineBreaks(result) : result;
+}
 
 int SelectedItemIndex(HWND list)
 {
@@ -68,6 +113,7 @@ struct StateEditor
 struct Editor
 {
     DefinitionFile file;
+    std::vector<std::wstring> labels;
     int selected = 0;
     bool single = false;
     bool lock_width = false;
@@ -136,11 +182,10 @@ int CALLBACK CompareDefinitionFields(LPARAM left_data, LPARAM right_data, int co
         result = util::CompareListText(left.name, right.name);
         break;
     case 1:
-        result =
-            std::lexicographical_compare(left.bits.begin(), left.bits.end(), right.bits.begin(), right.bits.end()) ? -1
-            : std::lexicographical_compare(right.bits.begin(), right.bits.end(), left.bits.begin(), left.bits.end())
-                ? 1
-                : 0;
+        {
+            const auto order = left.bits <=> right.bits;
+            result = (order > 0) - (order < 0);
+        }
         break;
     case 2:
         result = util::CompareListText(StatesText(left), StatesText(right));
@@ -282,8 +327,8 @@ INT_PTR CALLBACK StateDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
         {
             SetDlgItemTextW(dialog, IDC_STATE_VALUE, std::to_wstring(state->state.value).c_str());
         }
-        SetDlgItemTextW(dialog, IDC_STATE_NAME, state->state.name.c_str());
-        SetDlgItemTextW(dialog, IDC_STATE_MEANING, win32ui::EditLineBreaks(state->state.meaning).c_str());
+        SetDlgItemTextW(dialog, IDC_STATE_NAME, EditorText(state->state.name).c_str());
+        SetDlgItemTextW(dialog, IDC_STATE_MEANING, EditorText(state->state.meaning, true).c_str());
         win32ui::AnchorDialogControls(dialog, {
                                                   {IDC_STATE_VALUE, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_STATE_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
@@ -309,8 +354,8 @@ INT_PTR CALLBACK StateDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
     State result;
     const std::optional<uint64_t> parsed = win32ui::ParseUnsigned(win32ui::DialogItemText(dialog, IDC_STATE_VALUE), 10, true);
     const unsigned long long value = parsed.value_or(0);
-    result.name = win32ui::DialogItemText(dialog, IDC_STATE_NAME);
-    result.meaning = win32ui::PlainLineBreaks(win32ui::DialogItemText(dialog, IDC_STATE_MEANING));
+    result.name = DefinitionText(win32ui::DialogItemText(dialog, IDC_STATE_NAME));
+    result.meaning = DefinitionText(win32ui::DialogItemText(dialog, IDC_STATE_MEANING), &state->state.meaning);
     const wchar_t* error = nullptr;
     if (!parsed)
     {
@@ -445,13 +490,12 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
         state = reinterpret_cast<FieldEditor*>(lparam);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         SetWindowTextW(dialog, state->editing < 0 ? util::Tr(L"Add Field") : util::Tr(L"Edit Field"));
-        SetDlgItemTextW(dialog, IDC_FIELD_NAME, state->field.name.c_str());
-        SetDlgItemTextW(dialog, IDC_FIELD_MEANING, win32ui::EditLineBreaks(state->field.meaning).c_str());
+        SetDlgItemTextW(dialog, IDC_FIELD_NAME, EditorText(state->field.name).c_str());
+        SetDlgItemTextW(dialog, IDC_FIELD_MEANING, EditorText(state->field.meaning, true).c_str());
         const HWND list = GetDlgItem(dialog, IDC_FIELD_BITS);
         static const win32ui::ListViewHooks bits_hooks = win32ui::DialogListHooks(BitsRowMenu);
         static const win32ui::ListViewHooks states_hooks = win32ui::DialogListHooks(StateRowMenu);
         win32ui::SetupDialogList(list, &bits_hooks, LVS_EX_CHECKBOXES, {{util::Tr(L"Bit"), 60}, {util::Tr(L"Mask"), 150}, {util::Tr(L"Field"), 160}});
-        // hide bits owned by other fields to prevent overlap
         for (unsigned bit = 0; bit < state->parent->bit_width; ++bit)
         {
             const int owner = state->parent->FieldIndexForBit(bit);
@@ -520,8 +564,8 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
     case IDOK:
         {
             Field result;
-            result.name = win32ui::DialogItemText(dialog, IDC_FIELD_NAME);
-            result.meaning = win32ui::PlainLineBreaks(win32ui::DialogItemText(dialog, IDC_FIELD_MEANING));
+            result.name = DefinitionText(win32ui::DialogItemText(dialog, IDC_FIELD_NAME));
+            result.meaning = DefinitionText(win32ui::DialogItemText(dialog, IDC_FIELD_MEANING), &state->field.meaning);
             if (result.name.empty())
             {
                 ui::ShowError(dialog, util::Tr(L"Enter a field name."));
@@ -621,11 +665,11 @@ bool ReadOffset(HWND dialog, unsigned* offset)
 {
     const std::wstring text = win32ui::DialogItemText(dialog, IDC_DEF_OFFSET);
     const std::optional<uint64_t> value = text.empty() ? std::optional<uint64_t>(0) : win32ui::ParseUnsigned(text);
-    if (!value)
+    if (!value || *value > bitfield::kMaxByteOffset)
     {
         return false;
     }
-    *offset = static_cast<unsigned>(std::min<uint64_t>(*value, bitfield::kMaxByteOffset));
+    *offset = static_cast<unsigned>(*value);
     return true;
 }
 
@@ -633,9 +677,14 @@ void ShowDefinition(HWND dialog, Editor* state)
 {
     state->loading = true;
     const Definition& definition = state->definition();
-    SetDlgItemTextW(dialog, IDC_DEF_VALUE_NAME, definition.value_name.c_str());
-    SetDlgItemTextW(dialog, IDC_DEF_KEY_PATHS, util::JoinLines(definition.key_paths).c_str());
-    SetDlgItemTextW(dialog, IDC_DEF_COMMENT, win32ui::EditLineBreaks(definition.comment).c_str());
+    SetDlgItemTextW(dialog, IDC_DEF_VALUE_NAME, EditorText(definition.value_name).c_str());
+    std::vector<std::wstring> paths;
+    for (const auto& path : definition.key_paths)
+    {
+        paths.push_back(EditorText(path));
+    }
+    SetDlgItemTextW(dialog, IDC_DEF_KEY_PATHS, win32ui::JoinLines(paths).c_str());
+    SetDlgItemTextW(dialog, IDC_DEF_COMMENT, EditorText(definition.comment, true).c_str());
     SetDlgItemInt(dialog, IDC_DEF_OFFSET, definition.byte_offset, FALSE);
     SelectWidth(dialog, definition.bit_width);
     RefreshFieldList(dialog, state);
@@ -644,30 +693,39 @@ void ShowDefinition(HWND dialog, Editor* state)
 
 void RefreshDefinitionCombo(HWND dialog, Editor* state)
 {
-    std::vector<std::wstring> labels;
-    labels.reserve(state->file.definitions.size());
-    for (const Definition& definition : state->file.definitions)
+    if (!state->filtering || state->labels.size() != state->file.definitions.size())
     {
-        labels.push_back(bitfield::DisplayName(definition));
+        state->labels.clear();
+        state->labels.reserve(state->file.definitions.size());
+        for (const Definition& definition : state->file.definitions)
+        {
+            state->labels.push_back(EditorText(bitfield::DisplayName(definition)));
+        }
     }
-    // block edit notifications caused by rebuilding the combo
     state->updating_combo = true;
-    win32ui::FilterComboItems(GetDlgItem(dialog, IDC_DEF_SELECT), labels, state->selected, state->filtering);
+    win32ui::FilterComboItems(GetDlgItem(dialog, IDC_DEF_SELECT), state->labels, state->selected, state->filtering);
     EnableWindow(GetDlgItem(dialog, IDC_DEF_REMOVE_DEF), !state->single && state->file.definitions.size() > 1);
     state->updating_combo = false;
 }
 
 bool CommitDefinition(HWND dialog, Editor* state)
 {
-    // validate a copy so rejected edits leave the definition unchanged
     Definition draft = state->definition();
-    draft.value_name = win32ui::DialogItemText(dialog, IDC_DEF_VALUE_NAME);
-    draft.key_paths = util::SplitLines(win32ui::DialogItemText(dialog, IDC_DEF_KEY_PATHS));
-    draft.comment = win32ui::PlainLineBreaks(win32ui::DialogItemText(dialog, IDC_DEF_COMMENT));
+    draft.value_name = DefinitionText(win32ui::DialogItemText(dialog, IDC_DEF_VALUE_NAME));
+    const std::wstring paths = win32ui::DialogItemText(dialog, IDC_DEF_KEY_PATHS);
+    draft.key_paths.clear();
+    for (const auto path : win32ui::LineViews(paths))
+    {
+        if (!path.empty())
+        {
+            draft.key_paths.push_back(DefinitionText(path));
+        }
+    }
+    draft.comment = DefinitionText(win32ui::DialogItemText(dialog, IDC_DEF_COMMENT), &draft.comment);
     draft.bit_width = SelectedWidth(dialog);
     if (!ReadOffset(dialog, &draft.byte_offset))
     {
-        ui::ShowError(dialog, util::Tr(L"Invalid number."));
+        ui::ShowError(dialog, util::Tr(L"The byte offset is out of range."));
         return false;
     }
     std::wstring error;
@@ -676,27 +734,30 @@ bool CommitDefinition(HWND dialog, Editor* state)
         ui::ShowError(dialog, error);
         return false;
     }
+    if (draft.name.empty() && draft.value_name != state->definition().value_name)
+    {
+        state->labels.clear();
+    }
     state->definition() = std::move(draft);
     return true;
 }
 
-bool SaveToFile(HWND owner, DefinitionFile* file)
+bool SaveToFile(HWND owner, const DefinitionFile& file)
 {
     std::wstring path;
-    const std::wstring suggested = file->definitions.size() == 1
-                                       ? bitfield::SuggestedFileName(file->definitions.front().value_name)
-                                       : bitfield::SuggestedFileName(file->name);
+    const std::wstring suggested = file.definitions.size() == 1
+                                       ? bitfield::SuggestedFileName(file.definitions.front().value_name)
+                                       : bitfield::SuggestedFileName(file.name);
     if (!ui::ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, bitfield::FileFilter(), suggested, &path)))
     {
         return false;
     }
     std::wstring error;
-    if (!bitfield::Save(path, *file, &error))
+    if (!bitfield::Save(path, file, &error))
     {
         ui::ShowError(owner, error);
         return false;
     }
-    file->path = path;
     return true;
 }
 
@@ -706,7 +767,7 @@ bool SaveDefinition(HWND dialog, Editor* state)
     {
         return false;
     }
-    if (!SaveToFile(dialog, &state->file))
+    if (!SaveToFile(dialog, state->file))
     {
         return false;
     }
@@ -795,7 +856,7 @@ void ChangeWidth(HWND dialog, Editor* state)
             const uint64_t limit = bitfield::WidthMask(static_cast<unsigned>(field.bits.size()));
             std::erase_if(field.states, [limit](const bitfield::State& value) { return value.value > limit; });
         }
-        definition.fields.erase(std::remove_if(definition.fields.begin(), definition.fields.end(), [](const Field& field) { return field.bits.empty(); }), definition.fields.end());
+        std::erase_if(definition.fields, [](const Field& field) { return field.bits.empty(); });
         RefreshFieldList(dialog, state);
     }
     definition.bit_width = width;
@@ -805,7 +866,7 @@ void ChangeWidth(HWND dialog, Editor* state)
 void AddOrEditField(HWND dialog, Editor* state, bool create)
 {
     const HWND list = GetDlgItem(dialog, IDC_DEF_LIST);
-    const int selected = create ? -1 : SelectedItemIndex(list);
+    int selected = create ? -1 : SelectedItemIndex(list);
     if (!create && selected < 0)
     {
         return;
@@ -816,12 +877,16 @@ void AddOrEditField(HWND dialog, Editor* state, bool create)
     {
         field = definition.fields[static_cast<size_t>(selected)];
     }
-    if (!EditBitfieldField(dialog, &definition, selected, std::move(field)))
+    if (!EditBitfieldField(dialog, &definition, &selected, std::move(field)))
     {
         return;
     }
     state->dirty = true;
     RefreshFieldList(dialog, state);
+    if (!create)
+    {
+        win32ui::SelectOnlyListRow(list, win32ui::FindListViewItemByData(list, selected));
+    }
 }
 
 void RemoveField(HWND dialog, Editor* state)
@@ -846,7 +911,7 @@ void AddDefinition(HWND dialog, Editor* state)
     }
     Definition fresh;
     fresh.bit_width = state->definition().bit_width;
-    fresh.name = L"New definition";
+    fresh.name = util::Tr(L"New definition");
     state->file.definitions.push_back(std::move(fresh));
     state->selected = static_cast<int>(state->file.definitions.size()) - 1;
     state->dirty = true;
@@ -870,7 +935,7 @@ void RemoveDefinition(HWND dialog, Editor* state)
 void RenameFromCombo(HWND dialog, Editor* state)
 {
     // reuse filter text as a new name when editing ends
-    std::wstring text = win32ui::DialogItemText(dialog, IDC_DEF_SELECT);
+    std::wstring text = DefinitionText(win32ui::DialogItemText(dialog, IDC_DEF_SELECT));
     state->filtering = false;
     if (text.empty() || text == state->definition().name)
     {
@@ -1066,11 +1131,11 @@ INT_PTR RunDefinitionDialog(HWND owner, Editor* state)
 
 }
 
-bool EditBitfieldField(HWND owner, Definition* parent, int editing, Field field)
+bool EditBitfieldField(HWND owner, Definition* parent, int* editing, Field field)
 {
     FieldEditor state;
     state.parent = parent;
-    state.editing = editing;
+    state.editing = *editing;
     state.field = std::move(field);
     const INT_PTR outcome = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_BITFIELD_FIELD), FieldDialogProc, reinterpret_cast<LPARAM>(&state));
     if (outcome != IDOK || !state.accepted)
@@ -1078,13 +1143,14 @@ bool EditBitfieldField(HWND owner, Definition* parent, int editing, Field field)
         return false;
     }
     Definition draft = *parent;
-    if (editing < 0)
+    const unsigned bit = state.field.bits.front();
+    if (*editing < 0)
     {
         draft.fields.push_back(std::move(state.field));
     }
     else
     {
-        draft.fields[static_cast<size_t>(editing)] = std::move(state.field);
+        draft.fields[static_cast<size_t>(*editing)] = std::move(state.field);
     }
     std::wstring error;
     if (!bitfield::Validate(&draft, &error))
@@ -1093,6 +1159,7 @@ bool EditBitfieldField(HWND owner, Definition* parent, int editing, Field field)
         return false;
     }
     *parent = std::move(draft);
+    *editing = parent->FieldIndexForBit(bit);
     return true;
 }
 
@@ -1138,7 +1205,7 @@ void ShowBitfieldDefinitionEditor(HWND owner, const std::wstring& path)
     }
     if (RunDefinitionDialog(owner, &state) == IDOK && state.accepted && (!state.saved || state.dirty))
     {
-        SaveToFile(owner, &state.file);
+        SaveToFile(owner, state.file);
     }
 }
 

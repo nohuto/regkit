@@ -58,6 +58,30 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
     const std::wstring reg = util::JoinPath(system_dir, L"reg.exe");
     std::wstring command_line = L"\"" + reg + L"\" " + args;
 
+    // a child created with the process token would ignore cli impersonation
+    win32ui::UniqueHandle thread_token;
+    win32ui::UniqueHandle primary;
+    DWORD token_error = ERROR_SUCCESS;
+    if (OpenThreadToken(GetCurrentThread(), TOKEN_DUPLICATE, TRUE, thread_token.put()))
+    {
+        if (!DuplicateTokenEx(thread_token.get(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY, nullptr, SecurityImpersonation, TokenPrimary, primary.put()))
+        {
+            token_error = GetLastError();
+        }
+    }
+    else if (GetLastError() != ERROR_NO_TOKEN)
+    {
+        token_error = GetLastError();
+    }
+    if (token_error != ERROR_SUCCESS)
+    {
+        if (error)
+        {
+            *error = win32ui::FormatWin32Error(token_error);
+        }
+        return false;
+    }
+
     SECURITY_ATTRIBUTES security = {sizeof(security), nullptr, TRUE};
     win32ui::UniqueHandle read_pipe;
     win32ui::UniqueHandle write_pipe;
@@ -88,7 +112,9 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
         startup.lpAttributeList = attributes;
     }
     PROCESS_INFORMATION process = {};
-    const BOOL created = CreateProcessW(reg.c_str(), command_line.data(), nullptr, nullptr, capture, CREATE_NO_WINDOW | (capture ? EXTENDED_STARTUPINFO_PRESENT : 0), nullptr, nullptr, &startup.StartupInfo, &process);
+    const DWORD flags = CREATE_NO_WINDOW | (capture ? EXTENDED_STARTUPINFO_PRESENT : 0);
+    const BOOL created = primary ? CreateProcessAsUserW(primary.get(), reg.c_str(), command_line.data(), nullptr, nullptr, capture, flags, nullptr, nullptr, &startup.StartupInfo, &process)
+                                 : CreateProcessW(reg.c_str(), command_line.data(), nullptr, nullptr, capture, flags, nullptr, nullptr, &startup.StartupInfo, &process);
     const DWORD create_error = GetLastError();
     if (attributes_ready)
     {

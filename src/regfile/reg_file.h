@@ -52,7 +52,7 @@ class Writer
   public:
     Writer();
 
-    void AppendKey(std::wstring_view path, std::vector<const Value*> values, bool sorted = true);
+    void AppendKey(std::wstring_view path, std::vector<const Value*> values = {});
     void AppendRemovedKey(std::wstring_view path);
     void AppendValue(const Value& value);
     void AppendRemovedValue(std::wstring_view name);
@@ -64,7 +64,8 @@ class Writer
     std::wstring output_;
 };
 
-void SkipNullNames(const std::wstring& display_path, std::vector<Value>* values, std::vector<std::wstring>* subkeys, std::vector<std::wstring>* skipped);
+std::wstring LineError(size_t line, std::wstring_view message);
+void SkipNullNames(std::wstring_view display_path, std::vector<Value>* values, std::vector<std::wstring>* subkeys, std::vector<std::wstring>* skipped);
 LONG AppendRegistryTree(Writer* writer, HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, bool recurse, std::vector<std::wstring>* skipped = nullptr, std::vector<std::wstring>* lost_volatility = nullptr);
 LONG ReadRegistryOperations(HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, bool recurse, std::vector<Operation>* output, std::vector<std::wstring>* skipped = nullptr, std::vector<std::wstring>* lost_volatility = nullptr);
 bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, const std::atomic_bool* cancel = nullptr, bool* cancelled = nullptr, std::wstring* error = nullptr);

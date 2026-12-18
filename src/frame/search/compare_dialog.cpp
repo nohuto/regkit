@@ -4,6 +4,14 @@
 #include "frame/search/compare_dialog.h"
 
 #include "frame/window_detail.h"
+#include "regfile/reg_file.h"
+#include "registry/registry_path.h"
+#include "resource.h"
+#include "ui/autocomplete.h"
+#include "ui/feedback.h"
+#include "win32/file_dialog.h"
+#include "win32/translation.h"
+#include "workspace/dialog_state.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/combo_box.h>
@@ -13,15 +21,6 @@
 
 #include <commctrl.h>
 #include <shellapi.h>
-
-#include "regfile/reg_file.h"
-#include "registry/registry_path.h"
-#include "resource.h"
-#include "ui/autocomplete.h"
-#include "ui/feedback.h"
-#include "win32/file_dialog.h"
-#include "win32/translation.h"
-#include "workspace/dialog_state.h"
 
 namespace regkit::command_detail
 {
@@ -82,22 +81,71 @@ void ToggleCompareControls(HWND dlg, bool left, CompareSourceType type)
     SetDlgItemTextW(dlg, label_id, network ? util::Tr(L"Computer:") : util::Tr(L"File:"));
 }
 
-void PopulateFileKeys(HWND dlg, bool left)
+bool ReadFileKeys(CompareDialogSelection* side, const std::wstring& path, std::wstring* error)
 {
-    std::wstring file_path = util::DialogItemText(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE);
-    if (file_path.empty())
+    WIN32_FILE_ATTRIBUTE_DATA revision = {};
+    if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &revision) && side->document && path == side->file_path &&
+        revision.nFileSizeHigh == side->revision.nFileSizeHigh && revision.nFileSizeLow == side->revision.nFileSizeLow &&
+        CompareFileTime(&revision.ftLastWriteTime, &side->revision.ftLastWriteTime) == 0)
+    {
+        return true;
+    }
+    auto data = std::make_shared<regfile::Document>();
+    if (!regfile::Load(path, data.get(), error))
+    {
+        return false;
+    }
+    if (data->key_order.empty())
+    {
+        *error = util::Tr(L"No registry keys were found in the .reg file.");
+        return false;
+    }
+    side->file_path = path;
+    side->revision = revision;
+    side->document = std::move(data);
+    return true;
+}
+
+bool FileHasPath(const regfile::Document& data, const std::wstring& path)
+{
+    return std::ranges::any_of(data.key_order, [&](const std::wstring& key) {
+        if (registry_path::HasComponentPrefix(key, path))
+        {
+            return true;
+        }
+        if (!registry_path::HasComponentPrefix(path, key))
+        {
+            return false;
+        }
+        const auto& parent = data.keys.at(ToLower(key));
+        return parent.removed && !parent.recreated;
+    });
+}
+
+void PopulateFileKeys(HWND dlg, bool left, CompareDialogSelection* side, bool browse)
+{
+    const std::wstring path = TrimWhitespace(util::DialogItemText(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE));
+    if (path.empty())
     {
         return;
     }
-    regfile::Document data;
     std::wstring error;
-    if (!regfile::Load(file_path, &data, &error))
+    const auto previous = side->document;
+    if (!ReadFileKeys(side, path, &error))
+    {
+        if (browse && !error.empty())
+        {
+            ui::ShowError(dlg, error);
+        }
+        return;
+    }
+    if (!browse && previous == side->document)
     {
         return;
     }
-    std::vector<std::wstring> keys = ExtractRegFileKeys(data);
+    const auto keys = ExtractRegFileKeys(*side->document);
     HWND combo = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY);
-    std::wstring current = util::WindowText(combo);
+    const std::wstring current = browse ? std::wstring() : util::WindowText(combo);
     win32ui::SetComboItems(combo, keys);
     if (!current.empty())
     {
@@ -147,10 +195,13 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
             }
             CheckRadioButton(dlg, IDC_COMPARE_SHOW_DIFFERENCES, IDC_COMPARE_SHOW_BOTH, filter_id);
 
-            PopulateFileKeys(dlg, true);
-            PopulateFileKeys(dlg, false);
             for (const bool left : {true, false})
             {
+                auto& side = left ? state->left : state->right;
+                if (side.type == CompareSourceType::kRegFile)
+                {
+                    PopulateFileKeys(dlg, left, &side, false);
+                }
                 HWND combo = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY);
                 HWND source = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_SOURCE : IDC_COMPARE_RIGHT_SOURCE);
                 win32ui::AttachAutoComplete(combo, [combo, source](const std::wstring& text) -> std::vector<std::wstring> {
@@ -187,6 +238,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                 int sel = combo ? static_cast<int>(SendMessageW(combo, CB_GETCURSEL, 0, 0)) : 0;
                 CompareSourceType type = CompareSourceFromIndex(sel);
                 ToggleCompareControls(dlg, left, type);
+                (left ? state->left : state->right).document.reset();
                 SetDlgItemTextW(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE, L"");
                 SetDlgItemTextW(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY, L"");
                 return TRUE;
@@ -197,7 +249,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                 HWND source = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_SOURCE : IDC_COMPARE_RIGHT_SOURCE);
                 if (CompareSourceFromIndex(static_cast<int>(SendMessageW(source, CB_GETCURSEL, 0, 0))) == CompareSourceType::kRegFile)
                 {
-                    PopulateFileKeys(dlg, left);
+                    PopulateFileKeys(dlg, left, left ? &state->left : &state->right, false);
                 }
                 return TRUE;
             }
@@ -228,28 +280,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                 {
                     return TRUE;
                 }
-                regfile::Document data;
-                std::wstring error;
-                if (regfile::Load(path, &data, &error))
-                {
-                    std::vector<std::wstring> keys = ExtractRegFileKeys(data);
-                    if (keys.empty())
-                    {
-                        ui::ShowError(dlg, util::Tr(L"No registry keys were found in the .reg file."));
-                        return TRUE;
-                    }
-                    HWND combo = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY);
-                    win32ui::SetComboItems(combo, keys);
-                    if (!keys.empty())
-                    {
-                        SendMessageW(combo, CB_SETCURSEL, 0, 0);
-                        SetDlgItemTextW(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY, keys.front().c_str());
-                    }
-                }
-                else if (!error.empty())
-                {
-                    ui::ShowError(dlg, error);
-                }
+                PopulateFileKeys(dlg, left, left ? &state->left : &state->right, true);
                 return TRUE;
             }
             if (id == IDOK)
@@ -260,8 +291,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                     HWND source_combo = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_SOURCE : IDC_COMPARE_RIGHT_SOURCE);
                     int source_index = source_combo ? static_cast<int>(SendMessageW(source_combo, CB_GETCURSEL, 0, 0)) : 0;
                     out->type = CompareSourceFromIndex(source_index);
-                    out->key_path =
-                        TrimWhitespace(util::WindowText(GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY)));
+                    out->key_path = util::WindowText(GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY));
                     if (out->type == CompareSourceType::kRegistry || out->type == CompareSourceType::kNetwork)
                     {
                         if (out->key_path.empty())
@@ -293,38 +323,23 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                     {
                         return true;
                     }
-                    regfile::Document data;
+                    auto& side = left ? state->left : state->right;
                     std::wstring error;
-                    if (!regfile::Load(out->file_path, &data, &error))
+                    if (!ReadFileKeys(&side, out->file_path, &error))
                     {
                         ui::ShowError(dlg, error.empty() ? util::Tr(L"Failed to read registry file.") : error);
                         return false;
                     }
-                    std::vector<std::wstring> keys = ExtractRegFileKeys(data);
-                    if (keys.empty())
-                    {
-                        ui::ShowError(dlg, util::Tr(L"No registry keys were found in the .reg file."));
-                        return false;
-                    }
                     if (out->key_path.empty())
                     {
-                        out->key_path = keys.front();
+                        out->key_path = ExtractRegFileKeys(*side.document).front();
                     }
-                    std::wstring key_lower = ToLower(out->key_path);
-                    const bool found = std::ranges::any_of(keys, [&](const std::wstring& key) {
-                        if (util::EqualsInsensitive(key, out->key_path))
-                        {
-                            return true;
-                        }
-                        const std::wstring key_check = ToLower(key);
-                        return StartsWithInsensitive(key_check, key_lower) || StartsWithInsensitive(key_lower, key_check);
-                    });
-                    if (!found)
+                    if (!FileHasPath(*side.document, out->key_path))
                     {
                         ui::ShowError(dlg, util::Tr(L"The selected key path wasn't found in the .reg file."));
                         return false;
                     }
-                    out->document = std::make_shared<const regfile::Document>(std::move(data));
+                    out->document = side.document;
                     return true;
                 };
                 if (!read_side(true, &result.left))

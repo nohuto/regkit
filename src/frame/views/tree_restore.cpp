@@ -165,7 +165,7 @@ void MainWindow::Impl::UpdateSimulatedChain(HTREEITEM item)
             if (RegistryStore::QueryKeyInfo(*node, &info))
             {
                 node->simulated = false;
-                int icon = KeyIconIndex(*node, nullptr, nullptr);
+                int icon = KeyIconIndex(*node);
                 TVITEMW tvi = {};
                 tvi.mask = TVIF_IMAGE | TVIF_SELECTEDIMAGE;
                 tvi.hItem = item;

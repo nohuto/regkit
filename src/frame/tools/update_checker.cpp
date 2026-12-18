@@ -26,7 +26,9 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <new>
+#include <optional>
 #include <utility>
 
 namespace regkit::frame
@@ -136,13 +138,28 @@ bool ReadRelease(const std::string& body, UpdateCheckPayload* release, std::wstr
     }) && reader.End();
 }
 
-std::array<int, 3> VersionParts(const std::wstring& text)
+std::optional<std::array<unsigned, 3>> VersionParts(std::wstring_view text)
 {
-    std::array<int, 3> parts = {};
-    const size_t start = text.find_first_of(L"0123456789");
-    if (start != std::wstring::npos)
+    if (text.starts_with(L'v') || text.starts_with(L'V'))
     {
-        swscanf_s(text.c_str() + start, L"%d.%d.%d", &parts[0], &parts[1], &parts[2]);
+        text.remove_prefix(1);
+    }
+    std::array<unsigned, 3> parts = {};
+    for (size_t i = 0; i < parts.size(); ++i)
+    {
+        const size_t end = text.find(L'.');
+        const std::wstring_view field = text.substr(0, end);
+        if ((end == text.npos) != (i == parts.size() - 1) || field.find_first_not_of(L"0123456789") != field.npos)
+        {
+            return std::nullopt;
+        }
+        const auto value = win32ui::ParseUnsigned(field);
+        if (!value || *value > std::numeric_limits<unsigned>::max())
+        {
+            return std::nullopt;
+        }
+        parts[i] = static_cast<unsigned>(*value);
+        text.remove_prefix(field.size() + (end != text.npos));
     }
     return parts;
 }
@@ -169,7 +186,7 @@ void DeleteSetup(std::wstring& path) noexcept
     }
 }
 
-// a full message queue must not lose a result, a download or setup keeps the ui busy until Apply takes it
+// losing a completion can leave the window disabled
 void Deliver(HWND owner, uint64_t generation, std::unique_ptr<UpdateCheckPayload>& payload, const std::atomic_bool& cancel)
 {
     while (!cancel.load() && !win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload))
@@ -312,8 +329,8 @@ void UpdateChecker::Cancel()
 
 void UpdateChecker::Check(bool silent)
 {
-    // a newer generation would drop a finished download or setup before Apply takes it
-    if (download_pending_ || SetupRunning())
+    // a newer generation would discard an undelivered completion
+    if (download_pending_ || SetupPending() || SetupRunning())
     {
         return;
     }
@@ -329,7 +346,7 @@ void UpdateChecker::Check(bool silent)
             std::string json;
             error = HttpGet(kLatestReleaseUrl, cancel, &json, kMaxReleaseJsonBytes);
             std::wstring digest;
-            if (error.empty() && (!ReadRelease(json, payload.get(), &digest) || payload->version.empty()))
+            if (error.empty() && (!ReadRelease(json, payload.get(), &digest) || !VersionParts(payload->version)))
             {
                 error = util::Tr(L"The response didn't contain a release.");
             }
@@ -462,26 +479,26 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
     }
 }
 
-// the staged setup stays in setup_path_ until it runs, the caller drops it after a failed start
 bool UpdateChecker::StartSetup()
 {
     std::unique_ptr<UpdateCheckPayload> completion;
     win32ui::UniqueHandle setup;
     try
     {
-        // allocated before the owner is disabled, only this completion enables it again
         completion = std::make_unique<UpdateCheckPayload>();
+        completion->installed = true;
+        completion->download_path.swap(setup_path_);
+        completion->sha256.swap(setup_sha256_);
         completion->setup_exited = true;
         const wchar_t* scope = InstallScope();
-        // silent setup reuses prior choices and relaunches RegKit with saved session
         const std::wstring arguments = std::wstring(kSetupArguments) + (scope ? scope : L"");
         SHELLEXECUTEINFOW info = {sizeof(info)};
         info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
         info.hwnd = owner_;
-        info.lpFile = setup_path_.c_str();
+        info.lpFile = completion->download_path.c_str();
         info.lpParameters = arguments.c_str();
         info.nShow = SW_SHOWNORMAL;
-        const win32ui::UniqueHandle verified = OpenVerifiedSetup(setup_path_, setup_sha256_);
+        const win32ui::UniqueHandle verified = OpenVerifiedSetup(completion->download_path, completion->sha256);
         if (!verified)
         {
             ui::ShowError(owner_, util::Tr(L"The downloaded setup changed after RegKit verified it and wasn't started."));
@@ -498,8 +515,6 @@ bool UpdateChecker::StartSetup()
     {
         return false;
     }
-    setup_path_.clear();
-    setup_sha256_.clear();
     const uint64_t watcher = session_.Start(L"UpdateSetupThread", [owner = owner_, process = setup.get(), completion = completion.get()](uint64_t generation, std::atomic_bool& cancel) {
         std::unique_ptr<UpdateCheckPayload> payload(completion);
         const win32ui::UniqueHandle owned(process);
@@ -522,7 +537,7 @@ bool UpdateChecker::StartSetup()
     });
     if (!watcher)
     {
-        // the window stays enabled, the kept process ends the busy state with the setup and lets its WM_ENDSESSION still restart RegKit
+        // session end still needs to recognize the running installer
         unwatched_setup_ = std::move(setup);
         return false;
     }

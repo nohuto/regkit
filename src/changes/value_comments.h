@@ -79,7 +79,7 @@ class ValueComments
     std::unordered_map<std::wstring, size_t> key_index_;
 };
 
-bool ParseComments(const std::wstring& content, std::vector<CommentRule>* out, std::wstring* error = nullptr);
+bool ParseComments(std::wstring_view content, std::vector<CommentRule>* out, std::wstring* error = nullptr);
 bool ValidateCatalog(const std::vector<CommentRule>& rules);
 std::wstring SerializeComments(const ValueComments& comments);
 CommentRule ValueRule(const CommentTarget& target);

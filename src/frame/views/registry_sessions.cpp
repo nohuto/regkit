@@ -379,7 +379,7 @@ bool MainWindow::Impl::ActivateTabTree(int index)
         entry.tree = owner == tabs_.end() ? shown : browse_.AddTree();
         if (!entry.tree)
         {
-            // a tree shared by two tabs mixes their keys, the owner tab stays shown
+            // sharing a tree would mix keys from different tabs
             SelectTabIndex(static_cast<int>(owner - tabs_.begin()));
             return false;
         }

@@ -1,7 +1,6 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "win32/translation.h"
 #include "workspace/favorites.h"
 
 #include "records/escaped_fields.h"
@@ -9,6 +8,7 @@
 #include "win32/file_text.h"
 #include "win32/shell_paths.h"
 #include "win32/text_transform.h"
+#include "win32/translation.h"
 
 #include <win32ui/system/error_text.h>
 

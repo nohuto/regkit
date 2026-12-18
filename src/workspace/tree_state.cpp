@@ -6,6 +6,7 @@
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
 #include "win32/text_transform.h"
+#include "workspace/state_file.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -42,7 +43,7 @@ void TreeState::Normalize()
     expanded_paths.swap(normalized);
 }
 
-TreeState ParseTreeState(const std::wstring& content, std::wstring* error)
+TreeState ParseTreeState(std::wstring_view content, std::wstring* error)
 {
     TreeState state;
     size_t line_number = 0;
@@ -112,10 +113,12 @@ bool LoadTreeState(const std::wstring& path, TreeState* state, std::wstring* err
         TreeState parsed = ParseTreeState(content, &reason);
         if (reason.empty())
         {
+            NoteStateRead(path, false);
             *state = std::move(parsed);
             return true;
         }
     }
+    NoteStateRead(path, !reason.empty());
     if (error)
     {
         *error = std::move(reason);
@@ -125,7 +128,7 @@ bool LoadTreeState(const std::wstring& path, TreeState* state, std::wstring* err
 
 bool SaveTreeState(const std::wstring& path, const TreeState& state)
 {
-    return !path.empty() && win32ui::WriteTextFileAtomic(path.c_str(), SerializeTreeState(state)) == ERROR_SUCCESS;
+    return WriteStateFile(path, SerializeTreeState(state)) == ERROR_SUCCESS;
 }
 
 }

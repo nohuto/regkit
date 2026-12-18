@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <ranges>
 
 namespace regkit::record_fields
 {
@@ -143,18 +144,18 @@ void AppendRecord(std::wstring* output, std::span<const std::wstring> fields)
 std::vector<std::wstring> DecodeRecord(std::wstring_view line, size_t max_fields)
 {
     std::vector<std::wstring> fields;
-    size_t start = 0;
-    // one field past the maximum is enough for the caller to reject the line
-    while (fields.size() <= max_fields)
+    if (line.empty())
     {
-        const size_t separator = line.find(L'\t', start);
-        std::wstring& field = fields.emplace_back();
-        AppendUnescaped(&field, line.substr(start, separator == std::wstring_view::npos ? std::wstring_view::npos : separator - start));
-        if (separator == std::wstring_view::npos)
+        fields.emplace_back();
+    }
+    for (const auto part : std::views::split(line, L'\t'))
+    {
+        AppendUnescaped(&fields.emplace_back(), std::wstring_view(part.begin(), part.end()));
+        // one field past the maximum is enough for the caller to reject the line
+        if (fields.size() > max_fields)
         {
             break;
         }
-        start = separator + 1;
     }
     return fields;
 }

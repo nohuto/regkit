@@ -37,16 +37,10 @@ bool RenameValue(const RegistryNode& node, const std::wstring& old_name, const s
 namespace offline
 {
 
-bool OpenHive(const std::wstring& path, HKEY* root, std::wstring* error);
-bool SaveHive(HKEY root, const std::wstring& path, std::wstring* error);
-bool CloseHive(HKEY root, std::wstring* error);
-bool Owns(HKEY root);
-void AddRoot(HKEY root);
-void RemoveRoot(HKEY root);
-
 bool HasSubKeys(const RegistryNode& node);
 bool QueryKeyInfo(const RegistryNode& node, KeyInfo* info);
 bool QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target);
+bool IsLink(const RegistryNode& node);
 std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted);
 bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool ordered);
 bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing);
@@ -66,8 +60,6 @@ bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, cons
 namespace virtual_store
 {
 
-HKEY RegisterRoot(const std::wstring& root_name, const std::shared_ptr<VirtualRegistryData>& data);
-void UnregisterRoot(HKEY root);
 std::shared_ptr<VirtualRegistryData> FindRoot(HKEY root, std::wstring* root_name = nullptr);
 
 bool HasSubKeys(const VirtualRegistryData& data, const RegistryNode& node);

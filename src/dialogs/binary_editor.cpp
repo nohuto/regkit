@@ -28,8 +28,13 @@ void BinaryGroupState::CheckDefaults(HWND dialog) const
     CheckRadioButton(dialog, ansi_id, unicode_id, ansi_id);
 }
 
-void BinaryGroupState::UpdatePreview(HWND dialog) const
+void BinaryGroupState::UpdatePreview(HWND dialog, bool defer) const
 {
+    if (defer && GetWindowTextLengthW(GetDlgItem(dialog, edit_id)) > 65536 && SetTimer(dialog, edit_id, 150, nullptr))
+    {
+        return;
+    }
+    KillTimer(dialog, edit_id);
     std::vector<BYTE> bytes;
     const bool valid = win32ui::ParseHexBytes(win32ui::DialogItemText(dialog, edit_id), &bytes);
     const std::wstring preview = valid ? win32ui::HexDump(bytes, group_bytes, unicode) : util::Tr(L"Invalid hex input.");
@@ -102,7 +107,12 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         state = reinterpret_cast<State*>(lparam);
         const std::wstring text = win32ui::HexByteLines(state->request->data);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
-        SetDlgItemTextW(dialog, IDC_EDIT, text.c_str());
+        if (!SetDlgItemTextW(dialog, IDC_EDIT, text.c_str()))
+        {
+            ui::ShowError(dialog, util::Tr(L"The binary data couldn't be displayed."));
+            win32ui::EndDialogWindow(dialog, IDCANCEL);
+            return TRUE;
+        }
         ConfigureIdentity(dialog, *state->request);
         state->binary.CheckDefaults(dialog);
         if (state->request->read_only)
@@ -137,6 +147,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         state->binary.UpdatePreview(dialog);
         return TRUE;
     }
+    if (message == WM_TIMER && wparam == IDC_EDIT && state)
+    {
+        state->binary.UpdatePreview(dialog);
+        return TRUE;
+    }
     if (message != WM_COMMAND || !state)
     {
         return FALSE;
@@ -144,14 +159,13 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     const int id = LOWORD(wparam);
     if (id == IDC_EDIT && HIWORD(wparam) == EN_CHANGE)
     {
-        state->binary.UpdatePreview(dialog);
+        state->binary.UpdatePreview(dialog, true);
         return TRUE;
     }
     switch (id)
     {
     case IDC_BITS:
         {
-            // pass unsaved hex edits into the bit editor and copy its result back
             std::vector<BYTE> bytes;
             if (!win32ui::ParseHexBytes(win32ui::DialogItemText(dialog, IDC_EDIT), &bytes) || bytes.empty())
             {
@@ -161,16 +175,23 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             BitfieldRequest request;
             request.value_name = state->request->value_name;
             request.key_path = state->request->key_path;
-            request.data = bytes;
             request.read_only = state->request->read_only;
-            BitfieldResult result;
-            if (!EditBitfield(dialog, request, &result))
+            for (;;)
             {
-                return TRUE;
+                request.data = bytes;
+                BitfieldResult result;
+                if (!EditBitfield(dialog, request, &result))
+                {
+                    return TRUE;
+                }
+                if (SetDlgItemTextW(dialog, IDC_EDIT, win32ui::HexByteLines(result.data).c_str()))
+                {
+                    state->binary.UpdatePreview(dialog);
+                    return TRUE;
+                }
+                ui::ShowError(dialog, util::Tr(L"The binary data couldn't be displayed."));
+                bytes = std::move(result.data);
             }
-            SetDlgItemTextW(dialog, IDC_EDIT, win32ui::HexByteLines(result.data).c_str());
-            state->binary.UpdatePreview(dialog);
-            return TRUE;
         }
     case IDC_FORMAT_BYTE:
     case IDC_FORMAT_WORD:

@@ -398,6 +398,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
             HKEY root = HKEY_LOCAL_MACHINE;
             if (LoadHive(hwnd_, &root, &error))
             {
+                ResetHiveListCache();
                 const std::wstring root_name = registry_path::RootName(root);
                 AppendHistoryEntry(L"Load hive", L"", root_name);
                 SelectTreePath(root_name);
@@ -451,6 +452,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 }
                 return true;
             }
+            ResetHiveListCache();
             AppendHistoryEntry(L"Unload hive", subkey, L"");
             SelectTreePath(registry_path::RootName(root));
             RefreshTreeSelection();

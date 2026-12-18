@@ -7,6 +7,8 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/strings.h>
+
 #include <algorithm>
 
 namespace regkit::reg_exe
@@ -189,19 +191,16 @@ bool ParseType(std::wstring_view text, DWORD* type)
     // reg.exe also accepts signed 32 bit decimal type numbers
     const bool negative = text.starts_with(L'-');
     const std::wstring_view digits = text.substr(negative || text.starts_with(L'+') ? 1 : 0);
-    long long number = 0;
-    for (wchar_t digit : digits)
-    {
-        if (digit < L'0' || digit > L'9' || (number = number * 10 + (digit - L'0')) > 0x80000000ll)
-        {
-            return false;
-        }
-    }
-    if (digits.empty() || number > (negative ? 0x80000000ll : 0x7FFFFFFFll))
+    if (digits.find_first_not_of(L"0123456789") != std::wstring_view::npos)
     {
         return false;
     }
-    *type = static_cast<DWORD>(negative ? -number : number);
+    const auto number = win32ui::ParseUnsigned(digits);
+    if (!number || *number > (negative ? 0x80000000u : 0x7FFFFFFFu))
+    {
+        return false;
+    }
+    *type = static_cast<DWORD>(negative ? 0ull - *number : *number);
     return true;
 }
 

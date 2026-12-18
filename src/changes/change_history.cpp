@@ -90,7 +90,7 @@ void Stamp(HistoryEntry* entry)
     GetLocalTime(&local);
     FILETIME now = {};
     GetSystemTimeAsFileTime(&now);
-    // strictly increasing timestamps preserve batch order within one clock tick
+    // strictly increasing within this process, timestamps preserve batch order within one clock tick
     static uint64_t last = 0;
     last = std::max<uint64_t>(win32ui::FileTimeTicks(now), last + 1);
     entry->timestamp = last;
@@ -114,6 +114,16 @@ void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)
     entry->revert_value = std::move(value);
 }
 
+std::wstring SerializeHistory(const std::vector<HistoryEntry>& entries)
+{
+    std::wstring lines;
+    for (const HistoryEntry& entry : entries)
+    {
+        record_fields::AppendRecord(&lines, {std::to_wstring(entry.timestamp), entry.time_text, entry.action, entry.old_data, entry.new_data, entry.key_path, entry.value_name, std::to_wstring(static_cast<int>(entry.revert_kind)), entry.revert_value.name, std::to_wstring(entry.revert_value.type), win32ui::HexBytes(entry.revert_value.data), entry.backup_mode ? L"1" : L"0", std::to_wstring(entry.source_kind), entry.source_name, std::to_wstring(entry.source_view)});
+    }
+    return lines;
+}
+
 }
 
 std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entries, size_t maximum)
@@ -133,11 +143,6 @@ void ChangeHistory::Replace(std::vector<HistoryEntry> entries, size_t maximum)
     Trim(&entries_, maximum);
 }
 
-void ChangeHistory::Clear()
-{
-    entries_.clear();
-}
-
 void ChangeHistory::Sort(int column, bool ascending, const util::SortKeys& earlier)
 {
     std::stable_sort(entries_.begin(), entries_.end(), [&](const HistoryEntry& left, const HistoryEntry& right) {
@@ -155,7 +160,7 @@ std::vector<HistoryEntry>& ChangeHistory::entries() noexcept
     return entries_;
 }
 
-HistoryDocument ParseHistory(const std::wstring& content, std::wstring* error)
+HistoryDocument ParseHistory(std::wstring_view content, std::wstring* error)
 {
     HistoryDocument document;
     size_t line_number = 0;
@@ -197,24 +202,13 @@ HistoryDocument ParseHistory(const std::wstring& content, std::wstring* error)
     return document;
 }
 
-std::wstring SerializeHistoryEntry(const HistoryEntry& entry)
-{
-    std::wstring line;
-    record_fields::AppendRecord(&line, {std::to_wstring(entry.timestamp), entry.time_text, entry.action, entry.old_data, entry.new_data, entry.key_path, entry.value_name, std::to_wstring(static_cast<int>(entry.revert_kind)), entry.revert_value.name, std::to_wstring(entry.revert_value.type), win32ui::HexBytes(entry.revert_value.data), entry.backup_mode ? L"1" : L"0", std::to_wstring(entry.source_kind), entry.source_name, std::to_wstring(entry.source_view)});
-    return line;
-}
-
 bool WriteHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& entries)
 {
     if (path.empty())
     {
         return false;
     }
-    std::wstring content;
-    for (const auto& entry : entries)
-    {
-        content += SerializeHistoryEntry(entry);
-    }
+    const std::wstring content = SerializeHistory(entries);
     if (content.empty())
     {
         return DeleteFileW(path.c_str()) != 0 || GetLastError() == ERROR_FILE_NOT_FOUND;
@@ -224,12 +218,7 @@ bool WriteHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>&
 
 bool AppendHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& entries)
 {
-    std::wstring lines;
-    for (const HistoryEntry& entry : entries)
-    {
-        lines += SerializeHistoryEntry(entry);
-    }
-    const std::string bytes = win32ui::WideToMultiByte(lines, CP_UTF8);
+    const std::string bytes = win32ui::WideToMultiByte(SerializeHistory(entries), CP_UTF8);
     win32ui::UniqueHandle file(path.empty() ? INVALID_HANDLE_VALUE : CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
     DWORD written = 0;
     return file && !bytes.empty() &&

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <map>
 #include <memory>
 #include <shared_mutex>
 #include <string>
@@ -27,6 +28,10 @@ struct Selection
     bool recursive = true;
     std::vector<std::wstring> key_paths;
     std::unordered_map<std::wstring, std::unordered_set<std::wstring>> values_by_key;
+    std::unordered_set<std::wstring> excluded_keys;
+    std::map<std::wstring, bool, std::less<>> selected;
+
+    void Prepare();
 };
 
 struct KeyValues

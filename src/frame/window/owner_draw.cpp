@@ -1,8 +1,9 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/window_detail.h"
 
 #include <win32ui/gdi/gdi_cache.h>
 #include <win32ui/gdi/icon_loader.h>
@@ -20,7 +21,6 @@ void MainWindow::Impl::DrawPanelButton(const DRAWITEMSTRUCT* info)
     const RECT& rect = info->rcItem;
     const bool header = info->CtlID == kTreeHeaderCloseId || info->CtlID == kHistoryHeaderCloseId;
     const bool pressed = (info->itemState & ODS_SELECTED) != 0;
-    // close glyphs look like the close buttons of the tab strip
     const bool glyph = info->CtlID != kAddressGoId;
     COLORREF fill = header ? colors.header : colors.surface;
     COLORREF mark = colors.muted_text;
@@ -39,8 +39,8 @@ void MainWindow::Impl::DrawPanelButton(const DRAWITEMSTRUCT* info)
     if (!header)
     {
         HPEN old_pen = reinterpret_cast<HPEN>(SelectObject(hdc, win32ui::CachedPen(colors.border)));
-        MoveToEx(hdc, rect.left, rect.top + 3, nullptr);
-        LineTo(hdc, rect.left, rect.bottom - 3);
+        const POINT border[] = {{rect.left, rect.top + 3}, {rect.left, rect.bottom - 3}};
+        Polyline(hdc, border, 2);
         SelectObject(hdc, old_pen);
     }
     if (glyph)
@@ -53,11 +53,11 @@ void MainWindow::Impl::DrawPanelButton(const DRAWITEMSTRUCT* info)
     const int icon_y = rect.top + (rect.bottom - rect.top - icon_size) / 2;
     if (info->itemState & ODS_DISABLED)
     {
-        DrawState(hdc, nullptr, nullptr, reinterpret_cast<LPARAM>(address_go_icon_), 0, icon_x, icon_y, icon_size, icon_size, DST_ICON | DSS_DISABLED);
+        DrawState(hdc, nullptr, nullptr, reinterpret_cast<LPARAM>(address_go_icon_.get()), 0, icon_x, icon_y, icon_size, icon_size, DST_ICON | DSS_DISABLED);
     }
     else
     {
-        DrawIconEx(hdc, icon_x, icon_y, address_go_icon_, icon_size, icon_size, 0, nullptr, DI_NORMAL);
+        DrawIconEx(hdc, icon_x, icon_y, address_go_icon_.get(), icon_size, icon_size, 0, nullptr, DI_NORMAL);
     }
 }
 

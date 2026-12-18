@@ -269,7 +269,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         if (single_value && browse_.current_node())
         {
             std::wstring text = changes::ResolveComment(value_comments_, default_comments_, {CommentKeyPath(*browse_.current_node()), row->extra, row->value_type, row->value_data_size})
-                                    .text;
+                                    .rule.text;
             RegistryValue entry;
             if ((row->value_type == REG_SZ || row->value_type == REG_EXPAND_SZ || row->value_type == REG_MULTI_SZ) &&
                 GetValueEntry(*browse_.current_node(), row->extra, &entry))

@@ -12,6 +12,7 @@
 #include <climits>
 #include <cwctype>
 #include <initializer_list>
+#include <new>
 #include <span>
 #include <unordered_map>
 
@@ -21,7 +22,7 @@ namespace
 {
 
 constexpr size_t kMaxInterpolated = 16 << 20;
-// one variable can feed many values, the bound matches the largest .reg file RegKit loads
+// one variable can feed many values
 constexpr size_t kMaxRetained = sizeof(void*) == 8 ? size_t{1024} << 20 : size_t{256} << 20;
 constexpr wchar_t kNativeHelper[] =
     L"Add-Type -Namespace RegKit -Name Native -MemberDefinition '[DllImport(\"advapi32.dll\", CharSet = CharSet.Unicode)] "
@@ -88,6 +89,47 @@ struct Token
 
 using Kind = Token::Kind;
 
+struct Item
+{
+    enum class Type
+    {
+        kNull,
+        kString,
+        kNumber,
+        kList,
+        kKey,
+    };
+    Type type = Type::kNull;
+    std::wstring text;
+    long long number = 0;
+    bool wide = false;
+    bool read_only = false;
+    std::wstring cast;
+    std::vector<Item> items;
+};
+
+std::wstring VariableName(std::wstring_view text, size_t* position, size_t line)
+{
+    const size_t start = *position;
+    if (start < text.size() && text[start] == L'{')
+    {
+        const size_t close = text.find(L'}', start + 1);
+        if (close == std::wstring_view::npos)
+        {
+            throw ParseError{line, util::Tr(L"Unterminated variable name.")};
+        }
+        *position = close + 1;
+        return std::wstring(text.substr(start + 1, close - start - 1));
+    }
+    size_t end = start;
+    while (end < text.size() && (IsIdentifier(text[end]) || (text[end] == L':' && end + 1 < text.size() && IsIdentifier(text[end + 1]))))
+    {
+        ++end;
+    }
+    *position = end;
+    return std::wstring(text.substr(start, end - start));
+}
+
 std::vector<std::pair<bool, std::wstring>> ExpandableParts(std::wstring_view body, size_t line)
 {
     std::vector<std::pair<bool, std::wstring>> parts(1);
@@ -109,25 +151,7 @@ std::vector<std::pair<bool, std::wstring>> ExpandableParts(std::wstring_view bod
         else if (character == L'$' && index + 1 < body.size() && (IsIdentifier(body[index + 1]) || body[index + 1] == L'{'))
         {
             size_t end = index + 1;
-            std::wstring name;
-            if (body[end] == L'{')
-            {
-                const size_t close = body.find(L'}', end);
-                if (close == std::wstring_view::npos)
-                {
-                    throw ParseError{line, util::Tr(L"Unterminated variable name.")};
-                }
-                name = body.substr(end + 1, close - end - 1);
-                end = close + 1;
-            }
-            else
-            {
-                while (end < body.size() && (IsIdentifier(body[end]) || (body[end] == L':' && end + 1 < body.size() && IsIdentifier(body[end + 1]))))
-                {
-                    name.push_back(body[end++]);
-                }
-            }
-            parts.emplace_back(true, std::move(name));
+            parts.emplace_back(true, VariableName(body, &end, line));
             parts.emplace_back();
             index = end - 1;
         }
@@ -150,6 +174,14 @@ std::vector<Token> Tokenize(std::wstring_view text)
     auto at = [&](size_t position) { return position < text.size() ? text[position] : L'\0'; };
     auto fail = [&](const std::wstring& message) { throw ParseError{line, message}; };
     auto push = [&](Kind kind, std::wstring value) -> Token& {
+        // byte arrays can exhaust the 32 bit address space before the first write
+        if constexpr (sizeof(void*) == 4)
+        {
+            if (tokens.size() >= kMaxRetained / (sizeof(Token) + sizeof(Item)))
+            {
+                fail(util::Tr(L"Input is too large to decode."));
+            }
+        }
         Token token;
         token.kind = kind;
         token.text = std::move(value);
@@ -258,31 +290,24 @@ std::vector<Token> Tokenize(std::wstring_view text)
         }
         else if (IsDoubleQuote(character))
         {
+            std::wstring body;
             size_t end = index + 1;
             for (; end < text.size(); ++end)
             {
-                if (text[end] == L'`' || (IsDoubleQuote(text[end]) && IsDoubleQuote(at(end + 1))))
+                if (end + 1 < text.size() && (text[end] == L'`' || (IsDoubleQuote(text[end]) && IsDoubleQuote(text[end + 1]))))
                 {
+                    body.push_back(L'`');
                     ++end;
                 }
                 else if (IsDoubleQuote(text[end]))
                 {
                     break;
                 }
+                body.push_back(text[end]);
             }
             if (end >= text.size())
             {
                 fail(util::Tr(L"Unterminated string."));
-            }
-            std::wstring body;
-            for (size_t position = index + 1; position < end; ++position)
-            {
-                if ((text[position] == L'`' || IsDoubleQuote(text[position])) && position + 1 < end)
-                {
-                    body.push_back(L'`');
-                    ++position;
-                }
-                body.push_back(text[position]);
             }
             Token& token = push(Kind::kString, {});
             token.parts = ExpandableParts(body, line);
@@ -292,25 +317,7 @@ std::vector<Token> Tokenize(std::wstring_view text)
         else if (character == L'$')
         {
             ++index;
-            std::wstring name;
-            if (at(index) == L'{')
-            {
-                const size_t close = text.find(L'}', index);
-                if (close == std::wstring_view::npos)
-                {
-                    fail(util::Tr(L"Unterminated variable name."));
-                }
-                name = text.substr(index + 1, close - index - 1);
-                index = close + 1;
-            }
-            else
-            {
-                for (; IsIdentifier(at(index)) || (at(index) == L':' && IsIdentifier(at(index + 1))); ++index)
-                {
-                    name.push_back(text[index]);
-                }
-            }
-            push(Kind::kVariable, name);
+            push(Kind::kVariable, VariableName(text, &index, line));
         }
         else if (character == L'[')
         {
@@ -390,10 +397,10 @@ std::vector<Token> Tokenize(std::wstring_view text)
             }
             const unsigned long long value = parsed.value_or(0);
             Token& token = push(Kind::kNumber, std::wstring(text.substr(start, index - start)));
-            // a hex literal is a bit pattern, 0xFFFFFFFF is the Int32 -1
+            // hex literals represent signed bit patterns
             token.wide = suffix || (hex ? value > 0xFFFFFFFFull : value > (negative ? 0x80000000ull : 0x7FFFFFFFull));
             token.number = hex && !token.wide ? static_cast<int>(static_cast<unsigned int>(value)) : static_cast<long long>(value);
-            // decimals past the Int64 range are no Int64 in PowerShell, negating a hex INT64_MIN overflows
+            // negating the minimum signed integer overflows
             if ((!hex && value > (negative ? 0x8000000000000000ull : 0x7FFFFFFFFFFFFFFFull)) || (hex && negative && token.number == LLONG_MIN))
             {
                 fail(util::TrLabel(L"Unsupported number", token.text));
@@ -425,24 +432,6 @@ std::vector<Token> Tokenize(std::wstring_view text)
     push(Kind::kEnd, {});
     return tokens;
 }
-
-struct Item
-{
-    enum class Type
-    {
-        kNull,
-        kString,
-        kNumber,
-        kList,
-        kKey,
-    };
-    Type type = Type::kNull;
-    std::wstring text;
-    long long number = 0;
-    bool wide = false;
-    std::wstring cast;
-    std::vector<Item> items;
-};
 
 Item StringItem(std::wstring text)
 {
@@ -603,7 +592,7 @@ class Interpreter
         {
             Take();
         }
-        // OpenSubKey returns null for a missing key, so the block runs like after Test-Path
+        // opening a missing key returns null
         if (!negate && At(Kind::kVariable) && At(Kind::kPunct, L")", 1))
         {
             const Item key = Primary(false);
@@ -811,6 +800,11 @@ class Interpreter
                 {
                     Fail(util::TrLabel(L"Variable can't be resolved", L"$" + token.text));
                 }
+                if (variable->second.items.size() > remaining_items_)
+                {
+                    Fail(util::Tr(L"Input is too large to decode."));
+                }
+                remaining_items_ -= variable->second.items.size();
                 return variable->second;
             }
         case Kind::kWord:
@@ -941,7 +935,7 @@ class Interpreter
         else if (type == L"regkit.native" && member == L"setvalue")
         {
             const std::vector<Item> arguments = CallArguments();
-            if (arguments.size() != 4 || arguments[0].type != Item::Type::kKey || arguments[2].type != Item::Type::kNumber)
+            if (arguments.size() != 4 || arguments[0].type != Item::Type::kKey || arguments[0].read_only || arguments[2].type != Item::Type::kNumber)
             {
                 Fail(util::Tr(L"Invalid RegKit.Native call."));
             }
@@ -970,7 +964,6 @@ class Interpreter
             }
             const std::vector<Item> arguments = CallArguments();
             const bool closes = member == L"close" || member == L"dispose" || member == L"flush";
-            // past the name only a bool or a permission check converts, options, security and rights have no .reg form
             static constexpr std::wstring_view kChecks[] = {L"default", L"readsubtree", L"readwritesubtree"};
             const bool checked = (member == L"createsubkey" || member == L"opensubkey") && arguments.size() == 2 && arguments[1].type == Item::Type::kString &&
                                  std::find(std::begin(kChecks), std::end(kChecks), util::ToLower(arguments[1].text)) != std::end(kChecks);
@@ -981,9 +974,12 @@ class Interpreter
             }
             const std::wstring sub = arguments.empty() ? std::wstring() : Text(arguments[0]);
             const std::wstring path = sub.empty() ? item.text : item.text + L"\\" + sub;
-            // same rule as for the cmdlets, only a change of the tested key itself may follow its test
             const bool allowed = condition_ == Condition::kMissing ? member == L"createsubkey" : member == L"deletevalue" || member == L"deletesubkeytree";
             const bool changes = member != L"opensubkey" && !closes;
+            if (changes && item.read_only)
+            {
+                Fail(util::TrLabel(L"Unsupported member", L"." + member));
+            }
             if (condition_ != Condition::kNone && changes && (!allowed || !util::EqualsInsensitive(member == L"deletevalue" ? item.text : path, tested_)))
             {
                 Fail(util::Tr(L"Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."));
@@ -995,26 +991,32 @@ class Interpreter
                     Emit({Operation::Kind::kKey, path});
                 }
                 item = KeyItem(path);
+                item.read_only = arguments.size() == 1 ? member == L"opensubkey" : !checked && !arguments[1].number;
             }
             else if (member == L"setvalue" && arguments.size() >= 2)
             {
-                // RegistryKey.SetValue converts a DWord through Int32 and a QWord through Int64, without a kind only an Int32 stays a number
+                // the method converts through signed integers, only a boxed int32 stays numeric without a kind
                 const std::wstring kind = arguments.size() == 3 ? util::ToLower(Text(arguments[2])) : std::wstring();
                 const bool inferred = kind.empty() || kind == L"unknown";
                 const Item& given = arguments[1];
+                if (((kind == L"binary" || kind == L"none") && given.cast != L"byte[]") || (kind == L"multistring" && given.cast != L"string[]"))
+                {
+                    Fail(util::TrLabel(L"Unsupported member", L".setvalue"));
+                }
                 Item coerced;
                 if (given.type == Item::Type::kString && (kind == L"dword" || kind == L"qword"))
                 {
                     const std::wstring_view text = win32ui::TrimView(given.text);
                     const bool negative = text.starts_with(L'-');
-                    const std::optional<uint64_t> magnitude = win32ui::ParseUnsigned(text.substr(negative || text.starts_with(L'+')));
-                    if (!magnitude || *magnitude > 0x7FFFFFFFFFFFFFFFull + negative)
+                    const std::wstring_view digits = text.substr(negative || text.starts_with(L'+'));
+                    const std::optional<uint64_t> magnitude = win32ui::ParseUnsigned(digits);
+                    if (!magnitude || digits.find_first_not_of(L"0123456789") != std::wstring_view::npos || *magnitude > 0x7FFFFFFFFFFFFFFFull + negative)
                     {
                         Fail(util::TrLabel(L"Invalid number", given.text));
                     }
                     coerced = NumberItem(static_cast<long long>(negative ? 0ull - *magnitude : *magnitude), true);
                 }
-                else if (inferred && given.cast == L"bool")
+                else if ((inferred || kind == L"string" || kind == L"expandstring") && given.cast == L"bool")
                 {
                     coerced = StringItem(given.number ? L"True" : L"False");
                 }
@@ -1037,7 +1039,7 @@ class Interpreter
                 Emit(std::move(operation));
                 item = {};
             }
-            // a removed key here takes its subkeys along, DeleteSubKey refuses a key with subkeys
+            // a nonrecursive deletion cannot be expressed for a key with children
             else if (member == L"deletesubkeytree")
             {
                 Emit({Operation::Kind::kRemoveKey, path});
@@ -1137,7 +1139,6 @@ class Interpreter
 
     void Set(const std::wstring& path, const std::wstring& name, const Item& data, std::wstring kind)
     {
-        kind = util::ToLower(kind);
         if (kind.empty() || kind == L"unknown")
         {
             kind = data.type == Item::Type::kString   ? L"string"
@@ -1282,7 +1283,16 @@ class Interpreter
         const bool set_property = name == L"set-itemproperty" || name == L"sp" || name == L"new-itemproperty";
         const bool remove_property = name == L"remove-itemproperty" || name == L"rp";
         const bool remove_item = name == L"remove-item" || name == L"ri" || name == L"del" || name == L"rm" || name == L"rd" || name == L"rmdir" || name == L"erase";
-        if (name == L"new-psdrive" || name == L"ndr")
+        const bool new_drive = name == L"new-psdrive" || name == L"ndr";
+        if (!new_item && !set_property && !remove_property && !remove_item && !new_drive)
+        {
+            Fail(util::TrLabel(L"Unsupported command", name));
+        }
+        if ((condition_ == Condition::kMissing && !new_item) || (condition_ == Condition::kExists && !remove_property && !remove_item))
+        {
+            Fail(util::Tr(L"Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."));
+        }
+        if (new_drive)
         {
             const Item* drive = Find(arguments, {L"name"}, 0);
             const Item* provider = Find(arguments, {L"psprovider"}, 1);
@@ -1295,14 +1305,6 @@ class Interpreter
             }
             drives_[util::ToLower(Text(*drive))] = path;
             return;
-        }
-        if (!new_item && !set_property && !remove_property && !remove_item)
-        {
-            Fail(util::TrLabel(L"Unsupported command", name));
-        }
-        if ((condition_ == Condition::kMissing && !new_item) || (condition_ == Condition::kExists && !remove_property && !remove_item))
-        {
-            Fail(util::Tr(L"Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."));
         }
         size_t shift = 0;
         const std::vector<std::wstring> keys = TargetKeys(arguments, new_item, &shift);
@@ -1350,7 +1352,7 @@ class Interpreter
                 {
                     Fail(util::Tr(L"-Name and -Value are required."));
                 }
-                Set(key, PropertyName(Text(*property)), *value, type ? Text(*type) : std::wstring());
+                Set(key, PropertyName(Text(*property)), *value, type ? util::ToLower(Text(*type)) : std::wstring());
             }
             else if (remove_property)
             {
@@ -1396,6 +1398,7 @@ class Interpreter
     std::unordered_map<std::wstring, Item> variables_;
     std::unordered_map<std::wstring, std::wstring> drives_;
     Condition condition_ = Condition::kNone;
+    size_t remaining_items_ = kMaxRetained / sizeof(Item);
     std::wstring tested_;
     int depth_ = 0;
     size_t interpolated_ = 0;
@@ -1524,7 +1527,13 @@ bool ParsePowerShell(std::wstring_view content, std::vector<Operation>* output, 
     }
     catch (const ParseError& failure)
     {
-        *error = util::Tr(L"Line") + std::wstring(L" ") + std::to_wstring(failure.line) + L": " + failure.message;
+        *error = LineError(failure.line, failure.message);
+        return false;
+    }
+    catch (const std::bad_alloc&)
+    {
+        output->clear();
+        *error = util::Tr(L"Input is too large to decode.");
         return false;
     }
 }

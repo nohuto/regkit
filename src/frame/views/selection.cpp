@@ -97,18 +97,32 @@ void MainWindow::Impl::RestoreValueSelection()
     {
         return;
     }
-    const std::unordered_set<std::wstring> wanted(names.begin(), names.end());
+    std::unordered_multiset<std::wstring> wanted(names.begin(), names.end());
     win32ui::ListSelection selection;
+    int link = -1;
     const int rows = static_cast<int>(browse_.values().RowCount());
-    for (int row_index = 0; row_index < rows; ++row_index)
+    for (int row_index = 0; row_index < rows && !wanted.empty(); ++row_index)
     {
         const ListRow* row = browse_.values().RowAt(row_index);
-        if (row && row->kind == rowkind::kValue && wanted.contains(row->extra))
+        if (!row || row->kind != rowkind::kValue)
+        {
+            continue;
+        }
+        if (row->simulated)
+        {
+            link = row_index;
+            continue;
+        }
+        if (const auto match = wanted.find(row->extra); match != wanted.end())
         {
             selection.rows.push_back(row_index);
+            wanted.erase(match);
         }
     }
-    // first restored row takes focus and anchors Shift extensions
+    if (link >= 0 && wanted.contains(browse_.values().RowAt(link)->extra))
+    {
+        selection.rows.insert(std::lower_bound(selection.rows.begin(), selection.rows.end(), link), link);
+    }
     selection.focused = selection.rows.empty() ? -1 : selection.rows.front();
     selection.mark = selection.focused;
     win32ui::ApplyListSelection(list, selection);

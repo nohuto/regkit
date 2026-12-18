@@ -88,7 +88,6 @@ struct State
     HWND status = nullptr;
     win32ui::Session session;
     std::vector<Row> rows;
-    // virtual list indexes rows by sort order, then filtered order
     std::vector<size_t> order;
     std::vector<size_t> shown;
     std::wstring filter;
@@ -352,7 +351,6 @@ void ApplyFilter(HWND dialog, State* state)
 {
     std::wstring filter = win32ui::DialogItemText(dialog, IDC_KH_FILTER);
     ChangeView(state, [&] { FilterRows(state, std::move(filter)); });
-    // keep focus visible if it passes the filter, else show the first match
     const int focused = ListView_GetNextItem(state->list, -1, LVNI_FOCUSED);
     if (!state->shown.empty())
     {
@@ -375,23 +373,37 @@ bool CellText(void*, HWND list, int item, int subitem, std::wstring* text)
 
 void Refresh(HWND dialog, State* state)
 {
+    auto completion = std::make_unique<Payload>();
     state->scanning = true;
     UpdateStatus(state);
-    const uint64_t started = state->session.Start(L"KeyHandleScanThread", [dialog](uint64_t generation, std::atomic_bool& cancel) {
-        win32::KeyHandleSnapshot snapshot = win32::SnapshotKeyHandles(cancel);
-        if (cancel.load())
-        {
-            return;
-        }
-        auto payload = std::make_unique<Payload>();
+    const uint64_t started = state->session.Start(L"KeyHandleScanThread", [dialog, result = completion.get()](uint64_t generation, std::atomic_bool& cancel) {
+        std::unique_ptr<Payload> payload(result);
         payload->generation = generation;
-        payload->rows = BuildRows(std::move(snapshot.handles));
-        payload->inaccessible = snapshot.inaccessible_processes;
-        payload->error = snapshot.error;
-        win32ui::PostPayload(dialog, kSnapshotReady, 0, payload);
+        try
+        {
+            win32::KeyHandleSnapshot snapshot = win32::SnapshotKeyHandles(cancel);
+            if (cancel.load())
+            {
+                return;
+            }
+            payload->rows = BuildRows(std::move(snapshot.handles));
+            payload->inaccessible = snapshot.inaccessible_processes;
+            payload->error = snapshot.error;
+        }
+        catch (const std::exception&)
+        {
+            payload->error = ERROR_NOT_ENOUGH_MEMORY;
+        }
+        while (!cancel.load() && !win32ui::PostPayload(dialog, kSnapshotReady, static_cast<WPARAM>(generation), payload))
+        {
+            Sleep(50);
+        }
     });
-    // no thread for the scan, F5 tries again
-    if (!started)
+    if (started)
+    {
+        completion.release();
+    }
+    else
     {
         state->scanning = false;
         state->error = ERROR_NOT_ENOUGH_MEMORY;
@@ -657,12 +669,7 @@ HWND ShowKeyHandlesWindow(HWND owner, KeyHandlesNavigate navigate)
 {
     auto state = std::make_unique<State>();
     state->navigate = std::move(navigate);
-    HWND dialog = win32ui::OpenProcDialog(MAKEINTRESOURCEW(IDD_KEY_HANDLES), DialogProc, reinterpret_cast<LPARAM>(&state), owner);
-    if (!dialog)
-    {
-        return nullptr;
-    }
-    return dialog;
+    return win32ui::OpenProcDialog(MAKEINTRESOURCEW(IDD_KEY_HANDLES), DialogProc, reinterpret_cast<LPARAM>(&state), owner);
 }
 
 }

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/sources/source_worker.h"
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
 #include "trace/trace_paths.h"
@@ -28,11 +29,8 @@ void MainWindow::Impl::StartTraceLoadWorker()
         }
         return;
     }
-    const HWND hwnd = hwnd_;
-    // runs here without a thread, saving an unrestored list would drop its entries
-    trace_load_session_.StartOrRun(L"TraceLoadThread", [this, selection_cache = std::move(selection_cache), entries = std::move(entries), hwnd](uint64_t generation, const std::atomic_bool& cancel) mutable {
+    StartSourceWorker(trace_load_session_, L"TraceLoadThread", hwnd_, frame::message_id::kTraceLoadReady, [this, selection_cache = std::move(selection_cache), entries = std::move(entries)](const std::atomic_bool& cancel, auto publish) mutable {
         auto payload = std::make_unique<TraceLoadPayload>();
-        payload->generation = generation;
         payload->selection_cache = std::move(selection_cache);
         std::unordered_set<std::wstring> loaded;
         for (const auto& entry : entries)
@@ -73,14 +71,7 @@ void MainWindow::Impl::StartTraceLoadWorker()
             );
         }
 
-        if (cancel.load())
-        {
-            return;
-        }
-        if (hwnd && IsWindow(hwnd))
-        {
-            win32ui::PostPayload(hwnd, frame::message_id::kTraceLoadReady, static_cast<WPARAM>(generation), payload);
-        }
+        publish(payload);
     });
 }
 

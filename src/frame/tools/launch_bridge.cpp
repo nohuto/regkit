@@ -1,9 +1,10 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/tools/launch_bridge.h"
+
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
-
 #include "registry/key_access.h"
 #include "registry/resource_list.h"
 #include "registry/value_format.h"
@@ -18,6 +19,8 @@
 #include <win32ui/system/process_launch.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/system/strings.h>
+
+#include <utility>
 
 namespace regkit
 {
@@ -47,7 +50,7 @@ std::wstring IntegrityLevelName(BYTE* descriptor)
         return util::Tr(L"Not set (medium)");
     }
     const PSID sid = &ace->SidStart;
-    // offline hives can hold a malformed label, IsValidSid alone accepts one without subauthorities
+    // a valid sid can lack subauthorities
     constexpr DWORD kSidOffset = offsetof(SYSTEM_MANDATORY_LABEL_ACE, SidStart);
     if (ace->Header.AceSize < kSidOffset + SECURITY_SID_SIZE(0) || !IsValidSid(sid) || GetLengthSid(sid) > ace->Header.AceSize - kSidOffset || *GetSidSubAuthorityCount(sid) == 0)
     {
@@ -193,7 +196,6 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
     add(flags, util::Tr(L"Symbolic link"), RegistryStore::QuerySymbolicLinkTarget(node, &target) ? target : yes_no(false));
     if (win32::HasAlternateView() && session_->mode == RegistryMode::kLocal && !native.native_name.empty())
     {
-        // other views reach the same path unless WOW64 redirects it
         RegistryNode other = node;
         other.view = node.view ? 0 : win32::kAlternateRegistryView;
         KeyDetails other_details;
@@ -206,7 +208,7 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
         }
         add(flags, L"WOW64", wow64);
     }
-    // reg flags accepts only HKLM\SOFTWARE, the subtree UAC virtualizes
+    // only machine software keys can have a virtual store copy
     const std::wstring store = registry_path::VirtualStorePath(native.native_name);
     const bool editable_flags = native.control_flags && !store.empty() && session_->mode == RegistryMode::kLocal && !settings_.read_only;
     if (native.control_flags && !editable_flags)
@@ -258,7 +260,6 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
     LONG access_error = ERROR_SUCCESS;
     if (RegistryStore::ReadKeySecurity(node, &access_parts, &access_descriptor, &access_error))
     {
-        // show required write level before the user tries it
         win32ui::TextTable access = {util::Tr(L"Access"), {util::Tr(L"Run level"), util::Tr(L"Access"), util::Tr(L"Can write")}, {}};
         for (const key_access::RunLevel& level : key_access::ForRunLevels(access_descriptor.data()))
         {
@@ -290,61 +291,110 @@ bool MainWindow::Impl::ShowResourceList(const RegistryValue& value)
     return edit_binary;
 }
 
+const RestartTarget kAdminTarget = {
+    kRestartAdminArg,
+    win32ui::IsProcessElevated,
+    nullptr,
+    util::TrNoop(L"Failed to restart with administrator rights."),
+    util::TrNoop(L"Failed to restart with administrator rights."),
+    nullptr
+};
+const RestartTarget kSystemTarget = {
+    kRestartSystemArg,
+    win32ui::IsProcessSystem,
+    win32ui::LaunchAsSystem,
+    util::TrNoop(L"Failed to request SYSTEM restart."),
+    util::TrNoop(L"Failed to restart with SYSTEM rights."),
+    util::TrNoop(L"Restart as SYSTEM")
+};
+const RestartTarget kTrustedInstallerTarget = {
+    kRestartTiArg,
+    win32ui::IsProcessTrustedInstaller,
+    win32ui::LaunchAsTrustedInstaller,
+    util::TrNoop(L"Failed to request TrustedInstaller restart."),
+    util::TrNoop(L"Failed to restart with TrustedInstaller rights."),
+    util::TrNoop(L"Restart as TrustedInstaller")
+};
+
+bool LaunchTarget(HWND owner, const RestartTarget& target, const std::wstring& arguments, std::wstring* failure, DWORD* restore_error)
+{
+    const std::wstring exe = util::ModulePath();
+    if (exe.empty())
+    {
+        *failure = util::Tr(L"Failed to locate the executable path.");
+        return false;
+    }
+    auto broker = target.launch;
+    if (&target == &kAdminTarget && (win32ui::IsProcessSystem() || win32ui::IsProcessTrustedInstaller()))
+    {
+        // request elevation from the signed in shell
+        broker = win32ui::LaunchAsShellUser;
+    }
+    if (!broker || (target.title && !win32ui::IsProcessElevated()))
+    {
+        const DWORD error = win32ui::LaunchElevated(owner, exe.c_str(), arguments.c_str());
+        if (error == ERROR_CANCELLED)
+        {
+            if (!owner && &target == &kAdminTarget)
+            {
+                *failure = util::Tr(L"Administrator restart was cancelled.");
+            }
+        }
+        else if (error != ERROR_SUCCESS)
+        {
+            *failure = util::TrError(target.request_failure, error);
+        }
+        return error == ERROR_SUCCESS;
+    }
+    if (!owner && target.title && !ui::ConfirmPrivilegedRestart(nullptr, util::Tr(target.title)))
+    {
+        return false;
+    }
+    const DWORD error = broker(exe.c_str(), arguments.c_str(), restore_error);
+    if (error != ERROR_SUCCESS && *restore_error == ERROR_SUCCESS)
+    {
+        *failure = util::TrError(target.launch_failure, error);
+    }
+    return error == ERROR_SUCCESS;
+}
+
 namespace
 {
 
-bool RestartExePath(HWND owner, std::wstring* exe_path)
+bool RestartWindow(HWND owner, const RestartTarget& target, bool* closing, bool* confirmed, bool* restarting, const frame::UpdateChecker& updates, const auto& prepare)
 {
-    *exe_path = util::ModulePath();
-    if (!exe_path->empty())
-    {
-        return true;
-    }
-    ui::ShowError(owner, util::Tr(L"Failed to locate the executable path."));
-    return false;
-}
-
-bool BeginRestart(HWND owner, const wchar_t* target_arg, const wchar_t* failure)
-{
-    std::wstring exe_path;
-    if (!RestartExePath(owner, &exe_path))
+    if (std::exchange(*closing, true))
     {
         return false;
     }
-    // replacement waits for this instance to exit
-    if (const DWORD error = win32ui::LaunchElevated(owner, exe_path.c_str(), win32::RestartArguments(target_arg).c_str()); error != ERROR_SUCCESS)
+    bool launched = false;
+    const bool allowed = !target.title || !win32ui::IsProcessElevated() || ui::ConfirmPrivilegedRestart(owner, util::Tr(target.title));
+    if (allowed && prepare())
     {
-        if (error != ERROR_CANCELLED)
+        DWORD restore_error = ERROR_SUCCESS;
+        std::wstring failure;
+        launched = LaunchTarget(owner, target, win32::RestartArguments(target.arg), &failure, &restore_error);
+        if (restore_error != ERROR_SUCCESS)
         {
-            ui::ShowError(owner, util::TrError(failure, error));
+            ui::ShowError(owner, util::TrError(L"RegKit couldn't restore its own security context and must close now.", restore_error));
+            ExitProcess(launched ? 0u : 1u);
         }
-        return false;
+        if (!failure.empty())
+        {
+            ui::ShowError(owner, failure);
+        }
     }
-    PostMessageW(owner, WM_CLOSE, 0, 0);
-    return true;
-}
-
-bool BrokerRestart(HWND owner, const wchar_t* target_arg, const wchar_t* failure, DWORD (*launch)(const wchar_t*, const wchar_t*, DWORD*))
-{
-    std::wstring exe_path;
-    if (!RestartExePath(owner, &exe_path))
+    *closing = false;
+    if (launched)
     {
-        return false;
+        *confirmed = true;
+        *restarting = true;
     }
-    DWORD restore_error = ERROR_SUCCESS;
-    const DWORD error = launch(exe_path.c_str(), win32::RestartArguments(target_arg).c_str(), &restore_error);
-    if (restore_error != ERROR_SUCCESS)
+    if (launched || updates.SetupPending())
     {
-        ui::ShowError(owner, util::TrError(L"RegKit couldn't restore its own security context and must close now.", restore_error));
-        ExitProcess(error == ERROR_SUCCESS ? 0u : 1u);
+        SendMessageW(owner, WM_CLOSE, 0, 0);
     }
-    if (error != ERROR_SUCCESS)
-    {
-        ui::ShowError(owner, util::TrError(failure, error));
-        return false;
-    }
-    PostMessageW(owner, WM_CLOSE, 0, 0);
-    return true;
+    return launched;
 }
 
 }
@@ -361,7 +411,7 @@ bool MainWindow::Impl::PrepareSessionHandover()
 
 bool MainWindow::Impl::SaveSessionForRestart()
 {
-    if (SaveSessionTabs())
+    if (SaveTabState(SessionCachePath(), workspace::kSaveTabsAll))
     {
         return true;
     }
@@ -382,12 +432,7 @@ bool MainWindow::Impl::LaunchRestart(bool restore_session)
 
 bool MainWindow::Impl::RestartCurrentInstance()
 {
-    if (!SaveSessionForRestart())
-    {
-        return false;
-    }
-    SaveSettings();
-    return LaunchRestart(true);
+    return PrepareSessionHandover() && LaunchRestart(true);
 }
 
 bool MainWindow::Impl::RestartAfterCacheClear(CacheKind kind)
@@ -446,60 +491,33 @@ bool MainWindow::Impl::RestartAfterSettingsReset()
     return true;
 }
 
-// tabs agree to close before the replacement starts, it would outlive a cancelled close
 bool MainWindow::Impl::RestartAsAdmin()
 {
-    if (!ConfirmCloseAllTabs() || !PrepareSessionHandover())
-    {
-        return false;
-    }
-    // return through the signed in shell before requesting admin access
-    close_confirmed_ = win32ui::IsProcessSystem() || win32ui::IsProcessTrustedInstaller()
-                           ? BrokerRestart(hwnd_, kRestartAdminArg, util::TrNoop(L"Failed to restart with administrator rights."), win32ui::LaunchAsShellUser)
-                           : BeginRestart(hwnd_, nullptr, util::TrNoop(L"Failed to restart with administrator rights."));
-    return close_confirmed_;
+    return RestartWindow(hwnd_, kAdminTarget, &closing_, &close_confirmed_, &restart_on_close_, updates_, [this] {
+        return ConfirmCloseAllTabs() && PrepareSessionHandover();
+    });
 }
 
 bool MainWindow::Impl::RestartAsUser()
 {
-    if (!ConfirmCloseAllTabs() || !PrepareSessionHandover())
-    {
-        return false;
-    }
-    close_confirmed_ = BrokerRestart(hwnd_, kRestartUserArg, util::TrNoop(L"Failed to restart as the signed-in user."), win32ui::LaunchAsShellUser);
-    return close_confirmed_;
+    static const RestartTarget user = {kRestartUserArg, nullptr, win32ui::LaunchAsShellUser, nullptr, util::TrNoop(L"Failed to restart as the signed-in user."), nullptr};
+    return RestartWindow(hwnd_, user, &closing_, &close_confirmed_, &restart_on_close_, updates_, [this] {
+        return ConfirmCloseAllTabs() && PrepareSessionHandover();
+    });
 }
 
 bool MainWindow::Impl::RestartAsSystem()
 {
-    if (win32ui::IsProcessElevated() && !ui::ConfirmPrivilegedRestart(hwnd_, util::Tr(L"Restart as SYSTEM")))
-    {
-        return false;
-    }
-    if (!ConfirmCloseAllTabs() || !PrepareSessionHandover())
-    {
-        return false;
-    }
-    close_confirmed_ = win32ui::IsProcessElevated()
-                           ? BrokerRestart(hwnd_, kRestartSystemArg, util::TrNoop(L"Failed to restart with SYSTEM rights."), win32ui::LaunchAsSystem)
-                           : BeginRestart(hwnd_, kRestartSystemArg, util::TrNoop(L"Failed to request SYSTEM restart."));
-    return close_confirmed_;
+    return RestartWindow(hwnd_, kSystemTarget, &closing_, &close_confirmed_, &restart_on_close_, updates_, [this] {
+        return ConfirmCloseAllTabs() && PrepareSessionHandover();
+    });
 }
 
 bool MainWindow::Impl::RestartAsTrustedInstaller()
 {
-    if (win32ui::IsProcessElevated() && !ui::ConfirmPrivilegedRestart(hwnd_, util::Tr(L"Restart as TrustedInstaller")))
-    {
-        return false;
-    }
-    if (!ConfirmCloseAllTabs() || !PrepareSessionHandover())
-    {
-        return false;
-    }
-    close_confirmed_ = win32ui::IsProcessElevated()
-                           ? BrokerRestart(hwnd_, kRestartTiArg, util::TrNoop(L"Failed to restart with TrustedInstaller rights."), win32ui::LaunchAsTrustedInstaller)
-                           : BeginRestart(hwnd_, kRestartTiArg, util::TrNoop(L"Failed to request TrustedInstaller restart."));
-    return close_confirmed_;
+    return RestartWindow(hwnd_, kTrustedInstallerTarget, &closing_, &close_confirmed_, &restart_on_close_, updates_, [this] {
+        return ConfirmCloseAllTabs() && PrepareSessionHandover();
+    });
 }
 
 void MainWindow::Impl::ReplaceRegEdit(bool enable)
@@ -510,7 +528,6 @@ void MainWindow::Impl::ReplaceRegEdit(bool enable)
         ui::ShowError(hwnd_, util::Tr(L"Failed to locate the executable path."));
         return;
     }
-    // reject machine wide redirection to executables other users can replace
     const bool writable_location = enable && util::IsWritableByNonAdmins(exe_path);
     if (writable_location &&
         ui::PromptKeyChoice(
@@ -546,19 +563,15 @@ void MainWindow::Impl::ReplaceRegEdit(bool enable)
         if (choice == IDYES)
         {
             result = win32::SetRegEditReplacement(exe_path, true, nullptr, true, writable_location);
-            conflict = false;
         }
         else
         {
             result = ERROR_CANCELLED;
         }
     }
-    if (result != ERROR_SUCCESS)
+    if (result != ERROR_SUCCESS && result != ERROR_CANCELLED)
     {
-        if (result != ERROR_CANCELLED)
-        {
-            ui::ShowError(hwnd_, FormatWin32Error(result));
-        }
+        ui::ShowError(hwnd_, FormatWin32Error(result));
     }
 }
 

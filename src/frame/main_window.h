@@ -25,10 +25,9 @@ class MainWindow
     bool OpenFile(const std::wstring& path);
     bool TranslateAccelerator(const MSG& message);
     void QueueExternalJump(const std::wstring& target);
+    static const std::wstring& InstanceName();
 
   private:
-    friend class RegistryAddressEnum;
-
     class Impl;
     std::unique_ptr<Impl> impl_;
 };

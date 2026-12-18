@@ -226,6 +226,7 @@ bool Pane::SelectValue(std::wstring_view name)
     {
         return false;
     }
+    int match = -1;
     for (size_t index = 0; index < values_.RowCount(); ++index)
     {
         const ListRow* row = values_.RowAt(static_cast<int>(index));
@@ -233,9 +234,13 @@ bool Pane::SelectValue(std::wstring_view name)
         {
             continue;
         }
-        return win32ui::SelectOnlyListRow(values_.hwnd(), static_cast<int>(index));
+        match = static_cast<int>(index);
+        if (!row->simulated)
+        {
+            break;
+        }
     }
-    return false;
+    return match >= 0 && win32ui::SelectOnlyListRow(values_.hwnd(), match);
 }
 
 }

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <numeric>
 #include <set>
+#include <tuple>
 
 namespace regkit
 {
@@ -87,14 +88,16 @@ void ValueList::SetRows(std::vector<ListRow> rows)
 
 bool ValueList::MergeRows(std::vector<ListRow> rows)
 {
-    auto same = [](const ListRow& left, const ListRow& right) { return left.kind == right.kind && left.extra == right.extra; };
+    const auto same = [](const ListRow& left, const ListRow& right) {
+        return left.kind == right.kind && left.extra == right.extra && (left.kind != rowkind::kValue || left.simulated == right.simulated);
+    };
     if (HasFilter() || !std::equal(rows.begin(), rows.end(), rows_.begin(), rows_.end(), same))
     {
-        using Identity = std::pair<LPARAM, std::wstring>;
+        using Identity = std::tuple<LPARAM, std::wstring, bool>;
         const win32ui::ListSelection before = win32ui::CaptureListSelection(hwnd_);
         const auto identity_at = [this](int index) {
             const ListRow* row = RowAt(index);
-            return row ? Identity(row->kind, row->extra) : Identity(-1, {});
+            return row ? Identity(row->kind, row->extra, row->kind == rowkind::kValue && row->simulated) : Identity(-1, L"", false);
         };
         std::set<Identity> selected;
         for (int i = 0, count = before.all ? static_cast<int>(visible_indices_.size()) : 0; i < count; ++i)
@@ -111,8 +114,7 @@ bool ValueList::MergeRows(std::vector<ListRow> rows)
         win32ui::ListSelection after;
         for (int i = 0; i < static_cast<int>(visible_indices_.size()); ++i)
         {
-            const ListRow& row = rows_[static_cast<size_t>(visible_indices_[static_cast<size_t>(i)])];
-            const Identity identity(row.kind, row.extra);
+            const Identity identity = identity_at(i);
             if (selected.contains(identity))
             {
                 after.rows.push_back(i);

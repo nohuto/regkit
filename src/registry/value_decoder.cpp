@@ -32,7 +32,6 @@ namespace
 
 // 1970-01-01 in FILETIME ticks
 constexpr uint64_t kUnixEpochTicks = 116444736000000000ull;
-constexpr uint64_t kMaxFileTime = 0x8000000000000000ull;
 
 bool HasTextForm(DWORD type, const std::vector<BYTE>& data)
 {
@@ -112,18 +111,12 @@ bool TransformHex(std::wstring_view text, std::vector<BYTE>* out, std::wstring* 
     return false;
 }
 
-bool AppendTimeFields(uint64_t ticks, std::vector<Field>* fields, std::wstring* error)
+bool AppendTimeFields(uint64_t ticks, std::vector<Field>* fields)
 {
-    if (ticks >= kMaxFileTime)
-    {
-        *error = util::Tr(L"Invalid FILETIME.");
-        return false;
-    }
     const FILETIME file_time = win32ui::FileTimeFromTicks(ticks);
     SYSTEMTIME utc = {};
     if (!FileTimeToSystemTime(&file_time, &utc))
     {
-        *error = util::Tr(L"Invalid FILETIME.");
         return false;
     }
     fields->push_back({L"UTC", win32ui::FormatDateTime(utc)});
@@ -250,13 +243,10 @@ Decoded DecodeFileTime(const BYTE* data, size_t size)
     }
     const uint64_t ticks = value_format::ReadUnsigned({data, size}, size);
     Decoded decoded;
-    wchar_t raw[32] = {};
-    swprintf_s(raw, L"%llu", static_cast<unsigned long long>(ticks));
-    decoded.fields.push_back({util::Tr(L"Raw ticks"), raw});
-    std::wstring error;
-    if (!AppendTimeFields(ticks, &decoded.fields, &error))
+    decoded.fields.push_back({util::Tr(L"Raw ticks"), std::to_wstring(ticks)});
+    if (!AppendTimeFields(ticks, &decoded.fields))
     {
-        return Failure(std::move(error));
+        return Failure(util::Tr(L"Invalid FILETIME."));
     }
     decoded.ok = true;
     return decoded;
@@ -304,11 +294,8 @@ Decoded DecodeUnix(const BYTE* data, size_t size, bool milliseconds)
         return Failure(util::Tr(L"Unix time is out of range."));
     }
     Decoded decoded;
-    wchar_t raw[32] = {};
-    swprintf_s(raw, L"%llu", static_cast<unsigned long long>(value));
-    decoded.fields.push_back({milliseconds ? util::Tr(L"Milliseconds") : util::Tr(L"Seconds"), raw});
-    std::wstring error;
-    if (!AppendTimeFields(kUnixEpochTicks + value * scale, &decoded.fields, &error))
+    decoded.fields.push_back({milliseconds ? util::Tr(L"Milliseconds") : util::Tr(L"Seconds"), std::to_wstring(value)});
+    if (!AppendTimeFields(kUnixEpochTicks + value * scale, &decoded.fields))
     {
         return Failure(util::Tr(L"Unix time is out of range."));
     }

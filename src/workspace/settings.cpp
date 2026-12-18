@@ -6,6 +6,7 @@
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
 #include "win32/text_transform.h"
+#include "workspace/state_file.h"
 
 #include <algorithm>
 #include <cwchar>
@@ -89,7 +90,7 @@ constexpr TextField kTextFields[] = {
 };
 
 template <typename Field>
-const Field* FindField(const std::wstring& key, std::span<const Field> fields)
+const Field* FindField(std::wstring_view key, std::span<const Field> fields)
 {
     for (const Field& field : fields)
     {
@@ -101,11 +102,10 @@ const Field* FindField(const std::wstring& key, std::span<const Field> fields)
     return nullptr;
 }
 
-bool Indexed(const std::wstring& key, std::wstring_view prefix, size_t* index)
+bool Indexed(std::wstring_view key, std::wstring_view prefix, size_t* index)
 {
     uint64_t value = 0;
-    if (!util::StartsWithInsensitive(key, prefix) ||
-        !record_fields::ParseUnsigned(std::wstring_view(key).substr(prefix.size()), 4096, &value))
+    if (!util::StartsWithInsensitive(key, prefix) || !record_fields::ParseUnsigned(key.substr(prefix.size()), 4096, &value))
     {
         return false;
     }
@@ -114,13 +114,13 @@ bool Indexed(const std::wstring& key, std::wstring_view prefix, size_t* index)
 }
 
 template <typename T>
-void SetIndexed(std::vector<T>* items, size_t index, T value, T fill = T())
+void SetIndexed(std::vector<T>* items, size_t index, T value, const T& fill = T())
 {
     if (index >= items->size())
     {
         items->resize(index + 1, fill);
     }
-    (*items)[index] = value;
+    (*items)[index] = std::move(value);
 }
 
 void Line(std::wstring* output, std::wstring_view key, std::wstring_view value)
@@ -130,7 +130,7 @@ void Line(std::wstring* output, std::wstring_view key, std::wstring_view value)
 
 }
 
-bool ParseSettings(const std::wstring& content, Settings* output, std::wstring* error)
+bool ParseSettings(std::wstring_view content, Settings* output, std::wstring* error)
 {
     Settings settings = output ? *output : Settings{};
     size_t line_number = 0;
@@ -309,8 +309,9 @@ bool LoadSettings(const std::wstring& path, Settings* settings, std::wstring* er
 {
     std::wstring content;
     std::wstring reason;
-    if (settings && util::ReadStateFile(path, &content, &reason) && !content.empty() &&
-        ParseSettings(content, settings, &reason))
+    const bool loaded = settings && util::ReadStateFile(path, &content, &reason) && !content.empty() && ParseSettings(content, settings, &reason);
+    NoteStateRead(path, !reason.empty());
+    if (loaded)
     {
         return true;
     }
@@ -323,7 +324,7 @@ bool LoadSettings(const std::wstring& path, Settings* settings, std::wstring* er
 
 DWORD SaveSettings(const std::wstring& path, const Settings& settings)
 {
-    return path.empty() ? ERROR_PATH_NOT_FOUND : win32ui::WriteTextFileAtomic(path.c_str(), SerializeSettings(settings));
+    return WriteStateFile(path, SerializeSettings(settings));
 }
 
 }

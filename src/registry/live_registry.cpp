@@ -152,7 +152,13 @@ bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool includ
     LiveKey key(node, kKeyReadAccess, open_link);
     if (key && out_info && out_info->want_options && KernelHandle(node))
     {
-        out_info->options.is_volatile = util::QueryKeyFlags(key.get()).value_or(0) & util::kKeyFlagVolatile;
+        // an unknown volatility would let a before-image miss volatile keys
+        const std::optional<ULONG> flags = util::QueryKeyFlags(key.get());
+        if (!flags)
+        {
+            return false;
+        }
+        out_info->options.is_volatile = *flags & util::kKeyFlagVolatile;
     }
     if (!key && out_info)
     {
@@ -268,20 +274,16 @@ bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std:
 
 bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, const std::vector<BYTE>& descriptor, const FILETIME* last_write)
 {
-    // security writes change the key timestamp
+    // security writes change the key timestamp, a time this handle cannot set must fail before a restored dacl blocks the rollback
+    const bool timed = last_write && KernelHandle(node);
     const SECURITY_INFORMATION requested = parts;
-    LiveKey key = OpenSecurity(node, WRITE_DAC | WRITE_OWNER | (last_write ? KEY_SET_VALUE : 0), &parts);
-    if (!key && last_write)
-    {
-        parts = requested;
-        key = OpenSecurity(node, WRITE_DAC | WRITE_OWNER, &parts);
-    }
+    const LiveKey key = OpenSecurity(node, WRITE_DAC | WRITE_OWNER | (timed ? KEY_SET_VALUE : 0), &parts);
     // reads can omit an inaccessible sacl, writes must fail
     if (!key || parts != requested || (!descriptor.empty() && !WriteSecurity(key, parts, descriptor)))
     {
         return false;
     }
-    return !last_write || !KernelHandle(node) || util::SetKeyLastWriteTime(key.get(), *last_write) == ERROR_SUCCESS;
+    return !timed || util::SetKeyLastWriteTime(key.get(), *last_write) == ERROR_SUCCESS;
 }
 
 bool DeleteKey(const RegistryNode& node)
@@ -312,7 +314,14 @@ bool DeleteValue(const RegistryNode& node, const std::wstring& value_name)
 bool SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data)
 {
     LiveKey key(node, KEY_SET_VALUE);
-    return key && key.SetValue(value_name, type, data.empty() ? nullptr : data.data(), static_cast<DWORD>(data.size())) == ERROR_SUCCESS;
+    const BYTE* bytes = data.empty() ? nullptr : data.data();
+    const DWORD size = static_cast<DWORD>(data.size());
+    // RegSetValueExW stores one more character when the one after an unterminated string happens to be a null
+    if (key && KernelHandle(node) && (type == REG_SZ || type == REG_EXPAND_SZ || type == REG_MULTI_SZ))
+    {
+        return util::SetValueCounted(key.get(), value_name, type, bytes, size) == ERROR_SUCCESS;
+    }
+    return key && key.SetValue(value_name, type, bytes, size) == ERROR_SUCCESS;
 }
 
 bool RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)

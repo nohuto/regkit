@@ -1,15 +1,19 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
-#include "frame/window/shortcut_bindings.h"
 
+#include "frame/window/shortcut_bindings.h"
+#include "frame/window_detail.h"
 #include "ui/dialog_layout.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/edit.h>
 #include <win32ui/dialog/tooltip.h>
+
+#include <strsafe.h>
+
+#include <utility>
 
 namespace regkit
 {
@@ -40,6 +44,15 @@ std::wstring HistoryActionText(const HistoryEntry& entry)
     return entry.backup_mode ? entry.action + L" (" + util::Tr(L"Backup/restore mode") + L")" : entry.action;
 }
 
+void CopyCell(wchar_t* buffer, int capacity, const std::wstring& text)
+{
+    const HRESULT result = StringCchCopyW(buffer, capacity, text.c_str());
+    if (FAILED(result) && result != STRSAFE_E_INSUFFICIENT_BUFFER)
+    {
+        buffer[0] = L'\0';
+    }
+}
+
 }
 
 LRESULT MainWindow::Impl::HandleNotification(LPARAM lparam)
@@ -49,7 +62,6 @@ LRESULT MainWindow::Impl::HandleNotification(LPARAM lparam)
     {
         return 0;
     }
-    // toolbar Delete follows focused pane
     if (header->code == NM_SETFOCUS)
     {
         UpdateToolbarStates();
@@ -64,11 +76,21 @@ LRESULT MainWindow::Impl::HandleNotification(LPARAM lparam)
     }
     if (header->hwndFrom == tab_)
     {
-        return HandleTabNotification(header, lparam);
+        return HandleTabNotification(header);
     }
     if (header->hwndFrom == browse_.tree().hwnd() || header->hwndFrom == regedit_compat_tree_.hwnd())
     {
         return HandleTreeNotification(header, lparam);
+    }
+    if (header->code == NM_CUSTOMDRAW && (header->hwndFrom == browse_.values().hwnd() || header->hwndFrom == history_list_))
+    {
+        auto* draw = reinterpret_cast<NMLVCUSTOMDRAW*>(lparam);
+        const DWORD stage = draw->nmcd.dwDrawStage;
+        if (stage == CDDS_ITEMPREPAINT)
+        {
+            draw->nmcd.uItemState &= ~CDIS_FOCUS;
+        }
+        return win32ui::DrawListGrid(header->hwndFrom, draw, stage == CDDS_PREPAINT ? CDRF_NOTIFYITEMDRAW : CDRF_DODEFAULT);
     }
     if (header->hwndFrom == browse_.values().hwnd())
     {
@@ -85,7 +107,10 @@ LRESULT MainWindow::Impl::HandleNotification(LPARAM lparam)
     return 0;
 }
 
-std::wstring MainWindow::Impl::SearchCellFieldText(const search::Result& result, int subitem) const
+namespace
+{
+
+std::wstring SearchCellFieldText(const search::Result& result, int subitem)
 {
     switch (subitem)
     {
@@ -106,6 +131,8 @@ std::wstring MainWindow::Impl::SearchCellFieldText(const search::Result& result,
     default:
         return std::wstring();
     }
+}
+
 }
 
 std::wstring MainWindow::Impl::ListCellFieldText(HWND list, int item, int subitem)
@@ -134,7 +161,7 @@ std::wstring MainWindow::Impl::ListCellFieldText(HWND list, int item, int subite
                 return row.key_path;
             case 1:
                 return row.is_key ? std::wstring(util::Tr(L"(Key)"))
-                                  : (row.value_name.empty() ? std::wstring(util::Tr(L"(Default)")) : row.value_name);
+                                  : (row.value_name.empty() ? std::wstring(util::Tr(L"(Default)")) : registry_path::DisplayName(row.value_name));
             case 2:
                 return row.first_text;
             case 3:
@@ -199,25 +226,58 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
     const std::wstring value_name = value_row ? row->value_name : std::wstring();
     const SearchTab& search_tab = search_tabs_[static_cast<size_t>(index)];
     const search::Source source = row && row->source < search_tab.sources.size() ? search_tab.sources[row->source] : search::Source{};
+    bool opened = false;
     if (source.kind != search::Source::Kind::kLocal || source.view)
     {
-        OpenSourceEntry(source, path, value_name, new_tab || FindSourceTab(source) < 0);
-        return true;
-    }
-    if (new_tab)
-    {
-        OpenLocalRegistryTab();
+        opened = OpenSourceEntry(source, path, L"", new_tab || FindSourceTab(source) < 0);
+        const int selected = TabCtrl_GetCurSel(tab_);
+        if (!opened && source.kind == search::Source::Kind::kRegFile && IsRegFileTabIndex(selected) && pending_compare_key_path_ == path)
+        {
+            TabEntry& entry = tabs_[static_cast<size_t>(selected)];
+            if (entry.reg_file_loading && EqualsInsensitive(entry.reg_file_path, source.name))
+            {
+                entry.selected_path = std::exchange(pending_compare_key_path_, {});
+                entry.selected_values.clear();
+                if (value_row)
+                {
+                    entry.selected_values.push_back(value_name);
+                }
+                return true;
+            }
+        }
     }
     else
     {
-        ActivateLocalRegistryTab();
+        if (new_tab)
+        {
+            OpenLocalRegistryTab();
+        }
+        else if (!ActivateLocalRegistryTab())
+        {
+            return true;
+        }
+        ApplyViewVisibility();
+        UpdateStatus();
+        opened = SelectTreePath(path);
     }
-    ApplyViewVisibility();
-    UpdateStatus();
-    SelectTreePath(path);
-    if (value_row)
+    if (!opened)
     {
-        SelectValueWhenReady(value_name);
+        ui::ShowError(hwnd_, util::TrDetail(L"The source key couldn't be opened.", path));
+    }
+    else if (value_row)
+    {
+        FocusPane(browse_.values().hwnd());
+        pending_value_command_ = 0;
+        pending_value_name_.clear();
+        if (value_list_loading_)
+        {
+            pending_external_value_generation_ = value_list_generation_.load();
+            pending_external_value_name_ = value_name;
+        }
+        else
+        {
+            browse_.SelectValue(value_name);
+        }
     }
     return true;
 }
@@ -231,21 +291,19 @@ bool MainWindow::Impl::OpenSelectedSearchResult(bool new_tab)
     return OpenSearchResultRow(ListView_GetNextItem(search_results_list_, -1, LVNI_SELECTED), new_tab);
 }
 
-LRESULT MainWindow::Impl::HandleTabNotification(NMHDR* header, LPARAM)
+LRESULT MainWindow::Impl::HandleTabNotification(NMHDR* header)
 {
-    if (header->hwndFrom == tab_ && header->code == TCN_SELCHANGING)
+    if (header->code == TCN_SELCHANGING)
     {
         CaptureRegistryTabState(TabCtrl_GetCurSel(tab_), false);
         return 0;
     }
-    if (header->hwndFrom == tab_ && header->code == TCN_SELCHANGE)
+    if (header->code == TCN_SELCHANGE)
     {
-        int sel = TabCtrl_GetCurSel(tab_);
-        ApplyTabSelection(sel);
+        ApplyTabSelection(TabCtrl_GetCurSel(tab_));
         ApplyViewVisibility();
         UpdateSearchResultsView();
         UpdateStatus();
-        return 0;
     }
     return 0;
 }
@@ -279,7 +337,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
     {
         if (header->code == TVN_ITEMEXPANDINGW)
         {
-            // Explorer tree style animates rows below expanding keys
+            // suppress the explorer theme animation below expanding keys
             SuspendTreeRedraw();
             browse_.tree().OnItemExpanding(reinterpret_cast<NMTREEVIEWW*>(lparam));
             return 0;
@@ -339,7 +397,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             }
             std::wstring new_name = registry_path::RawName(disp->item.pszText);
             std::wstring old_name = LeafName(*node);
-            if (new_name.empty() || new_name == old_name)
+            if (new_name.empty() || new_name == old_name || new_name.find(L'\\') != std::wstring::npos)
             {
                 return FALSE;
             }
@@ -400,7 +458,6 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
         }
         if (header->code == NM_CUSTOMDRAW)
         {
-            // hovered item in dark trees
             LRESULT result = CDRF_DODEFAULT;
             win32ui::ThemeCustomDraw(header, &result);
             return result;
@@ -454,7 +511,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
             const std::wstring& text = ValueRowFieldText(*row, subitem);
             if (text.size() > kCellTextDrawLimit && disp->item.pszText && disp->item.cchTextMax > 0)
             {
-                lstrcpynW(disp->item.pszText, text.c_str(), disp->item.cchTextMax);
+                CopyCell(disp->item.pszText, disp->item.cchTextMax, text);
             }
             else
             {
@@ -516,6 +573,10 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         const bool case_only = EqualsInsensitive(new_name, old_name);
         if (row->kind == rowkind::kKey)
         {
+            if (new_name.find(L'\\') != std::wstring::npos)
+            {
+                return FALSE;
+            }
             RegistryNode child = ChildNode(*browse_.current_node(), old_name);
             if (!case_only && KeyNameExists(*browse_.current_node(), new_name))
             {
@@ -593,11 +654,12 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         retained_value_key_path_ = registry_path::Build(*browse_.current_node());
         return TRUE;
     }
-    if (header->hwndFrom == browse_.values().hwnd() && header->code == LVN_ITEMCHANGED)
+    if (header->code == LVN_ITEMCHANGED || header->code == LVN_ODSTATECHANGED)
     {
-        auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
-        // coalesce selection changes into one status update
-        if (!updating_value_list_ && info && ((info->uOldState ^ info->uNewState) & LVIS_SELECTED) != 0 && !status_update_pending_ &&
+        const auto changed = [](const auto* info) { return (info->uOldState ^ info->uNewState) & LVIS_SELECTED; };
+        const bool selected = header->code == LVN_ITEMCHANGED ? changed(reinterpret_cast<NMLISTVIEW*>(lparam)) != 0
+                                                              : changed(reinterpret_cast<NMLVODSTATECHANGE*>(lparam)) != 0;
+        if (!updating_value_list_ && selected && !status_update_pending_ &&
             PostMessageW(hwnd_, frame::message_id::kStatusUpdate, 0, 0))
         {
             status_update_pending_ = true;
@@ -615,18 +677,23 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
     }
     if (header->hwndFrom == browse_.values().hwnd() && (header->code == NM_DBLCLK || header->code == LVN_ITEMACTIVATE))
     {
-        auto* activate = reinterpret_cast<NMITEMACTIVATE*>(lparam);
-        if (activate && activate->iItem >= 0 && browse_.current_node())
+        const auto* activate = reinterpret_cast<NMITEMACTIVATE*>(lparam);
+        int item = activate->iItem;
+        int column = activate->iSubItem;
+        if (header->code == NM_DBLCLK)
         {
-            const ListRow* row = browse_.values().RowAt(activate->iItem);
-            if (header->code == LVN_ITEMACTIVATE)
-            {
-                if (!value_activate_from_key_)
-                {
-                    return 0;
-                }
-                value_activate_from_key_ = false;
-            }
+            LVHITTESTINFO hit = {};
+            hit.pt = activate->ptAction;
+            item = ListView_SubItemHitTest(header->hwndFrom, &hit);
+            column = hit.iSubItem;
+        }
+        else if (!std::exchange(value_activate_from_key_, false))
+        {
+            return 0;
+        }
+        if (item >= 0 && browse_.current_node())
+        {
+            const ListRow* row = browse_.values().RowAt(item);
             if (row && row->kind == rowkind::kKey)
             {
                 std::wstring path = registry_path::Build(*browse_.current_node());
@@ -639,33 +706,12 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
             }
             else if (row && row->kind == rowkind::kValue)
             {
-                HandleMenuCommand(activate->iSubItem == kValueColComment ? cmd::kEditModifyComment : cmd::kEditModify);
+                HandleMenuCommand(column == kValueColComment ? cmd::kEditModifyComment : cmd::kEditModify);
             }
         }
         return 0;
     }
 
-    if (header->code == NM_CUSTOMDRAW)
-    {
-        auto* draw = reinterpret_cast<NMLVCUSTOMDRAW*>(lparam);
-        if (!draw)
-        {
-            return CDRF_DODEFAULT;
-        }
-        LRESULT result = CDRF_DODEFAULT;
-        switch (draw->nmcd.dwDrawStage)
-        {
-        case CDDS_PREPAINT:
-            result = CDRF_NOTIFYITEMDRAW;
-            break;
-        case CDDS_ITEMPREPAINT:
-            draw->nmcd.uItemState &= ~CDIS_FOCUS;
-            break;
-        default:
-            break;
-        }
-        return win32ui::DrawListGrid(browse_.values().hwnd(), draw, result);
-    }
     return 0;
 }
 
@@ -732,7 +778,6 @@ LRESULT MainWindow::Impl::HandleSearchListCustomDraw(NMLVCUSTOMDRAW* draw)
             return win32ui::DrawListGrid(search_results_list_, draw, stage);
         }
     case CDDS_ITEMPOSTPAINT:
-        return win32ui::DrawListGrid(search_results_list_, draw, CDRF_DODEFAULT);
     case CDDS_POSTPAINT:
         return win32ui::DrawListGrid(search_results_list_, draw, CDRF_DODEFAULT);
     case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
@@ -800,7 +845,6 @@ LRESULT MainWindow::Impl::HandleSearchListCustomDraw(NMLVCUSTOMDRAW* draw)
             }
             HFONT font = reinterpret_cast<HFONT>(SendMessageW(search_results_list_, WM_GETFONT, 0, 0));
             HFONT old_font = font ? reinterpret_cast<HFONT>(SelectObject(draw->nmcd.hdc, font)) : nullptr;
-            // draw matched range after the list view paints the full cell
             win32ui::DrawCellTextMatch(draw->nmcd.hdc, cell, cell_text, static_cast<int>(result->match_start), static_cast<int>(result->match_length), win32ui::CurrentThemeColors().focus);
             if (old_font)
             {
@@ -857,7 +901,7 @@ LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam
             const bool has_buffer = disp->item.pszText && disp->item.cchTextMax > 0;
             if (has_buffer && (text == &marked || text->size() > kCellTextDrawLimit))
             {
-                lstrcpynW(disp->item.pszText, text->c_str(), disp->item.cchTextMax);
+                CopyCell(disp->item.pszText, disp->item.cchTextMax, *text);
             }
             else if (text != &marked)
             {
@@ -874,24 +918,6 @@ LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam
             SortHistoryList(info->iSubItem, true);
         }
         return 0;
-    }
-    if (header->code == NM_CUSTOMDRAW)
-    {
-        auto* draw = reinterpret_cast<NMLVCUSTOMDRAW*>(lparam);
-        if (!draw)
-        {
-            return CDRF_DODEFAULT;
-        }
-        LRESULT result = CDRF_DODEFAULT;
-        if (draw->nmcd.dwDrawStage == CDDS_PREPAINT)
-        {
-            result = CDRF_NOTIFYITEMDRAW;
-        }
-        if (draw->nmcd.dwDrawStage == CDDS_ITEMPREPAINT)
-        {
-            draw->nmcd.uItemState &= ~CDIS_FOCUS;
-        }
-        return win32ui::DrawListGrid(history_list_, draw, result);
     }
     return 0;
 }
@@ -914,48 +940,44 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
         SearchTab* tab = index >= 0 && static_cast<size_t>(index) < search_tabs_.size()
                              ? &search_tabs_[static_cast<size_t>(index)]
                              : nullptr;
-        auto clear_cell = [&]() {
-            if ((disp->item.mask & LVIF_TEXT) && disp->item.pszText && disp->item.cchTextMax > 0)
-            {
-                disp->item.pszText[0] = L'\0';
-            }
+        wchar_t* buffer = (disp->item.mask & LVIF_TEXT) ? disp->item.pszText : nullptr;
+        const int capacity = disp->item.cchTextMax;
+        if (buffer && capacity > 0)
+        {
+            buffer[0] = L'\0';
+        }
+        const size_t row_index = static_cast<size_t>(disp->item.iItem);
+        if (!tab || row_index >= (tab->is_compare ? tab->compare_rows.size() : tab->results.size()))
+        {
             if (disp->item.mask & LVIF_IMAGE)
             {
                 disp->item.iImage = 0;
             }
-        };
-        if (!tab || disp->item.iItem < 0)
-        {
-            clear_cell();
             return 0;
         }
-        const size_t row_index = static_cast<size_t>(disp->item.iItem);
         const int subitem = disp->item.iSubItem;
-
+        auto set_text = [&](const std::wstring& text) {
+            if (subitem == 1 && text.find(L'\0') != std::wstring::npos)
+            {
+                if (buffer && capacity > 0)
+                {
+                    CopyCell(buffer, capacity, registry_path::DisplayName(text));
+                }
+            }
+            else if (text.size() > kCellTextDrawLimit && buffer && capacity > 0)
+            {
+                CopyCell(buffer, capacity, text);
+            }
+            else
+            {
+                disp->item.pszText = const_cast<wchar_t*>(text.c_str());
+            }
+        };
         if (tab->is_compare)
         {
-            if (row_index >= tab->compare_rows.size())
-            {
-                clear_cell();
-                return 0;
-            }
             const search::compare::Row& row = tab->compare_rows[row_index];
             if (disp->item.mask & LVIF_TEXT)
             {
-                if (disp->item.pszText && disp->item.cchTextMax > 0)
-                {
-                    disp->item.pszText[0] = L'\0';
-                }
-                auto set_text = [&](const std::wstring& text) {
-                    if (text.size() > kCellTextDrawLimit && disp->item.pszText && disp->item.cchTextMax > 0)
-                    {
-                        lstrcpynW(disp->item.pszText, text.c_str(), disp->item.cchTextMax);
-                    }
-                    else
-                    {
-                        disp->item.pszText = const_cast<wchar_t*>(text.c_str());
-                    }
-                };
                 switch (subitem)
                 {
                 case 0:
@@ -995,11 +1017,6 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
             return 0;
         }
 
-        if (row_index >= tab->results.size())
-        {
-            clear_cell();
-            return 0;
-        }
         search::Result& result = tab->results[row_index];
 
         if (subitem == 3 && result.data_state == search::DataState::kNotLoaded && !search_preview_request_posted_)
@@ -1012,22 +1029,6 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
         }
         if (disp->item.mask & LVIF_TEXT)
         {
-            wchar_t* buffer = disp->item.pszText;
-            const int capacity = disp->item.cchTextMax;
-            if (buffer && capacity > 0)
-            {
-                buffer[0] = L'\0';
-            }
-            auto set_text = [&](const std::wstring& text) {
-                if (text.size() > kCellTextDrawLimit && buffer && capacity > 0)
-                {
-                    lstrcpynW(buffer, text.c_str(), capacity);
-                }
-                else
-                {
-                    disp->item.pszText = const_cast<wchar_t*>(text.c_str());
-                }
-            };
             switch (subitem)
             {
             case 0:
@@ -1044,7 +1045,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
                 }
                 else
                 {
-                    disp->item.pszText = const_cast<wchar_t*>(result.value_name.c_str());
+                    set_text(result.value_name);
                 }
                 break;
             case 2:
@@ -1058,7 +1059,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
                 }
                 else if (buffer && capacity > 0)
                 {
-                    lstrcpynW(buffer, value_format::TypeName(result.type).c_str(), capacity);
+                    CopyCell(buffer, capacity, value_format::TypeName(result.type));
                 }
                 break;
             case 3:
@@ -1074,13 +1075,13 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
             case 5:
                 if (buffer && capacity > 0)
                 {
-                    lstrcpynW(buffer, FormatFileTime(result.modified).c_str(), capacity);
+                    CopyCell(buffer, capacity, FormatFileTime(result.modified));
                 }
                 break;
             case 6:
                 if (buffer && capacity > 0 && result.source < tab->sources.size())
                 {
-                    lstrcpynW(buffer, search::SourceText(result, tab->sources).c_str(), capacity);
+                    CopyCell(buffer, capacity, search::SourceText(result, tab->sources));
                 }
                 break;
             default:

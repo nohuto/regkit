@@ -60,7 +60,7 @@ bool MainWindow::Impl::OnCreate()
 
     toolbar_hooks_.frame = appearance::DialogThemeHooks();
     toolbar_hooks_.icon = [](void* context, int command, UINT dpi) { return static_cast<const MainWindow::Impl*>(context)->ToolbarIconFor(command, dpi); };
-    toolbar_hooks_.tip = [](void* context, int command) { return static_cast<const MainWindow::Impl*>(context)->CommandTooltipText(command); };
+    toolbar_hooks_.tip = [](void*, int command) { return CommandTooltipText(command); };
     toolbar_hooks_.shortcut = [](int command) { return frame::ShortcutText(command); };
     toolbar_hooks_.context = this;
     std::vector<win32ui::ToolbarButton> buttons;
@@ -258,7 +258,7 @@ bool MainWindow::Impl::OnCreate()
 
 void MainWindow::Impl::ConfigureTree(RegistryTree& tree)
 {
-    tree.SetIconResolver([this](const RegistryNode& node) { return KeyIconIndex(node, nullptr, nullptr); });
+    tree.SetIconResolver([this](const RegistryNode& node) { return KeyIconIndex(node); });
     tree.SetVirtualChildProvider(
         [this](const RegistryNode& node, const std::unordered_set<std::wstring>& existing_lower, std::vector<std::wstring>* out) { AppendTraceChildren(node, existing_lower, out); }
     );
@@ -388,10 +388,14 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
         {
             return;
         }
-        // only this result marks history and comments loaded, run here it cannot wait for the queue it blocks
-        while (!win32ui::PostPayload(hwnd, frame::message_id::kStartupCacheReady, static_cast<WPARAM>(generation), payload) && !cancel.load() &&
-               GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId())
+        while (!win32ui::PostPayload(hwnd, frame::message_id::kStartupCacheReady, static_cast<WPARAM>(generation), payload) && !cancel.load())
         {
+            // the inline fallback cannot wait for space in its own queue
+            if (GetWindowThreadProcessId(hwnd, nullptr) == GetCurrentThreadId())
+            {
+                ApplyStartupCachePayload(std::move(payload));
+                return;
+            }
             Sleep(50);
         }
     });
@@ -456,7 +460,12 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
 
 void MainWindow::Impl::OnClose()
 {
-    if (!std::exchange(close_confirmed_, false) && !ConfirmCloseAllTabs())
+    if (std::exchange(close_confirmed_, false))
+    {
+        DestroyWindow(hwnd_);
+        return;
+    }
+    if (!ConfirmCloseAllTabs())
     {
         restart_on_close_ = false;
         reset_settings_on_close_ = false;
@@ -464,53 +473,58 @@ void MainWindow::Impl::OnClose()
         updates_.DropSetup();
         return;
     }
-    // stop services only after all tabs agree to close
-    for (TabEntry& entry : tabs_)
-    {
-        if (entry.session)
-        {
-            OfferRemoteServiceRestore(*entry.session, false);
-        }
-    }
+    bool close = true;
     if (reset_settings_on_close_)
     {
-        if (!RestartAfterSettingsReset())
-        {
-            reset_settings_on_close_ = false;
-            return;
-        }
+        reset_settings_on_close_ = RestartAfterSettingsReset();
+        close = reset_settings_on_close_;
     }
     else if (cache_clear_on_close_)
     {
-        if (!RestartAfterCacheClear(*cache_clear_on_close_))
+        close = RestartAfterCacheClear(*cache_clear_on_close_);
+        if (!close)
         {
             cache_clear_on_close_.reset();
-            return;
         }
     }
     else if (restart_on_close_)
     {
-        if (!RestartCurrentInstance())
-        {
-            restart_on_close_ = false;
-            return;
-        }
+        restart_on_close_ = RestartCurrentInstance();
+        close = restart_on_close_;
     }
     else if (updates_.SetupPending())
     {
-        // keep RegKit running until setup sends WM_ENDSESSION
+        close = false;
+    }
+    else
+    {
+        for (size_t i = 0; i < tabs_.size(); ++i)
+        {
+            if (const auto session = tabs_[i].session)
+            {
+                OfferRemoteServiceRestore(*session, false);
+            }
+        }
+        close = !updates_.SetupPending();
+        if (close)
+        {
+            SaveSettings();
+        }
+    }
+
+    if (close)
+    {
+        DestroyWindow(hwnd_);
+    }
+    else if (updates_.SetupPending())
+    {
+        // setup can finish downloading during a restart error dialog
         if (PrepareSessionHandover() && updates_.StartSetup())
         {
             EnableWindow(hwnd_, FALSE);
         }
         updates_.DropSetup();
-        return;
     }
-    else
-    {
-        SaveSettings();
-    }
-    DestroyWindow(hwnd_);
 }
 
 void MainWindow::Impl::OnDestroy()
@@ -526,7 +540,6 @@ void MainWindow::Impl::OnDestroy()
         RemovePropW(hwnd_, kRegKitWindowProperty);
     }
     EndJumpUiBatch();
-    // stop workers before releasing controls and resources they may reference
     for (auto& tab : search_tabs_)
     {
         tab.run.reset();
@@ -552,7 +565,7 @@ void MainWindow::Impl::OnDestroy()
     }
     updates_.Cancel();
     DiscardWorkerMessages();
-    // a start that failed in WM_CREATE never showed the window, its loaded exit policies must not clear the data
+    // a failed startup must not clear saved tabs or history
     if (deferred_startup_complete_ && !restart_on_close_ && !reset_settings_on_close_)
     {
         if (settings_.clear_tabs_on_exit)
@@ -590,19 +603,11 @@ void MainWindow::Impl::OnDestroy()
 
 void MainWindow::Impl::ReleaseDrawingResources()
 {
-    if (ui_font_ && ui_font_owned_)
-    {
-        DeleteObject(ui_font_);
-    }
     ui_font_ = nullptr;
-    ui_font_owned_ = false;
+    owned_font_.reset();
     tree_images_.reset();
     list_images_.reset();
-    if (address_go_icon_)
-    {
-        DestroyIcon(address_go_icon_);
-        address_go_icon_ = nullptr;
-    }
+    address_go_icon_.reset();
 }
 
 void MainWindow::Impl::DiscardWorkerMessages()

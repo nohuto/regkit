@@ -13,6 +13,27 @@ namespace regkit
 {
 using namespace window_detail;
 
+namespace
+{
+
+std::wstring ValuePreview(const RegistryValue& value)
+{
+    DWORD type = value.type;
+    const DWORD size = static_cast<DWORD>(value.data.size());
+    if (size > kValuePreviewBytes && !value_format::HasTypedForm(type, value.data))
+    {
+        type = REG_BINARY;
+    }
+    std::wstring text = value_format::DisplayData(type, value.data.data(), std::min(size, kValuePreviewBytes));
+    if (text.size() > kValuePreviewLimit)
+    {
+        text.resize(kValuePreviewLimit);
+    }
+    return text;
+}
+
+}
+
 void MainWindow::Impl::StartValueListWorker()
 {
     if (value_loader_.running())
@@ -427,7 +448,7 @@ void MainWindow::Impl::StartValueListWorker()
             payload->generation = task->generation;
             payload->error = ERROR_NOT_ENOUGH_MEMORY;
         }
-        // a full message queue refuses the post, the list stays loading until this arrives or a newer load replaces it
+        // a full queue can refuse the completion
         while (!stopping.load() && task->generation == value_list_generation_.load() &&
                !win32ui::PostPayload(task->hwnd, frame::message_id::kValueListReady, static_cast<WPARAM>(task->generation), payload))
         {
@@ -466,11 +487,7 @@ void MainWindow::Impl::StartValuePreviewWorker()
             }
             item.type = entry.type;
             item.size = static_cast<DWORD>(entry.data.size());
-            item.preview = value_format::DisplayData(entry.type, entry.data.data(), std::min<DWORD>(item.size, kValuePreviewBytes));
-            if (item.preview.size() > kValuePreviewLimit)
-            {
-                item.preview.resize(kValuePreviewLimit);
-            }
+            item.preview = ValuePreview(entry);
             payload->items.push_back(std::move(item));
         }
         if (stopping.load() || task->generation != value_list_generation_.load())
@@ -550,11 +567,7 @@ void MainWindow::Impl::StartSearchPreviewWorker()
             }
             item.type = entry.type;
             item.data_size = static_cast<DWORD>(entry.data.size());
-            item.preview = value_format::DisplayData(entry.type, entry.data.data(), std::min<DWORD>(item.data_size, kValuePreviewBytes));
-            if (item.preview.size() > kValuePreviewLimit)
-            {
-                item.preview.resize(kValuePreviewLimit);
-            }
+            item.preview = ValuePreview(entry);
             payload->items.push_back(std::move(item));
         }
         if (stopping.load())
@@ -703,12 +716,7 @@ void MainWindow::Impl::StartSearchSortWorker()
             }
             row.type = entry.type;
             row.data_size = static_cast<DWORD>(entry.data.size());
-            std::wstring preview = value_format::DisplayData(entry.type, entry.data.data(), std::min<DWORD>(row.data_size, kValuePreviewBytes));
-            if (preview.size() > kValuePreviewLimit)
-            {
-                preview.resize(kValuePreviewLimit);
-            }
-            row.data_text = std::move(preview);
+            row.data_text = ValuePreview(entry);
         }
         if (stopping.load())
         {

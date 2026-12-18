@@ -32,7 +32,6 @@
 #include <win32ui/gdi/icon_loader.h>
 
 #include <windows.h>
-
 #include <commdlg.h>
 #include <pathcch.h>
 #include <richedit.h>

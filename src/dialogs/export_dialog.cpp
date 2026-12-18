@@ -3,13 +3,12 @@
 
 #include "dialogs/export_dialog.h"
 
+#include "resource.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
 #include "win32/shell_paths.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
-
-#include "resource.h"
 
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
@@ -43,7 +42,6 @@ void ApplyFormat(HWND dialog)
 {
     const bool hive = HiveSelected(dialog);
     const regfile::Format format = TextFormat(dialog);
-    // hive exports always contain the full branch and have no associated viewer
     EnableWindow(GetDlgItem(dialog, IDC_EXPORT_RANGE_KEY), !hive);
     EnableWindow(GetDlgItem(dialog, IDC_EXPORT_OPEN_AFTER), !hive);
     if (hive)
@@ -60,7 +58,6 @@ void ApplyFormat(HWND dialog)
     }
     win32ui::SetComboItems(open_after, choices);
     win32ui::SetComboIndex(open_after, static_cast<int>(std::clamp<LRESULT>(choice, 0, static_cast<LRESULT>(choices.size()) - 1)));
-    // a path ending in another export type follows the format
     std::wstring path = win32ui::DialogItemText(dialog, IDC_EXPORT_PATH);
     regfile::Format current = regfile::Format::kReg;
     const bool text_path = regfile::FormatFromPath(path, &current);
@@ -108,6 +105,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         return FALSE;
     }
     const int id = LOWORD(wparam);
+    if (id == IDC_EXPORT_PATH && HIWORD(wparam) == EN_CHANGE)
+    {
+        state->confirmed_path.clear();
+        return TRUE;
+    }
     if (id == IDC_EXPORT_FORMAT && HIWORD(wparam) == CBN_SELCHANGE)
     {
         ApplyFormat(dialog);
@@ -120,8 +122,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         const DWORD chosen = win32::ChooseFileToSave(dialog, filter, path, &path);
         if (ui::ReportUnlessCancelled(dialog, chosen))
         {
-            state->confirmed_path = path;
             SetDlgItemTextW(dialog, IDC_EXPORT_PATH, path.c_str());
+            if (!util::IsMissing(path.c_str()))
+            {
+                state->confirmed_path = path;
+            }
         }
         return TRUE;
     }
@@ -140,7 +145,8 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             ui::ShowError(dialog, util::Tr(L"Select a destination file."));
             return TRUE;
         }
-        if (!ui::ConfirmOverwrite(dialog, state->value.path, state->confirmed_path))
+        state->value.overwrite = !util::IsMissing(state->value.path.c_str());
+        if (state->value.overwrite && !ui::ConfirmOverwrite(dialog, state->value.path, state->confirmed_path))
         {
             return TRUE;
         }

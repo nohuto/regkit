@@ -16,7 +16,7 @@ namespace regkit::trace
 struct Normalizers
 {
     std::function<std::wstring(const std::wstring&)> key;
-    std::function<std::wstring(const std::wstring&)> display;
+    std::wstring (*display)(const std::wstring&) = nullptr;
 };
 
 using EntryCallback = std::function<bool(Entry&& entry)>;

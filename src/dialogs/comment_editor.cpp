@@ -3,11 +3,11 @@
 
 #include "dialogs/comment_editor.h"
 
+#include "resource.h"
 #include "ui/autocomplete.h"
 #include "ui/dialog_layout.h"
+#include "ui/feedback.h"
 #include "win32/translation.h"
-
-#include "resource.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/dialog_window.h>
@@ -131,6 +131,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         state->value.text = win32ui::PlainLineBreaks(win32ui::DialogItemText(dialog, IDC_EDIT));
         state->value.scope = ReadScope(dialog);
         state->value.restore_default = LOWORD(wparam) == IDC_COMMENT_RESTORE;
+        if (!state->value.restore_default && state->value.scope.rule && state->value.scope.in_key && win32ui::IsBlank(state->value.scope.key_path))
+        {
+            ui::ShowError(dialog, util::Tr(L"Enter a key path."));
+            return TRUE;
+        }
         state->accepted = true;
         win32ui::EndDialogWindow(dialog, IDOK);
         return TRUE;

@@ -151,7 +151,13 @@ std::wstring RenderOperations(Format format, const std::vector<Operation>& opera
 bool SaveRendered(const std::wstring& path, Format format, const std::wstring& text)
 {
     const bool ascii = std::all_of(text.begin(), text.end(), [](wchar_t character) { return character < 0x80; });
-    return win32ui::WriteTextFileAtomic(path.c_str(), text, format == Format::kReg || (format == Format::kPowerShell && !ascii) ? win32ui::TextEncoding::kUtf16 : win32ui::TextEncoding::kUtf8) == ERROR_SUCCESS;
+    const DWORD error = win32ui::WriteTextFileAtomic(path.c_str(), text, format == Format::kReg || (format == Format::kPowerShell && !ascii) ? win32ui::TextEncoding::kUtf16 : win32ui::TextEncoding::kUtf8);
+    if (error != ERROR_SUCCESS)
+    {
+        SetLastError(error);
+        return false;
+    }
+    return true;
 }
 
 bool NormalizeKeyPath(std::wstring_view text, std::wstring* path)

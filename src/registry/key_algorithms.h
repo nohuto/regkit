@@ -310,19 +310,8 @@ struct KeyContents
     std::vector<std::wstring> subkeys;
 };
 
-inline LONG ReadKeyContents(HKEY root, const std::wstring& subkey, REGSAM view, bool include_data, KeyContents* contents, bool* is_volatile = nullptr)
+inline LONG ReadKeyContents(win32ui::UniqueHKey handle, bool include_data, KeyContents* contents)
 {
-    win32ui::UniqueHKey handle;
-    const LONG status = util::OpenRegistryPath(root, subkey, kKeyReadAccess | view, false, &handle);
-    if (status != ERROR_SUCCESS)
-    {
-        return status;
-    }
-    if (is_volatile)
-    {
-        *is_volatile = util::IsLocalRoot(root) && ((util::QueryKeyFlags(handle.get()).value_or(0) & util::kKeyFlagVolatile) ||
-                                                   (root == HKEY_LOCAL_MACHINE && registry_path::InVolatileHive(L"\\REGISTRY\\MACHINE\\" + subkey)));
-    }
     RegistryStore::KeyEnumResult result;
     EnumerateKey(
         RegistryKeyHandle(std::move(handle)),
@@ -342,6 +331,22 @@ inline LONG ReadKeyContents(HKEY root, const std::wstring& subkey, REGSAM view, 
         nullptr
     );
     return result.error;
+}
+
+inline LONG ReadKeyContents(HKEY root, const std::wstring& subkey, REGSAM view, bool include_data, KeyContents* contents, bool* is_volatile = nullptr)
+{
+    win32ui::UniqueHKey handle;
+    const LONG status = util::OpenRegistryPath(root, subkey, kKeyReadAccess | view, false, &handle);
+    if (status != ERROR_SUCCESS)
+    {
+        return status;
+    }
+    if (is_volatile)
+    {
+        *is_volatile = util::IsLocalRoot(root) && ((util::QueryKeyFlags(handle.get()).value_or(0) & util::kKeyFlagVolatile) ||
+                                                   (root == HKEY_LOCAL_MACHINE && registry_path::InVolatileHive(L"\\REGISTRY\\MACHINE\\" + subkey)));
+    }
+    return ReadKeyContents(std::move(handle), include_data, contents);
 }
 
 template <typename Key>

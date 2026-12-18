@@ -13,10 +13,12 @@
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system_api.h>
 
 #include <accctrl.h>
 #include <aclapi.h>
 #include <aclui.h>
+#include <winternl.h>
 
 #include <cstring>
 #include <string>
@@ -49,13 +51,49 @@ bool SelfRelativeCopy(PSECURITY_DESCRIPTOR descriptor, std::vector<BYTE>* copy)
     return size != 0 && MakeSelfRelativeSD(descriptor, copy->data(), &size);
 }
 
-// null key is an offline hive, read and written through RegistryStore
 class RegistrySecurityInformation : public ISecurityInformation, public IEffectivePermission
 {
   public:
-    RegistrySecurityInformation(const RegistryNode& node, HKEY key, std::wstring object_name, REGSAM granted, bool audits)
-        : node_(node), key_(key), object_name_(std::move(object_name)), granted_(granted), audits_(audits)
+    RegistrySecurityInformation(const RegistryNode& node, std::wstring object_name, bool audits)
+        : node_(node), object_name_(std::move(object_name)), audits_(audits)
     {
+    }
+
+    LONG Open()
+    {
+        const REGSAM audit = audits_ ? ACCESS_SYSTEM_SECURITY : 0;
+        win32ui::UniqueHKey key;
+        for (const REGSAM rights : {REGSAM(READ_CONTROL | WRITE_DAC | WRITE_OWNER), REGSAM(READ_CONTROL | WRITE_DAC), REGSAM(READ_CONTROL | WRITE_OWNER), REGSAM(READ_CONTROL), REGSAM(WRITE_DAC | WRITE_OWNER), REGSAM(WRITE_DAC), REGSAM(WRITE_OWNER)})
+        {
+            for (const REGSAM access : {rights | audit, rights})
+            {
+                const LONG status = util::OpenRegistryPath(node_.root, node_.subkey, access | ViewOf(node_), true, &key);
+                if (status == ERROR_ACCESS_DENIED || status == ERROR_PRIVILEGE_NOT_HELD)
+                {
+                    continue;
+                }
+                if (status != ERROR_SUCCESS)
+                {
+                    return status;
+                }
+                REGSAM granted = access;
+                // backup and restore privileges can grant a different mask on native handles
+                if (key.get() != node_.root && !(reinterpret_cast<ULONG_PTR>(key.get()) & 3))
+                {
+                    static const auto query = win32ui::ImportProc<decltype(&NtQueryObject)>(L"ntdll.dll", "NtQueryObject");
+                    PUBLIC_OBJECT_BASIC_INFORMATION info{};
+                    if (!query || query(key.get(), ObjectBasicInformation, &info, sizeof(info), nullptr) < 0)
+                    {
+                        return ERROR_ACCESS_DENIED;
+                    }
+                    granted = info.GrantedAccess;
+                }
+                granted_ = granted;
+                key_ = std::move(key);
+                return ERROR_SUCCESS;
+            }
+        }
+        return ERROR_ACCESS_DENIED;
     }
 
     bool changed() const noexcept
@@ -102,8 +140,12 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
         {
             return E_POINTER;
         }
-        DWORD flags = SI_ADVANCED | SI_EDIT_OWNER | SI_EDIT_PERMS | SI_CONTAINER | SI_EDIT_EFFECTIVE | (audits_ ? SI_EDIT_AUDITS : 0);
-        if (!(granted_ & WRITE_DAC))
+        DWORD flags = SI_ADVANCED | SI_EDIT_OWNER | SI_EDIT_PERMS | SI_EDIT_EFFECTIVE | (key_ ? SI_CONTAINER : SI_PAGE_TITLE);
+        if (granted_ & ACCESS_SYSTEM_SECURITY)
+        {
+            flags |= SI_EDIT_AUDITS;
+        }
+        if (!(granted_ & (WRITE_DAC | WRITE_OWNER | ACCESS_SYSTEM_SECURITY)))
         {
             flags |= SI_READONLY;
         }
@@ -115,7 +157,7 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
         info->hInstance = nullptr;
         info->pszServerName = nullptr;
         info->pszObjectName = const_cast<wchar_t*>(object_name_.c_str());
-        info->pszPageTitle = nullptr;
+        info->pszPageTitle = key_ ? nullptr : const_cast<wchar_t*>(util::Tr(L"Permissions (this key only)"));
         return S_OK;
     }
 
@@ -144,23 +186,22 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
             return S_OK;
         }
         DWORD size = 0;
-        LSTATUS status = RegGetKeySecurity(key_, security_info, nullptr, &size);
+        LSTATUS status = RegGetKeySecurity(key_.get(), security_info, nullptr, &size);
         if (status != ERROR_INSUFFICIENT_BUFFER || size == 0)
         {
             return HRESULT_FROM_WIN32(status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status);
         }
-        PSECURITY_DESCRIPTOR descriptor = LocalAlloc(LPTR, size);
+        win32ui::UniqueLocal<PSECURITY_DESCRIPTOR> descriptor(LocalAlloc(LPTR, size));
         if (!descriptor)
         {
             return E_OUTOFMEMORY;
         }
-        status = RegGetKeySecurity(key_, security_info, descriptor, &size);
+        status = RegGetKeySecurity(key_.get(), security_info, descriptor.get(), &size);
         if (status != ERROR_SUCCESS)
         {
-            LocalFree(descriptor);
             return HRESULT_FROM_WIN32(status);
         }
-        *out_sd = descriptor;
+        *out_sd = descriptor.release();
         return S_OK;
     }
 
@@ -184,9 +225,51 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
             changed_ = true;
             return S_OK;
         }
-        const LSTATUS status = RegSetKeySecurity(key_, security_info, sd);
-        changed_ = changed_ || status == ERROR_SUCCESS;
-        return status == ERROR_SUCCESS ? S_OK : HRESULT_FROM_WIN32(status);
+        if ((security_info & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION)) && !(granted_ & WRITE_OWNER))
+        {
+            return E_ACCESSDENIED;
+        }
+        if ((security_info & DACL_SECURITY_INFORMATION) && !(granted_ & WRITE_DAC))
+        {
+            return E_ACCESSDENIED;
+        }
+        if ((security_info & SACL_SECURITY_INFORMATION) && !(granted_ & ACCESS_SYSTEM_SECURITY))
+        {
+            return E_ACCESSDENIED;
+        }
+        PSID owner = nullptr;
+        PSID group = nullptr;
+        PACL dacl = nullptr;
+        PACL sacl = nullptr;
+        BOOL present = FALSE;
+        BOOL defaulted = FALSE;
+        if ((security_info & OWNER_SECURITY_INFORMATION) && !GetSecurityDescriptorOwner(sd, &owner, &defaulted))
+        {
+            return HRESULT_FROM_WIN32(GetLastError());
+        }
+        if ((security_info & GROUP_SECURITY_INFORMATION) && !GetSecurityDescriptorGroup(sd, &group, &defaulted))
+        {
+            return HRESULT_FROM_WIN32(GetLastError());
+        }
+        if ((security_info & DACL_SECURITY_INFORMATION) && (!GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted) || !present))
+        {
+            return HRESULT_FROM_WIN32(ERROR_INVALID_ACL);
+        }
+        if ((security_info & SACL_SECURITY_INFORMATION) && (!GetSecurityDescriptorSacl(sd, &present, &sacl, &defaulted) || !present))
+        {
+            return HRESULT_FROM_WIN32(ERROR_INVALID_ACL);
+        }
+        const DWORD status = SetSecurityInfo(key_.get(), SE_REGISTRY_KEY, security_info, owner, group, dacl, sacl);
+        if (status != ERROR_SUCCESS)
+        {
+            return HRESULT_FROM_WIN32(status);
+        }
+        changed_ = true;
+        if (security_info & OWNER_SECURITY_INFORMATION)
+        {
+            Open();
+        }
+        return S_OK;
     }
 
     HRESULT STDMETHODCALLTYPE GetAccessRights(const GUID*, DWORD, PSI_ACCESS* access, ULONG* count, ULONG* default_access) override
@@ -196,6 +279,13 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
             {&GUID_NULL, KEY_ENUMERATE_SUB_KEYS, const_cast<wchar_t*>(util::Tr(L"Enumerate")), SI_ACCESS_SPECIFIC},
             {&GUID_NULL, KEY_SET_VALUE, const_cast<wchar_t*>(util::Tr(L"Set Value")), SI_ACCESS_SPECIFIC},
             {&GUID_NULL, KEY_QUERY_VALUE, const_cast<wchar_t*>(util::Tr(L"Query Value")), SI_ACCESS_SPECIFIC},
+            {&GUID_NULL, KEY_NOTIFY, const_cast<wchar_t*>(util::Tr(L"Notify")), SI_ACCESS_SPECIFIC},
+            {&GUID_NULL, KEY_CREATE_LINK, const_cast<wchar_t*>(util::Tr(L"Create Link")), SI_ACCESS_SPECIFIC},
+            {&GUID_NULL, DELETE, const_cast<wchar_t*>(util::Tr(L"Delete")), SI_ACCESS_SPECIFIC},
+            {&GUID_NULL, READ_CONTROL, const_cast<wchar_t*>(util::Tr(L"Read Permissions")), SI_ACCESS_SPECIFIC},
+            {&GUID_NULL, WRITE_DAC, const_cast<wchar_t*>(util::Tr(L"Change Permissions")), SI_ACCESS_SPECIFIC},
+            {&GUID_NULL, WRITE_OWNER, const_cast<wchar_t*>(util::Tr(L"Take Ownership")), SI_ACCESS_SPECIFIC},
+            {&GUID_NULL, KEY_ALL_ACCESS, const_cast<wchar_t*>(util::Tr(L"Full Control")), SI_ACCESS_GENERAL},
             {&GUID_NULL, KEY_WRITE, const_cast<wchar_t*>(util::Tr(L"Write")), SI_ACCESS_GENERAL},
             {&GUID_NULL, KEY_READ, const_cast<wchar_t*>(util::Tr(L"Read")), SI_ACCESS_GENERAL},
         };
@@ -234,6 +324,7 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
         static SI_INHERIT_TYPE inherit_types[] = {
             {&GUID_NULL, 0, const_cast<wchar_t*>(util::Tr(L"This key only"))},
             {&GUID_NULL, CONTAINER_INHERIT_ACE, const_cast<wchar_t*>(util::Tr(L"This key and subkeys"))},
+            {&GUID_NULL, CONTAINER_INHERIT_ACE | INHERIT_ONLY_ACE, const_cast<wchar_t*>(util::Tr(L"Subkeys only"))},
         };
         if (types)
         {
@@ -241,7 +332,7 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
         }
         if (count)
         {
-            *count = static_cast<ULONG>(_countof(inherit_types));
+            *count = key_ ? static_cast<ULONG>(_countof(inherit_types)) : 1;
         }
         return S_OK;
     }
@@ -275,9 +366,9 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
 
   private:
     RegistryNode node_;
-    HKEY key_ = nullptr;
+    win32ui::UniqueHKey key_;
     std::wstring object_name_;
-    REGSAM granted_ = 0;
+    REGSAM granted_ = WRITE_DAC | WRITE_OWNER | ACCESS_SYSTEM_SECURITY;
     bool audits_ = false;
     bool changed_ = false;
     LONG references_ = 1;
@@ -295,43 +386,18 @@ bool ShowRegistryPermissions(HWND owner, const RegistryNode& node)
 
     const util::PrivilegeScope privilege({SE_TAKE_OWNERSHIP_NAME});
     const util::PrivilegeScope restore({SE_RESTORE_NAME});
-    // auditing needs SACL access, available only with the security privilege
     const util::PrivilegeScope audit({SE_SECURITY_NAME});
-    const REGSAM audits = audit.held() ? ACCESS_SYSTEM_SECURITY : 0;
-    const bool offline = RegistryStore::IsOfflineRoot(node.root);
-    win32ui::UniqueHKey key;
-    REGSAM granted = READ_CONTROL | WRITE_DAC | WRITE_OWNER;
-    // without read access aclui still lets the owner rights or a granted WRITE_DAC replace the settings
-    const auto open = [&] {
-        for (const REGSAM rights : {REGSAM(READ_CONTROL | WRITE_DAC | WRITE_OWNER), REGSAM(READ_CONTROL | WRITE_DAC), REGSAM(READ_CONTROL | WRITE_OWNER), REGSAM(READ_CONTROL), REGSAM(WRITE_DAC | WRITE_OWNER), REGSAM(WRITE_DAC), REGSAM(WRITE_OWNER)})
-        {
-            for (const REGSAM access : {rights | audits, rights})
-            {
-                const LONG status = util::OpenRegistryPath(node.root, node.subkey, access | ViewOf(node), true, &key);
-                if (status != ERROR_ACCESS_DENIED && status != ERROR_PRIVILEGE_NOT_HELD)
-                {
-                    granted = access;
-                    return status;
-                }
-            }
-        }
-        return static_cast<LONG>(ERROR_ACCESS_DENIED);
-    };
-    const LONG result = offline ? ERROR_SUCCESS : open();
-
-    DWORD error = static_cast<DWORD>(result);
-    bool changed = false;
-    if (result == ERROR_SUCCESS)
+    RegistrySecurityInformation info(node, path, audit.held());
+    DWORD error = RegistryStore::IsOfflineRoot(node.root) ? ERROR_SUCCESS : info.Open();
+    if (error == ERROR_SUCCESS)
     {
-        RegistrySecurityInformation info(node, key.get(), path, granted, offline || (audits && (granted & ACCESS_SYSTEM_SECURITY)));
         error = EditSecurity(owner, &info) ? ERROR_SUCCESS : GetLastError();
-        changed = info.changed();
     }
     if (error != ERROR_SUCCESS)
     {
         ui::ShowError(owner, util::TrDetail(L"The key's permissions couldn't be read.", path + L"\n" + win32ui::FormatWin32Error(error)));
     }
-    return changed;
+    return info.changed();
 }
 
 }

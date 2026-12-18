@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <cstring>
 #include <cwctype>
-#include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -88,7 +87,7 @@ std::wstring CleanKeyText(const std::wstring& text, const std::wstring& sid)
             path.replace(pos, marker.size(), sid);
         }
     }
-    path = registry_path::Clean(path);
+    path = !path.empty() && iswspace(path.back()) ? registry_path::Clean(L"[" + path + L"]") : registry_path::Clean(path);
     if (const std::wstring& machine = win32ui::ComputerName();
         !machine.empty() && path.size() > machine.size() && path[machine.size()] == L'\\' && util::StartsWithInsensitive(path, machine))
     {
@@ -97,45 +96,7 @@ std::wstring CleanKeyText(const std::wstring& text, const std::wstring& sid)
     return path;
 }
 
-bool LinkTarget(const std::wstring& path, const RegistryNode& node, std::wstring* target)
-{
-    static std::mutex mutex;
-    static std::unordered_map<std::wstring, std::wstring> targets;
-    static std::unordered_set<std::wstring> misses;
-    static uint64_t revision = 0;
-    std::wstring key = util::ToLower(path);
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (const uint64_t current = RegistryStore::KeyRevision(); current != revision)
-        {
-            targets.clear();
-            misses.clear();
-            revision = current;
-        }
-        if (const auto found = targets.find(key); found != targets.end())
-        {
-            *target = found->second;
-            return true;
-        }
-        if (misses.contains(key))
-        {
-            return false;
-        }
-    }
-    const bool resolved = RegistryStore::QuerySymbolicLinkTarget(node, target);
-    std::lock_guard<std::mutex> lock(mutex);
-    if (resolved)
-    {
-        targets.emplace(std::move(key), *target);
-    }
-    else
-    {
-        misses.insert(std::move(key));
-    }
-    return resolved;
-}
-
-std::wstring ResolveLinks(const std::wstring& path)
+std::wstring ResolveLinks(const std::wstring& path, std::unordered_map<std::wstring, std::wstring>* targets)
 {
     std::wstring current = path;
     std::unordered_set<std::wstring> visited;
@@ -153,12 +114,16 @@ std::wstring ResolveLinks(const std::wstring& path)
         for (size_t i = 0; i < parts.size() && !resolved; ++i)
         {
             node.subkey = registry_path::JoinSubkey(node.subkey, parts[i]);
-            std::wstring target;
-            if (!LinkTarget(root_node.root_name + L"\\" + node.subkey, node, &target))
+            auto [entry, inserted] = targets->try_emplace(util::ToLower(root_node.root_name + L"\\" + node.subkey));
+            if (inserted)
             {
-                continue;
+                std::wstring target;
+                if (RegistryStore::QuerySymbolicLinkTarget(node, &target))
+                {
+                    entry->second = NormalizeKeyPathBasic(target);
+                }
             }
-            const std::wstring mapped = NormalizeKeyPathBasic(target);
+            const std::wstring& mapped = entry->second;
             if (mapped.empty())
             {
                 continue;
@@ -195,7 +160,7 @@ std::wstring NormalizeKeyPathBasic(const std::wstring& text)
     {
         path.replace(0, kMachineClasses.size(), L"HKEY_CLASSES_ROOT");
     }
-    path = registry_path::Normalize(path, sid);
+    path = iswspace(path.back()) ? registry_path::Normalize(L"[" + path + L"]", sid) : registry_path::Normalize(path, sid);
     const std::wstring current_user = L"HKEY_USERS\\" + sid;
     if (!sid.empty() && registry_path::HasComponentPrefix(path, current_user))
     {
@@ -212,8 +177,7 @@ std::wstring NormalizeKeyPathBasic(const std::wstring& text)
 
 std::wstring NormalizeKeyPath(const std::wstring& text)
 {
-    const std::wstring path = NormalizeKeyPathBasic(text);
-    return path.empty() ? path : ResolveLinks(path);
+    return PathNormalizers().key(text);
 }
 
 std::wstring NormalizeSelectionPath(const std::wstring& text)
@@ -230,7 +194,10 @@ std::wstring NormalizeSelectionPath(const std::wstring& text)
 Normalizers PathNormalizers()
 {
     Normalizers normalizers;
-    normalizers.key = NormalizeKeyPath;
+    normalizers.key = [targets = std::unordered_map<std::wstring, std::wstring>()](const std::wstring& text) mutable {
+        const std::wstring path = NormalizeKeyPathBasic(text);
+        return path.empty() ? path : ResolveLinks(path, &targets);
+    };
     normalizers.display = NormalizeSelectionPath;
     return normalizers;
 }

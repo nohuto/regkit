@@ -14,6 +14,9 @@
 namespace regkit
 {
 
+// bound recursion when saving and destroying virtual trees
+inline constexpr size_t kMaxVirtualKeyDepth = 512;
+
 struct VirtualRegistryKey
 {
     std::wstring name;
@@ -28,7 +31,7 @@ struct VirtualRegistryData
 {
     std::wstring root_name;
     std::unique_ptr<VirtualRegistryKey> root;
-    std::shared_ptr<std::shared_mutex> mutex = std::make_shared<std::shared_mutex>();
+    mutable std::shared_mutex mutex;
 };
 
 }

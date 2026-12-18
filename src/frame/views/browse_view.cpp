@@ -186,7 +186,6 @@ void MainWindow::Impl::WatchCurrentKey()
     {
         key_watcher_.Stop();
     }
-    // a refresh scheduled for the previous key or watch must not run
     if (key_watcher_.generation() != watched)
     {
         KillTimer(hwnd_, kAutoRefreshTimerId);
@@ -204,7 +203,10 @@ void MainWindow::Impl::ApplyAutoRefresh()
     HWND tree = browse_.tree().hwnd();
     if (TreeView_GetEditControl(tree) || ListView_GetEditControl(browse_.values().hwnd()) || !pending_value_list_name_.empty())
     {
-        SetTimer(hwnd_, kAutoRefreshTimerId, 250, nullptr);
+        if (!SetTimer(hwnd_, kAutoRefreshTimerId, 250, nullptr))
+        {
+            key_watcher_.Rearm();
+        }
         return;
     }
     key_watcher_.Rearm();

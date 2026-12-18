@@ -1,8 +1,9 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/window_detail.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/edit.h>
@@ -12,11 +13,6 @@
 namespace regkit
 {
 using namespace window_detail;
-
-void MainWindow::Impl::OnSize(int width, int height)
-{
-    LayoutControls(width, height);
-}
 
 void MainWindow::Impl::ApplyThemeToChildren()
 {
@@ -123,21 +119,10 @@ void MainWindow::Impl::UpdateUIFont()
 {
     win32ui::SetCustomFont(settings_.use_custom_font ? &custom_font_ : nullptr);
     const LOGFONTW lf = win32ui::UIFontLogFont(win32ui::DpiForWindow(hwnd_));
-    HFONT next_font = CreateFontIndirectW(&lf);
-    bool next_owned = next_font != nullptr;
-    if (!next_font)
-    {
-        next_font = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-        next_owned = false;
-    }
-    const HFONT old_font = ui_font_owned_ ? ui_font_ : nullptr;
-    ui_font_ = next_font;
-    ui_font_owned_ = next_owned;
+    win32ui::UniqueFont previous = std::move(owned_font_);
+    owned_font_.reset(CreateFontIndirectW(&lf));
+    ui_font_ = owned_font_ ? owned_font_.get() : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
     ApplyUIFontToControls();
-    if (old_font)
-    {
-        DeleteObject(old_font);
-    }
 }
 
 void MainWindow::Impl::ApplyUIFontToControls()

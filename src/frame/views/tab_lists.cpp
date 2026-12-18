@@ -18,7 +18,6 @@ namespace
 
 struct StableListSelection
 {
-    // every row selected, no keys taken
     bool all = false;
     std::unordered_set<std::wstring> selected;
     std::wstring focused;
@@ -36,6 +35,10 @@ void AppendIdentityPart(std::wstring* key, const std::wstring& part)
 std::wstring ValueRowIdentity(const ListRow& row)
 {
     std::wstring key = std::to_wstring(static_cast<long long>(row.kind));
+    if (row.kind == rowkind::kValue && row.simulated)
+    {
+        key += L"link";
+    }
     AppendIdentityPart(&key, row.extra);
     return key;
 }
@@ -146,7 +149,6 @@ void MainWindow::Impl::SortValueList(int column, bool toggle)
         return;
     }
     win32ui::UpdateListSortState(column, toggle, &browse_.columns().sort_column, &browse_.columns().sort_ascending, &browse_.columns().sort_earlier);
-    // unique names settle sorting ties without loading other columns
     auto& earlier = browse_.columns().sort_earlier;
     const auto name = std::find_if(earlier.begin(), earlier.end(), [](const auto& key) { return key.first == kValueColName; });
     earlier.erase(name == earlier.end() ? name : name + 1, earlier.end());
@@ -232,7 +234,7 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
     const int shown_index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
     const bool shown = shown_index >= 0 && static_cast<size_t>(shown_index) < search_tabs_.size() && &search_tabs_[static_cast<size_t>(shown_index)] == tab;
     const auto key_at = [tab](int row) { return SearchRowIdentity(*tab, row); };
-    // rows that arrived meanwhile join first, the sort can move a selected row past the shown ones
+    // a selected row can move past the visible range during sorting
     const auto show_all_rows = [this, tab] {
         const size_t count = tab->is_compare ? tab->compare_rows.size() : tab->results.size();
         if (static_cast<size_t>(ListView_GetItemCount(search_results_list_)) != count)
@@ -246,7 +248,7 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
         show_all_rows();
     }
     const StableListSelection selection = shown ? CaptureKeyedSelection(search_results_list_, key_at) : StableListSelection();
-    // sort clicks preserve shown order for ties, new/reloaded rows use earlier columns
+    // sort clicks preserve shown order for ties, loaded rows use earlier columns
     const util::SortKeys earlier = keep_order ? util::SortKeys() : tab->sort_earlier;
     if (!tab->is_compare && tab->max_results > 0 && tab->results.size() > tab->max_results)
     {
@@ -280,7 +282,6 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
 
 void MainWindow::Impl::ApplySortedSearchRows(SearchTab* tab, std::vector<search::Result> rows, bool shown)
 {
-    // selection taken now, it may have changed while the sort ran
     const auto key_at = [tab](int row) { return SearchRowIdentity(*tab, row); };
     const StableListSelection selection = shown ? CaptureKeyedSelection(search_results_list_, key_at) : StableListSelection();
     tab->results = std::move(rows);

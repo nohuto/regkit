@@ -57,9 +57,15 @@ class CacheFolderLock
 {
   public:
     explicit CacheFolderLock(const std::wstring& folder)
-        : mutex_(CreateMutexW(nullptr, FALSE, (L"Local\\RegKit.Cache." + std::to_wstring(std::hash<std::wstring>{}(win32ui::ToLower(folder)))).c_str()))
     {
-        // a hung instance must not freeze this one, the write then runs unlocked
+        // fnv-1a 64, std::hash differs between the x86 and x64 builds that share a folder
+        uint64_t hash = 14695981039346656037ull;
+        for (const wchar_t character : win32ui::ToLower(folder))
+        {
+            hash = (hash ^ character) * 1099511628211ull;
+        }
+        mutex_.reset(CreateMutexW(nullptr, FALSE, (L"Local\\RegKit.Cache." + std::to_wstring(hash)).c_str()));
+        // a hung instance must not freeze this one, its save fails instead
         const DWORD wait = mutex_ ? WaitForSingleObject(mutex_.get(), 10000) : WAIT_FAILED;
         owned_ = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
     }
@@ -72,6 +78,10 @@ class CacheFolderLock
     }
     CacheFolderLock(const CacheFolderLock&) = delete;
     CacheFolderLock& operator=(const CacheFolderLock&) = delete;
+    bool owned() const noexcept
+    {
+        return owned_;
+    }
 
   private:
     win32ui::UniqueHandle mutex_;
@@ -244,7 +254,9 @@ bool MainWindow::Impl::OpenHistoryTarget(const HistoryEntry& entry)
     {
         source = {ToSourceKind(entry.source_kind), entry.source_name, entry.source_view};
     }
-    if (OpenSourceEntry(source, entry.key_path, entry.value_name, false))
+    // the open activates the source tab, a cached tree item can outlive its deleted key, a parsing .reg tab selects later
+    RegistryNode node;
+    if (OpenSourceEntry(source, entry.key_path, entry.value_name, false) && (!pending_compare_key_path_.empty() || KeyPathExists(entry.key_path, &node)))
     {
         return true;
     }
@@ -520,6 +532,10 @@ bool MainWindow::Impl::ClearTabsCache()
         return false;
     }
     const CacheFolderLock lock(folder);
+    if (!lock.owned())
+    {
+        return false;
+    }
     bool cleared = true;
     for (const std::wstring& path : {TabsCachePath(), SessionCachePath()})
     {
@@ -547,10 +563,14 @@ bool MainWindow::Impl::ClearCache(CacheKind kind)
     }
     if (all || kind == CacheKind::kHistory)
     {
-        ClearHistoryItems(false);
-        history_cache_failed_ = false;
+        // rows cleared while the file keeps them would come back on the next start
         const bool deleted = DeleteCacheFile(HistoryCachePath());
-        history_unreadable_ = history_unreadable_ && !deleted;
+        if (deleted)
+        {
+            ClearHistoryItems(false);
+            history_cache_failed_ = false;
+            history_unreadable_ = false;
+        }
         cleared = deleted && cleared;
     }
     if (all || kind == CacheKind::kSearchHistory)
@@ -574,7 +594,7 @@ bool MainWindow::Impl::ClearCache(CacheKind kind)
     if (all)
     {
         const CacheFolderLock lock(folder);
-        cleared = DeleteCacheFiles(folder, L"*") && cleared;
+        cleared = lock.owned() && DeleteCacheFiles(folder, L"*") && cleared;
     }
     return cleared;
 }
@@ -798,6 +818,10 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
         return false;
     }
     const CacheFolderLock lock(folder);
+    if (!lock.owned())
+    {
+        return false;
+    }
 
     std::unordered_set<std::wstring> reserved_files;
     for (const auto& search_tab : search_tabs_)
@@ -1157,54 +1181,57 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
     request.multiple = targets.size() > 1;
     request.can_restore = can_restore;
     editors::CommentResult result;
-    if (!editors::EditComment(hwnd_, request, &result))
+    while (editors::EditComment(hwnd_, request, &result))
     {
-        return false;
-    }
-
-    const std::wstring text = util::IsBlank(result.text) ? std::wstring() : std::move(result.text);
-    for (const changes::CommentTarget& target : targets)
-    {
-        if (result.restore_default)
+        auto saved = value_comments_;
+        const std::wstring text = util::IsBlank(result.text) ? std::wstring() : result.text;
+        for (const changes::CommentTarget& target : targets)
         {
-            const changes::ResolvedComment user = changes::ResolveComment(value_comments_, none, target);
-            if (user.source == changes::CommentSource::kUser)
+            if (result.restore_default)
             {
-                value_comments_.Erase(user.rule);
+                const changes::ResolvedComment user = changes::ResolveComment(value_comments_, none, target);
+                if (user.source == changes::CommentSource::kUser)
+                {
+                    value_comments_.Erase(user.rule);
+                }
+                continue;
             }
-            continue;
-        }
-        changes::CommentRule rule = changes::ValueRule(target);
-        if (result.scope.rule)
-        {
-            value_comments_.Erase(rule);
-            if (broad && targets.size() == 1)
+            changes::CommentRule rule = changes::ValueRule(target);
+            if (result.scope.rule)
             {
-                value_comments_.Erase(shown.rule);
+                value_comments_.Erase(rule);
+                if (broad && targets.size() == 1)
+                {
+                    value_comments_.Erase(shown.rule);
+                }
+                rule.type = result.scope.same_type ? std::optional<DWORD>(target.type) : std::nullopt;
+                rule.data_size = result.scope.same_size ? std::optional<uint64_t>(target.data_size) : std::nullopt;
+                rule.key_path = result.scope.in_key ? util::TrimWhitespace(result.scope.key_path) : std::wstring();
+                rule.key_scope = rule.key_path.empty()          ? changes::CommentKeyScope::kAny
+                                 : result.scope.include_subkeys ? changes::CommentKeyScope::kRecursive
+                                                                : changes::CommentKeyScope::kExact;
             }
-            rule.type = result.scope.same_type ? std::optional<DWORD>(target.type) : std::nullopt;
-            rule.data_size = result.scope.same_size ? std::optional<uint64_t>(target.data_size) : std::nullopt;
-            rule.key_path = result.scope.in_key ? util::TrimWhitespace(result.scope.key_path) : std::wstring();
-            rule.key_scope = rule.key_path.empty()          ? changes::CommentKeyScope::kAny
-                             : result.scope.include_subkeys ? changes::CommentKeyScope::kRecursive
-                                                            : changes::CommentKeyScope::kExact;
+            rule.text = text;
+            if (text.empty() && !default_comments_.Match(target))
+            {
+                value_comments_.Erase(rule);
+            }
+            else
+            {
+                value_comments_.Set(std::move(rule));
+            }
         }
-        rule.text = text;
-        if (text.empty() && !default_comments_.Match(target))
+        if (SaveComments())
         {
-            value_comments_.Erase(rule);
+            RefreshValueListComments();
+            return true;
         }
-        else
-        {
-            value_comments_.Set(std::move(rule));
-        }
-    }
-    if (!SaveComments())
-    {
+        value_comments_ = std::move(saved);
+        request.text = std::move(result.text);
+        request.scope = std::move(result.scope);
         ui::ShowError(hwnd_, util::Tr(L"The comment couldn't be saved."));
     }
-    RefreshValueListComments();
-    return true;
+    return false;
 }
 
 void MainWindow::Impl::ReportFileError(const std::wstring& path, const std::wstring& reason, const wchar_t* headline)

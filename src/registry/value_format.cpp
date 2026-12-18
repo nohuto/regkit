@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cwctype>
+#include <ranges>
 
 namespace regkit::value_format
 {
@@ -297,18 +298,14 @@ std::vector<std::wstring> MultiStringItems(std::span<const BYTE> data)
     {
         return items;
     }
-    const wchar_t* current = reinterpret_cast<const wchar_t*>(data.data());
-    size_t remaining = data.size() / sizeof(wchar_t);
-    while (remaining > 0 && *current)
+    const std::wstring_view text(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
+    for (const auto item : std::views::split(text, L'\0'))
     {
-        const size_t length = wcsnlen_s(current, remaining);
-        items.emplace_back(current, length);
-        if (length == remaining)
+        if (item.empty())
         {
             break;
         }
-        current += length + 1;
-        remaining -= length + 1;
+        items.emplace_back(item.begin(), item.end());
     }
     return items;
 }
@@ -332,10 +329,9 @@ std::vector<BYTE> MultiStringData(const std::vector<std::wstring>& items)
 
 std::wstring MultiStringText(const std::vector<BYTE>& data)
 {
-    std::wstring text;
-    for (const auto& item : MultiStringItems(data))
+    std::wstring text = win32ui::JoinLines(MultiStringItems(data));
+    if (!text.empty())
     {
-        text += item;
         text += L"\r\n";
     }
     return text;
@@ -356,22 +352,24 @@ std::vector<BYTE> MultiStringData(std::wstring_view lines)
 
 bool HasTypedForm(DWORD type, std::span<const BYTE> data)
 {
-    std::wstring text;
     switch (type)
     {
     case REG_SZ:
     case REG_EXPAND_SZ:
     case REG_LINK:
-        return DecodeString(data, &text);
     case REG_MULTI_SZ:
         {
-            // the item list stops at the first empty item, bytes after it would be lost
-            const auto body = [](std::span<const BYTE> bytes) {
-                const std::wstring_view units(reinterpret_cast<const wchar_t*>(bytes.data()), bytes.size() / sizeof(wchar_t));
-                return units.substr(0, units.find_last_not_of(L'\0') + 1);
-            };
-            const std::vector<BYTE> items = MultiStringData(MultiStringItems(data));
-            return data.size() % sizeof(wchar_t) == 0 && body(items) == body(data);
+            if (data.size() % sizeof(wchar_t) != 0)
+            {
+                return false;
+            }
+            const std::wstring_view units(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
+            const std::wstring_view body = units.substr(0, units.find_last_not_of(L'\0') + 1);
+            if (type == REG_MULTI_SZ)
+            {
+                return !body.starts_with(L'\0') && body.find(L"\0\0", 0, 2) == std::wstring_view::npos;
+            }
+            return body.find(L'\0') == std::wstring_view::npos;
         }
     case REG_DWORD:
     case REG_DWORD_BIG_ENDIAN:

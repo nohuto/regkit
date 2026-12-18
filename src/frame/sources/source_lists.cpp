@@ -1,11 +1,14 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/sources/source_worker.h"
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
 #include "records/escaped_fields.h"
 #include "trace/trace_paths.h"
 #include "win32/text_transform.h"
+
+#include <win32ui/system/strings.h>
 
 namespace regkit
 {
@@ -13,6 +16,17 @@ using namespace window_detail;
 
 namespace
 {
+
+void SaveSourceList(HWND hwnd, const std::wstring& path, std::wstring_view content)
+{
+    const auto bytes = win32ui::WideToUtf8(content);
+    DWORD error = ERROR_NO_UNICODE_TRANSLATION;
+    if (bytes)
+    {
+        error = bytes->size() > util::kMaxStateFileBytes ? ERROR_FILE_TOO_LARGE : win32ui::WriteFileAtomic(path.c_str(), *bytes);
+    }
+    ui::ReportSaveFailure(hwnd, path, error);
+}
 
 template <typename Source, typename Resolve>
 std::wstring SerializeActiveList(const std::vector<Source>& sources, const Resolve& resolve_bundled)
@@ -30,6 +44,79 @@ std::wstring SerializeActiveList(const std::vector<Source>& sources, const Resol
     return content;
 }
 
+bool RemoveSource(const std::wstring& target, auto& sessions, auto& sources)
+{
+    if (target.empty())
+    {
+        return false;
+    }
+    if (auto it = sessions.find(ToLower(target)); it != sessions.end())
+    {
+        it->second->work.CancelAndJoin();
+        sessions.erase(it);
+    }
+    return std::erase_if(sources, [&](const auto& source) { return EqualsInsensitive(source.source_path, target); }) != 0;
+}
+
+}
+
+bool window_detail::ReadDefaultSelections(const std::wstring& path, std::vector<std::wstring>* entries, DefaultSelections* selections, std::wstring* error)
+{
+    std::wstring content;
+    if (!util::ReadStateFile(path, &content, error))
+    {
+        return false;
+    }
+    trace::Selection* current = nullptr;
+    size_t line = 0;
+    for (const auto raw : win32ui::LineViews(content))
+    {
+        ++line;
+        if (!raw.starts_with(L"#selection="))
+        {
+            if (entries)
+            {
+                std::wstring entry = TrimWhitespace(raw);
+                if (!entry.empty() && entry.front() != L'#')
+                {
+                    entries->push_back(std::move(entry));
+                }
+            }
+            continue;
+        }
+        const auto fields = record_fields::DecodeRecord(raw.substr(11), 3);
+        if (fields.size() == 3 && fields[0] == L"source" && !fields[1].empty())
+        {
+            current = &(*selections)[ToLower(fields[1])];
+            current->recursive = fields[2] == L"1";
+        }
+        else if (current && fields.size() == 2 && fields[0] == L"key")
+        {
+            current->key_paths.push_back(fields[1]);
+        }
+        else if (current && fields.size() == 2 && fields[0] == L"exclude")
+        {
+            current->excluded_keys.insert(fields[1]);
+        }
+        else if (current && fields.size() >= 2 && fields[0] == L"pair")
+        {
+            auto& names = current->values_by_key[fields[1]];
+            if (fields.size() == 3)
+            {
+                names.insert(fields[2]);
+            }
+        }
+        else
+        {
+            *error = util::BadLineReason(line);
+            return false;
+        }
+    }
+    for (auto& pair : *selections)
+    {
+        pair.second.Prepare();
+    }
+    return true;
 }
 
 void MainWindow::Impl::StartDefaultLoadWorker()
@@ -41,7 +128,8 @@ void MainWindow::Impl::StartDefaultLoadWorker()
     const std::wstring active_path = ActiveDefaultsPath();
     std::vector<std::wstring> entries;
     std::wstring error;
-    if (!ReadActiveEntries(active_path, &entries, &error))
+    DefaultSelections selections;
+    if (!ReadDefaultSelections(active_path, &entries, &selections, &error) || entries.empty())
     {
         if (!error.empty())
         {
@@ -49,11 +137,8 @@ void MainWindow::Impl::StartDefaultLoadWorker()
         }
         return;
     }
-    const HWND hwnd = hwnd_;
-    // runs here without a thread, saving an unrestored list would drop its entries
-    default_load_session_.StartOrRun(L"DefaultsLoadThread", [this, entries = std::move(entries), hwnd](uint64_t generation, const std::atomic_bool& cancel) {
+    StartSourceWorker(default_load_session_, L"DefaultsLoadThread", hwnd_, frame::message_id::kDefaultLoadReady, [this, entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
         auto payload = std::make_unique<DefaultLoadPayload>();
-        payload->generation = generation;
         std::unordered_set<std::wstring> loaded;
         for (const auto& entry : entries)
         {
@@ -72,35 +157,25 @@ void MainWindow::Impl::StartDefaultLoadWorker()
             {
                 continue;
             }
-            defaults::Data data;
-            if (!defaults::Load(
-                    source,
-                    [](const std::wstring& path) { return trace::NormalizeKeyPathBasic(path); },
-                    &data,
-                    nullptr,
-                    nullptr,
-                    &cancel
-                ))
+            std::vector<defaults::Entry> parsed;
+            if (!defaults::Load(source, trace::NormalizeKeyPathBasic, nullptr, &parsed, nullptr, &cancel))
             {
                 continue;
             }
-            std::shared_ptr<const defaults::Data> default_data = std::make_shared<defaults::Data>(std::move(data));
+            auto default_data = std::make_shared<defaults::Data>();
+            defaults::Merge(default_data.get(), parsed, trace::MapControlSetToCurrent);
             trace::Selection selection = {};
             selection.select_all = true;
-            selection.recursive = true;
+            if (auto found = selections.find(source_lower); found != selections.end())
+            {
+                selection = std::move(found->second);
+            }
             payload->defaults.push_back(
-                {use_label, source, default_data, std::make_shared<trace::Selection>(selection)}
+                {use_label, source, default_data, std::make_shared<trace::Selection>(std::move(selection))}
             );
         }
 
-        if (cancel.load())
-        {
-            return;
-        }
-        if (hwnd && IsWindow(hwnd))
-        {
-            win32ui::PostPayload(hwnd, frame::message_id::kDefaultLoadReady, static_cast<WPARAM>(generation), payload);
-        }
+        publish(payload);
     });
 }
 
@@ -194,33 +269,17 @@ void MainWindow::Impl::LoadTraceSettings()
         std::unordered_set<std::wstring> seen;
         for (auto& path : selection.key_paths)
         {
-            std::wstring trimmed = TrimWhitespace(path);
-            if (trimmed.empty())
+            if (path.empty())
             {
                 continue;
             }
-            std::wstring lower = ToLower(trimmed);
-            if (seen.insert(lower).second)
+            if (seen.insert(ToLower(path)).second)
             {
-                cleaned.push_back(std::move(trimmed));
-            }
-        }
-        for (const auto& entry : selection.values_by_key)
-        {
-            if (entry.first.empty())
-            {
-                continue;
-            }
-            if (seen.insert(entry.first).second)
-            {
-                cleaned.push_back(entry.first);
+                cleaned.push_back(std::move(path));
             }
         }
         selection.key_paths.swap(cleaned);
-        if (selection.key_paths.empty() && selection.values_by_key.empty())
-        {
-            selection.select_all = true;
-        }
+        selection.Prepare();
     };
 
     auto flush_entry = [&]() {
@@ -238,7 +297,7 @@ void MainWindow::Impl::LoadTraceSettings()
         key = TrimWhitespace(key);
         if (!key.empty())
         {
-            trace_selection_cache_[ToLower(key)] = selection;
+            trace_selection_cache_[ToLower(key)] = std::move(selection);
         }
         selection = {};
         selection.select_all = true;
@@ -251,6 +310,12 @@ void MainWindow::Impl::LoadTraceSettings()
     for (const std::wstring_view raw : win32ui::LineViews(content))
     {
         ++line_number;
+        if (raw.starts_with(L"exclude="))
+        {
+            selection.excluded_keys.insert(record_fields::Unescape(raw.substr(8)));
+            has_entry = true;
+            continue;
+        }
         if (raw.starts_with(L"pair="))
         {
             const std::vector<std::wstring> fields = record_fields::DecodeRecord(raw.substr(5), 2);
@@ -309,7 +374,7 @@ void MainWindow::Impl::LoadTraceSettings()
         }
         else if (EqualsInsensitive(key, L"key"))
         {
-            selection.key_paths.push_back(value);
+            selection.key_paths.emplace_back(raw.substr(raw.find(L'=') + 1));
         }
         else
         {
@@ -355,6 +420,11 @@ void MainWindow::Impl::SaveTraceSettings() const
             content.append(key_path);
             content.push_back(L'\n');
         }
+        for (const auto& excluded : trace.selection->excluded_keys)
+        {
+            content.append(L"exclude=");
+            record_fields::AppendRecord(&content, {excluded});
+        }
         for (const auto& entry : trace.selection->values_by_key)
         {
             if (entry.first.empty())
@@ -375,7 +445,7 @@ void MainWindow::Impl::SaveTraceSettings() const
         }
         content.push_back(L'\n');
     }
-    win32ui::WriteTextFileAtomic(path.c_str(), content);
+    SaveSourceList(hwnd_, path, content);
 }
 
 void MainWindow::Impl::SaveActiveTraces() const
@@ -383,17 +453,50 @@ void MainWindow::Impl::SaveActiveTraces() const
     const std::wstring path = ActiveTracesPath();
     if (!path.empty())
     {
-        win32ui::WriteTextFileAtomic(path.c_str(), SerializeActiveList(active_traces_, [this](const std::wstring& label) { return ResolveBundledTracePath(label); }));
+        SaveSourceList(hwnd_, path, SerializeActiveList(active_traces_, [this](const std::wstring& label) { return ResolveBundledTracePath(label); }));
     }
 }
 
 void MainWindow::Impl::SaveActiveDefaults() const
 {
     const std::wstring path = ActiveDefaultsPath();
-    if (!path.empty())
+    if (path.empty())
     {
-        win32ui::WriteTextFileAtomic(path.c_str(), SerializeActiveList(active_defaults_, [this](const std::wstring& label) { return ResolveBundledDefaultPath(label); }));
+        return;
     }
+    std::wstring content = SerializeActiveList(active_defaults_, [this](const std::wstring& label) { return ResolveBundledDefaultPath(label); });
+    auto append = [&](std::initializer_list<std::wstring_view> fields) {
+        content.append(L"#selection=");
+        record_fields::AppendRecord(&content, fields);
+    };
+    for (const auto& source : active_defaults_)
+    {
+        if (!source.selection || source.selection->select_all)
+        {
+            continue;
+        }
+        append({L"source", source.source_path, source.selection->recursive ? L"1" : L"0"});
+        for (const auto& key : source.selection->key_paths)
+        {
+            append({L"key", key});
+        }
+        for (const auto& key : source.selection->excluded_keys)
+        {
+            append({L"exclude", key});
+        }
+        for (const auto& [key, values] : source.selection->values_by_key)
+        {
+            if (values.empty())
+            {
+                append({L"pair", key});
+            }
+            for (const auto& name : values)
+            {
+                append({L"pair", key, name});
+            }
+        }
+    }
+    SaveSourceList(hwnd_, path, content);
 }
 
 bool MainWindow::Impl::HasActiveTraces() const
@@ -403,40 +506,12 @@ bool MainWindow::Impl::HasActiveTraces() const
 
 bool MainWindow::Impl::RemoveTraceByPath(const std::wstring& path)
 {
-    if (path.empty())
+    const std::wstring target = TrimWhitespace(path);
+    if (!RemoveSource(target, trace_parse_sessions_, active_traces_))
     {
         return false;
     }
-    std::wstring target = TrimWhitespace(path);
-    if (target.empty())
-    {
-        return false;
-    }
-    std::wstring target_lower = ToLower(target);
-    auto session_it = trace_parse_sessions_.find(target_lower);
-    if (session_it != trace_parse_sessions_.end())
-    {
-        if (session_it->second)
-        {
-            session_it->second->work.CancelAndJoin();
-        }
-        trace_parse_sessions_.erase(session_it);
-    }
-    size_t removed = 0;
-    active_traces_.erase(std::remove_if(active_traces_.begin(), active_traces_.end(), [&](const ActiveTrace& trace) {
-                             if (!EqualsInsensitive(trace.source_path, target))
-                             {
-                                 return false;
-                             }
-                             ++removed;
-                             return true;
-                         }),
-                         active_traces_.end());
-    if (removed == 0)
-    {
-        return false;
-    }
-    trace_selection_cache_.erase(target_lower);
+    trace_selection_cache_.erase(ToLower(target));
     SaveActiveTraces();
     SaveTraceSettings();
     RefreshTreeSelection();
@@ -489,36 +564,7 @@ bool MainWindow::Impl::RemoveTraceByLabel(const std::wstring& label)
 
 bool MainWindow::Impl::RemoveDefaultByPath(const std::wstring& path)
 {
-    if (path.empty())
-    {
-        return false;
-    }
-    std::wstring target = TrimWhitespace(path);
-    if (target.empty())
-    {
-        return false;
-    }
-    std::wstring target_lower = ToLower(target);
-    auto session_it = default_parse_sessions_.find(target_lower);
-    if (session_it != default_parse_sessions_.end())
-    {
-        if (session_it->second)
-        {
-            session_it->second->work.CancelAndJoin();
-        }
-        default_parse_sessions_.erase(session_it);
-    }
-    size_t removed = 0;
-    active_defaults_.erase(std::remove_if(active_defaults_.begin(), active_defaults_.end(), [&](const ActiveDefault& defaults) {
-                               if (!EqualsInsensitive(defaults.source_path, target))
-                               {
-                                   return false;
-                               }
-                               ++removed;
-                               return true;
-                           }),
-                           active_defaults_.end());
-    if (removed == 0)
+    if (!RemoveSource(TrimWhitespace(path), default_parse_sessions_, active_defaults_))
     {
         return false;
     }

@@ -358,256 +358,165 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id)
 
 bool MainWindow::Impl::HandleModifyCommand(int command_id)
 {
-    switch (command_id)
+    if (command_id == cmd::kEditModifyComment)
     {
-    case cmd::kEditChangeType:
+        const auto targets = CommentTargets();
+        if (!targets.empty())
         {
-            if (!browse_.current_node())
-            {
-                return true;
-            }
-            const std::vector<const ListRow*> rows = SelectedListRows(browse_.values());
-            if (rows.size() != 1 || rows.front()->kind != rowkind::kValue)
-            {
-                return true;
-            }
-            const RegistryNode node = *browse_.current_node();
-            const RegistrySession* session = session_.get();
-            const RegistryTree* tree = &browse_.tree();
-            RegistryValue entry;
-            bool absent = false;
-            if (!GetValueEntry(node, rows.front()->extra, &entry, &absent))
-            {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
-                return true;
-            }
-            editors::CustomValueRequest request;
-            request.value_name = entry.name;
-            request.key_path = registry_path::Build(node);
-            request.type = entry.type;
-            request.data = entry.data;
-            request.read_only = settings_.read_only;
-            editors::CustomValueResult result;
-            if (!editors::EditCustomValue(hwnd_, request, &result))
-            {
-                return true;
-            }
-            if (settings_.read_only || !EnsureSameTarget(session, tree, &node))
-            {
-                return true;
-            }
-            RegistryValue current;
-            bool missing = false;
-            // a value created while the editor was open would get a creation record whose Undo deletes it
-            if (absent && (RegistryStore::QueryValue(node, entry.name, &current, &missing) || !missing))
-            {
-                ui::ShowError(hwnd_, util::Tr(L"The selected key changed while the dialog was open. Nothing was changed."));
-                return true;
-            }
-            if (result.type == entry.type && result.data == entry.data)
-            {
-                return true;
-            }
-            if (!RegistryStore::SetValue(node, entry.name, result.type, result.data))
-            {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to update value."));
-                return true;
-            }
-            const std::wstring old_text =
-                value_format::Data(entry.type, entry.data.data(), static_cast<DWORD>(entry.data.size()));
-            const std::wstring new_text =
-                value_format::Data(result.type, result.data.data(), static_cast<DWORD>(result.data.size()));
-            AppendValueHistoryEntry(L"Change type " + entry.name, old_text, new_text, node, entry.name, absent ? HistoryEntry::RevertKind::kDeleteValue : HistoryEntry::RevertKind::kSetValue, absent ? nullptr : &entry);
-            MarkOfflineDirty();
-            changes::UndoOperation op;
-            op.type = absent ? changes::UndoOperation::Type::kCreateValue : changes::UndoOperation::Type::kModifyValue;
-            op.node = node;
-            op.name = entry.name;
-            op.old_value = entry;
-            op.new_value = entry;
-            op.new_value.type = result.type;
-            op.new_value.data = result.data;
-            PushUndo(std::move(op));
-            UpdateValueListForNode(browse_.current_node());
-            return true;
+            EditComments(targets);
         }
-    case cmd::kEditModify:
-    case cmd::kEditModifyBinary:
-    case cmd::kEditBits:
-        {
-            if (!browse_.current_node())
-            {
-                return true;
-            }
-            const std::vector<const ListRow*> selected_rows = SelectedListRows(browse_.values());
-            if (selected_rows.size() != 1 || selected_rows.front()->kind != rowkind::kValue)
-            {
-                return true;
-            }
-            const ListRow selected = *selected_rows.front();
-            const ListRow* row = &selected;
-            const RegistryNode node = *browse_.current_node();
-            const RegistrySession* session = session_.get();
-            const RegistryTree* tree = &browse_.tree();
-            RegistryValue entry;
-            bool absent = false;
-            if (!GetValueEntry(node, row->extra, &entry, &absent))
-            {
-                if (settings_.read_only)
-                {
-                    return true;
-                }
-                if (HasActiveTraces() && (row->type.empty() || row->type == L"TRACE"))
-                {
-                    bool needs_create = browse_.current_node()->simulated;
-                    editors::CustomValueRequest request;
-                    request.value_name = row->extra;
-                    request.key_path = registry_path::Build(*browse_.current_node());
-                    request.type = command_id == cmd::kEditModifyBinary ? REG_BINARY : REG_SZ;
-                    editors::CustomValueResult result;
-                    if (!editors::EditCustomValue(hwnd_, request, &result) || !EnsureSameTarget(session, tree, &node))
-                    {
-                        return true;
-                    }
-                    const DWORD type = result.type;
-                    const std::vector<BYTE> data = std::move(result.data);
-                    if (needs_create)
-                    {
-                        std::wstring path = registry_path::Build(*browse_.current_node());
-                        if (!CreateRegistryPath(path))
-                        {
-                            ui::ShowError(hwnd_, util::Tr(L"Failed to create the key."));
-                            return true;
-                        }
-                        UpdateSimulatedChain(TreeView_GetSelection(browse_.tree().hwnd()));
-                    }
-                    if (!RegistryStore::SetValue(*browse_.current_node(), row->extra, type, data))
-                    {
-                        ui::ShowError(hwnd_, util::Tr(L"Failed to set value."));
-                        return true;
-                    }
-                    std::wstring display_name = row->extra.empty() ? L"(Default)" : row->extra;
-                    std::wstring data_text = value_format::Data(type, data.data(), static_cast<DWORD>(data.size()));
-                    AppendValueHistoryEntry(L"Create value " + display_name, L"", data_text, *browse_.current_node(), row->extra, HistoryEntry::RevertKind::kDeleteValue);
-                    MarkOfflineDirty();
-                    changes::UndoOperation op;
-                    op.type = changes::UndoOperation::Type::kCreateValue;
-                    op.node = *browse_.current_node();
-                    op.name = row->extra;
-                    op.new_value.name = row->extra;
-                    op.new_value.type = type;
-                    op.new_value.data = data;
-                    PushUndo(std::move(op));
-                    RefreshTreeSelection();
-                    UpdateValueListForNode(browse_.current_node());
-                    return true;
-                }
-                ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
-                return true;
-            }
-            std::wstring old_text =
-                value_format::Data(entry.type, entry.data.data(), static_cast<DWORD>(entry.data.size()));
-            // typed editors need the exact type code and data they can show completely, the rest is edited as bytes
-            const bool supports_extended_dialog = value_format::HasTypedForm(entry.type, entry.data);
-            std::vector<BYTE> new_data;
-            const bool resource = command_id == cmd::kEditModify && resource_list::IsResourceType(entry.type);
-            const bool edit_binary = command_id == cmd::kEditModifyBinary || entry.type == REG_BINARY || entry.type == REG_NONE || (resource && ShowResourceList(entry));
-            if (resource && !edit_binary)
-            {
-                return true;
-            }
-            const std::wstring key_path = registry_path::Build(node);
-            if (command_id == cmd::kEditBits)
-            {
-                editors::BitsRequest request;
-                request.value_name = entry.name;
-                request.key_path = key_path;
-                request.base_type = entry.type;
-                request.data = entry.data;
-                request.read_only = settings_.read_only;
-                if (!editors::EditValueBits(hwnd_, request, &new_data))
-                {
-                    return true;
-                }
-            }
-            else if (!edit_binary && command_id == cmd::kEditModify && supports_extended_dialog)
-            {
-                editors::FlaggedValueRequest request;
-                request.value_name = entry.name;
-                request.key_path = key_path;
-                request.base_type = entry.type;
-                request.data = entry.data;
-                request.read_only = settings_.read_only;
-                editors::FlaggedValueResult result;
-                if (!editors::EditFlaggedValue(hwnd_, request, &result))
-                {
-                    return true;
-                }
-                new_data = std::move(result.data);
-            }
-            else
-            {
-                editors::BinaryRequest request;
-                request.value_name = entry.name;
-                request.key_path = key_path;
-                request.data = entry.data;
-                request.read_only = settings_.read_only;
-                editors::BinaryResult result;
-                if (!editors::EditBinary(hwnd_, request, &result))
-                {
-                    return true;
-                }
-                new_data = std::move(result.data);
-            }
-            if (settings_.read_only || !EnsureSameTarget(session, tree, &node))
-            {
-                return true;
-            }
-            RegistryValue current;
-            bool missing = false;
-            if (absent && (RegistryStore::QueryValue(node, entry.name, &current, &missing) || !missing))
-            {
-                ui::ShowError(hwnd_, util::Tr(L"The selected key changed while the dialog was open. Nothing was changed."));
-                return true;
-            }
-            if (new_data == entry.data)
-            {
-                return true;
-            }
-            if (!RegistryStore::SetValue(node, entry.name, entry.type, new_data))
-            {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to update value."));
-            }
-            else
-            {
-                std::wstring new_text =
-                    value_format::Data(entry.type, new_data.data(), static_cast<DWORD>(new_data.size()));
-                AppendValueHistoryEntry(L"Modify value " + entry.name, old_text, new_text, node, entry.name, absent ? HistoryEntry::RevertKind::kDeleteValue : HistoryEntry::RevertKind::kSetValue, absent ? nullptr : &entry);
-                MarkOfflineDirty();
-                changes::UndoOperation op;
-                op.type = absent ? changes::UndoOperation::Type::kCreateValue : changes::UndoOperation::Type::kModifyValue;
-                op.node = node;
-                op.name = entry.name;
-                op.old_value = entry;
-                op.new_value = entry;
-                op.new_value.data = new_data;
-                PushUndo(std::move(op));
-                UpdateValueListForNode(browse_.current_node());
-            }
-            return true;
-        }
-    case cmd::kEditModifyComment:
-        {
-            const std::vector<changes::CommentTarget> targets = CommentTargets();
-            if (!targets.empty())
-            {
-                EditComments(targets);
-            }
-            return true;
-        }
-    default:
-        return false;
+        return true;
     }
+    if (!browse_.current_node())
+    {
+        return true;
+    }
+    const auto rows = SelectedListRows(browse_.values());
+    if (rows.size() != 1 || rows.front()->kind != rowkind::kValue || rows.front()->simulated)
+    {
+        return true;
+    }
+    RegistryNode node = *browse_.current_node();
+    const RegistrySession* session = session_.get();
+    const RegistryTree* tree = &browse_.tree();
+    const bool change_type = command_id == cmd::kEditChangeType;
+    RegistryValue entry;
+    bool absent = false;
+    const bool trace = !GetValueEntry(node, rows.front()->extra, &entry, &absent);
+    if (trace)
+    {
+        if (!change_type && settings_.read_only)
+        {
+            return true;
+        }
+        const ListRow& row = *rows.front();
+        if (change_type || !HasActiveTraces() || (!row.type.empty() && row.type != L"TRACE"))
+        {
+            ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
+            return true;
+        }
+        absent = true;
+        entry.name = row.extra;
+        entry.type = command_id == cmd::kEditModifyBinary ? REG_BINARY : REG_SZ;
+    }
+    if (!trace && command_id == cmd::kEditModify && resource_list::IsResourceType(entry.type) && !ShowResourceList(entry))
+    {
+        return true;
+    }
+    const std::wstring path = registry_path::Build(node);
+    const bool typed = command_id == cmd::kEditModify && value_format::HasTypedForm(entry.type, entry.data);
+    RegistryValue draft = entry;
+    RegistryValue current;
+    bool missing = false;
+    bool edit = true;
+    for (;;)
+    {
+        if (edit)
+        {
+            if (change_type || trace)
+            {
+                editors::CustomValueResult result;
+                if (!editors::EditCustomValue(hwnd_, {draft.name, path, draft.type, std::move(draft.data), settings_.read_only}, &result))
+                {
+                    return true;
+                }
+                draft.type = result.type;
+                draft.data = std::move(result.data);
+            }
+            else if (command_id == cmd::kEditBits)
+            {
+                std::vector<BYTE> data;
+                if (!editors::EditValueBits(hwnd_, {draft.name, path, draft.type, draft.data, settings_.read_only}, &data))
+                {
+                    return true;
+                }
+                draft.data = std::move(data);
+            }
+            else if (typed)
+            {
+                editors::FlaggedValueResult result;
+                if (!editors::EditFlaggedValue(hwnd_, {draft.name, path, draft.type, draft.data, settings_.read_only}, &result))
+                {
+                    return true;
+                }
+                draft.data = std::move(result.data);
+            }
+            else
+            {
+                editors::BinaryResult result;
+                if (!editors::EditBinary(hwnd_, {draft.name, path, draft.data, settings_.read_only}, &result))
+                {
+                    return true;
+                }
+                draft.data = std::move(result.data);
+            }
+            if (settings_.read_only || !EnsureSameTarget(session, tree, &node))
+            {
+                return true;
+            }
+            if (!trace && draft.type == entry.type && draft.data == entry.data)
+            {
+                return true;
+            }
+            if (trace && node.simulated)
+            {
+                if (!CreateRegistryPath(path))
+                {
+                    ui::ShowError(hwnd_, util::Tr(L"Failed to create the key."));
+                    return true;
+                }
+                UpdateSimulatedChain(TreeView_GetSelection(browse_.tree().hwnd()));
+                node.simulated = false;
+            }
+        }
+
+        RegistryValue latest;
+        bool gone = false;
+        if (!RegistryStore::QueryValue(node, draft.name, &latest, &gone) && !gone)
+        {
+            ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
+            return true;
+        }
+        // consent covers only the version seen before the prompt
+        const RegistryValue& expected = edit ? entry : current;
+        const bool same = gone == (edit ? absent : missing) && (gone || (latest.type == expected.type && latest.data == expected.data));
+        current = std::move(latest);
+        missing = gone;
+        if (same)
+        {
+            break;
+        }
+        const std::wstring name = draft.name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(draft.name);
+        edit = ui::PromptKeyChoice(hwnd_, util::Tr(L"This value changed while you were editing it. Replace it with your changes?"), name, util::Tr(L"Edit Value"), util::Tr(L"Replace"), L"", util::Tr(L"Keep Editing")) != IDYES;
+        if (settings_.read_only || !EnsureSameTarget(session, tree, &node))
+        {
+            return true;
+        }
+    }
+    if (!RegistryStore::SetValue(node, draft.name, draft.type, draft.data))
+    {
+        ui::ShowError(hwnd_, trace ? util::Tr(L"Failed to set value.") : util::Tr(L"Failed to update value."));
+        return true;
+    }
+    const std::wstring old_text = missing ? L"" : value_format::Data(current.type, current.data.data(), static_cast<DWORD>(current.data.size()));
+    const std::wstring new_text = value_format::Data(draft.type, draft.data.data(), static_cast<DWORD>(draft.data.size()));
+    const std::wstring action = trace && missing ? L"Create value " + (draft.name.empty() ? L"(Default)" : draft.name)
+                                                 : (change_type ? L"Change type " : L"Modify value ") + draft.name;
+    AppendValueHistoryEntry(action, old_text, new_text, node, draft.name, missing ? HistoryEntry::RevertKind::kDeleteValue : HistoryEntry::RevertKind::kSetValue, missing ? nullptr : &current);
+    MarkOfflineDirty();
+    changes::UndoOperation op;
+    op.type = missing ? changes::UndoOperation::Type::kCreateValue : changes::UndoOperation::Type::kModifyValue;
+    op.node = node;
+    op.name = draft.name;
+    op.old_value = std::move(current);
+    op.new_value = std::move(draft);
+    PushUndo(std::move(op));
+    if (trace)
+    {
+        RefreshTreeSelection();
+    }
+    UpdateValueListForNode(browse_.current_node());
+    return true;
 }
 
 std::vector<changes::CommentTarget> MainWindow::Impl::CommentTargets()
@@ -692,11 +601,8 @@ bool MainWindow::Impl::HandleRenameCommand(int command_id)
                     return true;
                 }
                 std::wstring path = registry_path::Build(*browse_.current_node());
-                if (!row->extra.empty())
-                {
-                    path.append(L"\\");
-                    path.append(row->extra);
-                }
+                path.append(L"\\");
+                path.append(row->extra);
                 if (SelectTreePath(path))
                 {
                     HTREEITEM selected = TreeView_GetSelection(browse_.tree().hwnd());

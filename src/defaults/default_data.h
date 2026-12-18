@@ -5,9 +5,9 @@
 
 #include <windows.h>
 
-#include <functional>
 #include <memory>
 #include <shared_mutex>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -45,8 +45,8 @@ struct Entry
     std::vector<BYTE> raw;
 };
 
-using AliasPath = std::function<std::wstring(const std::wstring& path)>;
+using AliasPath = std::wstring (*)(const std::wstring& path);
 
-void Merge(Data* data, const std::vector<Entry>& entries, const AliasPath& alias, std::unordered_set<std::wstring>* affected_keys = nullptr);
+void Merge(Data* data, std::span<Entry> entries, AliasPath alias, std::unordered_set<std::wstring>* affected_keys = nullptr);
 
 }

@@ -3,12 +3,12 @@
 
 #pragma once
 
-#include <windows.h>
-
 #include "frame/commands/command_ids.h"
 
 #include <win32ui/menu/popup_menu.h>
 #include <win32ui/menu/shortcuts.h>
+
+#include <windows.h>
 
 namespace regkit::frame
 {
@@ -44,7 +44,7 @@ inline constexpr win32ui::Shortcut kShortcutBindings[] = {
     {cmd::kNavBack, FALT, VK_LEFT, L"Alt+Left"},
     {cmd::kNavForward, FALT, VK_RIGHT, L"Alt+Right"},
     {cmd::kNavUp, FALT, VK_UP, L"Alt+Up"},
-    // Ctrl+1 through Ctrl+9 select tabs without menu labels
+    // numbered tab shortcuts have no menu labels
     {cmd::kTabSelectBase + 0, FCONTROL, '1', nullptr},
     {cmd::kTabSelectBase + 1, FCONTROL, '2', nullptr},
     {cmd::kTabSelectBase + 2, FCONTROL, '3', nullptr},

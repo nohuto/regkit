@@ -37,7 +37,6 @@
 #include <win32ui/list_view/list_view.h>
 
 #include <windows.h>
-
 #include <commdlg.h>
 #include <pathcch.h>
 #include <richedit.h>

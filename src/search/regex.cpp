@@ -65,6 +65,8 @@ struct SessionState
 {
     pcre2_match_data_16* data = nullptr;
     pcre2_match_context_16* context = nullptr;
+    const std::atomic_bool* cancel = nullptr;
+    uint32_t backtracks = 0;
 
     ~SessionState()
     {
@@ -91,7 +93,7 @@ PatternRef Compile(const std::wstring& pattern, const Options& options, Error* e
     pcre2_set_max_pattern_length_16(compile_context, kMaxPatternLength);
     pcre2_set_parens_nest_limit_16(compile_context, kParensNestLimit);
 
-    uint32_t compile_options = PCRE2_UTF | PCRE2_UCP | PCRE2_MATCH_INVALID_UTF | PCRE2_NEVER_BACKSLASH_C;
+    uint32_t compile_options = PCRE2_UTF | PCRE2_UCP | PCRE2_MATCH_INVALID_UTF | PCRE2_NEVER_BACKSLASH_C | PCRE2_AUTO_CALLOUT;
     if (options.ignore_case)
     {
         compile_options |= PCRE2_CASELESS;
@@ -123,7 +125,7 @@ PatternRef Compile(const std::wstring& pattern, const Options& options, Error* e
 
 Session::Session() noexcept = default;
 
-Session::Session(PatternRef pattern)
+Session::Session(PatternRef pattern, const std::atomic_bool* cancel)
     : pattern_(std::move(pattern))
 {
     if (!pattern_)
@@ -141,6 +143,24 @@ Session::Session(PatternRef pattern)
     pcre2_set_match_limit_16(state->context, kMatchLimit);
     pcre2_set_depth_limit_16(state->context, kDepthLimit);
     pcre2_set_heap_limit_16(state->context, static_cast<uint32_t>(kHeapLimitKib));
+    if (cancel)
+    {
+        state->cancel = cancel;
+        // the engine resets its match limit at every unanchored start
+        auto check = [](pcre2_callout_block_16* block, void* context) {
+            auto& current = *static_cast<SessionState*>(context);
+            if (current.cancel->load())
+            {
+                return PCRE2_ERROR_MATCHLIMIT;
+            }
+            if ((block->callout_flags & PCRE2_CALLOUT_BACKTRACK) && ++current.backtracks > kMatchLimit)
+            {
+                return PCRE2_ERROR_MATCHLIMIT;
+            }
+            return 0;
+        };
+        pcre2_set_callout_16(state->context, check, state.get());
+    }
     state_ = std::move(state);
 }
 
@@ -161,6 +181,7 @@ Found Session::Find(std::wstring_view subject) const
         found.status = Status::kFailed;
         return found;
     }
+    state_->backtracks = 0;
     const int rc =
         pcre2_match_16(pattern_->code.get(), Units(subject.data()), subject.size(), 0, 0, state_->data, state_->context);
     if (rc < 0)

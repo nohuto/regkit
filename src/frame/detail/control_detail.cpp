@@ -3,18 +3,34 @@
 
 #include "frame/detail/control_detail.h"
 
+#include "defaults/default_loader.h"
+#include "dialogs/comment_editor.h"
+#include "dialogs/security_dialog.h"
+#include "dialogs/value_editor.h"
+#include "frame/commands/command_ids.h"
+#include "frame/window/message_dispatch.h"
+#include "frame/window/message_ids.h"
 #include "frame/window_impl.h"
+#include "regfile/reg_file.h"
+#include "registry/registry_path.h"
+#include "registry/registry_store.h"
+#include "registry/value_format.h"
+#include "resource.h"
+#include "search/result_file.h"
+#include "trace/trace_loader.h"
+#include "trace/trace_parser.h"
+#include "ui/feedback.h"
+#include "win32/file_text.h"
+#include "win32/process_rights.h"
+#include "win32/registry_native.h"
+#include "win32/shell_paths.h"
+#include "win32/text_transform.h"
+#include "win32/translation.h"
+#include "workspace/settings.h"
+#include "workspace/tab_state.h"
 
-#include <algorithm>
-#include <chrono>
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <cwchar>
-#include <cwctype>
-#include <exception>
-#include <functional>
-#include <limits>
+#include <win32ui/system/date_time.h>
+
 #include <commdlg.h>
 #include <pathcch.h>
 #include <richedit.h>
@@ -26,32 +42,17 @@
 #include <vsstyle.h>
 #include <windowsx.h>
 #include <winternl.h>
-#include "ui/feedback.h"
-#include "frame/commands/command_ids.h"
-#include "registry/registry_store.h"
-#include "dialogs/security_dialog.h"
-#include "defaults/default_loader.h"
-#include "dialogs/comment_editor.h"
-#include "dialogs/value_editor.h"
-#include "frame/window/message_dispatch.h"
-#include "frame/window/message_ids.h"
-#include "regfile/reg_file.h"
-#include "registry/registry_path.h"
-#include "registry/value_format.h"
-#include "resource.h"
-#include "search/result_file.h"
-#include "trace/trace_loader.h"
-#include "trace/trace_parser.h"
-#include "win32/file_text.h"
-#include "win32/process_rights.h"
-#include "win32/registry_native.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
-#include "win32/translation.h"
-#include "workspace/settings.h"
-#include "workspace/tab_state.h"
 
-#include <win32ui/system/date_time.h>
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+#include <cwctype>
+#include <exception>
+#include <functional>
+#include <limits>
 
 namespace regkit::window_detail
 {
@@ -92,9 +93,9 @@ ListRow MakeValueListRow(const std::wstring& name, DWORD type, const BYTE* data,
     row.data_ready = data_size == 0 || data != nullptr;
     if (row.data_ready && data_size > 0)
     {
-        // preview keeps displayed text, filters reload full data
         row.data_preview = preview && data_size > kValuePreviewBytes;
-        row.data = value_format::DisplayData(type, data, row.data_preview ? kValuePreviewBytes : data_size);
+        const DWORD display_type = row.data_preview && !value_format::HasTypedForm(value_format::NormalizeType(type), {data, data_size}) ? REG_BINARY : type;
+        row.data = value_format::DisplayData(display_type, data, row.data_preview ? kValuePreviewBytes : data_size);
         if (row.data_preview && row.data.size() > kValuePreviewLimit)
         {
             row.data.resize(kValuePreviewLimit);

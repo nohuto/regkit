@@ -25,7 +25,7 @@ struct BinaryGroupState
     bool unicode = false;
 
     void CheckDefaults(HWND dialog) const;
-    void UpdatePreview(HWND dialog) const;
+    void UpdatePreview(HWND dialog, bool defer = false) const;
     void SelectMode(HWND dialog, int id);
 };
 

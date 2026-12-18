@@ -1,6 +1,7 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/sources/source_worker.h"
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
 #include "regfile/script_convert.h"
@@ -27,15 +28,20 @@ bool MainWindow::Impl::SaveRegFileTab(int tab_index)
         return false;
     }
     const std::wstring content = BuildRegFileContent(entry);
-    if (win32ui::WriteTextFileAtomic(entry.reg_file_path.c_str(), content, win32ui::TextEncoding::kUtf16) != ERROR_SUCCESS)
+    const DWORD error = win32ui::WriteTextFileAtomic(entry.reg_file_path.c_str(), content, win32ui::TextEncoding::kUtf16);
+    if (error != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::Tr(L"Failed to save registry file."));
+        ui::ReportSaveFailure(hwnd_, entry.reg_file_path, error);
         return false;
     }
-    if (entry.reg_file_dirty)
+    // a pending reload can still contain the bytes from before this save
+    if (auto pending = reg_file_parse_sessions_.find(entry.reg_file_session_key); pending != reg_file_parse_sessions_.end())
     {
-        entry.reg_file_dirty = false;
+        pending->second->work.CancelAndJoin();
+        reg_file_parse_sessions_.erase(pending);
+        entry.reg_file_loading = false;
     }
+    entry.reg_file_dirty = false;
     AppendHistoryEntry(L"Save .reg file " + util::FileName(entry.reg_file_path), L"", entry.reg_file_path);
     return true;
 }
@@ -58,14 +64,14 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
     }
     if (format == regfile::Format::kReg)
     {
-        if (win32ui::WriteTextFileAtomic(path->c_str(), content, win32ui::TextEncoding::kUtf16) != ERROR_SUCCESS)
+        const DWORD error = win32ui::WriteTextFileAtomic(path->c_str(), content, win32ui::TextEncoding::kUtf16);
+        if (error != ERROR_SUCCESS)
         {
-            ui::ShowError(hwnd_, util::Tr(L"Failed to export registry file."));
+            ui::ReportSaveFailure(hwnd_, *path, error);
             return false;
         }
         return true;
     }
-    // scripts have no RegKit view
     if (*open_after == win32::OpenAfter::kRegKit)
     {
         *open_after = win32::OpenAfter::kEditor;
@@ -189,12 +195,10 @@ void MainWindow::Impl::StartRegFileParse(const std::wstring& path, const std::ws
     auto session = std::make_unique<RegFileParseSession>();
     session->source_path = path;
     session->source_lower = session_key;
-    HWND hwnd = hwnd_;
     RegFileParseSession* session_ptr = session.get();
-    // runs here without a thread, its post finds the session registered below
-    session->work.StartOrRun(L"RegFileParseThread", [this, session_ptr, hwnd](uint64_t generation, std::atomic_bool& cancel) {
+    reg_file_parse_sessions_.emplace(session_key, std::move(session));
+    StartSourceWorker(session_ptr->work, L"RegFileParseThread", hwnd_, frame::message_id::kRegFileLoadReady, [session_ptr](const std::atomic_bool& cancel, auto publish) {
         auto payload = std::make_unique<RegFileParsePayload>();
-        payload->generation = generation;
         payload->source_path = session_ptr->source_path;
         payload->source_lower = session_ptr->source_lower;
         std::wstring parse_error;
@@ -210,14 +214,8 @@ void MainWindow::Impl::StartRegFileParse(const std::wstring& path, const std::ws
         payload->roots = std::move(parsed_roots);
         payload->error = std::move(parse_error);
         payload->cancelled = cancelled;
-        // only the receiver ends the session and the loading state, run here it cannot wait for the queue it blocks
-        while (!win32ui::PostPayload(hwnd, frame::message_id::kRegFileLoadReady, static_cast<WPARAM>(generation), payload) && !cancel.load() &&
-               GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId())
-        {
-            Sleep(50);
-        }
+        publish(payload);
     });
-    reg_file_parse_sessions_.emplace(session_key, std::move(session));
 }
 
 void MainWindow::Impl::OpenSavedFile(const std::wstring& path, win32::OpenAfter open_after)
@@ -287,7 +285,11 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
     item.mask = TCIF_TEXT;
     item.pszText = const_cast<wchar_t*>(label.c_str());
     int index = TabCtrl_GetItemCount(tab_);
-    TabCtrl_InsertItem(tab_, index, &item);
+    if (TabCtrl_InsertItem(tab_, index, &item) < 0)
+    {
+        ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
+        return false;
+    }
     TabEntry entry;
     entry.kind = TabEntry::Kind::kRegFile;
     entry.reg_file_path = path;

@@ -144,7 +144,7 @@ void ShowRegFileMergeSucceeded(HWND owner, const std::wstring& path)
 
 void ShowRegFileMergeFailed(HWND owner, const std::wstring& path, const std::wstring& detail)
 {
-    std::wstring message = util::Tr(L"The registry file couldn't be imported.");
+    std::wstring message = util::Tr(L"The registry file couldn't be imported. Some changes may already have been applied.");
     if (!detail.empty())
     {
         message += L"\n\n";
@@ -188,7 +188,7 @@ bool ConfirmDelete(HWND owner, const std::wstring& title, const std::vector<std:
 
 bool ConfirmOverwrite(HWND owner, const std::wstring& path, const std::wstring& confirmed_path)
 {
-    return util::IsMissing(path.c_str()) || util::EqualsInsensitive(path, confirmed_path) ||
+    return util::IsMissing(path.c_str()) || path == confirmed_path ||
            PromptKeyChoice(owner, util::Tr(L"The file already exists. Replace it?"), path, kAppTitle, util::Tr(L"Replace"), L"", util::Tr(L"Cancel")) == IDYES;
 }
 

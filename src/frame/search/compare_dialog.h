@@ -33,6 +33,7 @@ struct CompareDialogSelection
     std::wstring key_path;
     bool recursive = true;
     std::shared_ptr<const regfile::Document> document;
+    WIN32_FILE_ATTRIBUTE_DATA revision = {};
 };
 
 struct CompareDialogDefaults
@@ -42,12 +43,8 @@ struct CompareDialogDefaults
     search::compare::RowFilter filter = search::compare::RowFilter::kDifferences;
 };
 
-struct CompareDialogResult
-{
-    CompareDialogSelection left;
-    CompareDialogSelection right;
-    search::compare::RowFilter filter = search::compare::RowFilter::kDifferences;
-};
+using CompareDialogResult = CompareDialogDefaults;
+
 bool ShowCompareDialog(HWND owner, const CompareDialogDefaults& defaults, CompareDialogResult* out);
 void CompareDialogFields(workspace::DialogFields& fields, CompareDialogDefaults* data);
 

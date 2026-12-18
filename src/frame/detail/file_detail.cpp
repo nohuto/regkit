@@ -3,37 +3,15 @@
 
 #include "frame/detail/file_detail.h"
 
-#include "frame/detail/draw_detail.h"
-#include "frame/window_impl.h"
-
-#include <algorithm>
-#include <chrono>
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <cwchar>
-#include <cwctype>
-#include <exception>
-#include <functional>
-#include <limits>
-#include <commdlg.h>
-#include <pathcch.h>
-#include <richedit.h>
-#include <shellapi.h>
-#include <shldisp.h>
-#include <shlobj.h>
-#include <shobjidl.h>
-#include <uxtheme.h>
-#include <vsstyle.h>
-#include <windowsx.h>
-#include <winternl.h>
 #include "defaults/default_loader.h"
 #include "dialogs/comment_editor.h"
 #include "dialogs/security_dialog.h"
 #include "dialogs/value_editor.h"
 #include "frame/commands/command_ids.h"
+#include "frame/detail/draw_detail.h"
 #include "frame/window/message_dispatch.h"
 #include "frame/window/message_ids.h"
+#include "frame/window_impl.h"
 #include "regfile/reg_file.h"
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
@@ -51,6 +29,29 @@
 #include "workspace/settings.h"
 #include "workspace/tab_state.h"
 
+#include <commdlg.h>
+#include <pathcch.h>
+#include <richedit.h>
+#include <shellapi.h>
+#include <shldisp.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <uxtheme.h>
+#include <vsstyle.h>
+#include <windowsx.h>
+#include <winternl.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+#include <cwctype>
+#include <exception>
+#include <functional>
+#include <limits>
+
 namespace regkit::window_detail
 {
 
@@ -60,7 +61,6 @@ bool IsKnownIconSetName(const std::wstring& value)
            util::EqualsInsensitive(value, kIconSetCustom);
 }
 
-// assets\icons in the folder or one of its parents
 static std::wstring FindIconsBelow(std::wstring base, int levels)
 {
     for (int i = 0; i < levels && !base.empty(); ++i)
@@ -88,13 +88,7 @@ static std::wstring FindAssetsIconsRoot()
 
 std::wstring AssetsIconsRoot()
 {
-    static std::wstring cached;
-    static bool cached_set = false;
-    if (!cached_set)
-    {
-        cached = FindAssetsIconsRoot();
-        cached_set = true;
-    }
+    static const std::wstring cached = FindAssetsIconsRoot();
     return cached;
 }
 
@@ -109,7 +103,7 @@ std::wstring NormalizeMachineName(const std::wstring& text)
     {
         return trimmed;
     }
-    if (trimmed.rfind(L"\\\\", 0) == 0)
+    if (trimmed.starts_with(L"\\\\"))
     {
         return trimmed;
     }
@@ -118,7 +112,7 @@ std::wstring NormalizeMachineName(const std::wstring& text)
 
 std::wstring StripMachinePrefix(const std::wstring& machine)
 {
-    if (machine.rfind(L"\\\\", 0) == 0)
+    if (machine.starts_with(L"\\\\"))
     {
         return machine.substr(2);
     }

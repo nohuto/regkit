@@ -4,20 +4,23 @@
 #include "dialogs/hive_dialog.h"
 
 #include "dialogs/query_prompts.h"
+#include "dialogs/transfer_dialogs.h"
 #include "resource.h"
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
+#include "win32/process_rights.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/file_dialog.h>
+#include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/window.h>
 
 #include <utility>
 
-namespace regkit::editors
+namespace regkit
 {
 
 namespace
@@ -25,8 +28,7 @@ namespace
 
 struct State
 {
-    LoadHiveResult value;
-    bool accepted = false;
+    HKEY root;
 };
 
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
@@ -36,9 +38,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     {
         state = reinterpret_cast<State*>(lparam);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
-        SetDlgItemTextW(dialog, IDC_LOAD_HIVE_PATH, state->value.file.c_str());
-        SetDlgItemTextW(dialog, IDC_LOAD_HIVE_NAME, state->value.key_name.c_str());
-        const bool users = state->value.root == HKEY_USERS;
+        const bool users = state->root == HKEY_USERS;
         CheckDlgButton(dialog, IDC_LOAD_HIVE_HKLM, users ? BST_UNCHECKED : BST_CHECKED);
         CheckDlgButton(dialog, IDC_LOAD_HIVE_HKU, users ? BST_CHECKED : BST_UNCHECKED);
         return TRUE;
@@ -63,26 +63,36 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     }
     if (id == IDOK)
     {
-        state->value.file = win32ui::DialogItemText(dialog, IDC_LOAD_HIVE_PATH);
-        if (state->value.file.empty())
+        const std::wstring file = win32ui::DialogItemText(dialog, IDC_LOAD_HIVE_PATH);
+        if (file.empty())
         {
             ui::ShowError(dialog, util::Tr(L"Select a hive file."));
             return TRUE;
         }
-        state->value.key_name = win32ui::DialogItemText(dialog, IDC_LOAD_HIVE_NAME);
-        if (state->value.key_name.empty())
+        const std::wstring key_name = win32ui::DialogItemText(dialog, IDC_LOAD_HIVE_NAME);
+        if (key_name.empty())
         {
             ui::ShowError(dialog, util::Tr(L"Enter a key name for the loaded hive."));
             return TRUE;
         }
-        if (state->value.key_name.find(L'\\') != std::wstring::npos)
+        if (key_name.find(L'\\') != std::wstring::npos)
         {
             ui::ShowError(dialog, util::Tr(L"The key name can't contain a backslash."));
             return TRUE;
         }
-        state->value.root =
-            IsDlgButtonChecked(dialog, IDC_LOAD_HIVE_HKU) == BST_CHECKED ? HKEY_USERS : HKEY_LOCAL_MACHINE;
-        state->accepted = true;
+        state->root = IsDlgButtonChecked(dialog, IDC_LOAD_HIVE_HKU) == BST_CHECKED ? HKEY_USERS : HKEY_LOCAL_MACHINE;
+        const util::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
+        if (!privileges.held())
+        {
+            ui::ShowError(dialog, util::Tr(L"Loading a hive needs the backup and restore privileges. Run RegKit elevated."));
+            return TRUE;
+        }
+        const LONG result = RegLoadKeyW(state->root, key_name.c_str(), file.c_str());
+        if (result != ERROR_SUCCESS)
+        {
+            ui::ShowError(dialog, win32ui::FormatWin32Error(result));
+            return TRUE;
+        }
         win32ui::EndDialogWindow(dialog, IDOK);
         return TRUE;
     }
@@ -96,22 +106,21 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 
 }
 
-bool ChooseHiveToLoad(HWND owner, LoadHiveResult* result)
+bool LoadHive(HWND owner, HKEY* root, std::wstring*)
 {
-    if (!result)
+    State state{*root};
+    if (win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_LOAD_HIVE), DialogProc, reinterpret_cast<LPARAM>(&state)) != IDOK)
     {
         return false;
     }
-    State state;
-    state.value = *result;
-    const INT_PTR dialog_result = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_LOAD_HIVE), DialogProc, reinterpret_cast<LPARAM>(&state));
-    if (dialog_result != IDOK || !state.accepted)
-    {
-        return false;
-    }
-    *result = std::move(state.value);
+    *root = state.root;
     return true;
 }
+
+}
+
+namespace regkit::editors
+{
 
 namespace
 {

@@ -41,6 +41,11 @@ struct HandleEntry
     USHORT type_index;
     ULONG attributes;
     ULONG reserved;
+
+    bool operator<(const HandleEntry& other) const
+    {
+        return process_id != other.process_id ? process_id < other.process_id : handle < other.handle;
+    }
 };
 
 struct HandleTable
@@ -160,7 +165,16 @@ DWORD LoadKeyEntries(std::vector<HandleEntry>* keys)
             keys->push_back(*entry);
         }
     }
+    std::sort(keys->begin(), keys->end());
     return ERROR_SUCCESS;
+}
+
+bool Matches(const std::vector<HandleEntry>& keys, ULONG_PTR pid, ULONG_PTR handle, const KeyHandle& row)
+{
+    const HandleEntry slot = {nullptr, pid, handle};
+    const auto entry = std::lower_bound(keys.begin(), keys.end(), slot);
+    return entry != keys.end() && entry->process_id == pid && entry->handle == handle &&
+           reinterpret_cast<ULONG_PTR>(entry->object) == row.object && entry->access == row.access;
 }
 
 }
@@ -182,12 +196,9 @@ KeyHandleSnapshot SnapshotKeyHandles(const std::atomic_bool& cancel)
         return snapshot;
     }
     const ULONG_PTR self = GetCurrentProcessId();
-    std::sort(keys.begin(), keys.end(), [](const HandleEntry& left, const HandleEntry& right) {
-        return left.process_id != right.process_id ? left.process_id < right.process_id : left.handle < right.handle;
-    });
-
     const std::unordered_map<ULONG_PTR, std::wstring> names = ProcessNames();
-    std::vector<ULONG_PTR> name_buffer(1024 / sizeof(ULONG_PTR));
+    std::vector<win32ui::UniqueHandle> duplicates;
+    duplicates.reserve(keys.size());
     snapshot.handles.reserve(keys.size());
     for (size_t first = 0; first < keys.size() && !cancel.load();)
     {
@@ -219,14 +230,32 @@ KeyHandleSnapshot SnapshotKeyHandles(const std::atomic_bool& cancel)
             {
                 row.process = process_name->second;
             }
-            win32ui::UniqueHandle duplicate;
-            if (DuplicateHandle(source, reinterpret_cast<HANDLE>(entry.handle), GetCurrentProcess(), duplicate.put(), 0, FALSE, DUPLICATE_SAME_ACCESS))
-            {
-                QueryName(query_object, duplicate.get(), &name_buffer, &row.name);
-            }
+            auto& duplicate = duplicates.emplace_back();
+            DuplicateHandle(source, reinterpret_cast<HANDLE>(entry.handle), GetCurrentProcess(), duplicate.put(), 0, FALSE, DUPLICATE_SAME_ACCESS);
             snapshot.handles.push_back(std::move(row));
         }
         first = last;
+    }
+    if (cancel.load() || duplicates.empty())
+    {
+        return snapshot;
+    }
+    // a source slot can be reused before duplication, check the held copies together
+    keys.clear();
+    snapshot.error = LoadKeyEntries(&keys);
+    if (snapshot.error != ERROR_SUCCESS)
+    {
+        return snapshot;
+    }
+    std::vector<ULONG_PTR> name_buffer(1024 / sizeof(ULONG_PTR));
+    for (size_t i = 0; i < duplicates.size() && !cancel.load(); ++i)
+    {
+        KeyHandle& row = snapshot.handles[i];
+        const HANDLE copy = duplicates[i].get();
+        if (copy && row.object && Matches(keys, self, reinterpret_cast<ULONG_PTR>(copy), row))
+        {
+            QueryName(query_object, copy, &name_buffer, &row.name);
+        }
     }
     return snapshot;
 }
@@ -242,25 +271,25 @@ DWORD CloseKeyHandles(const std::vector<KeyHandle>& targets, bool* uncertain)
         return result;
     }
     const ULONG_PTR self = GetCurrentProcessId();
+    std::unordered_map<ULONG_PTR, win32ui::UniqueHandle> processes;
     for (const KeyHandle& target : targets)
     {
-        const bool unchanged =
-            target.process_id != self && std::any_of(keys.begin(), keys.end(), [&](const HandleEntry& entry) {
-                return entry.process_id == target.process_id && entry.handle == target.handle &&
-                       reinterpret_cast<ULONG_PTR>(entry.object) == target.object && entry.access == target.access;
-            });
-        if (!unchanged)
+        if (target.process_id == self || !Matches(keys, target.process_id, target.handle, target))
         {
             result = ERROR_INVALID_HANDLE;
             continue;
         }
-        win32ui::UniqueHandle process(OpenProcess(PROCESS_DUP_HANDLE, FALSE, static_cast<DWORD>(target.process_id)));
+        auto& process = processes[target.process_id];
         if (!process)
         {
-            result = GetLastError();
-            continue;
+            process.reset(OpenProcess(PROCESS_DUP_HANDLE, FALSE, static_cast<DWORD>(target.process_id)));
+            if (!process)
+            {
+                result = GetLastError();
+                continue;
+            }
         }
-        // DUPLICATE_CLOSE_SOURCE can close the source even when the call fails
+        // the source may close even when duplication fails
         if (!DuplicateHandle(process.get(), reinterpret_cast<HANDLE>(target.handle), nullptr, nullptr, 0, FALSE, DUPLICATE_CLOSE_SOURCE))
         {
             result = GetLastError();

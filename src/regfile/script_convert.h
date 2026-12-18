@@ -7,7 +7,6 @@
 #include "win32/translation.h"
 
 #include <windows.h>
-
 #include <shtypes.h>
 
 #include <string>

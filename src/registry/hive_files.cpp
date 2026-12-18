@@ -85,18 +85,10 @@ std::wstring TopLevelFolderLabel(const std::wstring& base, const std::wstring& f
     {
         prefix.push_back(L'\\');
     }
-    if (util::StartsWithInsensitive(folder, prefix))
+    if (folder.size() > prefix.size() && util::StartsWithInsensitive(folder, prefix))
     {
-        std::wstring relative = folder.substr(prefix.size());
-        size_t sep = relative.find_first_of(L"\\/");
-        if (sep != std::wstring::npos)
-        {
-            return relative.substr(0, sep);
-        }
-        if (!relative.empty())
-        {
-            return relative;
-        }
+        const std::wstring_view relative = std::wstring_view(folder).substr(prefix.size());
+        return std::wstring(relative.substr(0, relative.find_first_of(L"\\/")));
     }
     return util::FileBaseName(folder);
 }

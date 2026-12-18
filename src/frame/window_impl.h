@@ -202,8 +202,7 @@ class MainWindow::Impl
     LRESULT HandleNotification(LPARAM lparam);
     LRESULT HandleTooltipNotification(NMHDR* header);
     std::wstring ListCellFieldText(HWND list, int item, int subitem);
-    std::wstring SearchCellFieldText(const search::Result& result, int subitem) const;
-    LRESULT HandleTabNotification(NMHDR* header, LPARAM lparam);
+    LRESULT HandleTabNotification(NMHDR* header);
     LRESULT HandleTreeNotification(NMHDR* header, LPARAM lparam);
     LRESULT HandleValueNotification(NMHDR* header, LPARAM lparam);
     LRESULT HandleHistoryNotification(NMHDR* header, LPARAM lparam);
@@ -215,11 +214,11 @@ class MainWindow::Impl
     bool OnCreate();
     void RunDeferredStartup();
     void OnClose();
+    bool HasUnsavedChanges() const;
     void OnDestroy();
     // after the child controls are destroyed, they hold the font and image lists until then
     void ReleaseDrawingResources();
     void DiscardWorkerMessages();
-    void OnSize(int width, int height);
     void ApplyThemeToChildren();
     void ApplySystemTheme();
     void LoadThemePresets();
@@ -233,11 +232,11 @@ class MainWindow::Impl
     void LayoutControls(int width, int height);
     void LayoutContent(bool dragging);
     int TextRowHeight(int nominal, int padding = 6) const;
+    int MinimumHistoryHeight(UINT dpi) const;
     void ResizePane(HWND splitter, int size, bool done);
     void BuildImageLists();
     void ReloadThemeIcons();
     std::wstring ResolveIconDir(bool use_light) const;
-    std::wstring ResolveIconPath(const wchar_t* filename) const;
     void ApplyGridToolbarIcons();
     void SetValueGridEnabled(bool enabled, bool persist);
     HICON ToolbarIconFor(int command, UINT dpi) const;
@@ -403,8 +402,7 @@ class MainWindow::Impl
     struct CommandState;
     bool CommandEnabled(int command, CommandState* state);
     bool CommandChecked(int command) const;
-    void FillBitfieldMenu(HMENU menu);
-    std::wstring CommandTooltipText(int command_id) const;
+    static std::wstring CommandTooltipText(int command_id);
     bool HandleMenuCommand(int command_id);
     bool HandleDynamicCommand(int command_id);
     bool HandleFileCommand(int command_id);
@@ -474,7 +472,7 @@ class MainWindow::Impl
     void EnsureHiveListLoaded();
     std::wstring LookupHivePath(const RegistryNode& node, bool* is_root);
     std::wstring LookupNativeHivePath(const std::wstring& nt_path, bool* is_root);
-    int KeyIconIndex(const RegistryNode& node, bool* is_link, bool* is_hive_root);
+    int KeyIconIndex(const RegistryNode& node);
     void AppendRealRegistryRoot(std::vector<RegistryRootEntry>* roots);
     std::vector<RegistryRootEntry> LocalRoots(REGSAM view);
     void ReloadLocalRoots();
@@ -559,14 +557,24 @@ class MainWindow::Impl
     struct DefaultValueChoice
     {
         std::wstring label;
+        std::weak_ptr<const defaults::Data> source;
+        bool parsing = false;
         bool present = false;
         DWORD type = REG_NONE;
         std::vector<BYTE> data;
     };
-    std::vector<DefaultValueChoice> CollectDefaultChoices(const std::wstring& value_name) const;
+    struct ResetMenu
+    {
+        std::weak_ptr<RegistrySession> session;
+        const RegistryTree* tree = nullptr;
+        RegistryNode node;
+        std::wstring name;
+        std::vector<DefaultValueChoice> choices;
+    };
+    ResetMenu reset_menu_;
+    std::vector<DefaultValueChoice> CollectDefaultChoices(const std::wstring& value_name, bool for_menu = false) const;
     bool HandleResetDefaultCommand(int command_id);
-    std::vector<DefaultValueChoice> SelectedValueDefaultChoices() const;
-    HMENU BuildResetDefaultMenu(const std::vector<DefaultValueChoice>& choices) const;
+    static HMENU BuildResetDefaultMenu(const std::vector<DefaultValueChoice>& choices);
     void RefreshResetDefaultMenu(HMENU menu, CommandState* state);
     static std::wstring TreeStatePath();
     void StartTreeStateWorker();
@@ -629,7 +637,7 @@ class MainWindow::Impl
     HINSTANCE instance_ = nullptr;
     HWND hwnd_ = nullptr;
     HFONT ui_font_ = nullptr;
-    bool ui_font_owned_ = false;
+    win32ui::UniqueFont owned_font_;
     LOGFONTW custom_font_ = {};
     workspace::Settings settings_;
     win32ui::ShortcutTable shortcuts_;
@@ -679,7 +687,7 @@ class MainWindow::Impl
     int tree_shown_width_ = 0;
     int history_shown_height_ = 0;
     bool splitter_dragging_ = false;
-    HICON address_go_icon_ = nullptr;
+    win32ui::UniqueNullable<HICON, decltype([](HICON icon) { DestroyIcon(icon); })> address_go_icon_;
     HWND value_tooltip_ = nullptr;
     std::unique_ptr<util::PrivilegeScope> backup_privileges_;
     std::wstring status_account_sid_;
@@ -700,6 +708,7 @@ class MainWindow::Impl
     bool restart_on_close_ = false;
     bool close_confirmed_ = false;
     bool closing_ = false;
+    bool shutdown_blocked_ = false;
     bool reset_settings_on_close_ = false;
     std::optional<CacheKind> cache_clear_on_close_;
     bool history_loaded_ = false;
@@ -708,7 +717,6 @@ class MainWindow::Impl
     std::vector<std::wstring> file_errors_;
     bool file_errors_posted_ = false;
     bool is_replaying_ = false;
-    bool hive_list_loaded_ = false;
     std::vector<ThemePreset> theme_presets_;
     LPARAM pending_value_list_kind_ = 0;
     std::wstring pending_value_list_name_;

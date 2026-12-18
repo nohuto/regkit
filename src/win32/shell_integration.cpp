@@ -107,11 +107,6 @@ LONG ReadRegEditDebugger(std::wstring* debugger)
     return win32ui::ReadRegistryString(HKEY_LOCAL_MACHINE, kRegEditImageOptionsKey, L"Debugger", debugger, RRF_NOEXPAND);
 }
 
-LONG WriteRegEditDebugger(const std::wstring& exe_path)
-{
-    return win32ui::WriteRegistryString(HKEY_LOCAL_MACHINE, kRegEditImageOptionsKey, L"Debugger", (L"\"" + exe_path + L"\"").c_str());
-}
-
 LONG DeleteOwnedRegEditDebugger(const std::wstring& exe_path)
 {
     std::wstring debugger;
@@ -244,7 +239,7 @@ LONG SetRegEditReplacement(const std::wstring& exe_path, bool enable, bool* conf
     const LONG result = overwrite_existing ? ERROR_FILE_NOT_FOUND : ReadRegEditDebugger(&debugger);
     if (Missing(result))
     {
-        return WriteRegEditDebugger(exe_path);
+        return win32ui::WriteRegistryString(HKEY_LOCAL_MACHINE, kRegEditImageOptionsKey, L"Debugger", (L"\"" + exe_path + L"\"").c_str());
     }
     if (result == ERROR_SUCCESS && OwnsRegEditDebugger(debugger, exe_path))
     {

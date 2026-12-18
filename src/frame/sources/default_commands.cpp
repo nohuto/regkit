@@ -3,8 +3,8 @@
 
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
-#include "win32/translation.h"
 #include "trace/trace_paths.h"
+#include "win32/translation.h"
 
 namespace regkit
 {
@@ -171,12 +171,13 @@ void MainWindow::Impl::AddRecentDefaultPath(const std::wstring& path)
 }
 
 std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefaultChoices(
-    const std::wstring& value_name
+    const std::wstring& value_name,
+    bool for_menu
 ) const
 {
     std::vector<DefaultValueChoice> choices;
     const RegistryNode* node = browse_.current_node();
-    if (!node || active_defaults_.empty())
+    if (!node)
     {
         return choices;
     }
@@ -207,14 +208,32 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
         }
         DefaultValueChoice choice;
         choice.label = defaults::ShortLabel(defaults.label, defaults.source_path);
+        choice.source = defaults.data;
         auto value = key->second.values.find(value_lower);
         if (value != key->second.values.end())
         {
             choice.present = true;
             choice.type = value->second.type;
-            choice.data = value->second.raw;
+            // only a parser can change the bytes in an existing source
+            choice.parsing = default_parse_sessions_.contains(ToLower(defaults.source_path));
+            if (!for_menu || choice.parsing)
+            {
+                choice.data = value->second.raw;
+            }
         }
         choices.push_back(std::move(choice));
+        if (choices.size() == cmd::kResetDefaultMax - cmd::kResetDefaultBase + 1)
+        {
+            break;
+        }
+    }
+    if (!for_menu && !std::ranges::equal(reset_menu_.choices, choices, [](const DefaultValueChoice& shown, const DefaultValueChoice& current) {
+            return shown.source.lock() == current.source.lock() && shown.label == current.label &&
+                   shown.present == current.present && shown.type == current.type && (!shown.parsing || shown.data == current.data);
+        }))
+    {
+        ui::ShowError(hwnd_, util::Tr(L"The defaults changed. Reopen the menu and choose again."));
+        return {};
     }
     return choices;
 }

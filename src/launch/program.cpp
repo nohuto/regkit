@@ -3,6 +3,7 @@
 
 #include "cli/reg_command.h"
 #include "frame/main_window.h"
+#include "frame/tools/launch_bridge.h"
 #include "frame/window/message_ids.h"
 #include "regfile/registry_transfer.h"
 #include "registry/hive_files.h"
@@ -50,10 +51,6 @@ namespace
 
 using frame::message_id::kEditRegFileCopyDataId;
 using frame::message_id::kExternalJumpCopyDataId;
-using frame::message_id::kRegKitWindowProperty;
-using win32::kRestartAdminArg;
-using win32::kRestartSystemArg;
-using win32::kRestartTiArg;
 using win32::kRestartUserArg;
 constexpr wchar_t kEditRegFileArg[] = L"--edit-reg";
 constexpr wchar_t kInstallEditContextMenuArg[] = L"--install-edit-context-menu";
@@ -250,33 +247,6 @@ void ApplyStartupTheme(const workspace::Settings& settings)
     win32ui::SetThemeMode(mode, preset ? &preset->colors : nullptr);
 }
 
-struct RestartTarget
-{
-    const wchar_t* arg;
-    bool (*is_current)();
-    DWORD (*launch)(const wchar_t*, const wchar_t*, DWORD*);
-    const wchar_t* request_failure;
-    const wchar_t* launch_failure;
-    const wchar_t* title;
-};
-
-constexpr RestartTarget kSystemTarget = {
-    kRestartSystemArg,
-    win32ui::IsProcessSystem,
-    win32ui::LaunchAsSystem,
-    util::TrNoop(L"Failed to request SYSTEM restart."),
-    util::TrNoop(L"Failed to restart with SYSTEM rights."),
-    util::TrNoop(L"Restart as SYSTEM")
-};
-constexpr RestartTarget kTrustedInstallerTarget = {
-    kRestartTiArg,
-    win32ui::IsProcessTrustedInstaller,
-    win32ui::LaunchAsTrustedInstaller,
-    util::TrNoop(L"Failed to request TrustedInstaller restart."),
-    util::TrNoop(L"Failed to restart with TrustedInstaller rights."),
-    util::TrNoop(L"Restart as TrustedInstaller")
-};
-
 void ShowStartupError(const std::wstring& message)
 {
     if (!cli::PrintErrorToTerminal(message))
@@ -291,44 +261,20 @@ bool RestartAs(const RestartTarget& target, const win32::RestartParent& parent, 
     {
         return false;
     }
-    const std::wstring exe_path = util::ModulePath();
-    if (exe_path.empty())
-    {
-        ShowStartupError(util::Tr(L"Failed to locate the executable path."));
-        return false;
-    }
-    const std::wstring arguments = win32::RestartArguments(target.arg, parent, original_args);
-    *exit_code = 0;
-    if (!win32ui::IsProcessElevated())
-    {
-        const DWORD error = win32ui::LaunchElevated(nullptr, exe_path.c_str(), arguments.c_str());
-        if (error == ERROR_SUCCESS)
-        {
-            return true;
-        }
-        if (error != ERROR_CANCELLED)
-        {
-            ShowStartupError(util::TrError(target.request_failure, error));
-        }
-        return false;
-    }
-    if (!ui::ConfirmPrivilegedRestart(nullptr, util::Tr(target.title)))
-    {
-        return false;
-    }
+    std::wstring failure;
     DWORD restore_error = ERROR_SUCCESS;
-    const DWORD error = target.launch(exe_path.c_str(), arguments.c_str(), &restore_error);
+    const bool launched = LaunchTarget(nullptr, target, win32::RestartArguments(target.arg, parent, original_args), &failure, &restore_error);
     if (restore_error != ERROR_SUCCESS)
     {
         ShowStartupError(util::Tr(L"RegKit couldn't restore its own security context and must close now."));
-        *exit_code = error == ERROR_SUCCESS ? 0 : 1;
+        *exit_code = launched ? 0 : 1;
         return true;
     }
-    if (error != ERROR_SUCCESS)
+    if (!failure.empty())
     {
-        ShowStartupError(util::TrError(target.launch_failure, error));
+        ShowStartupError(failure);
     }
-    return error == ERROR_SUCCESS;
+    return launched;
 }
 
 std::optional<int> RunShellIntegrationCommand(const std::vector<std::wstring>& args)
@@ -443,7 +389,7 @@ int MergeRegFiles(const std::vector<std::wstring>& reg_files)
 // outgoing window can still be open during restart
 bool HandOffToRunningInstance(std::wstring* jump_target, std::vector<std::wstring>* edit_files, const win32::RestartParent& replaced, DWORD wait_ms)
 {
-    const HWND existing = win32ui::FindInstanceWindow(kRegKitWindowProperty, wait_ms, replaced.pid, replaced.created);
+    const HWND existing = win32ui::FindInstanceWindow(MainWindow::InstanceName().c_str(), wait_ms, replaced.pid, replaced.created);
     if (!existing)
     {
         return false;
@@ -527,40 +473,27 @@ int Run(HINSTANCE instance, int cmd_show)
         ShowStartupError(launch.error);
         return 1;
     }
-    const bool stay_as_user = HasCommandLineArg(args, kRestartUserArg);
     const win32::RestartParent restart_parent = win32::RestartParentOf(args);
-    const RestartTarget* restart_target =
-        HasCommandLineArg(args, kRestartTiArg)       ? &kTrustedInstallerTarget
-        : HasCommandLineArg(args, kRestartSystemArg) ? &kSystemTarget
-        : !stay_as_user && startup_settings.always_run_as_trustedinstaller && !win32ui::IsProcessTrustedInstaller()
-            ? &kTrustedInstallerTarget
-        : !stay_as_user && startup_settings.always_run_as_system && !win32ui::IsProcessSystem() ? &kSystemTarget
-                                                                                                : nullptr;
-    int restart_exit = 0;
-    if (restart_target)
+    const RestartTarget* restart_target = nullptr;
+    for (const RestartTarget* target : {&kTrustedInstallerTarget, &kSystemTarget, &kAdminTarget})
     {
-        if (RestartAs(*restart_target, restart_parent, args, &restart_exit))
+        if (HasCommandLineArg(args, target->arg))
         {
-            return restart_exit;
+            restart_target = target;
+            break;
         }
     }
-    else if ((HasCommandLineArg(args, kRestartAdminArg) || (!stay_as_user && startup_settings.always_run_as_admin)) &&
-             !win32ui::IsProcessElevated())
+    if (!restart_target && !HasCommandLineArg(args, kRestartUserArg))
     {
-        const std::wstring exe_path = util::ModulePath();
-        if (exe_path.empty())
-        {
-            ShowStartupError(util::Tr(L"Failed to locate the executable path."));
-        }
-        else if (const DWORD error = win32ui::LaunchElevated(nullptr, exe_path.c_str(), win32::RestartArguments(nullptr, restart_parent, args).c_str());
-                 error == ERROR_SUCCESS)
-        {
-            return 0;
-        }
-        else
-        {
-            ShowStartupError(error == ERROR_CANCELLED ? util::Tr(L"Administrator restart was cancelled.") : util::TrError(L"Failed to restart with administrator rights.", error));
-        }
+        restart_target = startup_settings.always_run_as_trustedinstaller ? &kTrustedInstallerTarget
+                         : startup_settings.always_run_as_system         ? &kSystemTarget
+                         : startup_settings.always_run_as_admin          ? &kAdminTarget
+                                                                         : nullptr;
+    }
+    int restart_exit = 0;
+    if (restart_target && RestartAs(*restart_target, restart_parent, args, &restart_exit))
+    {
+        return restart_exit;
     }
 
     // without a terminal, window offers the nearest key instead
@@ -592,12 +525,12 @@ int Run(HINSTANCE instance, int cmd_show)
         edit_files.insert(edit_files.begin(), launch.reg_files.begin(), launch.reg_files.end());
     }
     win32ui::UniqueHandle instance_mutex;
-    if (startup_settings.single_instance)
+    if (startup_settings.single_instance && !MainWindow::InstanceName().empty())
     {
-        instance_mutex.reset(CreateMutexW(nullptr, TRUE, L"RegKit.SingleInstance"));
+        instance_mutex.reset(CreateMutexW(nullptr, TRUE, MainWindow::InstanceName().c_str()));
         const DWORD mutex_error = GetLastError();
         // first instance started at the same time holds the mutex before its window exists
-        if ((mutex_error == ERROR_ALREADY_EXISTS || mutex_error == ERROR_ACCESS_DENIED) &&
+        if ((mutex_error == ERROR_ALREADY_EXISTS || mutex_error == ERROR_ACCESS_DENIED) && !HasCommandLineArg(args, win32::kRestartSessionArg) &&
             HandOffToRunningInstance(&launch.jump_target, &edit_files, restart_parent, restart_parent.pid == 0 ? 3000 : 0))
         {
             return 0;

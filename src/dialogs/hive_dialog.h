@@ -10,15 +10,6 @@
 namespace regkit::editors
 {
 
-struct LoadHiveResult
-{
-    std::wstring file;
-    std::wstring key_name;
-    HKEY root = HKEY_LOCAL_MACHINE;
-};
-
-bool ChooseHiveToLoad(HWND owner, LoadHiveResult* result);
-
 struct SymbolicLinkResult
 {
     std::wstring name;

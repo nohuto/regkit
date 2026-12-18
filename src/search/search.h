@@ -38,7 +38,7 @@ class Matcher
 {
   public:
     explicit Matcher(const TextOptions& options);
-    Matcher(const Matcher& other);
+    Matcher(const Matcher& other, const std::atomic_bool* cancel = nullptr);
     Matcher(Matcher&&) noexcept = default;
 
     bool valid() const noexcept;
@@ -92,6 +92,7 @@ struct Source
     Kind kind = Kind::kLocal;
     std::wstring name;
     REGSAM view = 0;
+    std::wstring instance;
 };
 
 bool SameSource(const Source& first, const Source& second) noexcept;
@@ -129,9 +130,8 @@ struct Criteria
     std::vector<std::wstring> exclude_paths;
     uint64_t max_results = 1000;
     Provider provider = Provider::kLocal;
-    std::shared_ptr<const Matcher> matcher;
     std::function<std::wstring(const std::wstring& key_path, const std::wstring* value_name, DWORD type, DWORD data_size)> comment_text;
-    std::function<std::wstring(const std::wstring& key_path, const std::wstring& value_name)> default_text;
+    std::function<std::vector<std::wstring>(const std::wstring& key_path, const std::wstring& value_name)> default_text;
 };
 
 enum class MatchField : uint8_t
@@ -188,7 +188,9 @@ using ProgressCallback = std::function<void(uint64_t searched, uint64_t total)>;
 using ResultBatch = std::vector<Result>;
 using BatchCallback = std::function<bool(ResultBatch&&)>;
 
-bool Run(const Criteria& criteria, std::atomic_bool* cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status = nullptr);
+inline constexpr size_t kResultBatchSize = 128;
+int CompareLocation(const Result& left, const Result& right);
+bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool* cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status);
 
 void SortResults(std::vector<Result>* results, int column, bool ascending, const util::SortKeys& earlier = {}, const std::vector<Source>& sources = {});
 
