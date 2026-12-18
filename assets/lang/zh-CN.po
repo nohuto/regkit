@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 22:38+0100\n"
-"PO-Revision-Date: 2026-12-17 22:40+0100\n"
+"POT-Creation-Date: 2026-12-18 13:28+0100\n"
+"PO-Revision-Date: 2026-12-18 13:34+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: zh-CN\n"
@@ -52,11 +52,66 @@ msgstr "此文件不是 RegKit 注释文件。"
 msgid "The file contains an unknown member."
 msgstr "文件中有未知的成员。"
 
+#: cli/reg_command.cpp regfile/batch_script.cpp regfile/reg_file.cpp
+#: regfile/script_convert.cpp
+msgid "Invalid key name."
+msgstr "项名称无效。"
+
+#: cli/reg_command.cpp
+msgid "Type \"REG QUERY /?\" for usage."
+msgstr "键入 \"REG QUERY /?\" 查看用法。"
+
+#: cli/reg_command.cpp
+msgid "Type \"REG ADD /?\" for usage."
+msgstr "键入 \"REG ADD /?\" 查看用法。"
+
+#: cli/reg_command.cpp
+msgid "Type \"REG LOAD /?\" for usage."
+msgstr "键入 \"REG LOAD /?\" 查看用法。"
+
+#: cli/reg_command.cpp
+msgid "Invalid syntax."
+msgstr "语法无效。"
+
+#: cli/reg_command.cpp dialogs/binary_editor.cpp dialogs/bitfield_editor.cpp
+#: dialogs/decoder_dialog.cpp dialogs/trace_dialog.cpp dialogs/value_editor.cpp
+#: frame/commands/mutation_commands.cpp frame/detail/control_detail.cpp
+#: frame/search/search_window.cpp frame/tools/launch_bridge.cpp
+#: frame/views/history_workspace.cpp frame/views/value_loading.cpp
+#: frame/window/notifications.cpp regfile/script_convert.cpp search/search.cpp
+#: ui/feedback.cpp
+msgid "(Default)"
+msgstr "(默认)"
+
+#: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No)?"
+msgstr "值已存在。要覆盖吗 (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "The operation was canceled by the user."
+msgstr "用户已取消操作。"
+
+#: cli/reg_command.cpp
+msgid "Delete all values (Yes/No)?"
+msgstr "要删除所有值吗 (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "Delete the registry value (Yes/No)?"
+msgstr "要删除该注册表值吗 (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "Delete this key and all its subkeys (Yes/No)?"
+msgstr "要删除此项及其所有子项吗 (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "File already exists. Overwrite (Yes/No)?"
+msgstr "文件已存在。要覆盖吗 (Yes/No)?"
+
 #: defaults/default_loader.cpp
 msgid "Default file contains no usable entries."
 msgstr "默认值文件中没有可用的条目。"
 
-#: dialogs/binary_editor.cpp dialogs/value_editor.cpp
+#: dialogs/binary_editor.cpp
 msgid "Invalid hex input."
 msgstr "十六进制输入无效。"
 
@@ -64,14 +119,9 @@ msgstr "十六进制输入无效。"
 msgid "Invalid"
 msgstr "无效"
 
-#: dialogs/binary_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/decoder_dialog.cpp dialogs/trace_dialog.cpp dialogs/value_editor.cpp
-#: frame/detail/control_detail.cpp frame/search/search_window.cpp
-#: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
-#: frame/views/value_loading.cpp frame/window/notifications.cpp
-#: regfile/script_convert.cpp search/search.cpp ui/feedback.cpp
-msgid "(Default)"
-msgstr "(默认)"
+#: dialogs/binary_editor.cpp
+msgid "The binary data couldn't be displayed."
+msgstr "无法显示二进制数据。"
 
 #: dialogs/bitfield_definition.cpp
 msgid "An object contains an unknown member."
@@ -113,7 +163,7 @@ msgstr "定义列出的项路径过多。"
 msgid "The bit width must be 8, 16, 32, or 64."
 msgstr "位宽必须为 8、16、32 或 64。"
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "The byte offset is out of range."
 msgstr "字节偏移量超出范围。"
 
@@ -334,8 +384,9 @@ msgid "Discard"
 msgstr "放弃"
 
 #: dialogs/bitfield_definition_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/value_editor.cpp frame/commands/file_view_commands.cpp
-#: frame/commands/mutation_commands.cpp frame/commands/workspace_commands.cpp
+#: dialogs/export_dialog.cpp dialogs/value_editor.cpp
+#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
+#: frame/commands/undo.cpp frame/commands/workspace_commands.cpp
 #: frame/tools/key_handles_window.cpp frame/tools/launch_bridge.cpp
 #: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
 #: frame/views/tab_lists.cpp frame/window/lifetime.cpp
@@ -354,6 +405,10 @@ msgstr "部分字段使用了新宽度以外的位。要移除这些位以及不
 #: dialogs/bitfield_definition_editor.cpp
 msgid "Remove"
 msgstr "移除"
+
+#: dialogs/bitfield_definition_editor.cpp
+msgid "New definition"
+msgstr "新定义"
 
 #: dialogs/bitfield_definition_editor.cpp
 msgid "Bits"
@@ -439,6 +494,10 @@ msgstr "名称与所选值相同的值"
 msgid "Values named"
 msgstr "指定名称的值"
 
+#: dialogs/comment_editor.cpp
+msgid "Enter a key path."
+msgstr "输入项路径。"
+
 #: dialogs/decoder_dialog.cpp
 msgid "Bytes shown"
 msgstr "显示的字节数"
@@ -479,6 +538,15 @@ msgstr "注册表配置单元文件"
 msgid "Select a destination file."
 msgstr "选择目标文件。"
 
+#: dialogs/export_dialog.cpp ui/feedback.cpp
+msgid "The file already exists. Replace it?"
+msgstr "文件已存在。要替换吗?"
+
+#: dialogs/export_dialog.cpp frame/commands/mutation_commands.cpp
+#: frame/window/menu_bar.cpp ui/feedback.cpp
+msgid "Replace"
+msgstr "替换"
+
 #: dialogs/hive_dialog.cpp
 msgid "Select a hive file."
 msgstr "选择配置单元文件。"
@@ -490,6 +558,10 @@ msgstr "输入加载配置单元所用的项名称。"
 #: dialogs/hive_dialog.cpp
 msgid "The key name can't contain a backslash."
 msgstr "项名称不能包含反斜杠。"
+
+#: dialogs/hive_dialog.cpp
+msgid "Loading a hive needs the backup and restore privileges. Run RegKit elevated."
+msgstr "加载配置单元需要备份和还原特权。请以提升的权限运行 RegKit。"
 
 #: dialogs/hive_dialog.cpp
 msgid "Enter a link name and a target key."
@@ -524,12 +596,12 @@ msgid "The regular expression is too long."
 msgstr "正则表达式过长。"
 
 #: dialogs/query_dialog.cpp
-msgid "Select at least one search option."
-msgstr "选择至少一个搜索选项。"
-
-#: dialogs/query_dialog.cpp
 msgid "Select at least one search source."
 msgstr "选择至少一个搜索源。"
+
+#: dialogs/query_dialog.cpp
+msgid "Select at least one search option."
+msgstr "选择至少一个搜索选项。"
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a valid minimum data size."
@@ -578,6 +650,10 @@ msgid "Select at least one data type."
 msgstr "选择至少一种数据类型。"
 
 #: dialogs/query_prompts.cpp
+msgid "Any type (including unlisted types)"
+msgstr "任意类型 (包括未列出的类型)"
+
+#: dialogs/query_prompts.cpp
 msgid "Data Types"
 msgstr "数据类型"
 
@@ -603,6 +679,10 @@ msgstr ""
 "(?<name>...) 组、环视 (?=...) (?<=...)、向后引用 \\1 和 Unicode 类 \\p{L}、\\w、\\X。\n"
 "替换为: $1 或 ${1} 表示组，$<name> 或 ${name} 表示命名组，$& 表示整个匹配，$$ 表示美元符号。"
 
+#: dialogs/security_dialog.cpp
+msgid "Permissions (this key only)"
+msgstr "权限 (仅此项)"
+
 #: dialogs/security_dialog.cpp frame/commands/mutation_commands.cpp
 #: frame/window/lifetime.cpp
 msgid "Create"
@@ -620,6 +700,34 @@ msgstr "设置值"
 msgid "Query Value"
 msgstr "查询值"
 
+#: dialogs/security_dialog.cpp
+msgid "Notify"
+msgstr "通知"
+
+#: dialogs/security_dialog.cpp
+msgid "Create Link"
+msgstr "创建链接"
+
+#: dialogs/security_dialog.cpp frame/window/menu_bar.cpp ui/feedback.cpp
+msgid "Delete"
+msgstr "删除"
+
+#: dialogs/security_dialog.cpp
+msgid "Read Permissions"
+msgstr "读取权限"
+
+#: dialogs/security_dialog.cpp
+msgid "Change Permissions"
+msgstr "更改权限"
+
+#: dialogs/security_dialog.cpp
+msgid "Take Ownership"
+msgstr "取得所有权"
+
+#: dialogs/security_dialog.cpp
+msgid "Full Control"
+msgstr "完全控制"
+
 #: dialogs/security_dialog.cpp registry/key_access.cpp
 msgid "Write"
 msgstr "写入"
@@ -635,6 +743,10 @@ msgstr "仅此项"
 #: dialogs/security_dialog.cpp
 msgid "This key and subkeys"
 msgstr "此项及其子项"
+
+#: dialogs/security_dialog.cpp
+msgid "Subkeys only"
+msgstr "仅子项"
 
 #: dialogs/security_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "The key's permissions couldn't be read."
@@ -665,6 +777,22 @@ msgstr "导出仅支持标准根项。"
 msgid "Failed to write the exported registry file."
 msgstr "无法写入导出的注册表文件。"
 
+#: dialogs/transfer_dialogs.cpp
+msgid "registry symbolic link"
+msgstr "注册表符号链接"
+
+#: dialogs/transfer_dialogs.cpp regfile/reg_file.cpp
+msgid "only the volatile flag of it and its subkeys"
+msgstr "仅此项及其子项的易失性标志"
+
+#: dialogs/transfer_dialogs.cpp
+msgid "the selected value was not found"
+msgstr "找不到所选值"
+
+#: dialogs/transfer_dialogs.cpp
+msgid "A registry link cannot be verified in a hive export."
+msgstr "导出配置单元时无法验证注册表链接。"
+
 #: dialogs/transfer_dialogs.cpp frame/sources/regfile_commands.cpp
 #: frame/window/menu_bar.cpp
 msgid "Export"
@@ -675,32 +803,16 @@ msgid "No data to export."
 msgstr "没有可导出的数据。"
 
 #: dialogs/transfer_dialogs.cpp
-msgid "No selected values were found in the export."
-msgstr "导出内容中未找到选中的值。"
-
-#: dialogs/transfer_dialogs.cpp
-msgid "Loading a hive needs the backup and restore privileges. Run RegKit elevated."
-msgstr "加载配置单元需要备份和还原特权。请以提升的权限运行 RegKit。"
-
-#: dialogs/transfer_dialogs.cpp frame/commands/file_view_commands.cpp
-msgid "Unload Hive"
-msgstr "卸载配置单元"
-
-#: dialogs/transfer_dialogs.cpp
-msgid "Key name:"
-msgstr "项名称:"
-
-#: dialogs/transfer_dialogs.cpp
-msgid "Key name is required."
-msgstr "必须指定项名称。"
-
-#: dialogs/transfer_dialogs.cpp
 msgid "Unloading a hive needs the backup and restore privileges. Run RegKit elevated."
 msgstr "卸载配置单元需要备份和还原特权。请以提升的权限运行 RegKit。"
 
 #: dialogs/value_editor.cpp
 msgid "Enter a valid number before editing its bits."
 msgstr "编辑位之前，请输入有效的数字。"
+
+#: dialogs/value_editor.cpp
+msgid "Number is out of range."
+msgstr "数字超出范围。"
 
 #: dialogs/value_editor.cpp
 msgid "The current data isn't valid, so the type can't be changed."
@@ -721,10 +833,6 @@ msgstr "继续"
 #: dialogs/value_editor.cpp
 msgid "Invalid value data."
 msgstr "值数据无效。"
-
-#: dialogs/value_editor.cpp
-msgid "Number is out of range."
-msgstr "数字超出范围。"
 
 #: dialogs/value_editor.cpp
 msgid "This value has no data to edit as bits."
@@ -773,7 +881,7 @@ msgstr "无法导出收藏夹。"
 msgid "Failed to read value."
 msgstr "无法读取值。"
 
-#: frame/commands/clipboard_commands.cpp
+#: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The source key couldn't be opened."
 msgstr "无法打开源项。"
 
@@ -1042,7 +1150,7 @@ msgstr "要用配置单元文件替换此项的全部内容吗? 无法撤消还�
 msgid "Restore Key"
 msgstr "还原项"
 
-#: frame/commands/file_view_commands.cpp
+#: frame/commands/file_view_commands.cpp frame/commands/undo.cpp
 msgid "Restore"
 msgstr "还原"
 
@@ -1083,6 +1191,10 @@ msgid "Unload this key and all of its subkeys?"
 msgstr "要卸载此项及其所有子项吗?"
 
 #: frame/commands/file_view_commands.cpp
+msgid "Unload Hive"
+msgstr "卸载配置单元"
+
+#: frame/commands/file_view_commands.cpp
 msgid "Unload"
 msgstr "卸载"
 
@@ -1111,12 +1223,12 @@ msgid "One trace path per line."
 msgstr "每行一个 Trace 文件路径。"
 
 #: frame/commands/file_view_commands.cpp
-msgid "Edit Recent Defaults"
-msgstr "编辑最近的默认值"
-
-#: frame/commands/file_view_commands.cpp
 msgid "Edit Recent Traces"
 msgstr "编辑最近的 Trace"
+
+#: frame/commands/file_view_commands.cpp
+msgid "Edit Recent Defaults"
+msgstr "编辑最近的默认值"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Symbolic links can only be created in the local registry."
@@ -1150,9 +1262,17 @@ msgstr "已创建易失性项，因为其父项是易失性的。"
 msgid "Failed to set value."
 msgstr "无法设置值。"
 
-#: frame/commands/mutation_commands.cpp frame/commands/undo.cpp
-msgid "The selected key changed while the dialog was open. Nothing was changed."
-msgstr "对话框打开期间，所选项已更改。未进行任何更改。"
+#: frame/commands/mutation_commands.cpp
+msgid "This value changed while you were editing it. Replace it with your changes?"
+msgstr "编辑期间此值已更改。要用当前编辑的内容替换它吗?"
+
+#: frame/commands/mutation_commands.cpp frame/tools/launch_bridge.cpp
+msgid "Edit Value"
+msgstr "编辑值"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Keep Editing"
+msgstr "继续编辑"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to update value."
@@ -1162,6 +1282,14 @@ msgstr "无法更新值。"
 msgid "Delete Value"
 msgstr "删除值"
 
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "所选内容已更改。请重新打开菜单并再次选择。"
+
+#: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
+msgid "The defaults changed. Reopen the menu and choose again."
+msgstr "默认值已更改。请重新打开菜单并再次选择。"
+
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to delete value."
 msgstr "无法删除值。"
@@ -1169,14 +1297,6 @@ msgstr "无法删除值。"
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to delete key."
 msgstr "无法删除项。"
-
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
-msgid "Delete Key"
-msgstr "删除项"
-
-#: frame/commands/mutation_commands.cpp
-msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
-msgstr "无法读取此项的部分内容，因此无法撤消此次删除。仍要删除吗?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Bulk deletion only supports registry values."
@@ -1194,9 +1314,46 @@ msgstr "删除多个值"
 msgid "Some of the selected values couldn't be deleted."
 msgstr "无法删除部分选中的值。"
 
+#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+msgid "Delete Key"
+msgstr "删除项"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
+msgstr "无法读取此项的部分内容，因此无法撤消此次删除。仍要删除吗?"
+
 #: frame/commands/tools_commands.cpp
 msgid "The key couldn't be found."
 msgstr "找不到此项。"
+
+#: frame/commands/undo.cpp registry/value_decoder.cpp
+msgid "Owner"
+msgstr "所有者"
+
+#: frame/commands/undo.cpp registry/resource_list.cpp
+#: registry/value_decoder.cpp
+msgid "Group"
+msgstr "组"
+
+#: frame/commands/undo.cpp frame/tools/launch_bridge.cpp
+msgid "Integrity level"
+msgstr "完整性级别"
+
+#: frame/commands/undo.cpp
+msgid "These security settings can't be restored with the current rights. Restore the key and its values without them?"
+msgstr "当前权限不足以还原这些安全设置。要跳过这些设置，只还原该项及其值吗?"
+
+#: frame/commands/undo.cpp frame/window/menu_bar.cpp
+msgid "Redo"
+msgstr "重做"
+
+#: frame/commands/undo.cpp frame/window/menu_bar.cpp
+msgid "Undo"
+msgstr "撤消"
+
+#: frame/commands/undo.cpp
+msgid "The selected key changed while the dialog was open. Nothing was changed."
+msgstr "对话框打开期间，所选项已更改。未进行任何更改。"
 
 #: frame/commands/workspace_commands.cpp
 msgid "Restart RegKit now to apply the language?"
@@ -1239,6 +1396,10 @@ msgid "Registry Hive Files"
 msgstr "注册表配置单元文件"
 
 #: frame/search/compare_command.cpp
+msgid "Network registry path not found."
+msgstr "找不到网络注册表路径。"
+
+#: frame/search/compare_command.cpp
 msgid "Invalid registry path."
 msgstr "注册表路径无效。"
 
@@ -1246,12 +1407,6 @@ msgstr "注册表路径无效。"
 #: frame/window/message_routes.cpp launch/program.cpp
 msgid "Registry path not found."
 msgstr "找不到注册表路径。"
-
-#: frame/search/compare_command.cpp frame/search/compare_dialog.cpp
-#: frame/sources/regfile_commands.cpp regfile/registry_transfer.cpp
-#: regfile/reg_file.cpp
-msgid "Failed to read registry file."
-msgstr "无法读取注册表文件。"
 
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
@@ -1261,17 +1416,17 @@ msgstr "无法读取配置单元文件。"
 msgid "Select a computer to compare against."
 msgstr "选择要比较的计算机。"
 
-#: frame/search/compare_command.cpp
-msgid "Network registry path not found."
-msgstr "找不到网络注册表路径。"
-
-#: frame/search/compare_command.cpp frame/search/search_window.cpp
-msgid "Skipped"
-msgstr "已跳过"
+#: frame/search/compare_command.cpp frame/window/message_routes.cpp
+msgid "Registry comparison failed."
+msgstr "注册表比较失败。"
 
 #: frame/search/compare_command.cpp search/compare.cpp
 msgid "Couldn't read the registry key."
 msgstr "无法读取注册表项。"
+
+#: frame/search/compare_command.cpp frame/search/search_window.cpp
+msgid "Skipped"
+msgstr "已跳过"
 
 #: frame/search/compare_command.cpp
 msgid "Compare Registries..."
@@ -1280,6 +1435,12 @@ msgstr "比较注册表..."
 #: frame/search/compare_command.cpp
 msgid "Registry Comparison"
 msgstr "注册表比较"
+
+#: frame/search/compare_command.cpp frame/search/search_window.cpp
+#: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp
+#: frame/window/layout.cpp
+msgid "The tab couldn't be opened."
+msgstr "无法打开选项卡。"
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Reg File"
@@ -1293,7 +1454,7 @@ msgstr "网络注册表"
 msgid "Offline Hive"
 msgstr "脱机配置单元"
 
-#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
+#: frame/search/compare_dialog.cpp
 msgid "Registry"
 msgstr "注册表"
 
@@ -1305,7 +1466,7 @@ msgstr "计算机:"
 msgid "File:"
 msgstr "文件:"
 
-#: frame/search/compare_dialog.cpp search/compare.cpp
+#: frame/search/compare_dialog.cpp
 msgid "No registry keys were found in the .reg file."
 msgstr ".reg 文件中未找到注册表项。"
 
@@ -1325,14 +1486,14 @@ msgstr "必须指定配置单元文件路径。"
 msgid "Registry file path is required."
 msgstr "必须指定注册表文件路径。"
 
+#: frame/search/compare_dialog.cpp frame/sources/regfile_commands.cpp
+#: regfile/reg_file.cpp
+msgid "Failed to read registry file."
+msgstr "无法读取注册表文件。"
+
 #: frame/search/compare_dialog.cpp
 msgid "The selected key path wasn't found in the .reg file."
 msgstr ".reg 文件中未找到所选项路径。"
-
-#: frame/search/search_window.cpp
-#, c-format
-msgid "Results: %llu"
-msgstr "结果: %llu"
 
 #: frame/search/search_window.cpp
 #, c-format
@@ -1351,8 +1512,18 @@ msgstr "结果: %llu (搜索已停止)"
 
 #: frame/search/search_window.cpp
 #, c-format
+msgid "Results: %llu (incomplete)"
+msgstr "结果: %llu (不完整)"
+
+#: frame/search/search_window.cpp
+#, c-format
 msgid "Results: %llu (%.2fs)"
 msgstr "结果: %llu (%.2f秒)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu"
+msgstr "结果: %llu"
 
 #: frame/search/search_window.cpp
 msgid "Loading"
@@ -1389,11 +1560,6 @@ msgstr "值: %d"
 msgid "Selected: %d"
 msgstr "已选: %d"
 
-#: frame/search/search_window.cpp frame/views/tab_lists.cpp
-#: frame/window/layout.cpp
-msgid "The tab couldn't be opened."
-msgstr "无法打开选项卡。"
-
 #: frame/search/search_window.cpp
 msgid "Starting key path wasn't found."
 msgstr "找不到起始项路径。"
@@ -1401,6 +1567,10 @@ msgstr "找不到起始项路径。"
 #: frame/search/search_window.cpp
 msgid "Select a starting key first."
 msgstr "请先选择起始项。"
+
+#: frame/search/search_window.cpp
+msgid "Too many search sources."
+msgstr "搜索源过多。"
 
 #: frame/search/search_window.cpp
 msgid "No keys to search in the selected sources."
@@ -1456,13 +1626,10 @@ msgstr "找不到默认值文件。"
 msgid "Default entries"
 msgstr "默认值条目"
 
-#: frame/sources/regfile_commands.cpp
-msgid "Failed to save registry file."
-msgstr "无法保存注册表文件。"
-
-#: frame/sources/regfile_commands.cpp
-msgid "Failed to export registry file."
-msgstr "无法导出注册表文件。"
+#: frame/sources/parse_sessions.cpp frame/sources/source_lists.cpp
+#: frame/sources/source_lists.h frame/sources/trace_loading.cpp
+msgid "The file couldn't be read."
+msgstr "无法读取文件。"
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -1472,7 +1639,11 @@ msgstr "找不到注册表文件。"
 msgid "Registry File"
 msgstr "注册表文件"
 
-#: frame/sources/trace_commands.cpp
+#: frame/sources/source_lists.h
+msgid "RegKit couldn't load the selection tree."
+msgstr "RegKit 无法加载选择树。"
+
+#: frame/sources/trace_commands.cpp frame/sources/trace_loading.cpp
 msgid "Trace file not found."
 msgstr "找不到 Trace 文件。"
 
@@ -1485,6 +1656,14 @@ msgid "Trace Files (*.txt)"
 msgstr "Trace 文件 (*.txt)"
 
 #: frame/tools/convert_dialog.cpp
+msgid "The output file couldn't be written."
+msgstr "无法写入输出文件。"
+
+#: frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "输出文件不能与输入文件相同。"
+
+#: frame/tools/convert_dialog.cpp
 msgid "Input file path is required."
 msgstr "必须指定输入文件路径。"
 
@@ -1492,13 +1671,11 @@ msgstr "必须指定输入文件路径。"
 msgid "Output file path is required."
 msgstr "必须指定输出文件路径。"
 
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "输出文件不能与输入文件相同。"
-
-#: frame/tools/convert_dialog.cpp
-msgid "The output file couldn't be written."
-msgstr "无法写入输出文件。"
+#: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
+#: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
+#: frame/window/menu_bar.cpp search/search.cpp
+msgid "Local Registry"
+msgstr "本地注册表"
 
 #: frame/tools/key_handles_window.cpp
 msgid "Scanning handles..."
@@ -1745,6 +1922,10 @@ msgid "Volatile"
 msgstr "易失性"
 
 #: frame/tools/launch_bridge.cpp
+msgid "Unknown"
+msgstr "未知"
+
+#: frame/tools/launch_bridge.cpp
 msgid "Symbolic link"
 msgstr "符号链接"
 
@@ -1817,10 +1998,6 @@ msgid "Class is inherited"
 msgstr "类已继承"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Integrity level"
-msgstr "完整性级别"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Key Information"
 msgstr "项信息"
 
@@ -1849,16 +2026,44 @@ msgid "The resource data is malformed."
 msgstr "资源数据格式错误。"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Edit Value"
-msgstr "编辑值"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Edit Binary..."
 msgstr "编辑二进制数据..."
 
-#: frame/tools/launch_bridge.cpp launch/program.cpp
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to restart with administrator rights."
+msgstr "无法以管理员权限重启。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to request SYSTEM restart."
+msgstr "无法请求以 SYSTEM 身份重启。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to restart with SYSTEM rights."
+msgstr "无法以 SYSTEM 权限重启。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Restart as SYSTEM"
+msgstr "以 SYSTEM 身份重启"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to request TrustedInstaller restart."
+msgstr "无法请求以 TrustedInstaller 身份重启。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to restart with TrustedInstaller rights."
+msgstr "无法以 TrustedInstaller 权限重启。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Restart as TrustedInstaller"
+msgstr "以 TrustedInstaller 身份重启"
+
+#: frame/tools/launch_bridge.cpp
 msgid "Failed to locate the executable path."
 msgstr "无法找到可执行文件路径。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Administrator restart was cancelled."
+msgstr "以管理员身份重启已取消。"
 
 #: frame/tools/launch_bridge.cpp launch/program.cpp
 msgid "RegKit couldn't restore its own security context and must close now."
@@ -1884,37 +2089,9 @@ msgstr "找不到设置文件。"
 msgid "The settings file couldn't be reset."
 msgstr "无法重置设置文件。"
 
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to restart with administrator rights."
-msgstr "无法以管理员权限重启。"
-
 #: frame/tools/launch_bridge.cpp
 msgid "Failed to restart as the signed-in user."
 msgstr "无法以已登录用户身份重启。"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Restart as SYSTEM"
-msgstr "以 SYSTEM 身份重启"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to restart with SYSTEM rights."
-msgstr "无法以 SYSTEM 权限重启。"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to request SYSTEM restart."
-msgstr "无法请求以 SYSTEM 身份重启。"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Restart as TrustedInstaller"
-msgstr "以 TrustedInstaller 身份重启"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to restart with TrustedInstaller rights."
-msgstr "无法以 TrustedInstaller 权限重启。"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to request TrustedInstaller restart."
-msgstr "无法请求以 TrustedInstaller 身份重启。"
 
 #: frame/tools/launch_bridge.cpp
 msgid ""
@@ -1977,6 +2154,10 @@ msgid "The downloaded file doesn't match the release checksum."
 msgstr "下载文件与此版本的校验和不匹配。"
 
 #: frame/tools/update_checker.cpp
+msgid "The downloaded setup changed after RegKit verified it and wasn't started."
+msgstr "下载的安装程序在 RegKit 验证后发生了变化，因此未启动。"
+
+#: frame/tools/update_checker.cpp
 msgid "The response didn't contain a release."
 msgstr "响应中没有版本信息。"
 
@@ -2035,10 +2216,6 @@ msgstr "打开版本发布页面"
 #: frame/tools/update_checker.cpp
 msgid "Update Available"
 msgstr "有可用更新"
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded setup changed after RegKit verified it and wasn't started."
-msgstr "下载的安装程序在 RegKit 验证后发生了变化，因此未启动。"
 
 #: frame/tools/update_checker.cpp
 msgid "The setup couldn't be started."
@@ -2124,11 +2301,6 @@ msgstr "无法撤消历史记录条目的更改。"
 #: frame/views/history_workspace.cpp
 msgid "The history couldn't be written to disk. It is kept for this session only."
 msgstr "无法将历史记录写入磁盘。历史记录仅在本次会话中保留。"
-
-#: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
-#: frame/views/tab_lists.cpp frame/window/menu_bar.cpp search/search.cpp
-msgid "Local Registry"
-msgstr "本地注册表"
 
 #: frame/views/history_workspace.cpp
 msgid "Comments were imported but couldn't be saved."
@@ -2408,28 +2580,12 @@ msgid "The open tabs couldn't be saved for the next session."
 msgstr "无法保存打开的选项卡以供下次会话使用。"
 
 #: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Replace"
-msgstr "替换"
-
-#: frame/window/menu_bar.cpp
-msgid "Undo"
-msgstr "撤消"
-
-#: frame/window/menu_bar.cpp
-msgid "Redo"
-msgstr "重做"
-
-#: frame/window/menu_bar.cpp ui/feedback.cpp
 msgid "Copy"
 msgstr "复制"
 
 #: frame/window/menu_bar.cpp
 msgid "Paste"
 msgstr "粘贴"
-
-#: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Delete"
-msgstr "删除"
 
 #: frame/window/menu_bar.cpp
 msgid "Refresh"
@@ -3074,8 +3230,8 @@ msgid "Message loop failed unexpectedly."
 msgstr "消息循环意外失败。"
 
 #: launch/program.cpp
-msgid "Administrator restart was cancelled."
-msgstr "以管理员身份重启已取消。"
+msgid "COM initialization failed."
+msgstr "COM 初始化失败。"
 
 #: launch/program.cpp
 msgid "The previous RegKit window did not close."
@@ -3088,10 +3244,6 @@ msgstr "无法创建主窗口。"
 #: regfile/batch_script.cpp
 msgid "Unsupported reg command"
 msgstr "不支持的 reg 命令"
-
-#: regfile/batch_script.cpp regfile/reg_file.cpp regfile/script_convert.cpp
-msgid "Invalid key name."
-msgstr "项名称无效。"
 
 #: regfile/batch_script.cpp
 msgid "Registry views can't be converted"
@@ -3120,10 +3272,6 @@ msgstr "无法解析变量"
 #: regfile/batch_script.cpp
 msgid "too long for a batch line"
 msgstr "超出批处理行的长度限制"
-
-#: regfile/batch_script.cpp regfile/powershell_script.cpp win32/file_text.cpp
-msgid "Line"
-msgstr "行"
 
 #: regfile/batch_script.cpp regfile/powershell_script.cpp
 msgid "Unsupported command"
@@ -3158,12 +3306,16 @@ msgid "The text isn't valid UTF-16."
 msgstr "文本不是有效的 UTF-16。"
 
 #: regfile/powershell_script.cpp
+msgid "Unterminated variable name."
+msgstr "变量名称未终止。"
+
+#: regfile/powershell_script.cpp
 msgid "Subexpressions aren't supported."
 msgstr "不支持子表达式。"
 
-#: regfile/powershell_script.cpp
-msgid "Unterminated variable name."
-msgstr "变量名称未终止。"
+#: regfile/powershell_script.cpp registry/value_decoder.cpp
+msgid "Input is too large to decode."
+msgstr "输入过大，无法解码。"
 
 #: regfile/powershell_script.cpp
 msgid "Unterminated block comment."
@@ -3198,6 +3350,10 @@ msgid "Expected"
 msgstr "应为"
 
 #: regfile/powershell_script.cpp
+msgid "Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."
+msgstr "if (-not (Test-Path)) 后只能接 New-Item，if (Test-Path) 后只能接删除操作。"
+
+#: regfile/powershell_script.cpp
 msgid "Only if conditions on Test-Path are supported."
 msgstr "仅支持以 Test-Path 为条件的 if 语句。"
 
@@ -3221,10 +3377,6 @@ msgstr "仅支持 | Out-Null 管道。"
 msgid "-WhatIf makes no changes and can't be converted."
 msgstr "-WhatIf 不进行更改，无法转换。"
 
-#: regfile/powershell_script.cpp registry/value_decoder.cpp
-msgid "Input is too large to decode."
-msgstr "输入过大，无法解码。"
-
 #: regfile/powershell_script.cpp
 msgid "Expected a member name."
 msgstr "应为成员名称。"
@@ -3238,12 +3390,16 @@ msgid "Invalid RegKit.Native call."
 msgstr "RegKit.Native 调用无效。"
 
 #: regfile/powershell_script.cpp
-msgid "Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."
-msgstr "if (-not (Test-Path)) 后只能接 New-Item，if (Test-Path) 后只能接删除操作。"
-
-#: regfile/powershell_script.cpp
 msgid "Unsupported member"
 msgstr "不支持的成员"
+
+#: regfile/powershell_script.cpp
+msgid "Invalid number"
+msgstr "数字无效"
+
+#: regfile/powershell_script.cpp
+msgid "The number doesn't fit a DWORD."
+msgstr "此数字超出 DWORD 的范围。"
 
 #: regfile/powershell_script.cpp
 msgid "Expected text."
@@ -3262,16 +3418,8 @@ msgid "Unsupported cast"
 msgstr "不支持的类型转换"
 
 #: regfile/powershell_script.cpp
-msgid "Invalid number"
-msgstr "数字无效"
-
-#: regfile/powershell_script.cpp
 msgid "Expected a number."
 msgstr "应为数字。"
-
-#: regfile/powershell_script.cpp
-msgid "The number doesn't fit a DWORD."
-msgstr "此数字超出 DWORD 的范围。"
 
 #: regfile/powershell_script.cpp
 msgid "The value type can't be inferred, add -Type."
@@ -3296,6 +3444,10 @@ msgstr "必须指定 -Path。"
 #: regfile/powershell_script.cpp
 msgid "Only registry drives are supported."
 msgstr "仅支持注册表驱动器。"
+
+#: regfile/powershell_script.cpp
+msgid "The drive name is already in use."
+msgstr "该驱动器名称已在使用中。"
 
 #: regfile/powershell_script.cpp
 msgid "-Name and -Value are required."
@@ -3342,12 +3494,12 @@ msgid "Invalid binary data"
 msgstr "二进制数据无效"
 
 #: regfile/reg_file.cpp
-msgid "only the volatile flag of it and its subkeys"
-msgstr "仅此项及其子项的易失性标志"
-
-#: regfile/reg_file.cpp
 msgid "the name contains a null character"
 msgstr "名称包含空字符"
+
+#: regfile/reg_file.cpp win32/file_text.cpp
+msgid "Line"
+msgstr "行"
 
 #: regfile/reg_file.cpp
 msgid "The file contains an entry RegKit can't parse."
@@ -3529,10 +3681,6 @@ msgstr "向量"
 msgid "Level"
 msgstr "级别"
 
-#: registry/resource_list.cpp registry/value_decoder.cpp
-msgid "Group"
-msgstr "组"
-
 #: registry/resource_list.cpp
 msgid "Affinity"
 msgstr "处理器相关性"
@@ -3674,10 +3822,6 @@ msgid "Offset"
 msgstr "偏移量"
 
 #: registry/value_decoder.cpp
-msgid "Invalid FILETIME."
-msgstr "FILETIME 无效。"
-
-#: registry/value_decoder.cpp
 msgid "Local"
 msgstr "本地"
 
@@ -3716,6 +3860,10 @@ msgstr "FILETIME 必须恰好为 8 字节。"
 #: registry/value_decoder.cpp
 msgid "Raw ticks"
 msgstr "原始刻度值"
+
+#: registry/value_decoder.cpp
+msgid "Invalid FILETIME."
+msgstr "FILETIME 无效。"
 
 #: registry/value_decoder.cpp
 msgid "A SYSTEMTIME needs exactly 16 bytes."
@@ -3814,10 +3962,6 @@ msgid "present"
 msgstr "存在"
 
 #: registry/value_decoder.cpp
-msgid "Owner"
-msgstr "所有者"
-
-#: registry/value_decoder.cpp
 msgid "An IPv6 address needs exactly 16 bytes."
 msgstr "IPv6 地址必须恰好为 16 字节。"
 
@@ -3913,13 +4057,13 @@ msgstr "字节"
 msgid "No matching keys were found for the selected path."
 msgstr "未找到与所选路径匹配的项。"
 
+#: search/compare.cpp search/search.cpp
+msgid "Link target missing"
+msgstr "链接目标缺失"
+
 #: search/compare.cpp
 msgid "Present"
 msgstr "存在"
-
-#: search/regex.cpp
-msgid "The search was cancelled."
-msgstr "搜索已取消。"
 
 #: search/regex.cpp
 msgid "The pattern needed too many steps or too much memory."
@@ -3965,10 +4109,6 @@ msgstr "末尾缺少双空字符"
 msgid "Empty item"
 msgstr "空条目"
 
-#: search/search.cpp
-msgid "Link target missing"
-msgstr "链接目标缺失"
-
 #: trace/trace_loader.cpp
 msgid "Failed to read trace file."
 msgstr "无法读取 Trace 文件。"
@@ -3980,6 +4120,10 @@ msgstr "Trace 文件为空或过大，无法加载。"
 #: trace/trace_parser.cpp
 msgid "Trace file has no readable entries."
 msgstr "Trace 文件中没有可读取的条目。"
+
+#: trace/trace_parser.cpp
+msgid "Invalid or ambiguous trace entry."
+msgstr "Trace 条目无效或含义不明确。"
 
 #: trace/trace_parser.cpp
 msgid "Trace file contains no usable entries."
@@ -4040,8 +4184,8 @@ msgid "The keys and values it contains have been added to the registry."
 msgstr "其中包含的项和值已添加到注册表。"
 
 #: ui/feedback.cpp
-msgid "The registry file couldn't be imported."
-msgstr "无法导入注册表文件。"
+msgid "The registry file couldn't be imported. Some changes may already have been applied."
+msgstr "无法导入注册表文件。部分更改可能已应用。"
 
 #: ui/feedback.cpp
 msgid "Delete these keys and all of their subkeys?"
@@ -4066,10 +4210,6 @@ msgstr "要删除这些项目吗?"
 #: ui/feedback.cpp
 msgid "Delete this item?"
 msgstr "要删除此项目吗?"
-
-#: ui/feedback.cpp
-msgid "The file already exists. Replace it?"
-msgstr "文件已存在。要替换吗?"
 
 #: ui/feedback.cpp
 msgid "These entries can't be written in this format and will be left out."
@@ -4627,6 +4767,10 @@ msgid "Hive file:"
 msgstr "配置单元文件:"
 
 #: ../resources/editor_dialogs.rc
+msgid "Key name:"
+msgstr "项名称:"
+
+#: ../resources/editor_dialogs.rc
 msgid "Load into"
 msgstr "加载到"
 
@@ -4981,36 +5125,3 @@ msgstr "结果数量上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "浏览项"
-
-#~ msgid "/reg:32 targets the 32-bit view, which can't be converted."
-#~ msgstr "/reg:32 指向 32 位视图，无法转换。"
-
-#~ msgid "Comments"
-#~ msgstr "注释"
-
-#~ msgid "New"
-#~ msgstr "新建"
-
-#~ msgid "Cut"
-#~ msgstr "剪切"
-
-#~ msgid "Exit"
-#~ msgstr "退出"
-
-#~ msgid "Theme"
-#~ msgstr "主题"
-
-#~ msgid "Icons"
-#~ msgstr "图标"
-
-#~ msgid "Copy Row"
-#~ msgstr "复制行"
-
-#~ msgid "Copy Rows"
-#~ msgstr "复制多行"
-
-#~ msgid "At least one preset must remain."
-#~ msgstr "必须保留至少一个预设。"
-
-#~ msgid "Edit Binary Value"
-#~ msgstr "编辑二进制值"

@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 22:38+0100\n"
-"PO-Revision-Date: 2026-12-17 22:40+0100\n"
+"POT-Creation-Date: 2026-12-18 13:28+0100\n"
+"PO-Revision-Date: 2026-12-18 13:34+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: ja\n"
@@ -52,11 +52,66 @@ msgstr "このファイルは RegKit のコメント ファイルではありま
 msgid "The file contains an unknown member."
 msgstr "ファイルに不明なプロパティがあります。"
 
+#: cli/reg_command.cpp regfile/batch_script.cpp regfile/reg_file.cpp
+#: regfile/script_convert.cpp
+msgid "Invalid key name."
+msgstr "キー名が無効です。"
+
+#: cli/reg_command.cpp
+msgid "Type \"REG QUERY /?\" for usage."
+msgstr "使用方法を確認するには \"REG QUERY /?\" と入力してください。"
+
+#: cli/reg_command.cpp
+msgid "Type \"REG ADD /?\" for usage."
+msgstr "使用方法を確認するには \"REG ADD /?\" と入力してください。"
+
+#: cli/reg_command.cpp
+msgid "Type \"REG LOAD /?\" for usage."
+msgstr "使用方法を確認するには \"REG LOAD /?\" と入力してください。"
+
+#: cli/reg_command.cpp
+msgid "Invalid syntax."
+msgstr "構文が無効です。"
+
+#: cli/reg_command.cpp dialogs/binary_editor.cpp dialogs/bitfield_editor.cpp
+#: dialogs/decoder_dialog.cpp dialogs/trace_dialog.cpp dialogs/value_editor.cpp
+#: frame/commands/mutation_commands.cpp frame/detail/control_detail.cpp
+#: frame/search/search_window.cpp frame/tools/launch_bridge.cpp
+#: frame/views/history_workspace.cpp frame/views/value_loading.cpp
+#: frame/window/notifications.cpp regfile/script_convert.cpp search/search.cpp
+#: ui/feedback.cpp
+msgid "(Default)"
+msgstr "(既定)"
+
+#: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No)?"
+msgstr "値は既に存在します。上書きしますか (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "The operation was canceled by the user."
+msgstr "ユーザーが操作をキャンセルしました。"
+
+#: cli/reg_command.cpp
+msgid "Delete all values (Yes/No)?"
+msgstr "すべての値を削除しますか (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "Delete the registry value (Yes/No)?"
+msgstr "レジストリ値を削除しますか (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "Delete this key and all its subkeys (Yes/No)?"
+msgstr "このキーとすべてのサブキーを削除しますか (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "File already exists. Overwrite (Yes/No)?"
+msgstr "ファイルは既に存在します。上書きしますか (Yes/No)?"
+
 #: defaults/default_loader.cpp
 msgid "Default file contains no usable entries."
 msgstr "既定値ファイルに使用できる項目がありません。"
 
-#: dialogs/binary_editor.cpp dialogs/value_editor.cpp
+#: dialogs/binary_editor.cpp
 msgid "Invalid hex input."
 msgstr "16 進数の入力が無効です。"
 
@@ -64,14 +119,9 @@ msgstr "16 進数の入力が無効です。"
 msgid "Invalid"
 msgstr "無効"
 
-#: dialogs/binary_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/decoder_dialog.cpp dialogs/trace_dialog.cpp dialogs/value_editor.cpp
-#: frame/detail/control_detail.cpp frame/search/search_window.cpp
-#: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
-#: frame/views/value_loading.cpp frame/window/notifications.cpp
-#: regfile/script_convert.cpp search/search.cpp ui/feedback.cpp
-msgid "(Default)"
-msgstr "(既定)"
+#: dialogs/binary_editor.cpp
+msgid "The binary data couldn't be displayed."
+msgstr "バイナリ データを表示できませんでした。"
 
 #: dialogs/bitfield_definition.cpp
 msgid "An object contains an unknown member."
@@ -113,7 +163,7 @@ msgstr "定義のキー パスが多すぎます。"
 msgid "The bit width must be 8, 16, 32, or 64."
 msgstr "ビット幅は 8、16、32、64 のいずれかにする必要があります。"
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "The byte offset is out of range."
 msgstr "バイト オフセットが範囲外です。"
 
@@ -334,8 +384,9 @@ msgid "Discard"
 msgstr "変更の破棄"
 
 #: dialogs/bitfield_definition_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/value_editor.cpp frame/commands/file_view_commands.cpp
-#: frame/commands/mutation_commands.cpp frame/commands/workspace_commands.cpp
+#: dialogs/export_dialog.cpp dialogs/value_editor.cpp
+#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
+#: frame/commands/undo.cpp frame/commands/workspace_commands.cpp
 #: frame/tools/key_handles_window.cpp frame/tools/launch_bridge.cpp
 #: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
 #: frame/views/tab_lists.cpp frame/window/lifetime.cpp
@@ -354,6 +405,10 @@ msgstr "一部のフィールドが新しい幅の範囲外のビットを使用
 #: dialogs/bitfield_definition_editor.cpp
 msgid "Remove"
 msgstr "削除"
+
+#: dialogs/bitfield_definition_editor.cpp
+msgid "New definition"
+msgstr "新しい定義"
 
 #: dialogs/bitfield_definition_editor.cpp
 msgid "Bits"
@@ -439,6 +494,10 @@ msgstr "選択した名前の値"
 msgid "Values named"
 msgstr "指定した名前の値"
 
+#: dialogs/comment_editor.cpp
+msgid "Enter a key path."
+msgstr "キー パスを入力してください。"
+
 #: dialogs/decoder_dialog.cpp
 msgid "Bytes shown"
 msgstr "表示バイト数"
@@ -479,6 +538,15 @@ msgstr "レジストリ ハイブ ファイル"
 msgid "Select a destination file."
 msgstr "保存先のファイルを選択してください。"
 
+#: dialogs/export_dialog.cpp ui/feedback.cpp
+msgid "The file already exists. Replace it?"
+msgstr "ファイルは既に存在します。置き換えますか?"
+
+#: dialogs/export_dialog.cpp frame/commands/mutation_commands.cpp
+#: frame/window/menu_bar.cpp ui/feedback.cpp
+msgid "Replace"
+msgstr "置換"
+
 #: dialogs/hive_dialog.cpp
 msgid "Select a hive file."
 msgstr "ハイブ ファイルを選択してください。"
@@ -490,6 +558,10 @@ msgstr "読み込むハイブのキー名を入力してください。"
 #: dialogs/hive_dialog.cpp
 msgid "The key name can't contain a backslash."
 msgstr "キー名にバックスラッシュは使用できません。"
+
+#: dialogs/hive_dialog.cpp
+msgid "Loading a hive needs the backup and restore privileges. Run RegKit elevated."
+msgstr "ハイブの読み込みにはバックアップと復元の特権が必要です。RegKit を昇格して実行してください。"
 
 #: dialogs/hive_dialog.cpp
 msgid "Enter a link name and a target key."
@@ -524,12 +596,12 @@ msgid "The regular expression is too long."
 msgstr "正規表現が長すぎます。"
 
 #: dialogs/query_dialog.cpp
-msgid "Select at least one search option."
-msgstr "検索オプションを少なくとも 1 つ選択してください。"
-
-#: dialogs/query_dialog.cpp
 msgid "Select at least one search source."
 msgstr "検索元を少なくとも 1 つ選択してください。"
+
+#: dialogs/query_dialog.cpp
+msgid "Select at least one search option."
+msgstr "検索オプションを少なくとも 1 つ選択してください。"
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a valid minimum data size."
@@ -578,6 +650,10 @@ msgid "Select at least one data type."
 msgstr "データの種類を少なくとも 1 つ選択してください。"
 
 #: dialogs/query_prompts.cpp
+msgid "Any type (including unlisted types)"
+msgstr "すべての種類 (一覧にない種類も含む)"
+
+#: dialogs/query_prompts.cpp
 msgid "Data Types"
 msgstr "データの種類"
 
@@ -603,6 +679,10 @@ msgstr ""
 "(?<name>...) グループ、先読み・後読み (?=...) (?<=...)、後方参照 \\1、Unicode クラス \\p{L}、\\w、\\X。\n"
 "置換後の文字列: グループは $1 または ${1}、名前付きグループは $<name> または ${name}、一致全体は $&、ドル記号は $$。"
 
+#: dialogs/security_dialog.cpp
+msgid "Permissions (this key only)"
+msgstr "アクセス許可 (このキーのみ)"
+
 #: dialogs/security_dialog.cpp frame/commands/mutation_commands.cpp
 #: frame/window/lifetime.cpp
 msgid "Create"
@@ -620,6 +700,34 @@ msgstr "値の設定"
 msgid "Query Value"
 msgstr "値の照会"
 
+#: dialogs/security_dialog.cpp
+msgid "Notify"
+msgstr "通知"
+
+#: dialogs/security_dialog.cpp
+msgid "Create Link"
+msgstr "リンクの作成"
+
+#: dialogs/security_dialog.cpp frame/window/menu_bar.cpp ui/feedback.cpp
+msgid "Delete"
+msgstr "削除"
+
+#: dialogs/security_dialog.cpp
+msgid "Read Permissions"
+msgstr "アクセス許可の読み取り"
+
+#: dialogs/security_dialog.cpp
+msgid "Change Permissions"
+msgstr "アクセス許可の変更"
+
+#: dialogs/security_dialog.cpp
+msgid "Take Ownership"
+msgstr "所有権の取得"
+
+#: dialogs/security_dialog.cpp
+msgid "Full Control"
+msgstr "フル コントロール"
+
 #: dialogs/security_dialog.cpp registry/key_access.cpp
 msgid "Write"
 msgstr "書き込み"
@@ -635,6 +743,10 @@ msgstr "このキーのみ"
 #: dialogs/security_dialog.cpp
 msgid "This key and subkeys"
 msgstr "このキーとサブキー"
+
+#: dialogs/security_dialog.cpp
+msgid "Subkeys only"
+msgstr "サブキーのみ"
 
 #: dialogs/security_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "The key's permissions couldn't be read."
@@ -665,6 +777,22 @@ msgstr "エクスポートは標準のルート キーのみサポートして�
 msgid "Failed to write the exported registry file."
 msgstr "エクスポートしたレジストリ ファイルを書き込めませんでした。"
 
+#: dialogs/transfer_dialogs.cpp
+msgid "registry symbolic link"
+msgstr "レジストリのシンボリック リンク"
+
+#: dialogs/transfer_dialogs.cpp regfile/reg_file.cpp
+msgid "only the volatile flag of it and its subkeys"
+msgstr "このキーとサブキーの揮発性フラグのみ"
+
+#: dialogs/transfer_dialogs.cpp
+msgid "the selected value was not found"
+msgstr "選択した値が見つかりませんでした"
+
+#: dialogs/transfer_dialogs.cpp
+msgid "A registry link cannot be verified in a hive export."
+msgstr "ハイブのエクスポート時にレジストリ リンクを検証することはできません。"
+
 #: dialogs/transfer_dialogs.cpp frame/sources/regfile_commands.cpp
 #: frame/window/menu_bar.cpp
 msgid "Export"
@@ -675,32 +803,16 @@ msgid "No data to export."
 msgstr "エクスポートするデータがありません。"
 
 #: dialogs/transfer_dialogs.cpp
-msgid "No selected values were found in the export."
-msgstr "エクスポート内に選択した値が見つかりませんでした。"
-
-#: dialogs/transfer_dialogs.cpp
-msgid "Loading a hive needs the backup and restore privileges. Run RegKit elevated."
-msgstr "ハイブの読み込みにはバックアップと復元の特権が必要です。RegKit を昇格して実行してください。"
-
-#: dialogs/transfer_dialogs.cpp frame/commands/file_view_commands.cpp
-msgid "Unload Hive"
-msgstr "ハイブのアンロード"
-
-#: dialogs/transfer_dialogs.cpp
-msgid "Key name:"
-msgstr "キー名:"
-
-#: dialogs/transfer_dialogs.cpp
-msgid "Key name is required."
-msgstr "キー名を指定してください。"
-
-#: dialogs/transfer_dialogs.cpp
 msgid "Unloading a hive needs the backup and restore privileges. Run RegKit elevated."
 msgstr "ハイブのアンロードにはバックアップと復元の特権が必要です。RegKit を昇格して実行してください。"
 
 #: dialogs/value_editor.cpp
 msgid "Enter a valid number before editing its bits."
 msgstr "ビットを編集する前に有効な数値を入力してください。"
+
+#: dialogs/value_editor.cpp
+msgid "Number is out of range."
+msgstr "数値が範囲外です。"
 
 #: dialogs/value_editor.cpp
 msgid "The current data isn't valid, so the type can't be changed."
@@ -721,10 +833,6 @@ msgstr "続行"
 #: dialogs/value_editor.cpp
 msgid "Invalid value data."
 msgstr "値のデータが無効です。"
-
-#: dialogs/value_editor.cpp
-msgid "Number is out of range."
-msgstr "数値が範囲外です。"
 
 #: dialogs/value_editor.cpp
 msgid "This value has no data to edit as bits."
@@ -773,7 +881,7 @@ msgstr "お気に入りをエクスポートできませんでした。"
 msgid "Failed to read value."
 msgstr "値を読み取れませんでした。"
 
-#: frame/commands/clipboard_commands.cpp
+#: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The source key couldn't be opened."
 msgstr "コピー元のキーを開けませんでした。"
 
@@ -1042,7 +1150,7 @@ msgstr "このキーの内容をすべてハイブ ファイルの内容で置�
 msgid "Restore Key"
 msgstr "キーの復元"
 
-#: frame/commands/file_view_commands.cpp
+#: frame/commands/file_view_commands.cpp frame/commands/undo.cpp
 msgid "Restore"
 msgstr "復元"
 
@@ -1083,6 +1191,10 @@ msgid "Unload this key and all of its subkeys?"
 msgstr "このキーとすべてのサブキーをアンロードしますか?"
 
 #: frame/commands/file_view_commands.cpp
+msgid "Unload Hive"
+msgstr "ハイブのアンロード"
+
+#: frame/commands/file_view_commands.cpp
 msgid "Unload"
 msgstr "アンロード"
 
@@ -1111,12 +1223,12 @@ msgid "One trace path per line."
 msgstr "1 行につき 1 つの Trace ファイルのパスを指定してください。"
 
 #: frame/commands/file_view_commands.cpp
-msgid "Edit Recent Defaults"
-msgstr "最近使った既定値の編集"
-
-#: frame/commands/file_view_commands.cpp
 msgid "Edit Recent Traces"
 msgstr "最近使った Trace の編集"
+
+#: frame/commands/file_view_commands.cpp
+msgid "Edit Recent Defaults"
+msgstr "最近使った既定値の編集"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Symbolic links can only be created in the local registry."
@@ -1150,9 +1262,17 @@ msgstr "親キーが揮発性のため、揮発性キーを作成しました。
 msgid "Failed to set value."
 msgstr "値を設定できませんでした。"
 
-#: frame/commands/mutation_commands.cpp frame/commands/undo.cpp
-msgid "The selected key changed while the dialog was open. Nothing was changed."
-msgstr "ダイアログを開いている間に、選択したキーが変更されました。何も変更されていません。"
+#: frame/commands/mutation_commands.cpp
+msgid "This value changed while you were editing it. Replace it with your changes?"
+msgstr "編集中にこの値が変更されました。編集中の内容で置き換えますか?"
+
+#: frame/commands/mutation_commands.cpp frame/tools/launch_bridge.cpp
+msgid "Edit Value"
+msgstr "値の編集"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Keep Editing"
+msgstr "編集を続ける"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to update value."
@@ -1162,6 +1282,14 @@ msgstr "値を更新できませんでした。"
 msgid "Delete Value"
 msgstr "値の削除"
 
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "選択内容が変わりました。メニューを開き直して、もう一度選択してください。"
+
+#: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
+msgid "The defaults changed. Reopen the menu and choose again."
+msgstr "既定値が変わりました。メニューを開き直して、もう一度選択してください。"
+
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to delete value."
 msgstr "値を削除できませんでした。"
@@ -1169,14 +1297,6 @@ msgstr "値を削除できませんでした。"
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to delete key."
 msgstr "キーを削除できませんでした。"
-
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
-msgid "Delete Key"
-msgstr "キーの削除"
-
-#: frame/commands/mutation_commands.cpp
-msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
-msgstr "このキーの一部を読み取れなかったため、この削除は元に戻せません。それでも削除しますか?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Bulk deletion only supports registry values."
@@ -1194,9 +1314,46 @@ msgstr "複数の値の削除"
 msgid "Some of the selected values couldn't be deleted."
 msgstr "選択した値の一部を削除できませんでした。"
 
+#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+msgid "Delete Key"
+msgstr "キーの削除"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
+msgstr "このキーの一部を読み取れなかったため、この削除は元に戻せません。それでも削除しますか?"
+
 #: frame/commands/tools_commands.cpp
 msgid "The key couldn't be found."
 msgstr "キーが見つかりませんでした。"
+
+#: frame/commands/undo.cpp registry/value_decoder.cpp
+msgid "Owner"
+msgstr "所有者"
+
+#: frame/commands/undo.cpp registry/resource_list.cpp
+#: registry/value_decoder.cpp
+msgid "Group"
+msgstr "グループ"
+
+#: frame/commands/undo.cpp frame/tools/launch_bridge.cpp
+msgid "Integrity level"
+msgstr "整合性レベル"
+
+#: frame/commands/undo.cpp
+msgid "These security settings can't be restored with the current rights. Restore the key and its values without them?"
+msgstr "現在の権限では、これらのセキュリティ設定を復元できません。これらの設定を除いてキーとその値を復元しますか?"
+
+#: frame/commands/undo.cpp frame/window/menu_bar.cpp
+msgid "Redo"
+msgstr "やり直し"
+
+#: frame/commands/undo.cpp frame/window/menu_bar.cpp
+msgid "Undo"
+msgstr "元に戻す"
+
+#: frame/commands/undo.cpp
+msgid "The selected key changed while the dialog was open. Nothing was changed."
+msgstr "ダイアログを開いている間に、選択したキーが変更されました。何も変更されていません。"
 
 #: frame/commands/workspace_commands.cpp
 msgid "Restart RegKit now to apply the language?"
@@ -1239,6 +1396,10 @@ msgid "Registry Hive Files"
 msgstr "レジストリ ハイブ ファイル"
 
 #: frame/search/compare_command.cpp
+msgid "Network registry path not found."
+msgstr "ネットワーク レジストリのパスが見つかりません。"
+
+#: frame/search/compare_command.cpp
 msgid "Invalid registry path."
 msgstr "レジストリ パスが無効です。"
 
@@ -1246,12 +1407,6 @@ msgstr "レジストリ パスが無効です。"
 #: frame/window/message_routes.cpp launch/program.cpp
 msgid "Registry path not found."
 msgstr "レジストリ パスが見つかりません。"
-
-#: frame/search/compare_command.cpp frame/search/compare_dialog.cpp
-#: frame/sources/regfile_commands.cpp regfile/registry_transfer.cpp
-#: regfile/reg_file.cpp
-msgid "Failed to read registry file."
-msgstr "レジストリ ファイルを読み取れませんでした。"
 
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
@@ -1261,17 +1416,17 @@ msgstr "ハイブ ファイルを読み取れませんでした。"
 msgid "Select a computer to compare against."
 msgstr "比較対象のコンピューターを選択してください。"
 
-#: frame/search/compare_command.cpp
-msgid "Network registry path not found."
-msgstr "ネットワーク レジストリのパスが見つかりません。"
-
-#: frame/search/compare_command.cpp frame/search/search_window.cpp
-msgid "Skipped"
-msgstr "スキップ"
+#: frame/search/compare_command.cpp frame/window/message_routes.cpp
+msgid "Registry comparison failed."
+msgstr "レジストリの比較に失敗しました。"
 
 #: frame/search/compare_command.cpp search/compare.cpp
 msgid "Couldn't read the registry key."
 msgstr "レジストリ キーを読み取れませんでした。"
+
+#: frame/search/compare_command.cpp frame/search/search_window.cpp
+msgid "Skipped"
+msgstr "スキップ"
 
 #: frame/search/compare_command.cpp
 msgid "Compare Registries..."
@@ -1280,6 +1435,12 @@ msgstr "レジストリの比較..."
 #: frame/search/compare_command.cpp
 msgid "Registry Comparison"
 msgstr "レジストリの比較"
+
+#: frame/search/compare_command.cpp frame/search/search_window.cpp
+#: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp
+#: frame/window/layout.cpp
+msgid "The tab couldn't be opened."
+msgstr "タブを開けませんでした。"
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Reg File"
@@ -1293,7 +1454,7 @@ msgstr "ネットワーク レジストリ"
 msgid "Offline Hive"
 msgstr "オフライン ハイブ"
 
-#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
+#: frame/search/compare_dialog.cpp
 msgid "Registry"
 msgstr "レジストリ"
 
@@ -1305,7 +1466,7 @@ msgstr "コンピューター:"
 msgid "File:"
 msgstr "ファイル:"
 
-#: frame/search/compare_dialog.cpp search/compare.cpp
+#: frame/search/compare_dialog.cpp
 msgid "No registry keys were found in the .reg file."
 msgstr ".reg ファイルにレジストリ キーが見つかりませんでした。"
 
@@ -1325,14 +1486,14 @@ msgstr "ハイブ ファイルのパスを指定してください。"
 msgid "Registry file path is required."
 msgstr "レジストリ ファイルのパスを指定してください。"
 
+#: frame/search/compare_dialog.cpp frame/sources/regfile_commands.cpp
+#: regfile/reg_file.cpp
+msgid "Failed to read registry file."
+msgstr "レジストリ ファイルを読み取れませんでした。"
+
 #: frame/search/compare_dialog.cpp
 msgid "The selected key path wasn't found in the .reg file."
 msgstr "選択したキー パスは .reg ファイルに見つかりませんでした。"
-
-#: frame/search/search_window.cpp
-#, c-format
-msgid "Results: %llu"
-msgstr "結果: %llu"
 
 #: frame/search/search_window.cpp
 #, c-format
@@ -1351,8 +1512,18 @@ msgstr "結果: %llu (検索を中止)"
 
 #: frame/search/search_window.cpp
 #, c-format
+msgid "Results: %llu (incomplete)"
+msgstr "結果: %llu (一部のみ)"
+
+#: frame/search/search_window.cpp
+#, c-format
 msgid "Results: %llu (%.2fs)"
 msgstr "結果: %llu (%.2f 秒)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu"
+msgstr "結果: %llu"
 
 #: frame/search/search_window.cpp
 msgid "Loading"
@@ -1389,11 +1560,6 @@ msgstr "値: %d"
 msgid "Selected: %d"
 msgstr "選択数: %d"
 
-#: frame/search/search_window.cpp frame/views/tab_lists.cpp
-#: frame/window/layout.cpp
-msgid "The tab couldn't be opened."
-msgstr "タブを開けませんでした。"
-
 #: frame/search/search_window.cpp
 msgid "Starting key path wasn't found."
 msgstr "開始キーのパスが見つかりませんでした。"
@@ -1401,6 +1567,10 @@ msgstr "開始キーのパスが見つかりませんでした。"
 #: frame/search/search_window.cpp
 msgid "Select a starting key first."
 msgstr "先に開始キーを選択してください。"
+
+#: frame/search/search_window.cpp
+msgid "Too many search sources."
+msgstr "検索元が多すぎます。"
 
 #: frame/search/search_window.cpp
 msgid "No keys to search in the selected sources."
@@ -1456,13 +1626,10 @@ msgstr "既定値ファイルが見つかりません。"
 msgid "Default entries"
 msgstr "既定値の項目"
 
-#: frame/sources/regfile_commands.cpp
-msgid "Failed to save registry file."
-msgstr "レジストリ ファイルを保存できませんでした。"
-
-#: frame/sources/regfile_commands.cpp
-msgid "Failed to export registry file."
-msgstr "レジストリ ファイルをエクスポートできませんでした。"
+#: frame/sources/parse_sessions.cpp frame/sources/source_lists.cpp
+#: frame/sources/source_lists.h frame/sources/trace_loading.cpp
+msgid "The file couldn't be read."
+msgstr "ファイルを読み取れませんでした。"
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -1472,7 +1639,11 @@ msgstr "レジストリ ファイルが見つかりません。"
 msgid "Registry File"
 msgstr "レジストリ ファイル"
 
-#: frame/sources/trace_commands.cpp
+#: frame/sources/source_lists.h
+msgid "RegKit couldn't load the selection tree."
+msgstr "RegKit は選択ツリーを読み込めませんでした。"
+
+#: frame/sources/trace_commands.cpp frame/sources/trace_loading.cpp
 msgid "Trace file not found."
 msgstr "Trace ファイルが見つかりません。"
 
@@ -1485,6 +1656,14 @@ msgid "Trace Files (*.txt)"
 msgstr "Trace ファイル (*.txt)"
 
 #: frame/tools/convert_dialog.cpp
+msgid "The output file couldn't be written."
+msgstr "出力ファイルを書き込めませんでした。"
+
+#: frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "出力ファイルを入力ファイルと同じにすることはできません。"
+
+#: frame/tools/convert_dialog.cpp
 msgid "Input file path is required."
 msgstr "入力ファイルのパスを指定してください。"
 
@@ -1492,13 +1671,11 @@ msgstr "入力ファイルのパスを指定してください。"
 msgid "Output file path is required."
 msgstr "出力ファイルのパスを指定してください。"
 
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "出力ファイルを入力ファイルと同じにすることはできません。"
-
-#: frame/tools/convert_dialog.cpp
-msgid "The output file couldn't be written."
-msgstr "出力ファイルを書き込めませんでした。"
+#: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
+#: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
+#: frame/window/menu_bar.cpp search/search.cpp
+msgid "Local Registry"
+msgstr "ローカル レジストリ"
 
 #: frame/tools/key_handles_window.cpp
 msgid "Scanning handles..."
@@ -1745,6 +1922,10 @@ msgid "Volatile"
 msgstr "揮発性"
 
 #: frame/tools/launch_bridge.cpp
+msgid "Unknown"
+msgstr "不明"
+
+#: frame/tools/launch_bridge.cpp
 msgid "Symbolic link"
 msgstr "シンボリック リンク"
 
@@ -1817,10 +1998,6 @@ msgid "Class is inherited"
 msgstr "クラスが継承されている"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Integrity level"
-msgstr "整合性レベル"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Key Information"
 msgstr "キーの情報"
 
@@ -1849,16 +2026,44 @@ msgid "The resource data is malformed."
 msgstr "リソース データの形式が正しくありません。"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Edit Value"
-msgstr "値の編集"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Edit Binary..."
 msgstr "バイナリ データの編集..."
 
-#: frame/tools/launch_bridge.cpp launch/program.cpp
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to restart with administrator rights."
+msgstr "管理者権限で再起動できませんでした。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to request SYSTEM restart."
+msgstr "SYSTEM としての再起動を要求できませんでした。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to restart with SYSTEM rights."
+msgstr "SYSTEM の権限で再起動できませんでした。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Restart as SYSTEM"
+msgstr "SYSTEM として再起動"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to request TrustedInstaller restart."
+msgstr "TrustedInstaller としての再起動を要求できませんでした。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to restart with TrustedInstaller rights."
+msgstr "TrustedInstaller の権限で再起動できませんでした。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Restart as TrustedInstaller"
+msgstr "TrustedInstaller として再起動"
+
+#: frame/tools/launch_bridge.cpp
 msgid "Failed to locate the executable path."
 msgstr "実行可能ファイルのパスを特定できませんでした。"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Administrator restart was cancelled."
+msgstr "管理者としての再起動がキャンセルされました。"
 
 #: frame/tools/launch_bridge.cpp launch/program.cpp
 msgid "RegKit couldn't restore its own security context and must close now."
@@ -1884,37 +2089,9 @@ msgstr "設定ファイルが見つかりませんでした。"
 msgid "The settings file couldn't be reset."
 msgstr "設定ファイルをリセットできませんでした。"
 
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to restart with administrator rights."
-msgstr "管理者権限で再起動できませんでした。"
-
 #: frame/tools/launch_bridge.cpp
 msgid "Failed to restart as the signed-in user."
 msgstr "サインイン中のユーザーとして再起動できませんでした。"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Restart as SYSTEM"
-msgstr "SYSTEM として再起動"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to restart with SYSTEM rights."
-msgstr "SYSTEM の権限で再起動できませんでした。"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to request SYSTEM restart."
-msgstr "SYSTEM としての再起動を要求できませんでした。"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Restart as TrustedInstaller"
-msgstr "TrustedInstaller として再起動"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to restart with TrustedInstaller rights."
-msgstr "TrustedInstaller の権限で再起動できませんでした。"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to request TrustedInstaller restart."
-msgstr "TrustedInstaller としての再起動を要求できませんでした。"
 
 #: frame/tools/launch_bridge.cpp
 msgid ""
@@ -1977,6 +2154,10 @@ msgid "The downloaded file doesn't match the release checksum."
 msgstr "ダウンロードしたファイルがリリースのチェックサムと一致しません。"
 
 #: frame/tools/update_checker.cpp
+msgid "The downloaded setup changed after RegKit verified it and wasn't started."
+msgstr "ダウンロードしたセットアップ ファイルが RegKit の検証後に変更されたため、起動しませんでした。"
+
+#: frame/tools/update_checker.cpp
 msgid "The response didn't contain a release."
 msgstr "応答にリリースが含まれていませんでした。"
 
@@ -2035,10 +2216,6 @@ msgstr "リリース ページを開く"
 #: frame/tools/update_checker.cpp
 msgid "Update Available"
 msgstr "更新があります"
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded setup changed after RegKit verified it and wasn't started."
-msgstr "ダウンロードしたセットアップ ファイルが RegKit の検証後に変更されたため、起動しませんでした。"
 
 #: frame/tools/update_checker.cpp
 msgid "The setup couldn't be started."
@@ -2124,11 +2301,6 @@ msgstr "履歴の項目を元に戻せませんでした。"
 #: frame/views/history_workspace.cpp
 msgid "The history couldn't be written to disk. It is kept for this session only."
 msgstr "履歴をディスクに書き込めませんでした。このセッションでのみ保持されます。"
-
-#: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
-#: frame/views/tab_lists.cpp frame/window/menu_bar.cpp search/search.cpp
-msgid "Local Registry"
-msgstr "ローカル レジストリ"
 
 #: frame/views/history_workspace.cpp
 msgid "Comments were imported but couldn't be saved."
@@ -2408,28 +2580,12 @@ msgid "The open tabs couldn't be saved for the next session."
 msgstr "次のセッションに向けて開いているタブを保存できませんでした。"
 
 #: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Replace"
-msgstr "置換"
-
-#: frame/window/menu_bar.cpp
-msgid "Undo"
-msgstr "元に戻す"
-
-#: frame/window/menu_bar.cpp
-msgid "Redo"
-msgstr "やり直し"
-
-#: frame/window/menu_bar.cpp ui/feedback.cpp
 msgid "Copy"
 msgstr "コピー"
 
 #: frame/window/menu_bar.cpp
 msgid "Paste"
 msgstr "貼り付け"
-
-#: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Delete"
-msgstr "削除"
 
 #: frame/window/menu_bar.cpp
 msgid "Refresh"
@@ -3074,8 +3230,8 @@ msgid "Message loop failed unexpectedly."
 msgstr "メッセージ ループで予期しないエラーが発生しました。"
 
 #: launch/program.cpp
-msgid "Administrator restart was cancelled."
-msgstr "管理者としての再起動がキャンセルされました。"
+msgid "COM initialization failed."
+msgstr "COM の初期化に失敗しました。"
 
 #: launch/program.cpp
 msgid "The previous RegKit window did not close."
@@ -3088,10 +3244,6 @@ msgstr "メイン ウィンドウを作成できませんでした。"
 #: regfile/batch_script.cpp
 msgid "Unsupported reg command"
 msgstr "サポートされていない reg コマンド"
-
-#: regfile/batch_script.cpp regfile/reg_file.cpp regfile/script_convert.cpp
-msgid "Invalid key name."
-msgstr "キー名が無効です。"
 
 #: regfile/batch_script.cpp
 msgid "Registry views can't be converted"
@@ -3120,10 +3272,6 @@ msgstr "変数を解決できません"
 #: regfile/batch_script.cpp
 msgid "too long for a batch line"
 msgstr "バッチの 1 行としては長すぎます"
-
-#: regfile/batch_script.cpp regfile/powershell_script.cpp win32/file_text.cpp
-msgid "Line"
-msgstr "行"
 
 #: regfile/batch_script.cpp regfile/powershell_script.cpp
 msgid "Unsupported command"
@@ -3158,12 +3306,16 @@ msgid "The text isn't valid UTF-16."
 msgstr "テキストが有効な UTF-16 ではありません。"
 
 #: regfile/powershell_script.cpp
+msgid "Unterminated variable name."
+msgstr "変数名が閉じられていません。"
+
+#: regfile/powershell_script.cpp
 msgid "Subexpressions aren't supported."
 msgstr "部分式はサポートされていません。"
 
-#: regfile/powershell_script.cpp
-msgid "Unterminated variable name."
-msgstr "変数名が閉じられていません。"
+#: regfile/powershell_script.cpp registry/value_decoder.cpp
+msgid "Input is too large to decode."
+msgstr "入力が大きすぎてデコードできません。"
 
 #: regfile/powershell_script.cpp
 msgid "Unterminated block comment."
@@ -3198,6 +3350,10 @@ msgid "Expected"
 msgstr "必要なトークン"
 
 #: regfile/powershell_script.cpp
+msgid "Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."
+msgstr "if (-not (Test-Path)) の後に記述できるのは New-Item のみ、if (Test-Path) の後に記述できるのは削除操作のみです。"
+
+#: regfile/powershell_script.cpp
 msgid "Only if conditions on Test-Path are supported."
 msgstr "Test-Path を条件とする if のみサポートしています。"
 
@@ -3221,10 +3377,6 @@ msgstr "パイプラインは | Out-Null のみサポートしています。"
 msgid "-WhatIf makes no changes and can't be converted."
 msgstr "-WhatIf は変更を行わないため、変換できません。"
 
-#: regfile/powershell_script.cpp registry/value_decoder.cpp
-msgid "Input is too large to decode."
-msgstr "入力が大きすぎてデコードできません。"
-
 #: regfile/powershell_script.cpp
 msgid "Expected a member name."
 msgstr "メンバー名が必要です。"
@@ -3238,12 +3390,16 @@ msgid "Invalid RegKit.Native call."
 msgstr "RegKit.Native の呼び出しが無効です。"
 
 #: regfile/powershell_script.cpp
-msgid "Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."
-msgstr "if (-not (Test-Path)) の後に記述できるのは New-Item のみ、if (Test-Path) の後に記述できるのは削除操作のみです。"
-
-#: regfile/powershell_script.cpp
 msgid "Unsupported member"
 msgstr "サポートされていないメンバー"
+
+#: regfile/powershell_script.cpp
+msgid "Invalid number"
+msgstr "無効な数値"
+
+#: regfile/powershell_script.cpp
+msgid "The number doesn't fit a DWORD."
+msgstr "数値が DWORD の範囲に収まりません。"
 
 #: regfile/powershell_script.cpp
 msgid "Expected text."
@@ -3262,16 +3418,8 @@ msgid "Unsupported cast"
 msgstr "サポートされていないキャスト"
 
 #: regfile/powershell_script.cpp
-msgid "Invalid number"
-msgstr "無効な数値"
-
-#: regfile/powershell_script.cpp
 msgid "Expected a number."
 msgstr "数値が必要です。"
-
-#: regfile/powershell_script.cpp
-msgid "The number doesn't fit a DWORD."
-msgstr "数値が DWORD の範囲に収まりません。"
 
 #: regfile/powershell_script.cpp
 msgid "The value type can't be inferred, add -Type."
@@ -3296,6 +3444,10 @@ msgstr "-Path が必要です。"
 #: regfile/powershell_script.cpp
 msgid "Only registry drives are supported."
 msgstr "レジストリ ドライブのみサポートしています。"
+
+#: regfile/powershell_script.cpp
+msgid "The drive name is already in use."
+msgstr "ドライブ名は既に使用されています。"
 
 #: regfile/powershell_script.cpp
 msgid "-Name and -Value are required."
@@ -3342,12 +3494,12 @@ msgid "Invalid binary data"
 msgstr "無効なバイナリ データ"
 
 #: regfile/reg_file.cpp
-msgid "only the volatile flag of it and its subkeys"
-msgstr "このキーとサブキーの揮発性フラグのみ"
-
-#: regfile/reg_file.cpp
 msgid "the name contains a null character"
 msgstr "名前に null 文字が含まれる"
+
+#: regfile/reg_file.cpp win32/file_text.cpp
+msgid "Line"
+msgstr "行"
 
 #: regfile/reg_file.cpp
 msgid "The file contains an entry RegKit can't parse."
@@ -3529,10 +3681,6 @@ msgstr "ベクター"
 msgid "Level"
 msgstr "レベル"
 
-#: registry/resource_list.cpp registry/value_decoder.cpp
-msgid "Group"
-msgstr "グループ"
-
 #: registry/resource_list.cpp
 msgid "Affinity"
 msgstr "プロセッサ アフィニティ"
@@ -3674,10 +3822,6 @@ msgid "Offset"
 msgstr "オフセット"
 
 #: registry/value_decoder.cpp
-msgid "Invalid FILETIME."
-msgstr "無効な FILETIME です。"
-
-#: registry/value_decoder.cpp
 msgid "Local"
 msgstr "ローカル"
 
@@ -3716,6 +3860,10 @@ msgstr "FILETIME には正確に 8 バイト必要です。"
 #: registry/value_decoder.cpp
 msgid "Raw ticks"
 msgstr "生のティック値"
+
+#: registry/value_decoder.cpp
+msgid "Invalid FILETIME."
+msgstr "無効な FILETIME です。"
 
 #: registry/value_decoder.cpp
 msgid "A SYSTEMTIME needs exactly 16 bytes."
@@ -3814,10 +3962,6 @@ msgid "present"
 msgstr "あり"
 
 #: registry/value_decoder.cpp
-msgid "Owner"
-msgstr "所有者"
-
-#: registry/value_decoder.cpp
 msgid "An IPv6 address needs exactly 16 bytes."
 msgstr "IPv6 アドレスには正確に 16 バイト必要です。"
 
@@ -3913,13 +4057,13 @@ msgstr "バイト"
 msgid "No matching keys were found for the selected path."
 msgstr "選択したパスに一致するキーが見つかりませんでした。"
 
+#: search/compare.cpp search/search.cpp
+msgid "Link target missing"
+msgstr "リンク先が存在しない"
+
 #: search/compare.cpp
 msgid "Present"
 msgstr "存在"
-
-#: search/regex.cpp
-msgid "The search was cancelled."
-msgstr "検索をキャンセルしました。"
 
 #: search/regex.cpp
 msgid "The pattern needed too many steps or too much memory."
@@ -3965,10 +4109,6 @@ msgstr "末尾の二重 null 文字なし"
 msgid "Empty item"
 msgstr "空の要素"
 
-#: search/search.cpp
-msgid "Link target missing"
-msgstr "リンク先が存在しない"
-
 #: trace/trace_loader.cpp
 msgid "Failed to read trace file."
 msgstr "Trace ファイルを読み取れませんでした。"
@@ -3980,6 +4120,10 @@ msgstr "Trace ファイルが空か、大きすぎて読み込めません。"
 #: trace/trace_parser.cpp
 msgid "Trace file has no readable entries."
 msgstr "Trace ファイルに読み取れる項目がありません。"
+
+#: trace/trace_parser.cpp
+msgid "Invalid or ambiguous trace entry."
+msgstr "Trace の項目が無効またはあいまいです。"
 
 #: trace/trace_parser.cpp
 msgid "Trace file contains no usable entries."
@@ -4040,8 +4184,8 @@ msgid "The keys and values it contains have been added to the registry."
 msgstr "含まれるキーと値がレジストリに追加されました。"
 
 #: ui/feedback.cpp
-msgid "The registry file couldn't be imported."
-msgstr "レジストリ ファイルをインポートできませんでした。"
+msgid "The registry file couldn't be imported. Some changes may already have been applied."
+msgstr "レジストリ ファイルをインポートできませんでした。一部の変更は既に適用されている可能性があります。"
 
 #: ui/feedback.cpp
 msgid "Delete these keys and all of their subkeys?"
@@ -4066,10 +4210,6 @@ msgstr "これらの項目を削除しますか?"
 #: ui/feedback.cpp
 msgid "Delete this item?"
 msgstr "この項目を削除しますか?"
-
-#: ui/feedback.cpp
-msgid "The file already exists. Replace it?"
-msgstr "ファイルは既に存在します。置き換えますか?"
 
 #: ui/feedback.cpp
 msgid "These entries can't be written in this format and will be left out."
@@ -4627,6 +4767,10 @@ msgid "Hive file:"
 msgstr "ハイブ ファイル:"
 
 #: ../resources/editor_dialogs.rc
+msgid "Key name:"
+msgstr "キー名:"
+
+#: ../resources/editor_dialogs.rc
 msgid "Load into"
 msgstr "読み込み先"
 
@@ -4981,36 +5125,3 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
-
-#~ msgid "/reg:32 targets the 32-bit view, which can't be converted."
-#~ msgstr "/reg:32 は 32 ビット ビューを対象としており、変換できません。"
-
-#~ msgid "Comments"
-#~ msgstr "コメント"
-
-#~ msgid "New"
-#~ msgstr "新規"
-
-#~ msgid "Cut"
-#~ msgstr "切り取り"
-
-#~ msgid "Exit"
-#~ msgstr "終了"
-
-#~ msgid "Theme"
-#~ msgstr "テーマ"
-
-#~ msgid "Icons"
-#~ msgstr "アイコン"
-
-#~ msgid "Copy Row"
-#~ msgstr "行のコピー"
-
-#~ msgid "Copy Rows"
-#~ msgstr "行のコピー"
-
-#~ msgid "At least one preset must remain."
-#~ msgstr "プリセットを少なくとも 1 つ残す必要があります。"
-
-#~ msgid "Edit Binary Value"
-#~ msgstr "バイナリ値の編集"

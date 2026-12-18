@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-17 22:38+0100\n"
-"PO-Revision-Date: 2026-12-17 22:40+0100\n"
+"POT-Creation-Date: 2026-12-18 13:28+0100\n"
+"PO-Revision-Date: 2026-12-18 13:34+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -55,11 +55,66 @@ msgstr "Файл не является файлом комментариев Reg
 msgid "The file contains an unknown member."
 msgstr "Файл содержит неизвестное свойство"
 
+#: cli/reg_command.cpp regfile/batch_script.cpp regfile/reg_file.cpp
+#: regfile/script_convert.cpp
+msgid "Invalid key name."
+msgstr "Недопустимое наименование раздела"
+
+#: cli/reg_command.cpp
+msgid "Type \"REG QUERY /?\" for usage."
+msgstr "Введите \"REG QUERY /?\" для получения справки по команде"
+
+#: cli/reg_command.cpp
+msgid "Type \"REG ADD /?\" for usage."
+msgstr "Введите \"REG ADD /?\" для получения справки по команде"
+
+#: cli/reg_command.cpp
+msgid "Type \"REG LOAD /?\" for usage."
+msgstr "Введите \"REG LOAD /?\" для получения справки по команде"
+
+#: cli/reg_command.cpp
+msgid "Invalid syntax."
+msgstr "Недопустимый синтаксис"
+
+#: cli/reg_command.cpp dialogs/binary_editor.cpp dialogs/bitfield_editor.cpp
+#: dialogs/decoder_dialog.cpp dialogs/trace_dialog.cpp dialogs/value_editor.cpp
+#: frame/commands/mutation_commands.cpp frame/detail/control_detail.cpp
+#: frame/search/search_window.cpp frame/tools/launch_bridge.cpp
+#: frame/views/history_workspace.cpp frame/views/value_loading.cpp
+#: frame/window/notifications.cpp regfile/script_convert.cpp search/search.cpp
+#: ui/feedback.cpp
+msgid "(Default)"
+msgstr "(по умолчанию)"
+
+#: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No)?"
+msgstr "Параметр уже существует. Перезаписать его (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "The operation was canceled by the user."
+msgstr "Операция отменена пользователем"
+
+#: cli/reg_command.cpp
+msgid "Delete all values (Yes/No)?"
+msgstr "Удалить все параметры (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "Delete the registry value (Yes/No)?"
+msgstr "Удалить параметр реестра (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "Delete this key and all its subkeys (Yes/No)?"
+msgstr "Удалить этот раздел и все его подразделы (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "File already exists. Overwrite (Yes/No)?"
+msgstr "Файл уже существует. Перезаписать его (Yes/No)?"
+
 #: defaults/default_loader.cpp
 msgid "Default file contains no usable entries."
 msgstr "Файл предустановок не содержит допустимых записей"
 
-#: dialogs/binary_editor.cpp dialogs/value_editor.cpp
+#: dialogs/binary_editor.cpp
 msgid "Invalid hex input."
 msgstr "Недопустимые шестнадцатеричные данные"
 
@@ -67,14 +122,9 @@ msgstr "Недопустимые шестнадцатеричные данные
 msgid "Invalid"
 msgstr "Недействительно"
 
-#: dialogs/binary_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/decoder_dialog.cpp dialogs/trace_dialog.cpp dialogs/value_editor.cpp
-#: frame/detail/control_detail.cpp frame/search/search_window.cpp
-#: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
-#: frame/views/value_loading.cpp frame/window/notifications.cpp
-#: regfile/script_convert.cpp search/search.cpp ui/feedback.cpp
-msgid "(Default)"
-msgstr "(по умолчанию)"
+#: dialogs/binary_editor.cpp
+msgid "The binary data couldn't be displayed."
+msgstr "Не удалось отобразить двоичные данные"
 
 #: dialogs/bitfield_definition.cpp
 msgid "An object contains an unknown member."
@@ -116,7 +166,7 @@ msgstr "В описании указано слишком много маршр�
 msgid "The bit width must be 8, 16, 32, or 64."
 msgstr "Разрядность должна быть 8, 16, 32 или 64"
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "The byte offset is out of range."
 msgstr "Смещение в байтах вне допустимого диапазона"
 
@@ -162,7 +212,7 @@ msgstr "Для каждого поля должно быть указано на
 
 #: dialogs/bitfield_definition.cpp
 msgid "A field meaning is longer than the format allows."
-msgstr "Данные в поле \"назначение\" превышают допустимый размер"
+msgstr "Описание назначения поля длиннее, чем допускает формат"
 
 #: dialogs/bitfield_definition.cpp
 msgid "Every field needs at least one bit."
@@ -174,15 +224,15 @@ msgstr "Для двух полей указан один и тот же бит"
 
 #: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "Every state needs a name of at most 256 characters."
-msgstr "Для каждого поля \"состояние\" должно быть указано наименование не более 256 символов"
+msgstr "Для каждого состояния требуется наименование длиной не более 256 символов"
 
 #: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "A state meaning is longer than the format allows."
-msgstr "Данные в поле \"состояние\" превышают допустимый размер"
+msgstr "Описание назначения состояния длиннее, чем допускает формат"
 
 #: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "A state value doesn't fit the bits of its field."
-msgstr "Значение поля \"состояние\" выходит за пределы битового поля"
+msgstr "Значение состояния не помещается в отведённые для поля биты"
 
 #: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "Two states of one field share the same value."
@@ -210,7 +260,7 @@ msgstr "Не удалось прочитать файл описания бит�
 
 #: dialogs/bitfield_definition.cpp regfile/reg_file.cpp
 msgid "The file is larger than RegKit can load."
-msgstr "Размер файла превышает допустимый предел"
+msgstr "Файл слишком велик для загрузки в RegKit"
 
 #: dialogs/bitfield_definition.cpp
 msgid "The definition file couldn't be written."
@@ -337,8 +387,9 @@ msgid "Discard"
 msgstr "Не сохранять"
 
 #: dialogs/bitfield_definition_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/value_editor.cpp frame/commands/file_view_commands.cpp
-#: frame/commands/mutation_commands.cpp frame/commands/workspace_commands.cpp
+#: dialogs/export_dialog.cpp dialogs/value_editor.cpp
+#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
+#: frame/commands/undo.cpp frame/commands/workspace_commands.cpp
 #: frame/tools/key_handles_window.cpp frame/tools/launch_bridge.cpp
 #: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
 #: frame/views/tab_lists.cpp frame/window/lifetime.cpp
@@ -357,6 +408,10 @@ msgstr "Некоторые поля содержат биты за предел�
 #: dialogs/bitfield_definition_editor.cpp
 msgid "Remove"
 msgstr "Удалить"
+
+#: dialogs/bitfield_definition_editor.cpp
+msgid "New definition"
+msgstr "Новое описание"
 
 #: dialogs/bitfield_definition_editor.cpp
 msgid "Bits"
@@ -442,6 +497,10 @@ msgstr "К параметрам с такими же наименованиям�
 msgid "Values named"
 msgstr "К параметрам"
 
+#: dialogs/comment_editor.cpp
+msgid "Enter a key path."
+msgstr "Введите путь к разделу"
+
 #: dialogs/decoder_dialog.cpp
 msgid "Bytes shown"
 msgstr "Показано байт"
@@ -482,6 +541,15 @@ msgstr "Файлы кустов реестра"
 msgid "Select a destination file."
 msgstr "Выберите файл назначения"
 
+#: dialogs/export_dialog.cpp ui/feedback.cpp
+msgid "The file already exists. Replace it?"
+msgstr "Файл уже существует. Заменить его?"
+
+#: dialogs/export_dialog.cpp frame/commands/mutation_commands.cpp
+#: frame/window/menu_bar.cpp ui/feedback.cpp
+msgid "Replace"
+msgstr "Заменить"
+
 #: dialogs/hive_dialog.cpp
 msgid "Select a hive file."
 msgstr "Выберите файл куста реестра"
@@ -493,6 +561,10 @@ msgstr "Введите наименование раздела для загру
 #: dialogs/hive_dialog.cpp
 msgid "The key name can't contain a backslash."
 msgstr "В наименовании раздела не допускается обратная наклонная черта"
+
+#: dialogs/hive_dialog.cpp
+msgid "Loading a hive needs the backup and restore privileges. Run RegKit elevated."
+msgstr "Для загрузки куста требуются привилегии резервного копирования и восстановления. Запустите RegKit с повышенными правами"
 
 #: dialogs/hive_dialog.cpp
 msgid "Enter a link name and a target key."
@@ -527,12 +599,12 @@ msgid "The regular expression is too long."
 msgstr "Регулярное выражение слишком длинное"
 
 #: dialogs/query_dialog.cpp
-msgid "Select at least one search option."
-msgstr "Требуется указать как минимум один параметр поиска"
-
-#: dialogs/query_dialog.cpp
 msgid "Select at least one search source."
 msgstr "Требуется указать как минимум один источник поиска"
+
+#: dialogs/query_dialog.cpp
+msgid "Select at least one search option."
+msgstr "Требуется указать как минимум один параметр поиска"
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a valid minimum data size."
@@ -566,7 +638,7 @@ msgid ""
 msgstr ""
 "Синтаксис PCRE: якоря ^ $, классы символов, жадные, ленивые (*?) и квантификаторы без возврата (*+),\n"
 "группы (?<name>...), проверки (?=...) (?<=...), обратные ссылки \\1 и классы Unicode \\p{L}, \\w, \\X.\n"
-"Поиск учитывает Unicode и не учитывает регистр, если не задано \"Учитывать регистр\"."
+"Поиск поддерживает Unicode и не учитывает регистр, если не установлен флажок 'Учитывать регистр'."
 
 #: dialogs/query_dialog.cpp
 msgid "Exclude Keys"
@@ -579,6 +651,10 @@ msgstr "В каждой строке указывается по одному р
 #: dialogs/query_prompts.cpp
 msgid "Select at least one data type."
 msgstr "Требуется указать как минимум один тип данных"
+
+#: dialogs/query_prompts.cpp
+msgid "Any type (including unlisted types)"
+msgstr "Любой тип (включая типы вне списка)"
 
 #: dialogs/query_prompts.cpp
 msgid "Data Types"
@@ -606,6 +682,10 @@ msgstr ""
 "группы (?<name>...), проверки (?=...) (?<=...), обратные ссылки \\1 и классы Unicode \\p{L}, \\w, \\X.\n"
 "Замена: $1 или ${1} для группы, $<name> или ${name} для именованной группы, $& для всего совпадения, $$ это символ доллара."
 
+#: dialogs/security_dialog.cpp
+msgid "Permissions (this key only)"
+msgstr "Разрешения (только этот раздел)"
+
 #: dialogs/security_dialog.cpp frame/commands/mutation_commands.cpp
 #: frame/window/lifetime.cpp
 msgid "Create"
@@ -623,6 +703,34 @@ msgstr "Установка значения"
 msgid "Query Value"
 msgstr "Запрос значение"
 
+#: dialogs/security_dialog.cpp
+msgid "Notify"
+msgstr "Уведомление"
+
+#: dialogs/security_dialog.cpp
+msgid "Create Link"
+msgstr "Создание ссылки"
+
+#: dialogs/security_dialog.cpp frame/window/menu_bar.cpp ui/feedback.cpp
+msgid "Delete"
+msgstr "Удалить"
+
+#: dialogs/security_dialog.cpp
+msgid "Read Permissions"
+msgstr "Чтение разрешений"
+
+#: dialogs/security_dialog.cpp
+msgid "Change Permissions"
+msgstr "Изменение разрешений"
+
+#: dialogs/security_dialog.cpp
+msgid "Take Ownership"
+msgstr "Смена владельца"
+
+#: dialogs/security_dialog.cpp
+msgid "Full Control"
+msgstr "Полный доступ"
+
 #: dialogs/security_dialog.cpp registry/key_access.cpp
 msgid "Write"
 msgstr "Запись"
@@ -638,6 +746,10 @@ msgstr "Только этот раздел"
 #: dialogs/security_dialog.cpp
 msgid "This key and subkeys"
 msgstr "Этот раздел и подразделы"
+
+#: dialogs/security_dialog.cpp
+msgid "Subkeys only"
+msgstr "Только подразделы"
 
 #: dialogs/security_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "The key's permissions couldn't be read."
@@ -668,6 +780,22 @@ msgstr "Экспорт поддерживается только для стан
 msgid "Failed to write the exported registry file."
 msgstr "Не удалось записать экспортируемый файл реестра"
 
+#: dialogs/transfer_dialogs.cpp
+msgid "registry symbolic link"
+msgstr "символьная ссылка реестра"
+
+#: dialogs/transfer_dialogs.cpp regfile/reg_file.cpp
+msgid "only the volatile flag of it and its subkeys"
+msgstr "признак временного раздела и его подразделов"
+
+#: dialogs/transfer_dialogs.cpp
+msgid "the selected value was not found"
+msgstr "выбранный параметр не найден"
+
+#: dialogs/transfer_dialogs.cpp
+msgid "A registry link cannot be verified in a hive export."
+msgstr "При экспорте куста невозможно проверить ссылку реестра"
+
 #: dialogs/transfer_dialogs.cpp frame/sources/regfile_commands.cpp
 #: frame/window/menu_bar.cpp
 msgid "Export"
@@ -678,32 +806,16 @@ msgid "No data to export."
 msgstr "Отсутствуют данные для экспорта"
 
 #: dialogs/transfer_dialogs.cpp
-msgid "No selected values were found in the export."
-msgstr "В экспортируемых данных не найдены указанные параметры"
-
-#: dialogs/transfer_dialogs.cpp
-msgid "Loading a hive needs the backup and restore privileges. Run RegKit elevated."
-msgstr "Для загрузки куста требуются привилегии резервного копирования и восстановления. Запустите RegKit с повышенными правами"
-
-#: dialogs/transfer_dialogs.cpp frame/commands/file_view_commands.cpp
-msgid "Unload Hive"
-msgstr "Выгрузка куста"
-
-#: dialogs/transfer_dialogs.cpp
-msgid "Key name:"
-msgstr "Наименование раздела:"
-
-#: dialogs/transfer_dialogs.cpp
-msgid "Key name is required."
-msgstr "Требуется указать наименование раздела"
-
-#: dialogs/transfer_dialogs.cpp
 msgid "Unloading a hive needs the backup and restore privileges. Run RegKit elevated."
 msgstr "Для выгрузки куста требуются привилегии резервного копирования и восстановления. Запустите RegKit с повышенными правами"
 
 #: dialogs/value_editor.cpp
 msgid "Enter a valid number before editing its bits."
 msgstr "Чтобы изменить биты, требуется задать допустимое числовое значение"
+
+#: dialogs/value_editor.cpp
+msgid "Number is out of range."
+msgstr "Числовое значение вне допустимого диапазона"
 
 #: dialogs/value_editor.cpp
 msgid "The current data isn't valid, so the type can't be changed."
@@ -724,10 +836,6 @@ msgstr "Продолжить"
 #: dialogs/value_editor.cpp
 msgid "Invalid value data."
 msgstr "Недопустимое значение параметра"
-
-#: dialogs/value_editor.cpp
-msgid "Number is out of range."
-msgstr "Числовое значение вне допустимого диапазона"
 
 #: dialogs/value_editor.cpp
 msgid "This value has no data to edit as bits."
@@ -776,7 +884,7 @@ msgstr "Не удалось экспортировать избранное"
 msgid "Failed to read value."
 msgstr "Не удалось прочитать данные параметра"
 
-#: frame/commands/clipboard_commands.cpp
+#: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The source key couldn't be opened."
 msgstr "Не удалось открыть исходный раздел"
 
@@ -1046,7 +1154,7 @@ msgstr "Заменить всё содержимое этого раздела �
 msgid "Restore Key"
 msgstr "Восстановить раздел"
 
-#: frame/commands/file_view_commands.cpp
+#: frame/commands/file_view_commands.cpp frame/commands/undo.cpp
 msgid "Restore"
 msgstr "Восстановить"
 
@@ -1087,6 +1195,10 @@ msgid "Unload this key and all of its subkeys?"
 msgstr "Выгрузить этот раздел и все его подразделы?"
 
 #: frame/commands/file_view_commands.cpp
+msgid "Unload Hive"
+msgstr "Выгрузка куста"
+
+#: frame/commands/file_view_commands.cpp
 msgid "Unload"
 msgstr "Выгрузить"
 
@@ -1108,19 +1220,19 @@ msgstr "В каждой строке указывается по одному ф
 
 #: frame/commands/file_view_commands.cpp
 msgid "Edit Active Traces"
-msgstr "Изменение действующих трассировок"
+msgstr "Изменение списка активных файлов Trace"
 
 #: frame/commands/file_view_commands.cpp
 msgid "One trace path per line."
-msgstr "В каждой строке указывается по одному файлу трассировки"
+msgstr "По одному пути к файлу Trace в каждой строке"
+
+#: frame/commands/file_view_commands.cpp
+msgid "Edit Recent Traces"
+msgstr "Изменение списка недавних файлов Trace"
 
 #: frame/commands/file_view_commands.cpp
 msgid "Edit Recent Defaults"
 msgstr "Изменение недавно использованных предустановок"
-
-#: frame/commands/file_view_commands.cpp
-msgid "Edit Recent Traces"
-msgstr "Изменение недавно использованных трассировок"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Symbolic links can only be created in the local registry."
@@ -1154,9 +1266,17 @@ msgstr "Создан временный раздел, так как родите
 msgid "Failed to set value."
 msgstr "Не удалось задать значение параметра"
 
-#: frame/commands/mutation_commands.cpp frame/commands/undo.cpp
-msgid "The selected key changed while the dialog was open. Nothing was changed."
-msgstr "Выбранный раздел изменился, пока диалог был открыт. Изменения не внесены"
+#: frame/commands/mutation_commands.cpp
+msgid "This value changed while you were editing it. Replace it with your changes?"
+msgstr "Во время редактирования этот параметр изменился. Заменить его вашей версией?"
+
+#: frame/commands/mutation_commands.cpp frame/tools/launch_bridge.cpp
+msgid "Edit Value"
+msgstr "Редактирование параметра"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Keep Editing"
+msgstr "Продолжить правку"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to update value."
@@ -1166,6 +1286,14 @@ msgstr "Не удалось обновить параметр"
 msgid "Delete Value"
 msgstr "Удаление параметра"
 
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "Выбор изменился. Снова откройте меню и повторите выбор."
+
+#: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
+msgid "The defaults changed. Reopen the menu and choose again."
+msgstr "Предустановки изменились. Снова откройте меню и повторите выбор."
+
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to delete value."
 msgstr "Не удалось удалить параметр"
@@ -1173,14 +1301,6 @@ msgstr "Не удалось удалить параметр"
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to delete key."
 msgstr "Не удалось удалить раздел"
-
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
-msgid "Delete Key"
-msgstr "Удаление раздела"
-
-#: frame/commands/mutation_commands.cpp
-msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
-msgstr "Часть этого раздела не удалось прочитать, поэтому удаление невозможно будет отменить. Все равно удалить?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Bulk deletion only supports registry values."
@@ -1198,9 +1318,46 @@ msgstr "Удаление параметров"
 msgid "Some of the selected values couldn't be deleted."
 msgstr "Были удалены не все выбранные параметры"
 
+#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+msgid "Delete Key"
+msgstr "Удаление раздела"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
+msgstr "Часть этого раздела не удалось прочитать, поэтому удаление невозможно будет отменить. Все равно удалить?"
+
 #: frame/commands/tools_commands.cpp
 msgid "The key couldn't be found."
 msgstr "Раздел не найден"
+
+#: frame/commands/undo.cpp registry/value_decoder.cpp
+msgid "Owner"
+msgstr "Владелец"
+
+#: frame/commands/undo.cpp registry/resource_list.cpp
+#: registry/value_decoder.cpp
+msgid "Group"
+msgstr "Группа"
+
+#: frame/commands/undo.cpp frame/tools/launch_bridge.cpp
+msgid "Integrity level"
+msgstr "Уровень целостности"
+
+#: frame/commands/undo.cpp
+msgid "These security settings can't be restored with the current rights. Restore the key and its values without them?"
+msgstr "Текущих прав недостаточно для восстановления этих настроек безопасности. Восстановить раздел и его параметры без этих настроек?"
+
+#: frame/commands/undo.cpp frame/window/menu_bar.cpp
+msgid "Redo"
+msgstr "Вернуть"
+
+#: frame/commands/undo.cpp frame/window/menu_bar.cpp
+msgid "Undo"
+msgstr "Отменить"
+
+#: frame/commands/undo.cpp
+msgid "The selected key changed while the dialog was open. Nothing was changed."
+msgstr "Выбранный раздел изменился, пока диалог был открыт. Изменения не внесены"
 
 #: frame/commands/workspace_commands.cpp
 msgid "Restart RegKit now to apply the language?"
@@ -1244,6 +1401,10 @@ msgid "Registry Hive Files"
 msgstr "Файлы кустов реестра"
 
 #: frame/search/compare_command.cpp
+msgid "Network registry path not found."
+msgstr "Маршрут к удалённому реестру не найден"
+
+#: frame/search/compare_command.cpp
 msgid "Invalid registry path."
 msgstr "Недопустимый маршрут реестра"
 
@@ -1251,12 +1412,6 @@ msgstr "Недопустимый маршрут реестра"
 #: frame/window/message_routes.cpp launch/program.cpp
 msgid "Registry path not found."
 msgstr "Не удалось найти указанный раздел реестра"
-
-#: frame/search/compare_command.cpp frame/search/compare_dialog.cpp
-#: frame/sources/regfile_commands.cpp regfile/registry_transfer.cpp
-#: regfile/reg_file.cpp
-msgid "Failed to read registry file."
-msgstr "Не удалось прочитать файл реестра"
 
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
@@ -1266,17 +1421,17 @@ msgstr "Не удалось прочитать файл куста реестр�
 msgid "Select a computer to compare against."
 msgstr "Укажите наименование компьютера для которого будет выполняться сравнение"
 
-#: frame/search/compare_command.cpp
-msgid "Network registry path not found."
-msgstr "Маршрут к удалённому реестру не найден"
-
-#: frame/search/compare_command.cpp frame/search/search_window.cpp
-msgid "Skipped"
-msgstr "Пропущено"
+#: frame/search/compare_command.cpp frame/window/message_routes.cpp
+msgid "Registry comparison failed."
+msgstr "Не удалось сравнить реестры"
 
 #: frame/search/compare_command.cpp search/compare.cpp
 msgid "Couldn't read the registry key."
 msgstr "Не удалось получить данные раздела реестра"
+
+#: frame/search/compare_command.cpp frame/search/search_window.cpp
+msgid "Skipped"
+msgstr "Пропущено"
 
 #: frame/search/compare_command.cpp
 msgid "Compare Registries..."
@@ -1285,6 +1440,12 @@ msgstr "Сравнение реестров..."
 #: frame/search/compare_command.cpp
 msgid "Registry Comparison"
 msgstr "Сравнение реестров"
+
+#: frame/search/compare_command.cpp frame/search/search_window.cpp
+#: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp
+#: frame/window/layout.cpp
+msgid "The tab couldn't be opened."
+msgstr "Не удалось открыть вкладку"
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Reg File"
@@ -1298,7 +1459,7 @@ msgstr "Удалённый реестр"
 msgid "Offline Hive"
 msgstr "Автономный куст реестра"
 
-#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
+#: frame/search/compare_dialog.cpp
 msgid "Registry"
 msgstr "Реестр"
 
@@ -1310,7 +1471,7 @@ msgstr "Компьютер:"
 msgid "File:"
 msgstr "Файл:"
 
-#: frame/search/compare_dialog.cpp search/compare.cpp
+#: frame/search/compare_dialog.cpp
 msgid "No registry keys were found in the .reg file."
 msgstr "В файле .reg не найдены разделы реестра"
 
@@ -1330,14 +1491,14 @@ msgstr "Необходимо указать маршрут к файлу кус�
 msgid "Registry file path is required."
 msgstr "Необходимо указать маршрут к файлу реестра"
 
+#: frame/search/compare_dialog.cpp frame/sources/regfile_commands.cpp
+#: regfile/reg_file.cpp
+msgid "Failed to read registry file."
+msgstr "Не удалось прочитать файл реестра"
+
 #: frame/search/compare_dialog.cpp
 msgid "The selected key path wasn't found in the .reg file."
 msgstr "Выбранный маршрут к разделу не найден в файле .reg"
-
-#: frame/search/search_window.cpp
-#, c-format
-msgid "Results: %llu"
-msgstr "Результат: %llu"
 
 #: frame/search/search_window.cpp
 #, c-format
@@ -1356,8 +1517,18 @@ msgstr "Найдено: %llu (поиск остановлен)"
 
 #: frame/search/search_window.cpp
 #, c-format
+msgid "Results: %llu (incomplete)"
+msgstr "Найдено: %llu (неполные результаты)"
+
+#: frame/search/search_window.cpp
+#, c-format
 msgid "Results: %llu (%.2fs)"
 msgstr "Найдено: %llu (%.2f сек.)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu"
+msgstr "Результат: %llu"
 
 #: frame/search/search_window.cpp
 msgid "Loading"
@@ -1394,11 +1565,6 @@ msgstr "Параметров: %d"
 msgid "Selected: %d"
 msgstr "Выбрано: %d"
 
-#: frame/search/search_window.cpp frame/views/tab_lists.cpp
-#: frame/window/layout.cpp
-msgid "The tab couldn't be opened."
-msgstr "Не удалось открыть вкладку"
-
 #: frame/search/search_window.cpp
 msgid "Starting key path wasn't found."
 msgstr "Не найден начальный раздел маршрута"
@@ -1406,6 +1572,10 @@ msgstr "Не найден начальный раздел маршрута"
 #: frame/search/search_window.cpp
 msgid "Select a starting key first."
 msgstr "Требуется указать начальный раздел"
+
+#: frame/search/search_window.cpp
+msgid "Too many search sources."
+msgstr "Слишком много источников поиска"
 
 #: frame/search/search_window.cpp
 msgid "No keys to search in the selected sources."
@@ -1461,13 +1631,10 @@ msgstr "Файл значений пердустановок не найден"
 msgid "Default entries"
 msgstr "Записи значений предустановок"
 
-#: frame/sources/regfile_commands.cpp
-msgid "Failed to save registry file."
-msgstr "Не удалось сохранить файл реестра"
-
-#: frame/sources/regfile_commands.cpp
-msgid "Failed to export registry file."
-msgstr "Не удалось экспортировать файл реестра"
+#: frame/sources/parse_sessions.cpp frame/sources/source_lists.cpp
+#: frame/sources/source_lists.h frame/sources/trace_loading.cpp
+msgid "The file couldn't be read."
+msgstr "Не удалось прочитать файл"
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -1477,17 +1644,29 @@ msgstr "Файл реестра не найден"
 msgid "Registry File"
 msgstr "Файл реестра"
 
-#: frame/sources/trace_commands.cpp
+#: frame/sources/source_lists.h
+msgid "RegKit couldn't load the selection tree."
+msgstr "Программе RegKit не удалось загрузить дерево выбора"
+
+#: frame/sources/trace_commands.cpp frame/sources/trace_loading.cpp
 msgid "Trace file not found."
-msgstr "Файл трассировки не найден"
+msgstr "Файл Trace не найден"
 
 #: frame/sources/trace_commands.cpp
 msgid "Trace entries"
-msgstr "Записи трассировки"
+msgstr "Записи Trace"
 
 #: frame/sources/trace_commands.cpp
 msgid "Trace Files (*.txt)"
-msgstr "Файлы трассировки (*.txt)"
+msgstr "Файлы Trace (*.txt)"
+
+#: frame/tools/convert_dialog.cpp
+msgid "The output file couldn't be written."
+msgstr "Не удалось записать выходной файл"
+
+#: frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "Выходной файл не может совпадать с исходным"
 
 #: frame/tools/convert_dialog.cpp
 msgid "Input file path is required."
@@ -1497,13 +1676,11 @@ msgstr "Требуется указать исходный файл"
 msgid "Output file path is required."
 msgstr "Требуется указать выходной файл"
 
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "Выходной файл не может совпадать с исходным"
-
-#: frame/tools/convert_dialog.cpp
-msgid "The output file couldn't be written."
-msgstr "Не удалось записать выходной файл"
+#: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
+#: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
+#: frame/window/menu_bar.cpp search/search.cpp
+msgid "Local Registry"
+msgstr "Локальный реестр"
 
 #: frame/tools/key_handles_window.cpp
 msgid "Scanning handles..."
@@ -1594,7 +1771,7 @@ msgstr "Процесс"
 
 #: frame/tools/key_handles_window.cpp
 msgid "PID"
-msgstr "PID"
+msgstr ""
 
 #: frame/tools/key_handles_window.cpp
 msgid "Handle"
@@ -1750,6 +1927,10 @@ msgid "Volatile"
 msgstr "Временный"
 
 #: frame/tools/launch_bridge.cpp
+msgid "Unknown"
+msgstr "Неизвестно"
+
+#: frame/tools/launch_bridge.cpp
 msgid "Symbolic link"
 msgstr "Символьная ссылка"
 
@@ -1822,10 +2003,6 @@ msgid "Class is inherited"
 msgstr "Класс унаследован"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Integrity level"
-msgstr "Уровень целостности"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Key Information"
 msgstr "Свойства раздела"
 
@@ -1854,16 +2031,44 @@ msgid "The resource data is malformed."
 msgstr "Данные ресурса повреждены"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Edit Value"
-msgstr "Редактирование параметра"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Edit Binary..."
 msgstr "Изменить двоичные данные..."
 
-#: frame/tools/launch_bridge.cpp launch/program.cpp
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to restart with administrator rights."
+msgstr "Не удалось перезапустить с правами администратора"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to request SYSTEM restart."
+msgstr "Не удалось запросить перезапуск от имени пользователя SYSTEM"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to restart with SYSTEM rights."
+msgstr "Не удалось перезапустить с правами SYSTEM"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Restart as SYSTEM"
+msgstr "Пользователя SYSTEM"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to request TrustedInstaller restart."
+msgstr "Не удалось запросить перезапуск от имени пользователя TrustedInstaller"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Failed to restart with TrustedInstaller rights."
+msgstr "Не удалось перезапустить с правами TrustedInstaller"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Restart as TrustedInstaller"
+msgstr "Пользователя TrustedInstaller"
+
+#: frame/tools/launch_bridge.cpp
 msgid "Failed to locate the executable path."
 msgstr "Не удалось определить маршрут к исполняемому файлу"
+
+#: frame/tools/launch_bridge.cpp
+msgid "Administrator restart was cancelled."
+msgstr "Не удалось запустить с правами администратора"
 
 #: frame/tools/launch_bridge.cpp launch/program.cpp
 msgid "RegKit couldn't restore its own security context and must close now."
@@ -1889,37 +2094,9 @@ msgstr "Не удалось найти файл настроек"
 msgid "The settings file couldn't be reset."
 msgstr "Не удалось очистить файл настроек"
 
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to restart with administrator rights."
-msgstr "Не удалось перезапустить с правами администратора"
-
 #: frame/tools/launch_bridge.cpp
 msgid "Failed to restart as the signed-in user."
 msgstr "Не удалось перезапустить от имени вошедшего пользователя"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Restart as SYSTEM"
-msgstr "Пользователя SYSTEM"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to restart with SYSTEM rights."
-msgstr "Не удалось перезапустить с правами SYSTEM"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to request SYSTEM restart."
-msgstr "Не удалось запросить перезапуск от имени пользователя SYSTEM"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Restart as TrustedInstaller"
-msgstr "Пользователя TrustedInstaller"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to restart with TrustedInstaller rights."
-msgstr "Не удалось перезапустить с правами TrustedInstaller"
-
-#: frame/tools/launch_bridge.cpp launch/program.cpp
-msgid "Failed to request TrustedInstaller restart."
-msgstr "Не удалось запросить перезапуск от имени пользователя TrustedInstaller"
 
 #: frame/tools/launch_bridge.cpp
 msgid ""
@@ -1929,11 +2106,11 @@ msgid ""
 "\n"
 "Replace anyway to apply it from this location."
 msgstr ""
-"При замене RegEdit будет выполнена регистрация указанного исполняемого файла для всех учётных записей на компьютере.\n"
+"При замене RegEdit этот исполняемый файл регистрируется для всех учётных записей на компьютере.\n"
 "\n"
-"Программа RegKit запущена из каталога доступного для записи пользователям без административных привилегий. Это нарушает безопасность системы так как может быть произведена подмена исполняемого файла сторонней программой и она будет выполнятся всякий раз при запуске RegEdit. Переустановите RegKit в каталог \"Program Files\" или переместите в такой каталог, где запись разрешена только администраторам\n"
+"RegKit запущен из каталога, доступного для записи пользователям без прав администратора, поэтому программа без таких прав может подменить RegKit и запускаться каждый раз, когда кто-либо запускает RegEdit. Сначала установите RegKit для всех пользователей или переместите его в каталог, где запись разрешена только администраторам.\n"
 "\n"
-"При нажатии кнопки \"Всё равно заменить\" будет выполнена замена на исполняемый файл из указанного каталога"
+"Чтобы использовать файл из этого каталога, нажмите 'Всё равно заменить'."
 
 #: frame/tools/launch_bridge.cpp
 msgid "Replace RegEdit"
@@ -1971,7 +2148,7 @@ msgstr "Адрес страницы версий программы RegKit не 
 
 #: frame/tools/update_checker.cpp
 msgid "The download is larger than RegKit accepts."
-msgstr "Размер загружаемого файла превышает допустимое значение"
+msgstr "Размер загружаемого файла превышает допустимый для RegKit предел"
 
 #: frame/tools/update_checker.cpp
 msgid "The release didn't publish a checksum for this download."
@@ -1980,6 +2157,10 @@ msgstr "Для этого версии программы не опублико�
 #: frame/tools/update_checker.cpp
 msgid "The downloaded file doesn't match the release checksum."
 msgstr "Загруженная версия программы не соответствует контрольной сумме файла"
+
+#: frame/tools/update_checker.cpp
+msgid "The downloaded setup changed after RegKit verified it and wasn't started."
+msgstr "Запуск установщика отменён так как он был изменён уже после проверки программой RegKit"
 
 #: frame/tools/update_checker.cpp
 msgid "The response didn't contain a release."
@@ -2042,10 +2223,6 @@ msgid "Update Available"
 msgstr "Обновление программы"
 
 #: frame/tools/update_checker.cpp
-msgid "The downloaded setup changed after RegKit verified it and wasn't started."
-msgstr "Запуск установщика отменён так как он был изменён уже после проверки программой RegKit"
-
-#: frame/tools/update_checker.cpp
 msgid "The setup couldn't be started."
 msgstr "Не удалось запустить установщик"
 
@@ -2064,7 +2241,7 @@ msgstr "Предустановленные"
 
 #: frame/views/browse_view.cpp
 msgid "Read on boot"
-msgstr "Данные трассировки"
+msgstr "Чт. при старте"
 
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Size"
@@ -2129,11 +2306,6 @@ msgstr "Не удалось восстановить данные на кото�
 #: frame/views/history_workspace.cpp
 msgid "The history couldn't be written to disk. It is kept for this session only."
 msgstr "Не удалось записать файл журнала на диск. После завершения сеанса записи будут утеряны"
-
-#: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
-#: frame/views/tab_lists.cpp frame/window/menu_bar.cpp search/search.cpp
-msgid "Local Registry"
-msgstr "Локальный реестр"
 
 #: frame/views/history_workspace.cpp
 msgid "Comments were imported but couldn't be saved."
@@ -2314,7 +2486,7 @@ msgstr ""
 
 #: frame/views/value_loading.cpp frame/window/menu_bar.cpp
 msgid "Trace"
-msgstr "Трассировка"
+msgstr "Trace"
 
 #: frame/views/value_loading.cpp frame/window/menu_bar.cpp search/compare.cpp
 msgid "(Missing)"
@@ -2413,28 +2585,12 @@ msgid "The open tabs couldn't be saved for the next session."
 msgstr "Не удалось сохранить открытые вкладки для следующего сеанса"
 
 #: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Replace"
-msgstr "Заменить"
-
-#: frame/window/menu_bar.cpp
-msgid "Undo"
-msgstr "Отменить"
-
-#: frame/window/menu_bar.cpp
-msgid "Redo"
-msgstr "Вернуть"
-
-#: frame/window/menu_bar.cpp ui/feedback.cpp
 msgid "Copy"
 msgstr "Копировать"
 
 #: frame/window/menu_bar.cpp
 msgid "Paste"
 msgstr "Вставить"
-
-#: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Delete"
-msgstr "Удалить"
 
 #: frame/window/menu_bar.cpp
 msgid "Refresh"
@@ -2918,23 +3074,23 @@ msgstr ""
 
 #: frame/window/menu_bar.cpp
 msgid "&Open Trace File..."
-msgstr "Открыть &файл трассировки..."
+msgstr "Открыть &файл Trace..."
 
 #: frame/window/menu_bar.cpp
 msgid "&Edit Active Traces..."
-msgstr "&Изменить действующие трассировки..."
+msgstr "&Изменить список активных файлов Trace..."
 
 #: frame/window/menu_bar.cpp
 msgid "Clear &Active Traces"
-msgstr "&Сбросить действующие трассировки"
+msgstr "&Сбросить список активных файлов Trace"
 
 #: frame/window/menu_bar.cpp
 msgid "Edit &Recent Traces..."
-msgstr "Изменить &недавние трассировки..."
+msgstr "Изменить список &недавних файлов Trace..."
 
 #: frame/window/menu_bar.cpp
 msgid "&Clear Recent Traces"
-msgstr "&Очистить список недавних трассировок"
+msgstr "&Очистить список недавних файлов Trace"
 
 #: frame/window/menu_bar.cpp
 msgid "&Guide"
@@ -2978,11 +3134,11 @@ msgstr "&Автоматическая проверка обновлений"
 
 #: frame/window/menu_bar.cpp
 msgid "&About RegKit"
-msgstr "&О программе"
+msgstr "&О программе RegKit"
 
 #: frame/window/menu_bar.cpp
 msgid "T&race"
-msgstr "Т&рассировки"
+msgstr "T&race"
 
 # Restorer: Think about what sounds better
 #: frame/window/menu_bar.cpp
@@ -3080,8 +3236,8 @@ msgid "Message loop failed unexpectedly."
 msgstr "Цикл обработки сообщений неожиданно завершился с ошибкой"
 
 #: launch/program.cpp
-msgid "Administrator restart was cancelled."
-msgstr "Не удалось запустить с правами администратора"
+msgid "COM initialization failed."
+msgstr "Не удалось инициализировать COM"
 
 #: launch/program.cpp
 msgid "The previous RegKit window did not close."
@@ -3094,10 +3250,6 @@ msgstr "Произошёл сбой при создании основного �
 #: regfile/batch_script.cpp
 msgid "Unsupported reg command"
 msgstr "Неподдерживаемая команда программы reg.exe"
-
-#: regfile/batch_script.cpp regfile/reg_file.cpp regfile/script_convert.cpp
-msgid "Invalid key name."
-msgstr "Недопустимое наименование раздела"
 
 #: regfile/batch_script.cpp
 msgid "Registry views can't be converted"
@@ -3126,10 +3278,6 @@ msgstr "Не удалось определить переменную"
 #: regfile/batch_script.cpp
 msgid "too long for a batch line"
 msgstr "слишком длинная командная строка пакетного файла"
-
-#: regfile/batch_script.cpp regfile/powershell_script.cpp win32/file_text.cpp
-msgid "Line"
-msgstr "Строка"
 
 #: regfile/batch_script.cpp regfile/powershell_script.cpp
 msgid "Unsupported command"
@@ -3164,12 +3312,16 @@ msgid "The text isn't valid UTF-16."
 msgstr "Текст содержит недопустимые данные UTF-16"
 
 #: regfile/powershell_script.cpp
+msgid "Unterminated variable name."
+msgstr "Незавершённое наименование переменной"
+
+#: regfile/powershell_script.cpp
 msgid "Subexpressions aren't supported."
 msgstr "Подвыражения не поддерживаются"
 
-#: regfile/powershell_script.cpp
-msgid "Unterminated variable name."
-msgstr "Незавершённое наименование переменной"
+#: regfile/powershell_script.cpp registry/value_decoder.cpp
+msgid "Input is too large to decode."
+msgstr "Слишком большой объём входных данных не позволяет выполнить декодирование"
 
 #: regfile/powershell_script.cpp
 msgid "Unterminated block comment."
@@ -3204,6 +3356,10 @@ msgid "Expected"
 msgstr "Ожидалось"
 
 #: regfile/powershell_script.cpp
+msgid "Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."
+msgstr "После if (-not (Test-Path)) может следовать только New-Item, а после if (Test-Path) — только удаление"
+
+#: regfile/powershell_script.cpp
 msgid "Only if conditions on Test-Path are supported."
 msgstr "Поддерживаются только условия if с Test-Path"
 
@@ -3227,10 +3383,6 @@ msgstr "Поддерживаются только конвейеры | Out-Null.
 msgid "-WhatIf makes no changes and can't be converted."
 msgstr "-WhatIf не вносит изменений и не может быть преобразован"
 
-#: regfile/powershell_script.cpp registry/value_decoder.cpp
-msgid "Input is too large to decode."
-msgstr "Слишком большой объём входных данных не позволяет выполнить декодирование"
-
 #: regfile/powershell_script.cpp
 msgid "Expected a member name."
 msgstr "Ожидалось название члена"
@@ -3244,12 +3396,16 @@ msgid "Invalid RegKit.Native call."
 msgstr "Недопустимый вызов RegKit.Native"
 
 #: regfile/powershell_script.cpp
-msgid "Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."
-msgstr "После if (-not (Test-Path)) может следовать только New-Item, а после if (Test-Path) — только удаление"
-
-#: regfile/powershell_script.cpp
 msgid "Unsupported member"
 msgstr "Неподдерживаемый член"
+
+#: regfile/powershell_script.cpp
+msgid "Invalid number"
+msgstr "Недопустимое число"
+
+#: regfile/powershell_script.cpp
+msgid "The number doesn't fit a DWORD."
+msgstr "Число выходит за границы DWORD"
 
 #: regfile/powershell_script.cpp
 msgid "Expected text."
@@ -3268,16 +3424,8 @@ msgid "Unsupported cast"
 msgstr "Неподдерживаемое приведение типа"
 
 #: regfile/powershell_script.cpp
-msgid "Invalid number"
-msgstr "Недопустимое число"
-
-#: regfile/powershell_script.cpp
 msgid "Expected a number."
 msgstr "Ожидалось число"
-
-#: regfile/powershell_script.cpp
-msgid "The number doesn't fit a DWORD."
-msgstr "Число выходит за границы DWORD"
 
 #: regfile/powershell_script.cpp
 msgid "The value type can't be inferred, add -Type."
@@ -3302,6 +3450,10 @@ msgstr "Необходимо указать -Path"
 #: regfile/powershell_script.cpp
 msgid "Only registry drives are supported."
 msgstr "Поддерживаются только хранилища реестра"
+
+#: regfile/powershell_script.cpp
+msgid "The drive name is already in use."
+msgstr "Имя хранилища уже используется"
 
 #: regfile/powershell_script.cpp
 msgid "-Name and -Value are required."
@@ -3348,16 +3500,16 @@ msgid "Invalid binary data"
 msgstr "Недопустимые двоичные данные"
 
 #: regfile/reg_file.cpp
-msgid "only the volatile flag of it and its subkeys"
-msgstr "признак временного раздела и его подразделов"
-
-#: regfile/reg_file.cpp
 msgid "the name contains a null character"
 msgstr "наименование содержит символ null"
 
+#: regfile/reg_file.cpp win32/file_text.cpp
+msgid "Line"
+msgstr "Строка"
+
 #: regfile/reg_file.cpp
 msgid "The file contains an entry RegKit can't parse."
-msgstr "Файл содержит запись, которую не удалось обработать"
+msgstr "Файл содержит запись, которую RegKit не может разобрать"
 
 #: regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "The file has no registry changes."
@@ -3497,7 +3649,7 @@ msgstr "Память:"
 
 #: registry/resource_list.cpp
 msgid "DMA"
-msgstr "Канал DMA:"
+msgstr ""
 
 #: registry/resource_list.cpp
 msgid "Bus numbers"
@@ -3534,10 +3686,6 @@ msgstr "Вектор"
 #: registry/resource_list.cpp
 msgid "Level"
 msgstr "Уровень"
-
-#: registry/resource_list.cpp registry/value_decoder.cpp
-msgid "Group"
-msgstr "Группа"
 
 #: registry/resource_list.cpp
 msgid "Affinity"
@@ -3680,10 +3828,6 @@ msgid "Offset"
 msgstr "Смещение"
 
 #: registry/value_decoder.cpp
-msgid "Invalid FILETIME."
-msgstr "Недопустимые данные FILETIME"
-
-#: registry/value_decoder.cpp
 msgid "Local"
 msgstr "Местное время"
 
@@ -3722,6 +3866,10 @@ msgstr "Данные FILETIME должны составлять ровно 8 б�
 #: registry/value_decoder.cpp
 msgid "Raw ticks"
 msgstr "Исходные тики"
+
+#: registry/value_decoder.cpp
+msgid "Invalid FILETIME."
+msgstr "Недопустимые данные FILETIME"
 
 #: registry/value_decoder.cpp
 msgid "A SYSTEMTIME needs exactly 16 bytes."
@@ -3820,10 +3968,6 @@ msgid "present"
 msgstr "есть"
 
 #: registry/value_decoder.cpp
-msgid "Owner"
-msgstr "Владелец"
-
-#: registry/value_decoder.cpp
 msgid "An IPv6 address needs exactly 16 bytes."
 msgstr "Данные IPv6‐адреса должны составлять ровно 16 байт"
 
@@ -3919,13 +4063,13 @@ msgstr "Б"
 msgid "No matching keys were found for the selected path."
 msgstr "Для указанного маршрута не найдены соответствующие разделы"
 
+#: search/compare.cpp search/search.cpp
+msgid "Link target missing"
+msgstr "Отсутствует целевой объект ссылки"
+
 #: search/compare.cpp
 msgid "Present"
 msgstr "(присутствует)"
-
-#: search/regex.cpp
-msgid "The search was cancelled."
-msgstr "Поиск был отменён"
 
 #: search/regex.cpp
 msgid "The pattern needed too many steps or too much memory."
@@ -3971,25 +4115,25 @@ msgstr "Нет завершающего двойного символа null"
 msgid "Empty item"
 msgstr "Пустой элемент"
 
-#: search/search.cpp
-msgid "Link target missing"
-msgstr "Отсутствует целевой объект ссылки"
-
 #: trace/trace_loader.cpp
 msgid "Failed to read trace file."
-msgstr "Не удалось прочитать файл трассировки"
+msgstr "Не удалось прочитать файл Trace"
 
 #: trace/trace_parser.cpp
 msgid "Trace file is empty or too large to load."
-msgstr "Файл трассировки пуст или слишком большой для загрузки"
+msgstr "Файл Trace пуст или слишком велик для загрузки"
 
 #: trace/trace_parser.cpp
 msgid "Trace file has no readable entries."
-msgstr "В файле трассировки нет читаемых записей"
+msgstr "В файле Trace нет записей, которые можно прочитать"
+
+#: trace/trace_parser.cpp
+msgid "Invalid or ambiguous trace entry."
+msgstr "Недопустимая или неоднозначная запись Trace"
 
 #: trace/trace_parser.cpp
 msgid "Trace file contains no usable entries."
-msgstr "В файле трассировки нет соответствующих записей"
+msgstr "В файле Trace нет пригодных для использования записей"
 
 #: ui/feedback.cpp
 msgid "The background task couldn't be started."
@@ -4013,7 +4157,7 @@ msgstr "Не удалось показать файл в проводнике"
 
 #: ui/feedback.cpp
 msgid "About RegKit"
-msgstr "О программе"
+msgstr "О программе RegKit"
 
 #: ui/feedback.cpp
 msgid "Repository"
@@ -4046,8 +4190,8 @@ msgid "The keys and values it contains have been added to the registry."
 msgstr "Содержащиеся в файле разделы и параметры были добавлены в реестр"
 
 #: ui/feedback.cpp
-msgid "The registry file couldn't be imported."
-msgstr "Не удалось импортировать файл реестра"
+msgid "The registry file couldn't be imported. Some changes may already have been applied."
+msgstr "Не удалось импортировать файл реестра. Некоторые изменения, возможно, уже применены."
 
 #: ui/feedback.cpp
 msgid "Delete these keys and all of their subkeys?"
@@ -4074,10 +4218,6 @@ msgid "Delete this item?"
 msgstr "Удалить эту запись?"
 
 #: ui/feedback.cpp
-msgid "The file already exists. Replace it?"
-msgstr "Файл уже существует. Заменить его?"
-
-#: ui/feedback.cpp
 msgid "These entries can't be written in this format and will be left out."
 msgstr "Эти записи невозможно сохранить в данном формате, они будут пропущены"
 
@@ -4095,9 +4235,9 @@ msgid ""
 "\n"
 "Restart anyway to continue from this location."
 msgstr ""
-"Программа RegKit запущена из каталога, доступного для записи пользователям без административных привилегий, поэтому сторонняя программа без прав администратора может подменить исполняемый файл до его перезапуска с этими правами. Переустановите RegKit для всех пользователей или переместите в каталог, где запись разрешена только администраторам.\n"
+"RegKit запущен из каталога, доступного для записи пользователям без прав администратора, поэтому программа без таких прав может подменить RegKit до его перезапуска с этими правами. Сначала установите RegKit для всех пользователей или переместите его в каталог, где запись разрешена только администраторам.\n"
 "\n"
-"При нажатии кнопки \"Всё равно перезапустить\" работа продолжится из указанного каталога."
+"Чтобы продолжить работу из этого каталога, нажмите 'Всё равно перезапустить'."
 
 #: ui/feedback.cpp
 msgid "Restart Anyway"
@@ -4633,6 +4773,10 @@ msgid "Hive file:"
 msgstr "Файл куста:"
 
 #: ../resources/editor_dialogs.rc
+msgid "Key name:"
+msgstr "Наименование раздела:"
+
+#: ../resources/editor_dialogs.rc
 msgid "Load into"
 msgstr "Подключить к"
 
@@ -4906,7 +5050,7 @@ msgstr "Предустановках"
 
 #: ../resources/search_dialogs.rc
 msgid "REGISTRY"
-msgstr "REGISTRY"
+msgstr ""
 
 #: ../resources/search_dialogs.rc
 msgid "Offline Hives"
@@ -4914,7 +5058,7 @@ msgstr "Автономных кустах"
 
 #: ../resources/search_dialogs.rc
 msgid "Trace Values"
-msgstr "Трассировках"
+msgstr "Значениях Trace"
 
 #: ../resources/search_dialogs.rc
 msgid ".reg File Tabs"
@@ -4987,36 +5131,3 @@ msgstr "Ограничить результат до:"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Обзор разделов"
-
-#~ msgid "/reg:32 targets the 32-bit view, which can't be converted."
-#~ msgstr "Ключ /reg:32 указывает на 32-разрядное представление, которое невозможно преобразовать"
-
-#~ msgid "Comments"
-#~ msgstr "Комментарии"
-
-#~ msgid "New"
-#~ msgstr "Создать"
-
-#~ msgid "Cut"
-#~ msgstr "Вырезать"
-
-#~ msgid "Exit"
-#~ msgstr "Выход"
-
-#~ msgid "Theme"
-#~ msgstr "Тема"
-
-#~ msgid "Icons"
-#~ msgstr "Значки"
-
-#~ msgid "Copy Row"
-#~ msgstr "Копировать строку"
-
-#~ msgid "Copy Rows"
-#~ msgstr "Копировать строки"
-
-#~ msgid "At least one preset must remain."
-#~ msgstr "Должна остаться хотя бы одна тема"
-
-#~ msgid "Edit Binary Value"
-#~ msgstr "Редактор двоичных данных"
