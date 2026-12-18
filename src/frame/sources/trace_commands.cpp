@@ -9,6 +9,8 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/paths.h>
+
 namespace regkit
 {
 using namespace window_detail;
@@ -211,6 +213,7 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
     {
         use_label = L"Trace";
     }
+    source = win32ui::FullPath(source.c_str());
     for (const auto& trace : active_traces_)
     {
         if (EqualsInsensitive(trace.source_path, source))

@@ -22,6 +22,9 @@
 
 #include <dwmapi.h>
 
+#include <algorithm>
+#include <utility>
+
 namespace regkit
 {
 using namespace window_detail;
@@ -30,7 +33,7 @@ bool MainWindow::Impl::OnCreate()
 {
     if (util::IsProcessPrivileged() && util::IsUacEnabled())
     {
-        // the per window filter is windows 7 on, Vista only has the process wide one
+        // vista only has the process wide filter
         static const auto filter_window = win32ui::ImportProc<BOOL(WINAPI*)(HWND, UINT, DWORD, void*)>(L"user32.dll", "ChangeWindowMessageFilterEx");
         if (filter_window)
         {
@@ -291,17 +294,14 @@ void MainWindow::Impl::RunDeferredStartup(int show_cmd)
     win32ui::AttachAutoComplete(browse_.address(), appearance::SuggestKeys);
     ReloadThemeIcons();
     FlushTreeRedraw();
-    // cloak until all children paint to avoid a first frame with white panes
+    // avoid flashing white panes on first paint
     BOOL cloak = TRUE;
     DwmSetWindowAttribute(hwnd_, DWMWA_CLOAK, &cloak, sizeof(cloak));
     ShowWindow(hwnd_, show_cmd);
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
     cloak = FALSE;
     DwmSetWindowAttribute(hwnd_, DWMWA_CLOAK, &cloak, sizeof(cloak));
-    if (!file_errors_.empty() && !file_errors_posted_)
-    {
-        file_errors_posted_ = PostMessageW(hwnd_, frame::message_id::kShowFileErrors, 0, 0) != FALSE;
-    }
+    PostFileErrors();
 
     UpdateSearchResultsView();
     StartStartupCacheLoad(startup_tree_restore_pending_);
@@ -566,6 +566,7 @@ void MainWindow::Impl::OnClose(const RestartTarget* target)
         else
         {
             saved_settings_ = defaults;
+            close_.action = CloseAction::kResetSaved;
             ready = true;
         }
         if (!ready)
@@ -584,7 +585,7 @@ void MainWindow::Impl::OnClose(const RestartTarget* target)
     }
     if (ready && !updates_.SetupPending() && LaunchRestart())
     {
-        close_.action = CloseAction::kRestart;
+        close_.action = std::max(close_.action, CloseAction::kRestart);
         DestroyWindow(hwnd_);
         return;
     }
@@ -593,24 +594,30 @@ void MainWindow::Impl::OnClose(const RestartTarget* target)
 
 void MainWindow::Impl::FinishHandover()
 {
-    close_.phase = ClosePhase::kSealed;
+    constexpr UINT_PTR kSetupTimerId = 41;
+    if (std::exchange(close_.phase, ClosePhase::kSealed) == ClosePhase::kSetup && !IsWindowEnabled(hwnd_))
+    {
+        KillTimer(hwnd_, kSetupTimerId);
+        EnableWindow(hwnd_, TRUE);
+    }
     for (;;)
     {
         if (updates_.SetupPending() && PublishRestartSession())
         {
             const bool watched = updates_.StartSetup();
-            if (watched || updates_.SetupRunning())
+            if (updates_.SetupRunning())
             {
+                EnableWindow(hwnd_, FALSE);
                 close_.phase = ClosePhase::kSetup;
-                if (watched)
+                if (!watched)
                 {
-                    EnableWindow(hwnd_, FALSE);
+                    SetTimer(hwnd_, kSetupTimerId, 250, nullptr);
                 }
                 return;
             }
         }
         updates_.DropSetup();
-        if (close_.action != CloseAction::kReset)
+        if (close_.action != CloseAction::kResetSaved)
         {
             break;
         }
@@ -660,7 +667,6 @@ void MainWindow::Impl::OnDestroy()
     }
     updates_.Cancel();
     DiscardWorkerMessages();
-    // preserve saved tabs if creation fails before deferred startup begins
     if (deferred_startup_complete_ && close_.action < CloseAction::kRestart)
     {
         if (settings_.clear_tabs_on_exit && workspace_owner_)
@@ -672,7 +678,7 @@ void MainWindow::Impl::OnDestroy()
             ui::ShowError(hwnd_, util::Tr(L"The open tabs couldn't be saved for the next session."));
         }
     }
-    // release after saving, it clears hidden .reg trees used by capture
+    // tab capture still needs the hidden reg file trees
     for (auto& entry : tabs_)
     {
         if (entry.kind == TabEntry::Kind::kRegFile)

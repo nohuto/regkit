@@ -24,10 +24,7 @@
 #include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
 #include <win32ui/system/worker.h>
-#include <win32ui/system_api.h>
 #include <win32ui/window.h>
-
-#include <ktmw32.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -173,7 +170,7 @@ DWORD ResolveOutput(const std::wstring& output, std::wstring* resolved)
     return ERROR_SUCCESS;
 }
 
-DWORD PublishOutput(const std::wstring& staged, const std::wstring& requested, const Destination& approved)
+DWORD PublishOutput(const std::wstring& staged, const std::wstring& requested, Destination approved)
 {
     std::wstring output;
     const DWORD status = ResolveOutput(requested, &output);
@@ -190,29 +187,16 @@ DWORD PublishOutput(const std::wstring& staged, const std::wstring& requested, c
         return MoveFileExW(staged.c_str(), output.c_str(), MOVEFILE_WRITE_THROUGH) ? ERROR_SUCCESS : GetLastError();
     }
 
-    // a replacement by name can hit a different file after the identity check
-    const win32ui::UniqueNative<HMODULE, FreeLibrary> ktm(LoadLibraryExW(L"ktmw32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32));
-    const auto create = win32ui::ImportProc<decltype(&CreateTransaction)>(ktm.get(), "CreateTransaction");
-    const auto commit = win32ui::ImportProc<decltype(&CommitTransaction)>(ktm.get(), "CommitTransaction");
-    if (!create || !commit)
-    {
-        return ERROR_NOT_SUPPORTED;
-    }
-    const win32ui::UniqueHandle transaction(create(nullptr, nullptr, 0, 0, 0, 0, nullptr));
-    if (!transaction)
-    {
-        return GetLastError();
-    }
     win32ui::UniqueFile current;
     for (int retry = 0;; ++retry)
     {
-        current.reset(CreateFileTransactedW(output.c_str(), FILE_READ_ATTRIBUTES | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr, transaction.get(), nullptr, nullptr));
+        current.reset(CreateFileW(output.c_str(), FILE_READ_ATTRIBUTES | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
         if (current)
         {
             break;
         }
         const DWORD error = GetLastError();
-        if (retry == 20 || (error != ERROR_SHARING_VIOLATION && error != ERROR_ACCESS_DENIED && error != ERROR_TRANSACTIONAL_CONFLICT))
+        if (retry == 20 || (error != ERROR_SHARING_VIOLATION && error != ERROR_ACCESS_DENIED))
         {
             return error;
         }
@@ -228,17 +212,9 @@ DWORD PublishOutput(const std::wstring& staged, const std::wstring& requested, c
     {
         return ERROR_FILE_EXISTS;
     }
-    FILE_DISPOSITION_INFO dispose = {TRUE};
-    if (!SetFileInformationByHandle(current.get(), FileDispositionInfo, &dispose, sizeof(dispose)))
-    {
-        return GetLastError();
-    }
+    approved.file.reset();
     current.reset();
-    if (!MoveFileTransactedW(staged.c_str(), output.c_str(), nullptr, nullptr, MOVEFILE_WRITE_THROUGH, transaction.get()))
-    {
-        return GetLastError();
-    }
-    return commit(transaction.get()) ? ERROR_SUCCESS : GetLastError();
+    return MoveFileExW(staged.c_str(), output.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? ERROR_SUCCESS : GetLastError();
 }
 
 bool Convert(HWND dialog, State* state)
@@ -361,7 +337,7 @@ bool Convert(HWND dialog, State* state)
     status = regfile::SaveRendered(staged, settings.format, text);
     if (status == ERROR_SUCCESS)
     {
-        status = PublishOutput(staged, settings.output_path, output);
+        status = PublishOutput(staged, settings.output_path, std::move(output));
         if (status != ERROR_SUCCESS)
         {
             DeleteFileW(staged.c_str());

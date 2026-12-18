@@ -93,7 +93,6 @@ class MainWindow::Impl
         kOffline,
     };
 
-    // local tabs share one session, remote/offline tabs own theirs
     struct RegistrySession
     {
         RegistrySession() = default;
@@ -113,14 +112,13 @@ class MainWindow::Impl
         std::vector<RegistryRootEntry> roots;
         changes::UndoStack undo;
     };
-    // keeps the sessions and .reg roots of a background reader alive until it ends
+    // background readers can outlive their tabs
     struct SourceHold
     {
         SourceHold() = default;
         SourceHold(const SourceHold&) = delete;
         SourceHold& operator=(const SourceHold&) = delete;
         ~SourceHold();
-        // root to read with, its own registration for a .reg root
         HKEY Hold(HKEY root);
 
         std::vector<std::shared_ptr<RegistrySession>> sessions;
@@ -142,6 +140,7 @@ class MainWindow::Impl
         kExit,
         kRestart,
         kReset,
+        kResetSaved,
     };
     enum class ClosePhase
     {
@@ -235,7 +234,7 @@ class MainWindow::Impl
     void OnClose(const RestartTarget* target = nullptr);
     bool HasUnsavedChanges() const;
     void OnDestroy();
-    // after the child controls are destroyed, they hold the font and image lists until then
+    // child controls use the font and image lists until destruction
     void ReleaseDrawingResources();
     void DiscardWorkerMessages();
     void ApplyThemeToChildren();
@@ -361,6 +360,7 @@ class MainWindow::Impl
     std::wstring VirtualStoreTarget() const;
     std::wstring GlobalKeyTarget() const;
     int CurrentRegistryTabIndex() const;
+    bool IsSelectedRegistryTab(int index, const RegistryTree* tree) const;
     void UpdateRegistryTabEntry(RegistryMode mode, const std::wstring& offline_path, const std::wstring& remote_machine);
     bool IsRegFileTabSelected() const;
     int SearchIndexFromTab(int index) const;
@@ -482,7 +482,7 @@ class MainWindow::Impl
     void ReloadLocalRoots();
     static std::shared_ptr<RegistrySession> LocalViewSession(REGSAM view);
     std::wstring NormalizeRegistryPath(std::wstring_view input) const;
-    // lets workers normalize without UI state
+    // workers need a snapshot of the path contexts
     std::vector<std::wstring> RegistryPathContexts() const;
     static std::wstring NormalizeRegistryPath(std::wstring_view input, std::wstring_view sid, const std::vector<std::wstring>& contexts);
     bool FindNearestExistingPath(const std::wstring& path, std::wstring* nearest_path) const;
@@ -536,7 +536,7 @@ class MainWindow::Impl
     void ShowFileErrors();
     workspace::DialogState LoadDialogState();
     workspace::Settings CurrentSettings() const;
-    void SaveSettings();
+    void SaveSettings(bool report_error = true);
     static std::wstring SettingsPath();
     static std::wstring ActiveTracesPath();
     void SaveActiveTraces() const;
@@ -654,7 +654,7 @@ class MainWindow::Impl
     RegistryTree regedit_compat_tree_;
     win32ui::UniqueImageList tree_images_;
     win32ui::UniqueImageList list_images_;
-    // shared by three main lists, library retains a pointer
+    // list views retain a pointer to these hooks
     win32ui::ListViewHooks main_list_hooks_;
     ui::ColumnSet history_columns_;
     ui::ColumnSet search_columns_;

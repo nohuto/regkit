@@ -479,7 +479,7 @@ bool MainWindow::Impl::ConfirmCloseTab(int tab_index)
     {
         return false;
     }
-    // a handoff during a dialog can append tabs and move tabs_, the entry is looked up again after one
+    // a file handoff can move tab entries during a prompt
     const TabEntry& entry = tabs_[static_cast<size_t>(tab_index)];
     if (entry.kind == TabEntry::Kind::kRegFile && entry.reg_file_dirty)
     {
@@ -517,7 +517,6 @@ bool MainWindow::Impl::ConfirmCloseAllTabs()
     {
         StopReplace();
     }
-    // a handoff can append tabs during a prompt
     for (int index = 0; index < static_cast<int>(tabs_.size()); ++index)
     {
         if (!ConfirmCloseTab(index))

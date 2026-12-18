@@ -87,7 +87,6 @@ void MainWindow::Impl::Show(int cmd_show)
             }
         }
     }
-    // defer the normal show to avoid painting unfinished panes
     if (!PostMessageW(hwnd_, frame::message_id::kDeferredStartup, static_cast<WPARAM>(show_cmd), 0))
     {
         RunDeferredStartup(show_cmd);
@@ -204,7 +203,7 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
             return true;
         }
 
-        // leave Alt+D for the menu bar, German File label is "&Datei"
+        // alt d opens the german file menu
         if (ctrl && !alt && msg.wParam == 'L')
         {
             if (browse_.address())
@@ -260,7 +259,6 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
                 FocusPane(win32ui::CyclePane(hwnd_, panes, !shift));
                 return true;
             }
-            // backspace stays with text boxes and an active type search
             if (msg.wParam == VK_BACK && !focus_edit && !win32ui::ListTypeSearchActive(focus) && !win32ui::TreeTypeSearchActive(focus))
             {
                 HandleMenuCommand(cmd::kNavBack);
@@ -416,7 +414,6 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
 
 LRESULT CALLBACK MainWindow::Impl::CloseButtonProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR ref_data)
 {
-    // owner drawn buttons track no hot state of their own
     auto* self = reinterpret_cast<MainWindow::Impl*>(ref_data);
     if (message == WM_MOUSEMOVE && self->hot_close_button_ != hwnd)
     {

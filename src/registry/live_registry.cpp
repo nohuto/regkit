@@ -168,19 +168,28 @@ std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
 bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool open_link)
 {
     LiveKey key(node, kKeyReadAccess, open_link);
-    if (out_info && out_info->want_link)
+    if (key && out_info && out_info->want_options && (out_info->link_target || KernelHandle(node)))
     {
-        out_info->link_status = InspectLink(node, key, nullptr, nullptr);
-    }
-    if (key && out_info && out_info->want_options && KernelHandle(node))
-    {
-        // an unknown volatility would let a before-image miss volatile keys
-        const std::optional<ULONG> flags = util::QueryKeyFlags(key.get());
-        if (!flags)
+        KeyInspection inspection;
+        out_info->link_status = InspectLink(node, key, out_info->link_target, &inspection);
+        if (inspection.link_query_failed)
         {
             return false;
         }
-        out_info->options.is_volatile = *flags & util::kKeyFlagVolatile;
+        out_info->options.is_volatile = inspection.is_volatile;
+        if (inspection.link && out_info->link_target)
+        {
+            if (out_info->link_target->empty())
+            {
+                return false;
+            }
+            include_values = false;
+            include_subkeys = false;
+        }
+    }
+    else if (out_info && out_info->want_link)
+    {
+        out_info->link_status = InspectLink(node, key, nullptr, nullptr);
     }
     if (!key && out_info)
     {
@@ -195,7 +204,7 @@ bool QueryValue(const RegistryNode& node, const std::wstring& value_name, Regist
     return key && registry_backend::QueryValue(key, value_name, out, missing);
 }
 
-bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link)
+bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link, std::wstring* link_target)
 {
     LiveKey key(node, kKeyReadAccess, open_link);
     const bool read = key && registry_backend::QueryKeyDetails(key, details) == ERROR_SUCCESS;
@@ -203,7 +212,16 @@ bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_li
     const LiveKey named = key ? LiveKey() : LiveKey(node, MAXIMUM_ALLOWED, open_link);
     if (KernelHandle(node) && (key || named))
     {
-        details->native = util::QueryNativeKeyInfo((key ? key : named).get());
+        const LiveKey& source = key ? key : named;
+        details->native = util::QueryNativeKeyInfo(source.get());
+        if (link_target && details->native.key_flags)
+        {
+            details->link_status = (*details->native.key_flags & util::kKeyFlagLink) ? LinkStatus::kLink : LinkStatus::kNone;
+            if (details->link_status == LinkStatus::kLink)
+            {
+                ReadLinkTarget(source, link_target);
+            }
+        }
     }
     return read;
 }
@@ -260,15 +278,6 @@ LONG CreateRegistryLink(const RegistryNode& node, const std::wstring& name, cons
         util::DeleteNativeRegistryKey(created.get());
     }
     return result;
-}
-
-// opening the source directly avoids needing query access on its parent
-bool ReadKeyLink(const RegistryNode& node, std::wstring* target)
-{
-    const LiveKey link(node, KEY_QUERY_VALUE, true);
-    KeyInspection inspection;
-    InspectLink(node, link, target, &inspection);
-    return inspection.link;
 }
 
 bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error)

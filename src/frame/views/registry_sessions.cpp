@@ -64,6 +64,11 @@ MainWindow::Impl::RegistrySession::~RegistrySession()
     }
 }
 
+bool MainWindow::Impl::IsSelectedRegistryTab(int index, const RegistryTree* tree) const
+{
+    return TabCtrl_GetCurSel(tab_) == index && IsTabKind(index, TabEntry::Kind::kRegistry) && tabs_[static_cast<size_t>(index)].tree == tree;
+}
+
 MainWindow::Impl::RegistrySession* MainWindow::Impl::CurrentTabSession()
 {
     const int index = CurrentRegistryTabIndex();
@@ -681,6 +686,8 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
         ui::ShowError(hwnd_, util::Tr(L"Computer name is required."));
         return false;
     }
+    const int index = open_new_tab ? -1 : TabCtrl_GetCurSel(tab_);
+    const auto* tree = &browse_.tree();
     auto session = std::make_shared<RegistrySession>();
     session->mode = RegistryMode::kRemote;
     session->remote_machine = machine;
@@ -696,16 +703,21 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
         return false;
     }
     const LONG hku_result = RegConnectRegistryW(machine.c_str(), HKEY_USERS, session->remote_hku.put());
-    RegistrySession* current = CurrentTabSession();
-    if (!open_new_tab && current && !ConfirmOfflineChanges(*current, util::Tr(L"The offline registry has unsaved changes.\n"
-                                                                              L"Save before switching?")))
+    const auto current = !open_new_tab && IsSelectedRegistryTab(index, tree) ? tabs_[static_cast<size_t>(index)].session : nullptr;
+    if (current)
+    {
+        if (!ConfirmOfflineChanges(*current, util::Tr(L"The offline registry has unsaved changes.\n"
+                                                      L"Save before switching?")))
+        {
+            OfferRemoteServiceRestore(*session);
+            return false;
+        }
+        OfferRemoteServiceRestore(*current, true, session.get());
+    }
+    if (!open_new_tab && !IsSelectedRegistryTab(index, tree))
     {
         OfferRemoteServiceRestore(*session);
         return false;
-    }
-    if (!open_new_tab && current)
-    {
-        OfferRemoteServiceRestore(*current, true, session.get());
     }
     const std::wstring prefix = machine + L"\\";
     session->roots.push_back({session->remote_hklm.get(), L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE"});
@@ -732,6 +744,7 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     if (hku_result != ERROR_SUCCESS)
     {
         ui::ShowError(hwnd_, util::TrDetail(L"Connected to HKEY_LOCAL_MACHINE, but HKEY_USERS was unavailable.", FormatWin32Error(hku_result)));
+        return open_new_tab || IsSelectedRegistryTab(index, tree);
     }
     return true;
 }

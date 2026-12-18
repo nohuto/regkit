@@ -45,20 +45,19 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     {
         snapshot.complete = false;
     }
-    const bool link = RegistryStore::ReadKeyLink(node, &snapshot.link_target);
-    if (link && snapshot.link_target.empty())
-    {
-        snapshot.complete = false;
-    }
     RegistryStore::KeyEnumResult result;
     result.want_options = true;
+    if (!node.subkey.empty() && !RegistryStore::IsOfflineRoot(node.root))
+    {
+        result.link_target = &snapshot.link_target;
+    }
     bool reserved = false;
     std::vector<std::wstring> children;
     snapshot.complete = RegistryStore::EnumKeyStreaming(
                             node,
-                            !link,
                             true,
-                            !link,
+                            true,
+                            true,
                             &result,
                             [&](const ValueInfo& info, const BYTE* data, DWORD size) {
                                 if (!reserved)
@@ -109,7 +108,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     if (snapshot.complete)
     {
         KeyInfo current;
-        const bool check_info = !link && result.info_valid;
+        const bool check_info = snapshot.link_target.empty() && result.info_valid;
         if ((check_info && (!RegistryStore::QueryKeyInfo(node, &current) || CompareFileTime(&current.last_write, &result.info.last_write) != 0)) ||
             (changed && WaitForSingleObject(changed.get(), 0) == WAIT_OBJECT_0))
         {

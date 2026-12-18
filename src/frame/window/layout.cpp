@@ -60,7 +60,6 @@ void MainWindow::Impl::LayoutContent(bool dragging)
     };
     RECT dirty = {};
 
-    // saved sizes use DIPs, narrow windows shrink shown sizes without changing saved values
     int history_bar_top = bottom;
     history_shown_height_ = 0;
     if (show_history)
@@ -101,7 +100,6 @@ void MainWindow::Impl::LayoutContent(bool dragging)
         place(browse_.values().hwnd(), list_x, top, right - list_x, content_height);
     }
 
-    // drag redraws only old/new control areas, otherwise caller repaints everything
     const UINT flags = SWP_NOZORDER | SWP_NOACTIVATE | (dragging ? 0 : SWP_NOREDRAW);
     HDWP batch = BeginDeferWindowPos(count);
     for (int i = 0; i < count; ++i)
@@ -138,7 +136,7 @@ void MainWindow::Impl::ResizePane(HWND splitter, int size, bool done)
 {
     const UINT dpi = win32ui::DpiForWindow(hwnd_);
     const bool tree = splitter == tree_splitter_;
-    // click without movement keeps shown size, narrow windows can show less than saved size
+    // a click without dragging must preserve the saved size when space is tight
     const bool moved = size != (tree ? tree_shown_width_ : history_shown_height_);
     if (moved && tree)
     {
@@ -193,52 +191,53 @@ void MainWindow::Impl::ApplyViewVisibility()
 
 void MainWindow::Impl::ApplyTabSelection(int index)
 {
-    if (index < 0 || static_cast<size_t>(index) >= tabs_.size())
+    if (IsTabKind(index, TabEntry::Kind::kRegistry))
     {
-        return;
-    }
-    const TabEntry& entry = tabs_[static_cast<size_t>(index)];
-    if (entry.kind == TabEntry::Kind::kRegistry)
-    {
-        const bool connect = !entry.session && entry.registry_mode != RegistryMode::kLocal;
+        const size_t slot = static_cast<size_t>(index);
         const bool fresh = ActivateTabTree(index);
-        if (!entry.tree)
+        const auto* tree = tabs_[slot].tree;
+        if (!tree)
         {
             ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
             return;
         }
-        if (!fresh && !connect)
+        const auto mode = tabs_[slot].registry_mode;
+        if (!fresh && (tabs_[slot].session || mode == RegistryMode::kLocal))
         {
             ResumeTabTree(index);
             return;
         }
         SuspendTreeRedraw();
         bool shown = false;
-        if (entry.session)
+        if (const auto session = tabs_[slot].session)
         {
-            ShowSession(std::shared_ptr<RegistrySession>(entry.session));
+            ShowSession(session);
             shown = true;
         }
-        else if (entry.registry_mode == RegistryMode::kLocal && entry.registry_view)
+        else if (mode == RegistryMode::kLocal && tabs_[slot].registry_view)
         {
-            ShowSession(LocalViewSession(entry.registry_view));
+            ShowSession(LocalViewSession(tabs_[slot].registry_view));
             shown = true;
         }
-        else if (entry.registry_mode == RegistryMode::kRemote && !entry.remote_machine.empty())
+        else if (mode == RegistryMode::kRemote && !tabs_[slot].remote_machine.empty())
         {
-            shown = ConnectRemoteRegistry(std::wstring(entry.remote_machine), false);
+            shown = ConnectRemoteRegistry(std::wstring(tabs_[slot].remote_machine));
         }
-        else if (entry.registry_mode == RegistryMode::kOffline && !entry.offline_path.empty())
+        else if (mode == RegistryMode::kOffline && !tabs_[slot].offline_path.empty())
         {
-            shown = LoadOfflineRegistryFromPath(std::wstring(entry.offline_path), false);
+            shown = LoadOfflineRegistryFromPath(std::wstring(tabs_[slot].offline_path), false);
         }
-        if (!shown && entry.registry_mode != RegistryMode::kLocal)
+        if (!IsSelectedRegistryTab(index, tree))
+        {
+            return;
+        }
+        if (!shown && mode != RegistryMode::kLocal)
         {
             auto disconnected = std::make_shared<RegistrySession>();
-            disconnected->mode = entry.registry_mode;
-            disconnected->remote_machine = entry.remote_machine;
+            disconnected->mode = mode;
+            disconnected->remote_machine = tabs_[slot].remote_machine;
             ShowSession(disconnected);
-            tabs_[static_cast<size_t>(index)].session = nullptr;
+            tabs_[slot].session = nullptr;
         }
         else if (!shown)
         {
@@ -246,11 +245,11 @@ void MainWindow::Impl::ApplyTabSelection(int index)
         }
         RestoreRegistryTabState(index);
     }
-    else if (entry.kind == TabEntry::Kind::kSearch)
+    else if (IsTabKind(index, TabEntry::Kind::kSearch))
     {
-        EnsureSearchTabResultsLoaded(entry.search_index);
+        EnsureSearchTabResultsLoaded(tabs_[static_cast<size_t>(index)].search_index);
     }
-    else if (entry.kind == TabEntry::Kind::kRegFile)
+    else if (IsTabKind(index, TabEntry::Kind::kRegFile))
     {
         SyncRegFileTabSelection();
     }
@@ -486,7 +485,6 @@ void MainWindow::Impl::ReloadThemeIcons()
     UINT dpi = win32ui::DpiForWindow(hwnd_);
     bool use_light = win32ui::ThemeLightGlyphs();
     icon_dir_ = ResolveIconDir(use_light);
-    // pause redraw while replacing image lists, toolbar manages its own redraw, hidden windows stay hidden
     const win32ui::RedrawScope tree_redraw(browse_.tree().hwnd(), RDW_INVALIDATE | RDW_ERASE);
     const win32ui::RedrawScope values_redraw(browse_.values().hwnd(), RDW_INVALIDATE | RDW_ERASE);
     const win32ui::RedrawScope results_redraw(search_results_list_, RDW_INVALIDATE | RDW_ERASE);

@@ -75,14 +75,13 @@ LONG IdentifyLink(Key* key, const RegistryNode* node, LinkStatus identity)
     {
         return ERROR_SUCCESS;
     }
-    std::wstring target;
-    const bool valid = node && registry_backend::DecodeLinkTarget(value.data, &target);
-    if (node && identity == LinkStatus::kUnknown && !valid)
+    if (node && identity == LinkStatus::kUnknown)
     {
-        return ERROR_SUCCESS;
+        return ERROR_INVALID_DATA;
     }
+    std::wstring target;
     key->link = true;
-    key->broken = node ? !valid : value.data.empty();
+    key->broken = node ? !registry_backend::DecodeLinkTarget(value.data, &target) : value.data.empty();
     if (!node || key->broken)
     {
         return ERROR_SUCCESS;
@@ -165,7 +164,7 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
             children.push_back(name);
             return true;
         };
-        enumeration.want_link = require_identity;
+        enumeration.want_link = !virtual_root;
         const bool enumerated = RegistryStore::EnumKeyStreaming(node, true, true, recursive, &enumeration, capture, child, MAXDWORD, nullptr, true, true);
         if (cancel.load())
         {

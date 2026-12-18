@@ -106,6 +106,7 @@ struct KeyDetails
     DWORD max_value_data = 0;
     std::wstring class_name;
     util::NativeKeyInfo native;
+    LinkStatus link_status = LinkStatus::kUnknown;
 };
 
 struct KeyCreateOptions
@@ -156,12 +157,11 @@ class RegistryStore
     static HKEY DuplicateVirtualRoot(HKEY root);
     static bool IsVirtualRoot(HKEY root);
     static bool GetVirtualRootName(HKEY root, std::wstring* root_name);
-    static bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link = false);
+    static bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link = false, std::wstring* link_target = nullptr);
     static std::wstring OfflineControlSet(const RegistryNode& node);
     static LONG SetKeyControlFlags(const RegistryNode& node, ULONG flags);
     static LONG CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options = {}, bool* created_volatile = nullptr);
     static LONG CreateKeyLink(const RegistryNode& node, const std::wstring& name, const std::wstring& nt_target, const KeyCreateOptions& options = {});
-    static bool ReadKeyLink(const RegistryNode& node, std::wstring* target);
     static bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error = nullptr);
     static bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, const std::vector<BYTE>& descriptor, const FILETIME* last_write = nullptr);
     static LONG DeleteKey(const RegistryNode& node, bool* may_have_removed = nullptr);

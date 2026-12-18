@@ -12,6 +12,7 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/paths.h>
 #include <win32ui/system/process_token.h>
 
 #include <filesystem>
@@ -678,10 +679,12 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
 bool MainWindow::Impl::CommandChecked(int command) const
 {
     const RegistryMode mode = session_->mode;
-    auto trace_active = [&](auto match) { return std::any_of(active_traces_.begin(), active_traces_.end(), match); };
-    auto label_active = [&](const wchar_t* label) { return trace_active([label](const auto& trace) { return util::EqualsInsensitive(trace.label, label); }); };
-    auto default_active = [&](const std::wstring& path) {
-        return std::any_of(active_defaults_.begin(), active_defaults_.end(), [&](const auto& defaults) { return EqualsInsensitive(defaults.source_path, path); });
+    auto label_active = [&](const wchar_t* label) {
+        return std::ranges::any_of(active_traces_, [label](const auto& trace) { return util::EqualsInsensitive(trace.label, label); });
+    };
+    auto path_active = [](const auto& sources, const std::wstring& path) {
+        const auto full = win32ui::FullPath(path.c_str());
+        return std::ranges::any_of(sources, [&](const auto& source) { return EqualsInsensitive(source.source_path, full); });
     };
     const auto toggle = std::ranges::find(kPaneToggles, command, &PaneToggle::command);
     if (toggle != std::end(kPaneToggles))
@@ -696,17 +699,17 @@ bool MainWindow::Impl::CommandChecked(int command) const
     if (command >= cmd::kTraceRecentBase && command <= cmd::kTraceRecentMax)
     {
         const size_t index = static_cast<size_t>(command - cmd::kTraceRecentBase);
-        return index < recent_trace_paths_.items().size() && trace_active([&](const auto& trace) { return EqualsInsensitive(trace.source_path, recent_trace_paths_.items()[index]); });
+        return index < recent_trace_paths_.items().size() && path_active(active_traces_, recent_trace_paths_.items()[index]);
     }
     if (command >= cmd::kDefaultBundledBase && command <= cmd::kDefaultBundledMax)
     {
         const size_t index = static_cast<size_t>(command - cmd::kDefaultBundledBase);
-        return index < bundled_defaults_.size() && default_active(bundled_defaults_[index].path);
+        return index < bundled_defaults_.size() && path_active(active_defaults_, bundled_defaults_[index].path);
     }
     if (command >= cmd::kDefaultRecentBase && command <= cmd::kDefaultRecentMax)
     {
         const size_t index = static_cast<size_t>(command - cmd::kDefaultRecentBase);
-        return index < recent_default_paths_.items().size() && default_active(recent_default_paths_.items()[index]);
+        return index < recent_default_paths_.items().size() && path_active(active_defaults_, recent_default_paths_.items()[index]);
     }
     const int kinds = settings_.save_tab_kinds;
     switch (command)
@@ -828,7 +831,6 @@ void MainWindow::Impl::UpdateMenuState(HMENU menu)
         }
         return;
     }
-    // most context menu state stays fixed, these commands follow selection like the menu bar
     CheckMenuItem(menu, cmd::kViewGridLines, MF_BYCOMMAND | (settings_.show_value_grid ? MF_CHECKED : MF_UNCHECKED));
     for (const int command : kSelectionCommands)
     {

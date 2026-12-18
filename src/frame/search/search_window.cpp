@@ -845,7 +845,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         {
             std::vector<std::wstring> trace_excludes;
             std::vector<std::wstring> display_excludes;
-            auto unresolved = [](const std::wstring& display) {
+            auto native_path = [](const std::wstring& display) {
                 RegistryNode node;
                 if (!registry_path::ParseRoot(L"[" + display + L"]", &node))
                 {
@@ -857,6 +857,16 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                     return registry_path::Build(node);
                 }
                 return native;
+            };
+            auto unresolved = [&](const std::wstring& display) {
+                auto path = native_path(display);
+                constexpr wchar_t kCurrentSet[] = L"\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet";
+                if (registry_path::HasComponentPrefix(path, kCurrentSet))
+                {
+                    static const auto active = native_path(trace::NormalizeKeyPathBasic(kCurrentSet));
+                    path.replace(0, std::size(kCurrentSet) - 1, active);
+                }
+                return path;
             };
             for (const auto& path : trace_paths)
             {

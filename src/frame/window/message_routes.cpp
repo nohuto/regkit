@@ -18,6 +18,7 @@
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
+#include <algorithm>
 #include <array>
 #include <utility>
 
@@ -73,11 +74,7 @@ bool MainWindow::Impl::HasUnsavedChanges() const
 
 LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
 {
-    if (!file_errors_.empty())
-    {
-        PostFileErrors();
-    }
-    // setup can exit without a watcher to notify the frame
+    PostFileErrors();
     if (close_.phase == ClosePhase::kSetup && !updates_.SetupRunning())
     {
         FinishHandover();
@@ -158,7 +155,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         return 0;
     case frame::message_id::kDpiChanged:
         win32ui::ApplySuggestedRect(hwnd_, reinterpret_cast<const RECT*>(lparam));
-        // toolbar first, UpdateUIFont runs the layout, list columns follow in RefreshListView
+        // font changes lay out the frame using the toolbar size
         ReloadThemeIcons();
         UpdateUIFont();
         return 0;
@@ -203,16 +200,24 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         }
         return TRUE;
     case WM_ENDSESSION:
-        if (wparam && (lparam & ENDSESSION_CLOSEAPP) && updates_.SetupRunning())
+        if (!wparam)
         {
-            close_.action = CloseAction::kRestart;
-            DestroyWindow(hwnd_);
+            return 0;
         }
-        else if (wparam && (lparam & ENDSESSION_CLOSEAPP) == 0)
+        if (lparam & ENDSESSION_CLOSEAPP)
         {
-            workspace::SaveSettings(SettingsPath(), CurrentSettings(), &saved_settings_);
-            DestroyWindow(hwnd_);
+            if (!updates_.SetupRunning())
+            {
+                return 0;
+            }
+            close_.action = std::max(close_.action, CloseAction::kRestart);
         }
+        else
+        {
+            SaveSettings(false);
+        }
+        close_.phase = ClosePhase::kSealed;
+        DestroyWindow(hwnd_);
         return 0;
     default:
         return std::nullopt;
@@ -1014,7 +1019,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         {
             ULONG_PTR id = 0;
             auto payload = std::make_unique<HandoffPayload>();
-            // the sender waits for this reply, defer file access until after it returns
+            // defer file access so the sender can return promptly
             if (close_.phase >= ClosePhase::kSealed || InstanceName().empty() || !GetPropW(hwnd_, InstanceName().c_str()) ||
                 !win32ui::ReadInstanceText(wparam, lparam, kExternalMessageMaxBytes / sizeof(wchar_t) - 1, &id, &payload->target) ||
                 (id != kExternalJumpCopyDataId && id != kEditRegFileCopyDataId))
@@ -1118,7 +1123,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
     case WM_SETTINGCHANGE:
     case WM_SYSCOLORCHANGE:
     case WM_THEMECHANGED:
-        // our own theme reapply sends this too, it needs no system reread
+        // applying the theme can send another theme change
         if (!applying_theme_ && win32ui::ThemeMessage(message, lparam))
         {
             ApplySystemTheme();

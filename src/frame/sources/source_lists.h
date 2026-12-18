@@ -9,11 +9,11 @@
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_window.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <atomic>
-#include <functional>
 #include <memory>
 #include <new>
 #include <string>
@@ -106,7 +106,7 @@ void LoadSources(
     const std::atomic_bool& cancel,
     const wchar_t* fallback,
     const wchar_t* missing,
-    const std::function<std::wstring(const std::wstring&)>& resolve,
+    const auto& resolve,
     const auto& load,
     std::vector<std::pair<std::wstring, std::wstring>>& errors
 )
@@ -121,7 +121,7 @@ void LoadSources(
         try
         {
             const bool direct = util::IsFile(entry.c_str());
-            const std::wstring source = direct ? entry : resolve(entry);
+            const std::wstring source = win32ui::FullPath(direct ? entry.c_str() : resolve(entry).c_str());
             if (!direct && (source.empty() || !util::IsFile(source.c_str())))
             {
                 if (missing)

@@ -1376,7 +1376,7 @@ void MainWindow::Impl::ReportFileError(const std::wstring& path, const std::wstr
 
 void MainWindow::Impl::PostFileErrors()
 {
-    if (!file_errors_posted_ && hwnd_ && deferred_startup_complete_)
+    if (!file_errors_.empty() && !file_errors_posted_ && hwnd_ && deferred_startup_complete_)
     {
         file_errors_posted_ = PostMessageW(hwnd_, frame::message_id::kShowFileErrors, 0, 0) != FALSE;
     }
@@ -1470,10 +1470,18 @@ workspace::Settings MainWindow::Impl::CurrentSettings() const
     return settings;
 }
 
-void MainWindow::Impl::SaveSettings()
+void MainWindow::Impl::SaveSettings(bool report_error)
 {
+    if (close_.action == CloseAction::kResetSaved)
+    {
+        return;
+    }
     const std::wstring path = SettingsPath();
-    ui::ReportSaveFailure(hwnd_, path, workspace::SaveSettings(path, CurrentSettings(), &saved_settings_));
+    const DWORD error = workspace::SaveSettings(path, CurrentSettings(), &saved_settings_);
+    if (report_error)
+    {
+        ui::ReportSaveFailure(hwnd_, path, error);
+    }
 }
 std::wstring MainWindow::Impl::SettingsPath()
 {

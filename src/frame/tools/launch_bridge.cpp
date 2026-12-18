@@ -121,7 +121,8 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
     const std::wstring identifier = registry_path::DisplayName(registry_path::Build(node));
     // link keys describe themselves, denied keys retain rows needing no query access
     KeyDetails details;
-    const bool readable = RegistryStore::QueryKeyDetails(node, &details, true);
+    std::wstring target;
+    const bool readable = RegistryStore::QueryKeyDetails(node, &details, true, &target);
     if (!readable && details.native.native_name.empty())
     {
         ui::ShowError(hwnd_, util::Tr(L"The key information couldn't be read.") + std::wstring(L"\n") + identifier);
@@ -192,13 +193,11 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
     {
         add(flags, util::Tr(L"Volatile"), yes_no((native.key_flags.value_or(0) & util::kKeyFlagVolatile) || registry_path::InVolatileHive(native.native_name)));
     }
-    std::wstring target;
-    const LinkStatus link = RegistryStore::QuerySymbolicLinkTarget(node, &target);
-    if (link == LinkStatus::kUnknown)
+    if (details.link_status == LinkStatus::kUnknown)
     {
         target = util::Tr(L"Unknown");
     }
-    add(flags, util::Tr(L"Symbolic link"), target.empty() ? yes_no(link == LinkStatus::kLink) : target);
+    add(flags, util::Tr(L"Symbolic link"), target.empty() ? yes_no(details.link_status == LinkStatus::kLink) : target);
     if (win32::HasAlternateView() && session_->mode == RegistryMode::kLocal && !native.native_name.empty())
     {
         RegistryNode other = node;

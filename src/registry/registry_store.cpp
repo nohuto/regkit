@@ -35,7 +35,7 @@ decltype(auto) Dispatch(const RegistryNode& node, VirtualCall&& virtual_call, Of
 
 std::atomic<uint64_t> g_key_revision{0};
 
-// a short temporary name keeps a maximum length name renameable, an existing one fails the first step
+// a short temporary name keeps a maximum length name renameable
 std::wstring CaseRenameStep(std::wstring_view old_name, std::wstring_view new_name)
 {
     return old_name != new_name && util::EqualsInsensitive(old_name, new_name) ? L"~" + std::to_wstring(GetTickCount64()) : std::wstring();
@@ -206,7 +206,7 @@ bool RegistryStore::EnumKeyStreaming(const RegistryNode& node, bool include_valu
         },
         [&] {
             const bool listed = registry_backend::live::EnumKeyStreaming(node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch, open_link);
-            if (out_info && out_info->link_target)
+            if (!open_link && out_info && out_info->link_target)
             {
                 out_info->link_status = registry_backend::live::QuerySymbolicLinkTarget(node, out_info->link_target);
             }
@@ -250,20 +250,25 @@ LONG RegistryStore::SetKeyControlFlags(const RegistryNode& node, ULONG flags)
     );
 }
 
-bool RegistryStore::QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link)
+bool RegistryStore::QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link, std::wstring* link_target)
 {
     if (!details)
     {
         return false;
     }
     *details = {};
+    if (link_target)
+    {
+        link_target->clear();
+    }
     return Dispatch(
         node,
         [&](const VirtualRegistryData& data) {
+            details->link_status = LinkStatus::kNone;
             return registry_backend::virtual_store::QueryKeyInfo(data, node, &details->info);
         },
-        [&] { return registry_backend::offline::QueryKeyDetails(node, details); },
-        [&] { return registry_backend::live::QueryKeyDetails(node, details, open_link); }
+        [&] { return registry_backend::offline::QueryKeyDetails(node, details, link_target); },
+        [&] { return registry_backend::live::QueryKeyDetails(node, details, open_link, link_target); }
     );
 }
 
@@ -296,20 +301,6 @@ LONG RegistryStore::CreateKeyLink(const RegistryNode& node, const std::wstring& 
         [&](VirtualRegistryData&) { return ERROR_NOT_SUPPORTED; },
         [&] { return ERROR_NOT_SUPPORTED; },
         [&] { return registry_backend::live::CreateRegistryLink(node, name, nt_target, options); }
-    );
-}
-
-bool RegistryStore::ReadKeyLink(const RegistryNode& node, std::wstring* target)
-{
-    if (node.subkey.empty())
-    {
-        return false;
-    }
-    return Dispatch(
-        node,
-        [&](VirtualRegistryData&) { return false; },
-        [&] { return false; },
-        [&] { return registry_backend::live::ReadKeyLink(node, target); }
     );
 }
 

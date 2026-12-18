@@ -54,7 +54,6 @@ void MainWindow::Impl::ApplySystemTheme()
 void MainWindow::Impl::LoadThemePresets()
 {
     std::wstring load_error;
-    // file that cant be used stays as it is until the user saves presets
     const win32ui::ThemePresetLoad load = ThemePresetStore::Load(&theme_presets_, &settings_.theme_preset, &load_error);
     if (!load_error.empty())
     {

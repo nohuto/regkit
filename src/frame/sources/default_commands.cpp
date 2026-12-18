@@ -8,6 +8,8 @@
 #include "trace/trace_paths.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/paths.h>
+
 namespace regkit
 {
 using namespace window_detail;
@@ -45,6 +47,7 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
     {
         use_label = L"Default";
     }
+    source = win32ui::FullPath(source.c_str());
     for (const auto& defaults : active_defaults_)
     {
         if (EqualsInsensitive(defaults.source_path, source))

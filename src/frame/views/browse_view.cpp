@@ -239,6 +239,12 @@ void MainWindow::Impl::FinishValueListLoad(bool success)
     if (!success)
     {
         pending_value_.reset();
+        if (auto_refresh_pending_ && !pending_value_list_name_.empty())
+        {
+            PostMessageW(hwnd_, WM_TIMER, auto_refresh_timer_, 0);
+        }
+        pending_value_list_kind_ = 0;
+        pending_value_list_name_.clear();
     }
 }
 

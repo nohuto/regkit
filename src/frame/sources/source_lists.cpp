@@ -11,6 +11,7 @@
 #include "win32/text_transform.h"
 #include "workspace/state_file.h"
 
+#include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 
 namespace regkit
@@ -30,14 +31,15 @@ std::wstring SerializeActiveList(const std::vector<Source>& sources, const Resol
         {
             continue;
         }
-        const bool bundled = !source.label.empty() && EqualsInsensitive(resolve_bundled(source.label), source.source_path);
+        const bool bundled = !source.label.empty() && EqualsInsensitive(win32ui::FullPath(resolve_bundled(source.label).c_str()), source.source_path);
         content.append(bundled ? source.label : source.source_path).push_back(L'\n');
     }
     return content;
 }
 
-bool RemoveSource(const std::wstring& target, auto& sessions, auto& sources)
+bool RemoveSource(const std::wstring& path, auto& sessions, auto& sources)
 {
+    const std::wstring target = win32ui::FullPath(TrimWhitespace(path).c_str());
     if (target.empty())
     {
         return false;
@@ -79,7 +81,7 @@ bool ReadDefaultSelections(const std::wstring& path, std::vector<std::wstring>* 
         const auto fields = record_fields::DecodeRecord(raw.substr(11), 3);
         if (fields.size() == 3 && fields[0] == L"source" && !fields[1].empty())
         {
-            current = &(*selections)[ToLower(fields[1])];
+            current = &(*selections)[ToLower(win32ui::FullPath(fields[1].c_str()))];
             current->recursive = fields[2] == L"1";
         }
         else if (current && fields.size() == 2 && fields[0] == L"key")
@@ -130,6 +132,10 @@ void MainWindow::Impl::StartDefaultLoadWorker(const std::wstring* edit)
             ReportFileError(active_path, error);
         }
         return;
+    }
+    if (!bundled_defaults_loaded_)
+    {
+        RefreshBundledDefaultsCache();
     }
     auto payload = std::make_unique<SourceLoadPayload<ActiveDefault>>();
     if (edit)
@@ -244,7 +250,7 @@ bool MainWindow::Impl::LoadTraceSettings(std::unordered_map<std::wstring, trace:
         key = TrimWhitespace(key);
         if (!key.empty())
         {
-            (*selections)[ToLower(key)] = std::move(selection);
+            (*selections)[ToLower(win32ui::FullPath(key.c_str()))] = std::move(selection);
         }
         selection = {};
         selection.select_all = true;
@@ -452,8 +458,7 @@ bool MainWindow::Impl::HasActiveTraces() const
 
 bool MainWindow::Impl::RemoveTraceByPath(const std::wstring& path)
 {
-    const std::wstring target = TrimWhitespace(path);
-    if (!RemoveSource(target, trace_parse_sessions_, active_traces_))
+    if (!RemoveSource(path, trace_parse_sessions_, active_traces_))
     {
         return false;
     }
@@ -498,7 +503,7 @@ bool MainWindow::Impl::RemoveTraceByLabel(const std::wstring& label)
 
 bool MainWindow::Impl::RemoveDefaultByPath(const std::wstring& path)
 {
-    if (!RemoveSource(TrimWhitespace(path), default_parse_sessions_, active_defaults_))
+    if (!RemoveSource(path, default_parse_sessions_, active_defaults_))
     {
         return false;
     }

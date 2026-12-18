@@ -502,9 +502,13 @@ bool QueryValue(const RegistryNode& node, const std::wstring& value_name, Regist
     return key && registry_backend::QueryValue(key, value_name, out, missing);
 }
 
-bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details)
+bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, std::wstring* link_target)
 {
     const OfflineKey key(node);
+    if (link_target)
+    {
+        details->link_status = key.ReadLink(link_target);
+    }
     return key && registry_backend::QueryKeyDetails(key, details) == ERROR_SUCCESS;
 }
 

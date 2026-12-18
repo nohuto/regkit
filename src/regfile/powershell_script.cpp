@@ -563,7 +563,7 @@ class Interpreter
         }
         if (At(Kind::kVariable) && At(Kind::kPunct, L"=", 1))
         {
-            const std::wstring name = util::ToLower(Take().text);
+            std::wstring name = util::ToLower(Take().text);
             // the block may not run, a variable it sets would apply to later lines unconditionally
             if (condition_ != Condition::kNone && name != L"null")
             {
@@ -573,10 +573,17 @@ class Interpreter
             Item value = At(Kind::kWord) ? Command() : Expression(false);
             if (name != L"null")
             {
-                Item& slot = variables_[name];
-                stored_bytes_ -= slot.Storage();
+                const auto existing = variables_.find(name);
+                if (existing == variables_.end())
+                {
+                    Charge(&stored_bytes_, sizeof(decltype(variables_)::value_type) + name.size() * sizeof(wchar_t));
+                }
+                else
+                {
+                    stored_bytes_ -= existing->second.Storage();
+                }
                 Charge(&stored_bytes_, value.Storage());
-                slot = std::move(value);
+                variables_.insert_or_assign(std::move(name), std::move(value));
             }
             return false;
         }

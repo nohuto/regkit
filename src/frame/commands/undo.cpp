@@ -243,9 +243,9 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
         auto rules = writable ? current : value_comments_.rules();
         for (auto& [target, op, rename] : mutations)
         {
-            if (!op->comments)
+            if (!op->comments || rename)
             {
-                auto& captured = op->comments.emplace();
+                std::vector<changes::CommentRule> captured;
                 std::erase_if(rules, [&](const changes::CommentRule& rule) {
                     if (!target.Owns(rule))
                     {
@@ -256,6 +256,11 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
                     return true;
                 });
                 changed = changed || !captured.empty();
+                const bool source_changed = op->comments && !op->comments->empty() && !EqualsInsensitive(op->comments->front().source, target.source);
+                if (!source_changed || !captured.empty())
+                {
+                    op->comments = std::move(captured);
+                }
                 if (!rename)
                 {
                     continue;
@@ -274,17 +279,21 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
             }
             const auto removed = std::erase_if(rules, [&](const changes::CommentRule& rule) { return target.Owns(rule); });
             changed = changed || removed || !op->comments->empty();
+            const bool keep = rename && RegistryStore::IsOfflineRoot(op->node.root);
             for (auto& rule : *op->comments)
             {
                 rule.source = target.source;
-                rule.key_path.insert(0, target.path);
+                auto& restored = keep ? rules.emplace_back(rule) : rules.emplace_back(std::move(rule));
+                restored.key_path.insert(0, target.path);
                 if (!target.key)
                 {
-                    rule.name = target.name;
+                    restored.name = target.name;
                 }
-                rules.push_back(std::move(rule));
             }
-            op->comments.reset();
+            if (!keep)
+            {
+                op->comments.reset();
+            }
         }
         updated = {};
         updated.Merge(rules);

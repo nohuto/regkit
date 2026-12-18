@@ -13,6 +13,7 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/error_text.h>
 #include <win32ui/system/file_io.h>
 #include <win32ui/system/shell_open.h>
 
@@ -97,7 +98,7 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
     }
     if (format == regfile::Format::kReg)
     {
-        ui::ReportSaveFailure(hwnd_, *path, status);
+        ui::ShowError(hwnd_, util::TrDetail(L"RegKit couldn't save this file.", *path + L"\n" + win32ui::FormatWin32Error(status)));
     }
     else
     {

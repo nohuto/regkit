@@ -558,7 +558,6 @@ bool UpdateChecker::StartSetup()
     });
     if (!watcher)
     {
-        // without a watcher the frame polls the handle during message dispatch
         unwatched_setup_ = std::move(setup);
         return false;
     }
