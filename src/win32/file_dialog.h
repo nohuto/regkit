@@ -21,7 +21,7 @@ enum class OpenAfter
     kRegKit,
 };
 
-DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after = nullptr, bool regkit = false);
+DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after = nullptr, bool regkit = false, bool overwrite_prompt = true);
 std::wstring FormatDialogError(DWORD error);
 
 }

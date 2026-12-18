@@ -285,7 +285,7 @@ bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vec
     editors::ExportRequest options;
     if (!ui::ReportUnlessCancelled(
             owner,
-            win32::ChooseFileToSave(owner, regfile::kConvertFilter, ExportFileName(first_name, L".reg"), &options.path, open_after, true)
+            win32::ChooseFileToSave(owner, regfile::kConvertFilter, ExportFileName(first_name, L".reg"), &options.path, open_after, true, false)
         ))
     {
         return false;

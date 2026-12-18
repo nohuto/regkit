@@ -386,10 +386,10 @@ std::wstring SerializeComments(const ValueComments& comments)
             writer.String(L"source", rule.source);
         }
         writer.String(L"text", rule.text);
-        writer.EndObject();
+        writer.End();
     }
-    writer.EndArray();
-    writer.EndObject();
+    writer.End();
+    writer.End();
     return writer.Take();
 }
 

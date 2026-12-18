@@ -108,7 +108,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     {
         std::wstring path = win32ui::DialogItemText(dialog, IDC_EXPORT_PATH);
         const std::span<const COMDLG_FILTERSPEC> filter = HiveSelected(dialog) ? std::span<const COMDLG_FILTERSPEC>(ui::kHiveFileFilter) : std::span(regfile::kFormatFilters).subspan(static_cast<size_t>(TextFormat(dialog)), 1);
-        const DWORD chosen = win32::ChooseFileToSave(dialog, filter, path, &path);
+        const DWORD chosen = win32::ChooseFileToSave(dialog, filter, path, &path, nullptr, false, false);
         if (ui::ReportUnlessCancelled(dialog, chosen))
         {
             SetDlgItemTextW(dialog, IDC_EXPORT_PATH, path.c_str());

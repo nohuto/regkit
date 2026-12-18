@@ -20,6 +20,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 namespace regkit::query_prompts
@@ -88,95 +89,86 @@ bool ShowDataTypes(HWND owner, std::vector<DWORD>* types)
 namespace
 {
 
-class BrowseKeyDialog final : public win32ui::DialogWindow
+struct BrowseKeyState
 {
-  public:
-    const std::wstring& selected_path() const noexcept
-    {
-        return selected_path_;
-    }
-
-  protected:
-    void OnCreate() override
-    {
-        // keep the opening size independent of frame metrics
-        SetWindowPos(hwnd(), nullptr, 0, 0, Px(420), Px(420), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-        ok_button_ = GetDlgItem(hwnd(), IDOK);
-        cancel_button_ = GetDlgItem(hwnd(), IDCANCEL);
-        tree_.Create(hwnd(), GetModuleHandleW(nullptr), IDC_BROWSE_KEY_TREE, false);
-        tree_.PopulateRoots(RegistryStore::DefaultRoots());
-        // tree precedes template buttons in tab order
-        SetWindowLongPtrW(tree_.hwnd(), GWL_STYLE, GetWindowLongPtrW(tree_.hwnd(), GWL_STYLE) | WS_TABSTOP);
-        SetWindowPos(tree_.hwnd(), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        ShowWindow(tree_.hwnd(), SW_SHOW);
-    }
-
-    HWND initial_focus() const override
-    {
-        return tree_.hwnd();
-    }
-
-    void OnLayout(int width, int height) override
-    {
-        const int margin = Px(win32ui::metrics::kDialogContentMargin);
-        const int button_h = TextPx(win32ui::metrics::kButtonHeight);
-        const int right_margin = Px(win32ui::metrics::kDialogButtonRightMargin);
-        const int bottom_y = height - Px(win32ui::metrics::kDialogButtonBottomMargin) - button_h;
-        win32ui::Place(tree_.hwnd(), margin, margin, width - margin * 2, std::max(0, bottom_y - Px(win32ui::metrics::kBlockGap) - margin));
-        const int buttons_w = win32ui::PlaceButtonRow({ok_button_, cancel_button_}, width - right_margin, bottom_y, Px(win32ui::metrics::kButtonMinWidth), button_h, Px(win32ui::metrics::kButtonGap));
-        win32ui::GrowDialogWidth(hwnd(), margin + buttons_w + right_margin);
-    }
-
-    LRESULT OnNotify(NMHDR* header, bool* handled) override
-    {
-        *handled = false;
-        if (header->hwndFrom != tree_.hwnd())
-        {
-            return 0;
-        }
-        switch (header->code)
-        {
-        case TVN_ITEMEXPANDINGW:
-            *handled = true;
-            tree_.OnItemExpanding(reinterpret_cast<NMTREEVIEWW*>(header));
-            return 0;
-        case TVN_GETDISPINFOW:
-            *handled = true;
-            tree_.OnGetDispInfo(reinterpret_cast<NMTVDISPINFOW*>(header));
-            return 0;
-        case TVN_SELCHANGEDW:
-            *handled = true;
-            {
-                const RegistryNode* node = tree_.OnSelectionChanged(reinterpret_cast<NMTREEVIEWW*>(header));
-                selected_path_ = node ? registry_path::Build(*node) : std::wstring();
-            }
-            return 0;
-        default:
-            return 0;
-        }
-    }
-
-    bool OnCommand(int id, int, HWND) override
-    {
-        if (id != IDOK)
-        {
-            return false;
-        }
-        if (selected_path_.empty())
-        {
-            ui::ShowWarning(hwnd(), util::Tr(L"Select a key."));
-            return true;
-        }
-        End(IDOK);
-        return true;
-    }
-
-  private:
-    HWND ok_button_ = nullptr;
-    HWND cancel_button_ = nullptr;
-    RegistryTree tree_;
-    std::wstring selected_path_;
+    RegistryTree tree;
+    std::wstring selected_path;
 };
+
+void LayoutBrowseKey(HWND dialog, int width, int height, const win32ui::FontSet& fonts)
+{
+    const auto px = [&fonts](int dip) { return win32ui::Scale(dip, fonts.dpi()); };
+    const int margin = px(win32ui::metrics::kDialogContentMargin);
+    const int button_h = px(fonts.Grow(win32ui::metrics::kButtonHeight));
+    const int right_margin = px(win32ui::metrics::kDialogButtonRightMargin);
+    const int bottom_y = height - px(win32ui::metrics::kDialogButtonBottomMargin) - button_h;
+    win32ui::Place(GetDlgItem(dialog, IDC_BROWSE_KEY_TREE), margin, margin, width - margin * 2, std::max(0, bottom_y - px(win32ui::metrics::kBlockGap) - margin));
+    const int buttons_w = win32ui::PlaceButtonRow({GetDlgItem(dialog, IDOK), GetDlgItem(dialog, IDCANCEL)}, width - right_margin, bottom_y, px(win32ui::metrics::kButtonMinWidth), button_h, px(win32ui::metrics::kButtonGap));
+    win32ui::GrowDialogWidth(dialog, margin + buttons_w + right_margin);
+}
+
+INT_PTR CALLBACK BrowseKeyProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
+{
+    auto* state = reinterpret_cast<BrowseKeyState*>(GetWindowLongPtrW(dialog, DWLP_USER));
+    if (message == WM_INITDIALOG)
+    {
+        state = reinterpret_cast<BrowseKeyState*>(lparam);
+        SetWindowLongPtrW(dialog, DWLP_USER, lparam);
+        // keep the opening size independent of frame metrics
+        const int size = win32ui::Scale(420, win32ui::WindowDpi(dialog));
+        SetWindowPos(dialog, nullptr, 0, 0, size, size, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        state->tree.Create(dialog, GetModuleHandleW(nullptr), IDC_BROWSE_KEY_TREE, false);
+        state->tree.PopulateRoots(RegistryStore::DefaultRoots());
+        // tree precedes template buttons in tab order
+        HWND tree = state->tree.hwnd();
+        SetWindowLongPtrW(tree, GWL_STYLE, GetWindowLongPtrW(tree, GWL_STYLE) | WS_TABSTOP);
+        SetWindowPos(tree, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        ShowWindow(tree, SW_SHOW);
+        return TRUE;
+    }
+    if (!state)
+    {
+        return FALSE;
+    }
+    if (message == WM_COMMAND && LOWORD(wparam) == IDOK)
+    {
+        if (state->selected_path.empty())
+        {
+            ui::ShowWarning(dialog, util::Tr(L"Select a key."));
+        }
+        else
+        {
+            win32ui::EndDialogWindow(dialog, IDOK);
+        }
+        return TRUE;
+    }
+    if (message != WM_NOTIFY)
+    {
+        return FALSE;
+    }
+    const auto* header = reinterpret_cast<NMHDR*>(lparam);
+    if (header->hwndFrom != state->tree.hwnd())
+    {
+        return FALSE;
+    }
+    switch (header->code)
+    {
+    case TVN_ITEMEXPANDINGW:
+        state->tree.OnItemExpanding(reinterpret_cast<NMTREEVIEWW*>(lparam));
+        return TRUE;
+    case TVN_GETDISPINFOW:
+        state->tree.OnGetDispInfo(reinterpret_cast<NMTVDISPINFOW*>(lparam));
+        return TRUE;
+    case TVN_SELCHANGEDW:
+        {
+            const RegistryNode* node = state->tree.OnSelectionChanged(reinterpret_cast<NMTREEVIEWW*>(lparam));
+            state->selected_path = node ? registry_path::Build(*node) : std::wstring();
+            return TRUE;
+        }
+    default:
+        return FALSE;
+    }
+}
 
 }
 
@@ -186,12 +178,12 @@ bool ShowRegistryKey(HWND owner, std::wstring* selected_path)
     {
         return false;
     }
-    BrowseKeyDialog dialog;
-    if (dialog.RunModal(owner, MAKEINTRESOURCEW(IDD_BROWSE_KEY)) != IDOK)
+    BrowseKeyState state;
+    if (win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_BROWSE_KEY), BrowseKeyProc, reinterpret_cast<LPARAM>(&state), LayoutBrowseKey) != IDOK)
     {
         return false;
     }
-    *selected_path = dialog.selected_path();
+    *selected_path = std::move(state.selected_path);
     return true;
 }
 

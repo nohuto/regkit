@@ -265,7 +265,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 int tab_index = TabCtrl_GetCurSel(tab_);
                 std::wstring path;
                 win32::OpenAfter open_after = win32::OpenAfter::kNone;
-                if (!ui::PromptSaveFile(hwnd_, regfile::kConvertFilter, &path, &open_after, true))
+                if (!ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, regfile::kConvertFilter, {}, &path, &open_after, true, false)))
                 {
                     return true;
                 }

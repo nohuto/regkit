@@ -235,9 +235,9 @@ bool PromptOpenFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std:
     return ReportUnlessCancelled(owner, win32ui::ChooseFileToOpen(owner, {.filters = filters}, path));
 }
 
-bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after, bool regkit)
+bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after)
 {
-    return ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, filters, {}, path, open_after, regkit));
+    return ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, filters, {}, path, open_after));
 }
 
 bool ReportUnlessCancelled(HWND owner, DWORD error)

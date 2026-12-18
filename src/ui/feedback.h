@@ -50,7 +50,7 @@ int PromptChoice(HWND owner, const std::wstring& message, const std::wstring& ti
 bool ConfirmPrivilegedRestart(HWND owner, const std::wstring& title);
 bool ReportUnlessCancelled(HWND owner, DWORD error);
 bool PromptOpenFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path);
-bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after, bool regkit = false);
+bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after);
 
 inline constexpr COMDLG_FILTERSPEC kRegFileFilter[] = {{util::TrNoop(L"Registry Files (*.reg)"), L"*.reg"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
 inline constexpr COMDLG_FILTERSPEC kHiveFileFilter[] = {{util::TrNoop(L"Hive Files (*.*)"), L"*.*"}};

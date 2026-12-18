@@ -22,7 +22,7 @@ OpenAfter g_open_after = OpenAfter::kNone;
 
 }
 
-DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after, bool regkit)
+DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after, bool regkit, bool overwrite_prompt)
 {
     static const win32ui::FileDialogChoice kChoices[] = {
         {static_cast<DWORD>(OpenAfter::kNone), util::TrNoop(L"Don't open")},
@@ -33,6 +33,7 @@ DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, s
     win32ui::FileDialogSpec spec;
     spec.filters = filters;
     spec.initial_name = suggested_name;
+    spec.overwrite_prompt = overwrite_prompt;
     if (open_after)
     {
         spec.choice_label = util::TrNoop(L"Open after saving:");

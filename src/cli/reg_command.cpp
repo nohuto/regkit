@@ -190,18 +190,7 @@ std::wstring FormatData(DWORD type, const BYTE* data, DWORD size, const std::wst
     case REG_EXPAND_SZ:
         return value_format::StringText({data, size});
     case REG_MULTI_SZ:
-        {
-            std::wstring joined;
-            for (const auto& item : value_format::MultiStringItems({data, size}))
-            {
-                if (!joined.empty())
-                {
-                    joined += separator;
-                }
-                joined += item;
-            }
-            return joined;
-        }
+        return win32ui::JoinLines(value_format::MultiStringItems({data, size}), separator);
     case REG_DWORD:
     case REG_DWORD_BIG_ENDIAN:
     case REG_QWORD:
