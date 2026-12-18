@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-18 13:28+0100\n"
-"PO-Revision-Date: 2026-12-18 13:34+0100\n"
+"POT-Creation-Date: 2026-12-18 17:33+0100\n"
+"PO-Revision-Date: 2026-12-18 17:36+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: zh-CN\n"
@@ -29,10 +29,6 @@ msgid "A comment contains a duplicate member."
 msgstr "注释中有重复的成员。"
 
 #: changes/value_comments.cpp
-msgid "A comment has an empty key."
-msgstr "注释的项路径为空。"
-
-#: changes/value_comments.cpp
 msgid "A comment contains an unknown member."
 msgstr "注释中有未知的成员。"
 
@@ -41,8 +37,16 @@ msgid "A comment is missing its text."
 msgstr "注释缺少文本。"
 
 #: changes/value_comments.cpp
+msgid "A comment source requires an exact key."
+msgstr "如果注释中指定了 source，则必须在 key 中指定确切的项路径。"
+
+#: changes/value_comments.cpp
+msgid "A comment has an empty key."
+msgstr "注释的项路径为空。"
+
+#: changes/value_comments.cpp
 msgid "A key comment needs a key and can't have a name, type, size or tree."
-msgstr "项注释必须指定项，且不能包含 name、type、size 或 tree。"
+msgstr "项注释必须包含 key，且不能包含 name、type、size 或 tree。"
 
 #: changes/value_comments.cpp
 msgid "The file isn't a RegKit comments file."
@@ -103,9 +107,17 @@ msgstr "要删除该注册表值吗 (Yes/No)?"
 msgid "Delete this key and all its subkeys (Yes/No)?"
 msgstr "要删除此项及其所有子项吗 (Yes/No)?"
 
+#: cli/reg_command.cpp frame/tools/convert_dialog.cpp
+msgid "The output file couldn't be written."
+msgstr "无法写入输出文件。"
+
 #: cli/reg_command.cpp
 msgid "File already exists. Overwrite (Yes/No)?"
 msgstr "文件已存在。要覆盖吗 (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
+msgstr "不支持此文件类型，请使用 .reg、.bat、.cmd 或 .ps1。"
 
 #: defaults/default_loader.cpp
 msgid "Default file contains no usable entries."
@@ -384,13 +396,12 @@ msgid "Discard"
 msgstr "放弃"
 
 #: dialogs/bitfield_definition_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/export_dialog.cpp dialogs/value_editor.cpp
-#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/commands/undo.cpp frame/commands/workspace_commands.cpp
-#: frame/tools/key_handles_window.cpp frame/tools/launch_bridge.cpp
-#: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
-#: frame/views/tab_lists.cpp frame/window/lifetime.cpp
-#: frame/window/message_routes.cpp ui/feedback.cpp
+#: dialogs/value_editor.cpp frame/commands/file_view_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/commands/undo.cpp
+#: frame/commands/workspace_commands.cpp frame/tools/key_handles_window.cpp
+#: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
+#: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
+#: frame/window/lifetime.cpp frame/window/message_routes.cpp ui/feedback.cpp
 msgid "Cancel"
 msgstr "取消"
 
@@ -537,15 +548,6 @@ msgstr "注册表配置单元文件"
 #: dialogs/export_dialog.cpp
 msgid "Select a destination file."
 msgstr "选择目标文件。"
-
-#: dialogs/export_dialog.cpp ui/feedback.cpp
-msgid "The file already exists. Replace it?"
-msgstr "文件已存在。要替换吗?"
-
-#: dialogs/export_dialog.cpp frame/commands/mutation_commands.cpp
-#: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Replace"
-msgstr "替换"
 
 #: dialogs/hive_dialog.cpp
 msgid "Select a hive file."
@@ -1102,6 +1104,10 @@ msgstr "从历史记录中移除(&F)"
 msgid "Clear &History"
 msgstr "清除历史记录(&H)"
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr "找不到此项。"
+
 #: frame/commands/context_menus.cpp
 msgid "Failed to open history target."
 msgstr "无法打开历史记录的目标。"
@@ -1270,6 +1276,11 @@ msgstr "编辑期间此值已更改。要用当前编辑的内容替换它吗?"
 msgid "Edit Value"
 msgstr "编辑值"
 
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+#: ui/feedback.cpp
+msgid "Replace"
+msgstr "替换"
+
 #: frame/commands/mutation_commands.cpp
 msgid "Keep Editing"
 msgstr "继续编辑"
@@ -1295,10 +1306,6 @@ msgid "Failed to delete value."
 msgstr "无法删除值。"
 
 #: frame/commands/mutation_commands.cpp
-msgid "Failed to delete key."
-msgstr "无法删除项。"
-
-#: frame/commands/mutation_commands.cpp
 msgid "Bulk deletion only supports registry values."
 msgstr "批量删除仅支持注册表值。"
 
@@ -1322,9 +1329,13 @@ msgstr "删除项"
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
 msgstr "无法读取此项的部分内容，因此无法撤消此次删除。仍要删除吗?"
 
-#: frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
-msgstr "找不到此项。"
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to delete key."
+msgstr "无法删除项。"
+
+#: frame/commands/undo.cpp frame/views/history_workspace.cpp
+msgid "The comment couldn't be saved."
+msgstr "无法保存注释。"
 
 #: frame/commands/undo.cpp registry/value_decoder.cpp
 msgid "Owner"
@@ -1376,6 +1387,10 @@ msgid "A new RegKit window couldn't be opened."
 msgstr "无法打开新的 RegKit 窗口。"
 
 #: frame/commands/workspace_commands.cpp
+msgid "Failed to restart as the signed-in user."
+msgstr "无法以已登录用户身份重启。"
+
+#: frame/commands/workspace_commands.cpp
 msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit elevated."
 msgstr "备份/还原模式需要备份和还原特权。请以提升的权限运行 RegKit。"
 
@@ -1411,10 +1426,6 @@ msgstr "找不到注册表路径。"
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
 msgstr "无法读取配置单元文件。"
-
-#: frame/search/compare_command.cpp
-msgid "Select a computer to compare against."
-msgstr "选择要比较的计算机。"
 
 #: frame/search/compare_command.cpp frame/window/message_routes.cpp
 msgid "Registry comparison failed."
@@ -1618,7 +1629,7 @@ msgstr "已跳过，替换结果不适用于此值类型"
 msgid "Copied to the new name, the old name couldn't be removed"
 msgstr "已复制到新名称，但无法移除旧名称"
 
-#: frame/sources/default_commands.cpp
+#: frame/sources/default_commands.cpp frame/sources/source_lists.cpp
 msgid "Default file not found."
 msgstr "找不到默认值文件。"
 
@@ -1656,20 +1667,16 @@ msgid "Trace Files (*.txt)"
 msgstr "Trace 文件 (*.txt)"
 
 #: frame/tools/convert_dialog.cpp
-msgid "The output file couldn't be written."
-msgstr "无法写入输出文件。"
-
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "输出文件不能与输入文件相同。"
-
-#: frame/tools/convert_dialog.cpp
 msgid "Input file path is required."
 msgstr "必须指定输入文件路径。"
 
 #: frame/tools/convert_dialog.cpp
 msgid "Output file path is required."
 msgstr "必须指定输出文件路径。"
+
+#: frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "输出文件不能与输入文件相同。"
 
 #: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
@@ -2070,16 +2077,12 @@ msgid "RegKit couldn't restore its own security context and must close now."
 msgstr "RegKit 无法还原自身的安全上下文，必须立即关闭。"
 
 #: frame/tools/launch_bridge.cpp
-msgid "The current session couldn't be saved for the restart."
-msgstr "无法保存当前会话以供重启。"
-
-#: frame/tools/launch_bridge.cpp
 msgid "RegKit couldn't be restarted."
 msgstr "无法重启 RegKit。"
 
 #: frame/tools/launch_bridge.cpp
-msgid "One or more cache files couldn't be removed."
-msgstr "无法移除一个或多个缓存文件。"
+msgid "The current session couldn't be saved for the restart."
+msgstr "无法保存当前会话以供重启。"
 
 #: frame/tools/launch_bridge.cpp
 msgid "Failed to find the settings file."
@@ -2090,8 +2093,8 @@ msgid "The settings file couldn't be reset."
 msgstr "无法重置设置文件。"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Failed to restart as the signed-in user."
-msgstr "无法以已登录用户身份重启。"
+msgid "One or more cache files couldn't be removed."
+msgstr "无法移除一个或多个缓存文件。"
 
 #: frame/tools/launch_bridge.cpp
 msgid ""
@@ -2314,10 +2317,6 @@ msgstr "类型不同"
 msgid "Different lengths"
 msgstr "长度不同"
 
-#: frame/views/history_workspace.cpp
-msgid "The comment couldn't be saved."
-msgstr "无法保存注释。"
-
 #: frame/views/registry_sessions.cpp search/search.cpp
 msgid "Local Registry (32-bit)"
 msgstr "本地注册表 (32 位)"
@@ -2405,10 +2404,6 @@ msgstr "所选文件夹中没有注册表配置单元文件。"
 #: frame/views/registry_sessions.cpp
 msgid "No offline registry is loaded."
 msgstr "未加载脱机注册表。"
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive paths for saving."
-msgstr "无法解析用于保存的脱机配置单元路径。"
 
 #: frame/views/registry_sessions.cpp
 msgid "Failed to resolve offline hive path for saving."
@@ -3234,6 +3229,10 @@ msgid "COM initialization failed."
 msgstr "COM 初始化失败。"
 
 #: launch/program.cpp
+msgid "The data folder couldn't be used."
+msgstr "无法使用数据文件夹。"
+
+#: launch/program.cpp
 msgid "The previous RegKit window did not close."
 msgstr "之前的 RegKit 窗口未关闭。"
 
@@ -3508,10 +3507,6 @@ msgstr "文件中有 RegKit 无法解析的条目。"
 #: regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "The file has no registry changes."
 msgstr "文件中没有注册表更改。"
-
-#: regfile/script_convert.cpp
-msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
-msgstr "不支持此文件类型，请使用 .reg、.bat、.cmd 或 .ps1。"
 
 #: regfile/script_convert.cpp
 msgid "Unsupported root key."
@@ -4212,6 +4207,10 @@ msgid "Delete this item?"
 msgstr "要删除此项目吗?"
 
 #: ui/feedback.cpp
+msgid "The file already exists. Replace it?"
+msgstr "文件已存在。要替换吗?"
+
+#: ui/feedback.cpp
 msgid "These entries can't be written in this format and will be left out."
 msgstr "这些条目无法以此格式写入，将被忽略。"
 
@@ -4276,6 +4275,10 @@ msgstr "全部清除"
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
 msgstr "剪切(&T)"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The selection couldn't be changed."
+msgstr "无法更改所选内容。"
 
 #: win32ui/dialog/text_prompt.cpp
 msgid "Browse..."

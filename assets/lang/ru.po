@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-18 13:28+0100\n"
-"PO-Revision-Date: 2026-12-18 13:34+0100\n"
+"POT-Creation-Date: 2026-12-18 17:33+0100\n"
+"PO-Revision-Date: 2026-12-18 17:37+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -32,10 +32,6 @@ msgid "A comment contains a duplicate member."
 msgstr "Файл комментария содержит несколько одинаковых свойств"
 
 #: changes/value_comments.cpp
-msgid "A comment has an empty key."
-msgstr "В файле комментария указан пустой раздел"
-
-#: changes/value_comments.cpp
 msgid "A comment contains an unknown member."
 msgstr "В файле комментария обнаружено неизвестное свойство"
 
@@ -44,8 +40,16 @@ msgid "A comment is missing its text."
 msgstr "В комментарии отсутствует текст"
 
 #: changes/value_comments.cpp
+msgid "A comment source requires an exact key."
+msgstr "Если в комментарии задано свойство source, в свойстве key необходимо указать точный маршрут к разделу"
+
+#: changes/value_comments.cpp
+msgid "A comment has an empty key."
+msgstr "В файле комментария указан пустой раздел"
+
+#: changes/value_comments.cpp
 msgid "A key comment needs a key and can't have a name, type, size or tree."
-msgstr "Комментарий к разделу должен содержать раздел и не должен содержать праметр, тип, размер или дерево"
+msgstr "В комментарии к разделу свойство key обязательно, а свойства name, type, size и tree недопустимы"
 
 #: changes/value_comments.cpp
 msgid "The file isn't a RegKit comments file."
@@ -106,9 +110,17 @@ msgstr "Удалить параметр реестра (Yes/No)?"
 msgid "Delete this key and all its subkeys (Yes/No)?"
 msgstr "Удалить этот раздел и все его подразделы (Yes/No)?"
 
+#: cli/reg_command.cpp frame/tools/convert_dialog.cpp
+msgid "The output file couldn't be written."
+msgstr "Не удалось записать выходной файл"
+
 #: cli/reg_command.cpp
 msgid "File already exists. Overwrite (Yes/No)?"
 msgstr "Файл уже существует. Перезаписать его (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
+msgstr "Неподдерживаемый тип файла, допустимыми являются .reg, .bat, .cmd или .ps1"
 
 #: defaults/default_loader.cpp
 msgid "Default file contains no usable entries."
@@ -387,13 +399,12 @@ msgid "Discard"
 msgstr "Не сохранять"
 
 #: dialogs/bitfield_definition_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/export_dialog.cpp dialogs/value_editor.cpp
-#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/commands/undo.cpp frame/commands/workspace_commands.cpp
-#: frame/tools/key_handles_window.cpp frame/tools/launch_bridge.cpp
-#: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
-#: frame/views/tab_lists.cpp frame/window/lifetime.cpp
-#: frame/window/message_routes.cpp ui/feedback.cpp
+#: dialogs/value_editor.cpp frame/commands/file_view_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/commands/undo.cpp
+#: frame/commands/workspace_commands.cpp frame/tools/key_handles_window.cpp
+#: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
+#: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
+#: frame/window/lifetime.cpp frame/window/message_routes.cpp ui/feedback.cpp
 msgid "Cancel"
 msgstr "Отмена"
 
@@ -540,15 +551,6 @@ msgstr "Файлы кустов реестра"
 #: dialogs/export_dialog.cpp
 msgid "Select a destination file."
 msgstr "Выберите файл назначения"
-
-#: dialogs/export_dialog.cpp ui/feedback.cpp
-msgid "The file already exists. Replace it?"
-msgstr "Файл уже существует. Заменить его?"
-
-#: dialogs/export_dialog.cpp frame/commands/mutation_commands.cpp
-#: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Replace"
-msgstr "Заменить"
 
 #: dialogs/hive_dialog.cpp
 msgid "Select a hive file."
@@ -1105,6 +1107,10 @@ msgstr "&Удалить из журнала"
 msgid "Clear &History"
 msgstr "&Очистить журнал"
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr "Раздел не найден"
+
 #: frame/commands/context_menus.cpp
 msgid "Failed to open history target."
 msgstr "Не удалось открыть целевой объект журнала"
@@ -1274,6 +1280,11 @@ msgstr "Во время редактирования этот параметр �
 msgid "Edit Value"
 msgstr "Редактирование параметра"
 
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+#: ui/feedback.cpp
+msgid "Replace"
+msgstr "Заменить"
+
 #: frame/commands/mutation_commands.cpp
 msgid "Keep Editing"
 msgstr "Продолжить правку"
@@ -1299,10 +1310,6 @@ msgid "Failed to delete value."
 msgstr "Не удалось удалить параметр"
 
 #: frame/commands/mutation_commands.cpp
-msgid "Failed to delete key."
-msgstr "Не удалось удалить раздел"
-
-#: frame/commands/mutation_commands.cpp
 msgid "Bulk deletion only supports registry values."
 msgstr "Массовое удаление поддерживается только для параметров реестра"
 
@@ -1326,9 +1333,13 @@ msgstr "Удаление раздела"
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
 msgstr "Часть этого раздела не удалось прочитать, поэтому удаление невозможно будет отменить. Все равно удалить?"
 
-#: frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
-msgstr "Раздел не найден"
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to delete key."
+msgstr "Не удалось удалить раздел"
+
+#: frame/commands/undo.cpp frame/views/history_workspace.cpp
+msgid "The comment couldn't be saved."
+msgstr "Не удалось сохранить комментарий"
 
 #: frame/commands/undo.cpp registry/value_decoder.cpp
 msgid "Owner"
@@ -1379,6 +1390,10 @@ msgstr "Позже"
 msgid "A new RegKit window couldn't be opened."
 msgstr "Не удалось открыть новое окно RegKit"
 
+#: frame/commands/workspace_commands.cpp
+msgid "Failed to restart as the signed-in user."
+msgstr "Не удалось перезапустить от имени вошедшего пользователя"
+
 # Restorer: Check
 #: frame/commands/workspace_commands.cpp
 msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit elevated."
@@ -1416,10 +1431,6 @@ msgstr "Не удалось найти указанный раздел реес�
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
 msgstr "Не удалось прочитать файл куста реестра"
-
-#: frame/search/compare_command.cpp
-msgid "Select a computer to compare against."
-msgstr "Укажите наименование компьютера для которого будет выполняться сравнение"
 
 #: frame/search/compare_command.cpp frame/window/message_routes.cpp
 msgid "Registry comparison failed."
@@ -1623,7 +1634,7 @@ msgstr "Пропущено, замена недопустима для этог�
 msgid "Copied to the new name, the old name couldn't be removed"
 msgstr "Создана копия с новым наименованием, предыдущее наименование не было удалено"
 
-#: frame/sources/default_commands.cpp
+#: frame/sources/default_commands.cpp frame/sources/source_lists.cpp
 msgid "Default file not found."
 msgstr "Файл значений пердустановок не найден"
 
@@ -1661,20 +1672,16 @@ msgid "Trace Files (*.txt)"
 msgstr "Файлы Trace (*.txt)"
 
 #: frame/tools/convert_dialog.cpp
-msgid "The output file couldn't be written."
-msgstr "Не удалось записать выходной файл"
-
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "Выходной файл не может совпадать с исходным"
-
-#: frame/tools/convert_dialog.cpp
 msgid "Input file path is required."
 msgstr "Требуется указать исходный файл"
 
 #: frame/tools/convert_dialog.cpp
 msgid "Output file path is required."
 msgstr "Требуется указать выходной файл"
+
+#: frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "Выходной файл не может совпадать с исходным"
 
 #: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
@@ -2075,16 +2082,12 @@ msgid "RegKit couldn't restore its own security context and must close now."
 msgstr "Программа RegKit будет закрыта так как не удалось восстановить собственный контекст безопасности"
 
 #: frame/tools/launch_bridge.cpp
-msgid "The current session couldn't be saved for the restart."
-msgstr "Не удалось сохранить текущий сеанс для перезапуска"
-
-#: frame/tools/launch_bridge.cpp
 msgid "RegKit couldn't be restarted."
 msgstr "Не удалось перезапустить программу RegKit"
 
 #: frame/tools/launch_bridge.cpp
-msgid "One or more cache files couldn't be removed."
-msgstr "Не удалось удалить один или несколько файлов кэша"
+msgid "The current session couldn't be saved for the restart."
+msgstr "Не удалось сохранить текущий сеанс для перезапуска"
 
 #: frame/tools/launch_bridge.cpp
 msgid "Failed to find the settings file."
@@ -2095,8 +2098,8 @@ msgid "The settings file couldn't be reset."
 msgstr "Не удалось очистить файл настроек"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Failed to restart as the signed-in user."
-msgstr "Не удалось перезапустить от имени вошедшего пользователя"
+msgid "One or more cache files couldn't be removed."
+msgstr "Не удалось удалить один или несколько файлов кэша"
 
 #: frame/tools/launch_bridge.cpp
 msgid ""
@@ -2319,10 +2322,6 @@ msgstr "Различающиеся типы"
 msgid "Different lengths"
 msgstr "Различающиеся размеры"
 
-#: frame/views/history_workspace.cpp
-msgid "The comment couldn't be saved."
-msgstr "Не удалось сохранить комментарий"
-
 #: frame/views/registry_sessions.cpp search/search.cpp
 msgid "Local Registry (32-bit)"
 msgstr "Локальный реестр (32-bit)"
@@ -2410,10 +2409,6 @@ msgstr "Указанный каталог не содержит файлы ку�
 #: frame/views/registry_sessions.cpp
 msgid "No offline registry is loaded."
 msgstr "Автономный реестр не загружен"
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive paths for saving."
-msgstr "Не удалось определить маршрут к автономным кустам для сохранения"
 
 #: frame/views/registry_sessions.cpp
 msgid "Failed to resolve offline hive path for saving."
@@ -3240,6 +3235,10 @@ msgid "COM initialization failed."
 msgstr "Не удалось инициализировать COM"
 
 #: launch/program.cpp
+msgid "The data folder couldn't be used."
+msgstr "Не удалось использовать папку данных"
+
+#: launch/program.cpp
 msgid "The previous RegKit window did not close."
 msgstr "Предыдущее окно RegKit не закрылось"
 
@@ -3514,10 +3513,6 @@ msgstr "Файл содержит запись, которую RegKit не мо�
 #: regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "The file has no registry changes."
 msgstr "В файле нет изменений реестра"
-
-#: regfile/script_convert.cpp
-msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
-msgstr "Неподдерживаемый тип файла, допустимыми являются .reg, .bat, .cmd или .ps1"
 
 #: regfile/script_convert.cpp
 msgid "Unsupported root key."
@@ -4218,6 +4213,10 @@ msgid "Delete this item?"
 msgstr "Удалить эту запись?"
 
 #: ui/feedback.cpp
+msgid "The file already exists. Replace it?"
+msgstr "Файл уже существует. Заменить его?"
+
+#: ui/feedback.cpp
 msgid "These entries can't be written in this format and will be left out."
 msgstr "Эти записи невозможно сохранить в данном формате, они будут пропущены"
 
@@ -4282,6 +4281,10 @@ msgstr "Очистить все"
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
 msgstr "&Вырезать"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The selection couldn't be changed."
+msgstr "Не удалось изменить выбор"
 
 #: win32ui/dialog/text_prompt.cpp
 msgid "Browse..."

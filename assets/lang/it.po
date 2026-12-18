@@ -5,8 +5,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-18 13:28+0100\n"
-"PO-Revision-Date: 2026-12-18 13:34+0100\n"
+"POT-Creation-Date: 2026-12-18 17:33+0100\n"
+"PO-Revision-Date: 2026-12-18 17:36+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: it\n"
@@ -28,10 +28,6 @@ msgid "A comment contains a duplicate member."
 msgstr "Un commento contiene una proprietà duplicata."
 
 #: changes/value_comments.cpp
-msgid "A comment has an empty key."
-msgstr "Un commento ha una chiave vuota."
-
-#: changes/value_comments.cpp
 msgid "A comment contains an unknown member."
 msgstr "Un commento contiene una proprietà sconosciuta."
 
@@ -40,8 +36,16 @@ msgid "A comment is missing its text."
 msgstr "In un commento manca il testo."
 
 #: changes/value_comments.cpp
+msgid "A comment source requires an exact key."
+msgstr "Se un commento contiene source, key deve indicare il percorso esatto della chiave."
+
+#: changes/value_comments.cpp
+msgid "A comment has an empty key."
+msgstr "Un commento ha una chiave vuota."
+
+#: changes/value_comments.cpp
 msgid "A key comment needs a key and can't have a name, type, size or tree."
-msgstr "Un commento di chiave richiede una chiave e non può avere nome, tipo, dimensioni o albero."
+msgstr "Un commento di chiave richiede la proprietà key e non ammette le proprietà name, type, size o tree."
 
 #: changes/value_comments.cpp
 msgid "The file isn't a RegKit comments file."
@@ -102,9 +106,17 @@ msgstr "Vuoi eliminare il valore del Registro di sistema (Yes/No)?"
 msgid "Delete this key and all its subkeys (Yes/No)?"
 msgstr "Vuoi eliminare questa chiave e tutte le relative sottochiavi (Yes/No)?"
 
+#: cli/reg_command.cpp frame/tools/convert_dialog.cpp
+msgid "The output file couldn't be written."
+msgstr "Non è possibile scrivere il file di output."
+
 #: cli/reg_command.cpp
 msgid "File already exists. Overwrite (Yes/No)?"
 msgstr "Il file esiste già. Vuoi sovrascriverlo (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
+msgstr "Tipo di file non supportato, usa .reg, .bat, .cmd o .ps1."
 
 #: defaults/default_loader.cpp
 msgid "Default file contains no usable entries."
@@ -383,13 +395,12 @@ msgid "Discard"
 msgstr "Ignora modifiche"
 
 #: dialogs/bitfield_definition_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/export_dialog.cpp dialogs/value_editor.cpp
-#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/commands/undo.cpp frame/commands/workspace_commands.cpp
-#: frame/tools/key_handles_window.cpp frame/tools/launch_bridge.cpp
-#: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
-#: frame/views/tab_lists.cpp frame/window/lifetime.cpp
-#: frame/window/message_routes.cpp ui/feedback.cpp
+#: dialogs/value_editor.cpp frame/commands/file_view_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/commands/undo.cpp
+#: frame/commands/workspace_commands.cpp frame/tools/key_handles_window.cpp
+#: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
+#: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
+#: frame/window/lifetime.cpp frame/window/message_routes.cpp ui/feedback.cpp
 msgid "Cancel"
 msgstr "Annulla"
 
@@ -536,15 +547,6 @@ msgstr "File hive del Registro di sistema"
 #: dialogs/export_dialog.cpp
 msgid "Select a destination file."
 msgstr "Seleziona un file di destinazione."
-
-#: dialogs/export_dialog.cpp ui/feedback.cpp
-msgid "The file already exists. Replace it?"
-msgstr "Il file esiste già. Vuoi sostituirlo?"
-
-#: dialogs/export_dialog.cpp frame/commands/mutation_commands.cpp
-#: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Replace"
-msgstr "Sostituisci"
 
 #: dialogs/hive_dialog.cpp
 msgid "Select a hive file."
@@ -1101,6 +1103,10 @@ msgstr "Rimuovi &dalla cronologia"
 msgid "Clear &History"
 msgstr "&Cancella cronologia"
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr "Non è possibile trovare la chiave."
+
 #: frame/commands/context_menus.cpp
 msgid "Failed to open history target."
 msgstr "Non è possibile aprire la destinazione della voce di cronologia."
@@ -1269,6 +1275,11 @@ msgstr "Questo valore è cambiato durante la modifica. Vuoi sostituirlo con la t
 msgid "Edit Value"
 msgstr "Modifica valore"
 
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+#: ui/feedback.cpp
+msgid "Replace"
+msgstr "Sostituisci"
+
 #: frame/commands/mutation_commands.cpp
 msgid "Keep Editing"
 msgstr "Continua la modifica"
@@ -1294,10 +1305,6 @@ msgid "Failed to delete value."
 msgstr "Non è possibile eliminare il valore."
 
 #: frame/commands/mutation_commands.cpp
-msgid "Failed to delete key."
-msgstr "Non è possibile eliminare la chiave."
-
-#: frame/commands/mutation_commands.cpp
 msgid "Bulk deletion only supports registry values."
 msgstr "L'eliminazione in blocco supporta solo valori del Registro di sistema."
 
@@ -1321,9 +1328,13 @@ msgstr "Elimina chiave"
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
 msgstr "Non è possibile leggere parte di questa chiave, quindi l'eliminazione non potrà essere annullata. Vuoi eliminarla comunque?"
 
-#: frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
-msgstr "Non è possibile trovare la chiave."
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to delete key."
+msgstr "Non è possibile eliminare la chiave."
+
+#: frame/commands/undo.cpp frame/views/history_workspace.cpp
+msgid "The comment couldn't be saved."
+msgstr "Non è possibile salvare il commento."
 
 #: frame/commands/undo.cpp registry/value_decoder.cpp
 msgid "Owner"
@@ -1375,6 +1386,10 @@ msgid "A new RegKit window couldn't be opened."
 msgstr "Non è possibile aprire una nuova finestra di RegKit."
 
 #: frame/commands/workspace_commands.cpp
+msgid "Failed to restart as the signed-in user."
+msgstr "Non è possibile riavviare come utente connesso."
+
+#: frame/commands/workspace_commands.cpp
 msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit elevated."
 msgstr "La modalità backup/ripristino richiede i privilegi di backup e ripristino. Esegui RegKit con privilegi elevati."
 
@@ -1410,10 +1425,6 @@ msgstr "Percorso del Registro di sistema non trovato."
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
 msgstr "Non è possibile leggere il file hive."
-
-#: frame/search/compare_command.cpp
-msgid "Select a computer to compare against."
-msgstr "Seleziona un computer con cui eseguire il confronto."
 
 #: frame/search/compare_command.cpp frame/window/message_routes.cpp
 msgid "Registry comparison failed."
@@ -1617,7 +1628,7 @@ msgstr "Ignorato, la sostituzione non è valida per il tipo del valore"
 msgid "Copied to the new name, the old name couldn't be removed"
 msgstr "Copiato con il nuovo nome, non è possibile rimuovere il vecchio nome"
 
-#: frame/sources/default_commands.cpp
+#: frame/sources/default_commands.cpp frame/sources/source_lists.cpp
 msgid "Default file not found."
 msgstr "File dei valori predefiniti non trovato."
 
@@ -1655,20 +1666,16 @@ msgid "Trace Files (*.txt)"
 msgstr "File Trace (*.txt)"
 
 #: frame/tools/convert_dialog.cpp
-msgid "The output file couldn't be written."
-msgstr "Non è possibile scrivere il file di output."
-
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "Il file di output non può essere il file di input."
-
-#: frame/tools/convert_dialog.cpp
 msgid "Input file path is required."
 msgstr "Il percorso del file di input è obbligatorio."
 
 #: frame/tools/convert_dialog.cpp
 msgid "Output file path is required."
 msgstr "Il percorso del file di output è obbligatorio."
+
+#: frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "Il file di output non può essere il file di input."
 
 #: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
@@ -2069,16 +2076,12 @@ msgid "RegKit couldn't restore its own security context and must close now."
 msgstr "RegKit non può ripristinare il proprio contesto di sicurezza e deve chiudersi ora."
 
 #: frame/tools/launch_bridge.cpp
-msgid "The current session couldn't be saved for the restart."
-msgstr "Non è possibile salvare la sessione attuale per il riavvio."
-
-#: frame/tools/launch_bridge.cpp
 msgid "RegKit couldn't be restarted."
 msgstr "Non è possibile riavviare RegKit."
 
 #: frame/tools/launch_bridge.cpp
-msgid "One or more cache files couldn't be removed."
-msgstr "Non è possibile rimuovere uno o più file della cache."
+msgid "The current session couldn't be saved for the restart."
+msgstr "Non è possibile salvare la sessione attuale per il riavvio."
 
 #: frame/tools/launch_bridge.cpp
 msgid "Failed to find the settings file."
@@ -2089,8 +2092,8 @@ msgid "The settings file couldn't be reset."
 msgstr "Non è possibile reimpostare il file delle impostazioni."
 
 #: frame/tools/launch_bridge.cpp
-msgid "Failed to restart as the signed-in user."
-msgstr "Non è possibile riavviare come utente connesso."
+msgid "One or more cache files couldn't be removed."
+msgstr "Non è possibile rimuovere uno o più file della cache."
 
 #: frame/tools/launch_bridge.cpp
 msgid ""
@@ -2313,10 +2316,6 @@ msgstr "Tipi diversi"
 msgid "Different lengths"
 msgstr "Lunghezze diverse"
 
-#: frame/views/history_workspace.cpp
-msgid "The comment couldn't be saved."
-msgstr "Non è possibile salvare il commento."
-
 #: frame/views/registry_sessions.cpp search/search.cpp
 msgid "Local Registry (32-bit)"
 msgstr "Registro di sistema locale (32 bit)"
@@ -2404,10 +2403,6 @@ msgstr "La cartella selezionata non contiene un file hive del Registro di sistem
 #: frame/views/registry_sessions.cpp
 msgid "No offline registry is loaded."
 msgstr "Nessun registro offline caricato."
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive paths for saving."
-msgstr "Non è possibile risolvere i percorsi degli hive offline per il salvataggio."
 
 #: frame/views/registry_sessions.cpp
 msgid "Failed to resolve offline hive path for saving."
@@ -3233,6 +3228,10 @@ msgid "COM initialization failed."
 msgstr "Inizializzazione di COM non riuscita."
 
 #: launch/program.cpp
+msgid "The data folder couldn't be used."
+msgstr "Non è possibile usare la cartella dei dati."
+
+#: launch/program.cpp
 msgid "The previous RegKit window did not close."
 msgstr "La finestra precedente di RegKit non si è chiusa."
 
@@ -3507,10 +3506,6 @@ msgstr "Il file contiene una voce che RegKit non può analizzare."
 #: regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "The file has no registry changes."
 msgstr "Il file non contiene modifiche al Registro di sistema."
-
-#: regfile/script_convert.cpp
-msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
-msgstr "Tipo di file non supportato, usa .reg, .bat, .cmd o .ps1."
 
 #: regfile/script_convert.cpp
 msgid "Unsupported root key."
@@ -4211,6 +4206,10 @@ msgid "Delete this item?"
 msgstr "Vuoi eliminare questo elemento?"
 
 #: ui/feedback.cpp
+msgid "The file already exists. Replace it?"
+msgstr "Il file esiste già. Vuoi sostituirlo?"
+
+#: ui/feedback.cpp
 msgid "These entries can't be written in this format and will be left out."
 msgstr "Queste voci non possono essere scritte in questo formato e verranno omesse."
 
@@ -4275,6 +4274,10 @@ msgstr "Cancella tutto"
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
 msgstr "&Taglia"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The selection couldn't be changed."
+msgstr "Non è possibile modificare la selezione."
 
 #: win32ui/dialog/text_prompt.cpp
 msgid "Browse..."

@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-18 13:28+0100\n"
-"PO-Revision-Date: 2026-12-18 13:34+0100\n"
+"POT-Creation-Date: 2026-12-18 17:33+0100\n"
+"PO-Revision-Date: 2026-12-18 17:36+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: ko\n"
@@ -29,10 +29,6 @@ msgid "A comment contains a duplicate member."
 msgstr "메모에 중복된 멤버가 있습니다."
 
 #: changes/value_comments.cpp
-msgid "A comment has an empty key."
-msgstr "메모의 키가 비어 있습니다."
-
-#: changes/value_comments.cpp
 msgid "A comment contains an unknown member."
 msgstr "메모에 알 수 없는 멤버가 있습니다."
 
@@ -41,8 +37,16 @@ msgid "A comment is missing its text."
 msgstr "메모에 텍스트가 없습니다."
 
 #: changes/value_comments.cpp
+msgid "A comment source requires an exact key."
+msgstr "메모에 source를 지정한 경우 key에 정확한 키 경로를 지정해야 합니다."
+
+#: changes/value_comments.cpp
+msgid "A comment has an empty key."
+msgstr "메모의 키가 비어 있습니다."
+
+#: changes/value_comments.cpp
 msgid "A key comment needs a key and can't have a name, type, size or tree."
-msgstr "키 메모에는 키가 필요하며 name, type, size 또는 tree를 포함할 수 없습니다."
+msgstr "키 메모에는 key가 필요하며 name, type, size 또는 tree를 포함할 수 없습니다."
 
 #: changes/value_comments.cpp
 msgid "The file isn't a RegKit comments file."
@@ -103,9 +107,17 @@ msgstr "레지스트리 값을 삭제하시겠습니까 (Yes/No)?"
 msgid "Delete this key and all its subkeys (Yes/No)?"
 msgstr "이 키와 모든 하위 키를 삭제하시겠습니까 (Yes/No)?"
 
+#: cli/reg_command.cpp frame/tools/convert_dialog.cpp
+msgid "The output file couldn't be written."
+msgstr "출력 파일을 쓰지 못했습니다."
+
 #: cli/reg_command.cpp
 msgid "File already exists. Overwrite (Yes/No)?"
 msgstr "파일이 이미 있습니다. 덮어쓰시겠습니까 (Yes/No)?"
+
+#: cli/reg_command.cpp
+msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
+msgstr "지원되지 않는 파일 형식입니다, .reg, .bat, .cmd 또는 .ps1을 사용하세요."
 
 #: defaults/default_loader.cpp
 msgid "Default file contains no usable entries."
@@ -384,13 +396,12 @@ msgid "Discard"
 msgstr "버리기"
 
 #: dialogs/bitfield_definition_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/export_dialog.cpp dialogs/value_editor.cpp
-#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/commands/undo.cpp frame/commands/workspace_commands.cpp
-#: frame/tools/key_handles_window.cpp frame/tools/launch_bridge.cpp
-#: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
-#: frame/views/tab_lists.cpp frame/window/lifetime.cpp
-#: frame/window/message_routes.cpp ui/feedback.cpp
+#: dialogs/value_editor.cpp frame/commands/file_view_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/commands/undo.cpp
+#: frame/commands/workspace_commands.cpp frame/tools/key_handles_window.cpp
+#: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
+#: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
+#: frame/window/lifetime.cpp frame/window/message_routes.cpp ui/feedback.cpp
 msgid "Cancel"
 msgstr "취소"
 
@@ -537,15 +548,6 @@ msgstr "레지스트리 하이브 파일"
 #: dialogs/export_dialog.cpp
 msgid "Select a destination file."
 msgstr "대상 파일을 선택하세요."
-
-#: dialogs/export_dialog.cpp ui/feedback.cpp
-msgid "The file already exists. Replace it?"
-msgstr "파일이 이미 있습니다. 바꾸시겠습니까?"
-
-#: dialogs/export_dialog.cpp frame/commands/mutation_commands.cpp
-#: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Replace"
-msgstr "바꾸기"
 
 #: dialogs/hive_dialog.cpp
 msgid "Select a hive file."
@@ -1102,6 +1104,10 @@ msgstr "기록에서 제거(&F)"
 msgid "Clear &History"
 msgstr "기록 지우기(&H)"
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr "키를 찾지 못했습니다."
+
 #: frame/commands/context_menus.cpp
 msgid "Failed to open history target."
 msgstr "기록 대상을 열지 못했습니다."
@@ -1270,6 +1276,11 @@ msgstr "편집하는 동안 이 값이 변경되었습니다. 편집한 내용�
 msgid "Edit Value"
 msgstr "값 편집"
 
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+#: ui/feedback.cpp
+msgid "Replace"
+msgstr "바꾸기"
+
 #: frame/commands/mutation_commands.cpp
 msgid "Keep Editing"
 msgstr "계속 편집"
@@ -1295,10 +1306,6 @@ msgid "Failed to delete value."
 msgstr "값을 삭제하지 못했습니다."
 
 #: frame/commands/mutation_commands.cpp
-msgid "Failed to delete key."
-msgstr "키를 삭제하지 못했습니다."
-
-#: frame/commands/mutation_commands.cpp
 msgid "Bulk deletion only supports registry values."
 msgstr "일괄 삭제는 레지스트리 값만 지원합니다."
 
@@ -1322,9 +1329,13 @@ msgstr "키 삭제"
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
 msgstr "이 키의 일부를 읽지 못해 삭제를 실행 취소할 수 없습니다. 그래도 삭제하시겠습니까?"
 
-#: frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
-msgstr "키를 찾지 못했습니다."
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to delete key."
+msgstr "키를 삭제하지 못했습니다."
+
+#: frame/commands/undo.cpp frame/views/history_workspace.cpp
+msgid "The comment couldn't be saved."
+msgstr "메모를 저장하지 못했습니다."
 
 #: frame/commands/undo.cpp registry/value_decoder.cpp
 msgid "Owner"
@@ -1376,6 +1387,10 @@ msgid "A new RegKit window couldn't be opened."
 msgstr "새 RegKit 창을 열지 못했습니다."
 
 #: frame/commands/workspace_commands.cpp
+msgid "Failed to restart as the signed-in user."
+msgstr "로그인한 사용자로 다시 시작하지 못했습니다."
+
+#: frame/commands/workspace_commands.cpp
 msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit elevated."
 msgstr "백업/복원 모드에는 백업 및 복원 권한이 필요합니다. RegKit을 관리자 권한으로 실행하세요."
 
@@ -1411,10 +1426,6 @@ msgstr "레지스트리 경로를 찾지 못했습니다."
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
 msgstr "하이브 파일을 읽지 못했습니다."
-
-#: frame/search/compare_command.cpp
-msgid "Select a computer to compare against."
-msgstr "비교할 컴퓨터를 선택하세요."
 
 #: frame/search/compare_command.cpp frame/window/message_routes.cpp
 msgid "Registry comparison failed."
@@ -1618,7 +1629,7 @@ msgstr "바꿀 내용이 값 형식에 맞지 않아 건너뜀"
 msgid "Copied to the new name, the old name couldn't be removed"
 msgstr "새 이름으로 복사되었지만 이전 이름을 제거하지 못함"
 
-#: frame/sources/default_commands.cpp
+#: frame/sources/default_commands.cpp frame/sources/source_lists.cpp
 msgid "Default file not found."
 msgstr "기본값 파일을 찾지 못했습니다."
 
@@ -1656,20 +1667,16 @@ msgid "Trace Files (*.txt)"
 msgstr "Trace 파일 (*.txt)"
 
 #: frame/tools/convert_dialog.cpp
-msgid "The output file couldn't be written."
-msgstr "출력 파일을 쓰지 못했습니다."
-
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "출력 파일은 입력 파일과 같을 수 없습니다."
-
-#: frame/tools/convert_dialog.cpp
 msgid "Input file path is required."
 msgstr "입력 파일 경로가 필요합니다."
 
 #: frame/tools/convert_dialog.cpp
 msgid "Output file path is required."
 msgstr "출력 파일 경로가 필요합니다."
+
+#: frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "출력 파일은 입력 파일과 같을 수 없습니다."
 
 #: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
@@ -2070,16 +2077,12 @@ msgid "RegKit couldn't restore its own security context and must close now."
 msgstr "RegKit이 자체 보안 컨텍스트를 복원하지 못해 지금 종료해야 합니다."
 
 #: frame/tools/launch_bridge.cpp
-msgid "The current session couldn't be saved for the restart."
-msgstr "다시 시작하기 위해 현재 세션을 저장하지 못했습니다."
-
-#: frame/tools/launch_bridge.cpp
 msgid "RegKit couldn't be restarted."
 msgstr "RegKit을 다시 시작하지 못했습니다."
 
 #: frame/tools/launch_bridge.cpp
-msgid "One or more cache files couldn't be removed."
-msgstr "하나 이상의 캐시 파일을 제거하지 못했습니다."
+msgid "The current session couldn't be saved for the restart."
+msgstr "다시 시작하기 위해 현재 세션을 저장하지 못했습니다."
 
 #: frame/tools/launch_bridge.cpp
 msgid "Failed to find the settings file."
@@ -2090,8 +2093,8 @@ msgid "The settings file couldn't be reset."
 msgstr "설정 파일을 초기화하지 못했습니다."
 
 #: frame/tools/launch_bridge.cpp
-msgid "Failed to restart as the signed-in user."
-msgstr "로그인한 사용자로 다시 시작하지 못했습니다."
+msgid "One or more cache files couldn't be removed."
+msgstr "하나 이상의 캐시 파일을 제거하지 못했습니다."
 
 #: frame/tools/launch_bridge.cpp
 msgid ""
@@ -2314,10 +2317,6 @@ msgstr "다른 형식"
 msgid "Different lengths"
 msgstr "다른 길이"
 
-#: frame/views/history_workspace.cpp
-msgid "The comment couldn't be saved."
-msgstr "메모를 저장하지 못했습니다."
-
 #: frame/views/registry_sessions.cpp search/search.cpp
 msgid "Local Registry (32-bit)"
 msgstr "로컬 레지스트리 (32비트)"
@@ -2405,10 +2404,6 @@ msgstr "선택한 폴더에 레지스트리 하이브 파일이 없습니다."
 #: frame/views/registry_sessions.cpp
 msgid "No offline registry is loaded."
 msgstr "로드된 오프라인 레지스트리가 없습니다."
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive paths for saving."
-msgstr "저장할 오프라인 하이브 경로들을 확인하지 못했습니다."
 
 #: frame/views/registry_sessions.cpp
 msgid "Failed to resolve offline hive path for saving."
@@ -3234,6 +3229,10 @@ msgid "COM initialization failed."
 msgstr "COM 초기화에 실패했습니다."
 
 #: launch/program.cpp
+msgid "The data folder couldn't be used."
+msgstr "데이터 폴더를 사용하지 못했습니다."
+
+#: launch/program.cpp
 msgid "The previous RegKit window did not close."
 msgstr "이전 RegKit 창이 닫히지 않았습니다."
 
@@ -3508,10 +3507,6 @@ msgstr "파일에 RegKit이 구문 분석할 수 없는 항목이 있습니다."
 #: regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "The file has no registry changes."
 msgstr "파일에 레지스트리 변경 내용이 없습니다."
-
-#: regfile/script_convert.cpp
-msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
-msgstr "지원되지 않는 파일 형식입니다, .reg, .bat, .cmd 또는 .ps1을 사용하세요."
 
 #: regfile/script_convert.cpp
 msgid "Unsupported root key."
@@ -4212,6 +4207,10 @@ msgid "Delete this item?"
 msgstr "이 항목을 삭제하시겠습니까?"
 
 #: ui/feedback.cpp
+msgid "The file already exists. Replace it?"
+msgstr "파일이 이미 있습니다. 바꾸시겠습니까?"
+
+#: ui/feedback.cpp
 msgid "These entries can't be written in this format and will be left out."
 msgstr "이 항목들은 이 형식으로 기록할 수 없어 제외됩니다."
 
@@ -4276,6 +4275,10 @@ msgstr "모두 지우기"
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
 msgstr "잘라내기(&T)"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The selection couldn't be changed."
+msgstr "선택 항목을 변경하지 못했습니다."
 
 #: win32ui/dialog/text_prompt.cpp
 msgid "Browse..."

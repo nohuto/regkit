@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-18 13:28+0100\n"
+"POT-Creation-Date: 2026-12-18 17:33+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -29,15 +29,19 @@ msgid "A comment contains a duplicate member."
 msgstr ""
 
 #: changes/value_comments.cpp
-msgid "A comment has an empty key."
-msgstr ""
-
-#: changes/value_comments.cpp
 msgid "A comment contains an unknown member."
 msgstr ""
 
 #: changes/value_comments.cpp
 msgid "A comment is missing its text."
+msgstr ""
+
+#: changes/value_comments.cpp
+msgid "A comment source requires an exact key."
+msgstr ""
+
+#: changes/value_comments.cpp
+msgid "A comment has an empty key."
 msgstr ""
 
 #: changes/value_comments.cpp
@@ -103,8 +107,16 @@ msgstr ""
 msgid "Delete this key and all its subkeys (Yes/No)?"
 msgstr ""
 
+#: cli/reg_command.cpp frame/tools/convert_dialog.cpp
+msgid "The output file couldn't be written."
+msgstr ""
+
 #: cli/reg_command.cpp
 msgid "File already exists. Overwrite (Yes/No)?"
+msgstr ""
+
+#: cli/reg_command.cpp
+msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
 msgstr ""
 
 #: defaults/default_loader.cpp
@@ -384,13 +396,12 @@ msgid "Discard"
 msgstr ""
 
 #: dialogs/bitfield_definition_editor.cpp dialogs/bitfield_editor.cpp
-#: dialogs/export_dialog.cpp dialogs/value_editor.cpp
-#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/commands/undo.cpp frame/commands/workspace_commands.cpp
-#: frame/tools/key_handles_window.cpp frame/tools/launch_bridge.cpp
-#: frame/views/history_workspace.cpp frame/views/registry_sessions.cpp
-#: frame/views/tab_lists.cpp frame/window/lifetime.cpp
-#: frame/window/message_routes.cpp ui/feedback.cpp
+#: dialogs/value_editor.cpp frame/commands/file_view_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/commands/undo.cpp
+#: frame/commands/workspace_commands.cpp frame/tools/key_handles_window.cpp
+#: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
+#: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
+#: frame/window/lifetime.cpp frame/window/message_routes.cpp ui/feedback.cpp
 msgid "Cancel"
 msgstr ""
 
@@ -536,15 +547,6 @@ msgstr ""
 
 #: dialogs/export_dialog.cpp
 msgid "Select a destination file."
-msgstr ""
-
-#: dialogs/export_dialog.cpp ui/feedback.cpp
-msgid "The file already exists. Replace it?"
-msgstr ""
-
-#: dialogs/export_dialog.cpp frame/commands/mutation_commands.cpp
-#: frame/window/menu_bar.cpp ui/feedback.cpp
-msgid "Replace"
 msgstr ""
 
 #: dialogs/hive_dialog.cpp
@@ -1096,6 +1098,10 @@ msgstr ""
 msgid "Clear &History"
 msgstr ""
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr ""
+
 #: frame/commands/context_menus.cpp
 msgid "Failed to open history target."
 msgstr ""
@@ -1264,6 +1270,11 @@ msgstr ""
 msgid "Edit Value"
 msgstr ""
 
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+#: ui/feedback.cpp
+msgid "Replace"
+msgstr ""
+
 #: frame/commands/mutation_commands.cpp
 msgid "Keep Editing"
 msgstr ""
@@ -1286,10 +1297,6 @@ msgstr ""
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to delete value."
-msgstr ""
-
-#: frame/commands/mutation_commands.cpp
-msgid "Failed to delete key."
 msgstr ""
 
 #: frame/commands/mutation_commands.cpp
@@ -1316,8 +1323,12 @@ msgstr ""
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
 msgstr ""
 
-#: frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to delete key."
+msgstr ""
+
+#: frame/commands/undo.cpp frame/views/history_workspace.cpp
+msgid "The comment couldn't be saved."
 msgstr ""
 
 #: frame/commands/undo.cpp registry/value_decoder.cpp
@@ -1370,6 +1381,10 @@ msgid "A new RegKit window couldn't be opened."
 msgstr ""
 
 #: frame/commands/workspace_commands.cpp
+msgid "Failed to restart as the signed-in user."
+msgstr ""
+
+#: frame/commands/workspace_commands.cpp
 msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit elevated."
 msgstr ""
 
@@ -1404,10 +1419,6 @@ msgstr ""
 
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
-msgstr ""
-
-#: frame/search/compare_command.cpp
-msgid "Select a computer to compare against."
 msgstr ""
 
 #: frame/search/compare_command.cpp frame/window/message_routes.cpp
@@ -1612,7 +1623,7 @@ msgstr ""
 msgid "Copied to the new name, the old name couldn't be removed"
 msgstr ""
 
-#: frame/sources/default_commands.cpp
+#: frame/sources/default_commands.cpp frame/sources/source_lists.cpp
 msgid "Default file not found."
 msgstr ""
 
@@ -1650,19 +1661,15 @@ msgid "Trace Files (*.txt)"
 msgstr ""
 
 #: frame/tools/convert_dialog.cpp
-msgid "The output file couldn't be written."
-msgstr ""
-
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr ""
-
-#: frame/tools/convert_dialog.cpp
 msgid "Input file path is required."
 msgstr ""
 
 #: frame/tools/convert_dialog.cpp
 msgid "Output file path is required."
+msgstr ""
+
+#: frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
 msgstr ""
 
 #: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
@@ -2061,15 +2068,11 @@ msgid "RegKit couldn't restore its own security context and must close now."
 msgstr ""
 
 #: frame/tools/launch_bridge.cpp
-msgid "The current session couldn't be saved for the restart."
-msgstr ""
-
-#: frame/tools/launch_bridge.cpp
 msgid "RegKit couldn't be restarted."
 msgstr ""
 
 #: frame/tools/launch_bridge.cpp
-msgid "One or more cache files couldn't be removed."
+msgid "The current session couldn't be saved for the restart."
 msgstr ""
 
 #: frame/tools/launch_bridge.cpp
@@ -2081,7 +2084,7 @@ msgid "The settings file couldn't be reset."
 msgstr ""
 
 #: frame/tools/launch_bridge.cpp
-msgid "Failed to restart as the signed-in user."
+msgid "One or more cache files couldn't be removed."
 msgstr ""
 
 #: frame/tools/launch_bridge.cpp
@@ -2297,10 +2300,6 @@ msgstr ""
 msgid "Different lengths"
 msgstr ""
 
-#: frame/views/history_workspace.cpp
-msgid "The comment couldn't be saved."
-msgstr ""
-
 #: frame/views/registry_sessions.cpp search/search.cpp
 msgid "Local Registry (32-bit)"
 msgstr ""
@@ -2385,10 +2384,6 @@ msgstr ""
 
 #: frame/views/registry_sessions.cpp
 msgid "No offline registry is loaded."
-msgstr ""
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive paths for saving."
 msgstr ""
 
 #: frame/views/registry_sessions.cpp
@@ -3208,6 +3203,10 @@ msgid "COM initialization failed."
 msgstr ""
 
 #: launch/program.cpp
+msgid "The data folder couldn't be used."
+msgstr ""
+
+#: launch/program.cpp
 msgid "The previous RegKit window did not close."
 msgstr ""
 
@@ -3481,10 +3480,6 @@ msgstr ""
 
 #: regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "The file has no registry changes."
-msgstr ""
-
-#: regfile/script_convert.cpp
-msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
 msgstr ""
 
 #: regfile/script_convert.cpp
@@ -4181,6 +4176,10 @@ msgid "Delete this item?"
 msgstr ""
 
 #: ui/feedback.cpp
+msgid "The file already exists. Replace it?"
+msgstr ""
+
+#: ui/feedback.cpp
 msgid "These entries can't be written in this format and will be left out."
 msgstr ""
 
@@ -4241,6 +4240,10 @@ msgstr ""
 
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
+msgstr ""
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The selection couldn't be changed."
 msgstr ""
 
 #: win32ui/dialog/text_prompt.cpp
