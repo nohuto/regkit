@@ -937,7 +937,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
     {
     case WM_DROPFILES:
         {
-            win32ui::UniqueNullable<HDROP, decltype([](HDROP owned) { DragFinish(owned); })> drop(reinterpret_cast<HDROP>(wparam));
+            win32ui::UniqueNative<HDROP, DragFinish> drop(reinterpret_cast<HDROP>(wparam));
             UINT count = DragQueryFileW(drop.get(), 0xFFFFFFFF, nullptr, 0);
             std::vector<std::wstring> reg_paths;
             std::wstring offline_candidate;

@@ -128,7 +128,7 @@ class OffregApi
     }
 
   private:
-    win32ui::UniqueNullable<HMODULE, decltype([](HMODULE module) { FreeLibrary(module); })> module_;
+    win32ui::UniqueNative<HMODULE, FreeLibrary> module_;
     DWORD load_error_ = ERROR_SUCCESS;
 };
 

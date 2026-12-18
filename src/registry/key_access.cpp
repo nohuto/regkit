@@ -23,23 +23,8 @@ constexpr wchar_t kSystemSid[] = L"S-1-5-18";
 constexpr wchar_t kTrustedInstallerSid[] = L"S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
 constexpr std::initializer_list<const wchar_t*> kWellKnownGroups = {L"S-1-5-32-544", L"S-1-1-0", L"S-1-5-11"};
 
-struct FreeContext
-{
-    void operator()(AUTHZ_CLIENT_CONTEXT_HANDLE context) const noexcept
-    {
-        AuthzFreeContext(context);
-    }
-};
-using Context = win32ui::UniqueNullable<AUTHZ_CLIENT_CONTEXT_HANDLE, FreeContext>;
-
-struct FreeResourceManager
-{
-    void operator()(AUTHZ_RESOURCE_MANAGER_HANDLE manager) const noexcept
-    {
-        AuthzFreeResourceManager(manager);
-    }
-};
-using ResourceManagerOwner = win32ui::UniqueNullable<AUTHZ_RESOURCE_MANAGER_HANDLE, FreeResourceManager>;
+using Context = win32ui::UniqueNative<AUTHZ_CLIENT_CONTEXT_HANDLE, AuthzFreeContext>;
+using ResourceManagerOwner = win32ui::UniqueNative<AUTHZ_RESOURCE_MANAGER_HANDLE, AuthzFreeResourceManager>;
 
 AUTHZ_RESOURCE_MANAGER_HANDLE ResourceManager()
 {

@@ -1036,9 +1036,7 @@ void MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, CommandState* state)
         }
         const auto& choices = reset_menu_.choices;
         item.fMask = MIIM_STATE | MIIM_SUBMENU;
-        win32ui::UniqueNullable<HMENU, decltype([](HMENU popup) { DestroyMenu(popup); })> submenu(
-            choices.size() < 2 ? nullptr : BuildResetDefaultMenu(choices)
-        );
+        win32ui::UniqueNative<HMENU, DestroyMenu> submenu(choices.size() < 2 ? nullptr : BuildResetDefaultMenu(choices));
         item.hSubMenu = submenu.get();
         item.fState = choices.empty() ? MFS_GRAYED : MFS_ENABLED;
         if ((choices.size() < 2 || submenu) && SetMenuItemInfoW(menu, position, TRUE, &item))

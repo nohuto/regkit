@@ -680,7 +680,7 @@ class MainWindow::Impl
     int tree_shown_width_ = 0;
     int history_shown_height_ = 0;
     bool splitter_dragging_ = false;
-    win32ui::UniqueNullable<HICON, decltype([](HICON icon) { DestroyIcon(icon); })> address_go_icon_;
+    win32ui::UniqueIcon address_go_icon_;
     HWND value_tooltip_ = nullptr;
     std::unique_ptr<util::PrivilegeScope> backup_privileges_;
     std::wstring status_account_sid_;

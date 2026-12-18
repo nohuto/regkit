@@ -21,11 +21,11 @@ void MainWindow::Impl::ApplyThemeToChildren()
 
     if (browse_.address())
     {
-        win32ui::SetEditPadding(browse_.address(), 6, 2);
+        win32ui::SetEditPadding(browse_.address());
     }
     if (browse_.filter())
     {
-        win32ui::SetEditPadding(browse_.filter(), 6, 2);
+        win32ui::SetEditPadding(browse_.filter());
     }
     if (tree_header_)
     {

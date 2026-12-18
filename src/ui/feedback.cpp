@@ -116,7 +116,6 @@ void ShowAbout(HWND owner)
         util::TrLabel(L"Website", L"<a href=\"https://www.noverse.dev/\">https://www.noverse.dev/</a>"),
         util::TrLabel(L"Email", L"<a href=\"mailto:contact@noverse.dev\">contact@noverse.dev</a>")
     };
-    spec.ok_text = util::Tr(L"OK");
     ReportUnlessCancelled(owner, win32ui::ShowAbout(owner, spec));
 }
 

@@ -28,7 +28,7 @@ namespace regkit::query_prompts
 namespace
 {
 
-bool RequireOneType(void*, HWND dialog, const std::vector<size_t>& checked)
+bool RequireOneType(HWND dialog, const std::vector<size_t>& checked)
 {
     if (checked.empty())
     {

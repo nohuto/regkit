@@ -738,7 +738,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
                         .title = util::Tr(L"Exclude Keys"),
                         .label = util::Tr(L"Each line should include one key."),
                         .multiline = true,
-                        .browse = [](void*, HWND owner, std::wstring* line) { return query_prompts::ShowRegistryKey(owner, line); },
+                        .browse = query_prompts::ShowRegistryKey,
                     };
                     if (win32ui::PromptText(hwnd, prompt, &keys) == 0)
                     {

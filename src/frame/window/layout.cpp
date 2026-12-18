@@ -571,7 +571,7 @@ void MainWindow::Impl::LayoutControls(int width, int height)
         const int address_width = std::max(width - padding * 2 - address_btn_width - win32ui::Scale(2, dpi), win32ui::Scale(120, dpi));
         place(browse_.address(), padding, y, address_width, address_height);
         place(browse_.go_button(), padding + address_width, y, address_btn_width, address_height);
-        win32ui::SetEditPadding(browse_.address(), 6, 2);
+        win32ui::SetEditPadding(browse_.address());
         y += address_height + gap;
     }
 
@@ -608,7 +608,7 @@ void MainWindow::Impl::LayoutControls(int width, int height)
         const int edit_width = std::max(filter_min_width / 2, filter_width - address_btn_width);
         place(browse_.filter(), filter_x, filter_y, edit_width, filter_height);
         place(filter_clear_btn_, filter_x + edit_width, filter_y, address_btn_width, filter_height);
-        win32ui::SetEditPadding(browse_.filter(), 6, 2);
+        win32ui::SetEditPadding(browse_.filter());
         ShowWindow(browse_.filter(), SW_SHOW);
         ShowWindow(filter_clear_btn_, SW_SHOW);
     }

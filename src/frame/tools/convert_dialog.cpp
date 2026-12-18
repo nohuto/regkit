@@ -191,7 +191,7 @@ DWORD PublishOutput(const std::wstring& staged, const std::wstring& requested, c
     }
 
     // a replacement by name can hit a different file after the identity check
-    const win32ui::UniqueNullable<HMODULE, win32ui::NativeCloser<FreeLibrary>> ktm(LoadLibraryExW(L"ktmw32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32));
+    const win32ui::UniqueNative<HMODULE, FreeLibrary> ktm(LoadLibraryExW(L"ktmw32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32));
     const auto create = win32ui::ImportProc<decltype(&CreateTransaction)>(ktm.get(), "CreateTransaction");
     const auto commit = win32ui::ImportProc<decltype(&CommitTransaction)>(ktm.get(), "CommitTransaction");
     if (!create || !commit)
