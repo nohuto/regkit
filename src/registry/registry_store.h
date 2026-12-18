@@ -79,6 +79,13 @@ enum class ClassSource : unsigned char
     kMachine,
 };
 
+enum class LinkStatus
+{
+    kUnknown,
+    kNone,
+    kLink,
+};
+
 struct KeyInspection
 {
     bool link = false;
@@ -104,6 +111,7 @@ struct KeyCreateOptions
 {
     std::wstring class_name;
     bool is_volatile = false;
+    bool exact = false;
 };
 
 class RegistryStore
@@ -132,7 +140,7 @@ class RegistryStore
     static bool QueryKeyInfo(const RegistryNode& node, KeyInfo* info);
     static bool KeyExists(const RegistryNode& node);
     static KeyInspection InspectKey(const RegistryNode& node, bool want_info, bool want_source = false);
-    static bool QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target, bool* denied = nullptr);
+    static LinkStatus QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target);
     static bool IsBrokenLink(const RegistryNode& node, std::wstring* target);
     static bool OpenOfflineHive(const std::wstring& path, HKEY* root, std::wstring* error);
     static bool SaveOfflineHive(HKEY root, const std::wstring& path, std::wstring* error);
@@ -157,6 +165,7 @@ class RegistryStore
     static bool RenameKey(const RegistryNode& node, const std::wstring& new_name);
     static bool DeleteValue(const RegistryNode& node, const std::wstring& value_name);
     static bool SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data);
+    static bool SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values);
     static bool RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left = nullptr);
 };
 

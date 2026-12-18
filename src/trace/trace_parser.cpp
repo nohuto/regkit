@@ -6,12 +6,11 @@
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
 #include "win32/file_text.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/strings.h>
+
 #include <algorithm>
-#include <cwctype>
-#include <unordered_map>
 #include <utility>
 
 namespace regkit::trace
@@ -96,7 +95,7 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
         Entry entry;
         for (size_t pos = line.find(delimiter); pos != line.npos; pos = line.find(delimiter, pos + 1))
         {
-            const std::wstring source = util::TrimWhitespace(line.substr(0, pos));
+            const std::wstring source(line.substr(0, pos));
             std::wstring path = normalizers.key(source);
             RegistryNode node;
             if (!registry_path::ParseRoot(path, &node))
@@ -122,7 +121,7 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
             }
             return false;
         }
-        if (util::EqualsInsensitive(entry.value_name, L"(Default)"))
+        if (win32ui::EqualsInsensitive(entry.value_name, L"(Default)"))
         {
             entry.value_name.clear();
         }
@@ -144,15 +143,13 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
     return true;
 }
 
-bool Parse(const std::wstring& label, const std::wstring& source, std::string_view buffer, const Normalizers& normalizers, Data* data, std::wstring* error, const std::atomic_bool* cancel)
+bool Parse(std::string_view buffer, const Normalizers& normalizers, Data* data, std::wstring* error, const std::atomic_bool* cancel)
 {
     if (!data)
     {
         return false;
     }
     Data parsed;
-    parsed.label = label;
-    parsed.source_path = source;
     const bool ok = ParseEntries(
         buffer,
         normalizers,

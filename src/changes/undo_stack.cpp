@@ -53,25 +53,15 @@ void UndoStack::CompletePartial(UndoOperation group, size_t replayed, bool redo,
     }
 }
 
-std::optional<UndoOperation> UndoStack::TakeUndo()
+std::optional<UndoOperation> UndoStack::Take(bool redo)
 {
-    if (undo_.empty())
+    auto& stack = redo ? redo_ : undo_;
+    if (stack.empty())
     {
         return std::nullopt;
     }
-    UndoOperation operation = std::move(undo_.back());
-    undo_.pop_back();
-    return operation;
-}
-
-std::optional<UndoOperation> UndoStack::TakeRedo()
-{
-    if (redo_.empty())
-    {
-        return std::nullopt;
-    }
-    UndoOperation operation = std::move(redo_.back());
-    redo_.pop_back();
+    UndoOperation operation = std::move(stack.back());
+    stack.pop_back();
     return operation;
 }
 

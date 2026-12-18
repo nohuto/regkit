@@ -13,9 +13,11 @@
 namespace regkit
 {
 
-bool ExportRegFile(HWND owner, const std::wstring& key_path, REGSAM view, bool allow_hive, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after);
-bool ExportRegFileSelection(HWND owner, const std::wstring& base_key_path, REGSAM view, const std::vector<std::wstring>& value_names, const std::vector<std::wstring>& subkey_names, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after);
-bool LoadHive(HWND owner, HKEY* root, std::wstring* error);
-bool UnloadHive(HWND owner, HKEY root, const std::wstring& subkey, std::wstring* error);
+struct RegistryNode;
+
+bool ExportRegFile(HWND owner, const RegistryNode& node, bool allow_hive, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after);
+bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vector<std::wstring>& value_names, const std::vector<std::wstring>& subkey_names, size_t* key_count, size_t* value_count, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after);
+bool LoadHive(HWND owner, HKEY* root);
+bool UnloadHive(HKEY root, const std::wstring& subkey, std::wstring* error);
 
 }

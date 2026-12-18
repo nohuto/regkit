@@ -124,9 +124,9 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id)
     case cmd::kEditBits:
         return HandleModifyCommand(command_id);
     case cmd::kEditRename:
-        return HandleRenameCommand(command_id);
+        return HandleRenameCommand();
     case cmd::kEditDelete:
-        return HandleDeleteCommand(command_id);
+        return HandleDeleteCommand();
     default:
         return false;
     }
@@ -326,7 +326,6 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id)
                 changes::UndoOperation op;
                 op.type = changes::UndoOperation::Type::kCreateValue;
                 op.node = *browse_.current_node();
-                op.name = value_name;
                 op.new_value.name = value_name;
                 op.new_value.type = type;
                 op.new_value.data = data;
@@ -434,21 +433,17 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
             }
             else if (typed)
             {
-                editors::FlaggedValueResult result;
-                if (!editors::EditFlaggedValue(hwnd_, {draft.name, path, draft.type, draft.data, settings_.read_only}, &result))
+                if (!editors::EditFlaggedValue(hwnd_, {draft.name, path, draft.type, draft.data, settings_.read_only}, &draft.data))
                 {
                     return true;
                 }
-                draft.data = std::move(result.data);
             }
             else
             {
-                editors::BinaryResult result;
-                if (!editors::EditBinary(hwnd_, {draft.name, path, draft.data, settings_.read_only}, &result))
+                if (!editors::EditBinary(hwnd_, {draft.name, path, draft.data, settings_.read_only}, &draft.data))
                 {
                     return true;
                 }
-                draft.data = std::move(result.data);
             }
             if (settings_.read_only || !EnsureSameTarget(session, tree, &node))
             {
@@ -507,7 +502,6 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
     changes::UndoOperation op;
     op.type = missing ? changes::UndoOperation::Type::kCreateValue : changes::UndoOperation::Type::kModifyValue;
     op.node = node;
-    op.name = draft.name;
     op.old_value = std::move(current);
     op.new_value = std::move(draft);
     PushUndo(std::move(op));
@@ -551,92 +545,55 @@ std::vector<changes::CommentTarget> MainWindow::Impl::CommentTargets()
     return targets;
 }
 
-bool MainWindow::Impl::HandleRenameCommand(int command_id)
+bool MainWindow::Impl::HandleRenameCommand()
 {
-    switch (command_id)
+    if (!EnsureWritable() || !browse_.current_node())
     {
-    case cmd::kEditRename:
+        return true;
+    }
+    HWND focus = GetFocus();
+    const auto selected_rows = SelectedListRows(browse_.values());
+    if (focus == browse_.values().hwnd() && selected_rows.size() > 1)
+    {
+        return true;
+    }
+    if (focus == browse_.tree().hwnd() || selected_rows.empty())
+    {
+        if (browse_.current_node()->subkey.empty())
         {
-            if (!EnsureWritable())
-            {
-                return true;
-            }
-            if (!browse_.current_node())
-            {
-                return true;
-            }
-            HWND focus = GetFocus();
-            const std::vector<const ListRow*> selected_rows = SelectedListRows(browse_.values());
-            if (focus == browse_.values().hwnd() && selected_rows.size() > 1)
-            {
-                return true;
-            }
-
-            const ListRow* row = selected_rows.empty() ? nullptr : selected_rows.front();
-            if (focus == browse_.tree().hwnd() || (!row && browse_.current_node()))
-            {
-                if (browse_.current_node()->subkey.empty())
-                {
-                    return true;
-                }
-                HTREEITEM selected = TreeView_GetSelection(browse_.tree().hwnd());
-                if (selected)
-                {
-                    SetFocus(browse_.tree().hwnd());
-                    TreeView_EditLabel(browse_.tree().hwnd(), selected);
-                }
-                return true;
-            }
-            if (row && row->kind == rowkind::kKey)
-            {
-                if (row->extra.empty())
-                {
-                    return true;
-                }
-                const int index = ListView_GetNextItem(browse_.values().hwnd(), -1, LVNI_SELECTED);
-                if (focus == browse_.values().hwnd() && index >= 0)
-                {
-                    SetFocus(browse_.values().hwnd());
-                    ListView_EditLabel(browse_.values().hwnd(), index);
-                    return true;
-                }
-                std::wstring path = registry_path::Build(*browse_.current_node());
-                path.append(L"\\");
-                path.append(row->extra);
-                if (SelectTreePath(path))
-                {
-                    HTREEITEM selected = TreeView_GetSelection(browse_.tree().hwnd());
-                    if (selected)
-                    {
-                        SetFocus(browse_.tree().hwnd());
-                        TreeView_EditLabel(browse_.tree().hwnd(), selected);
-                    }
-                }
-                return true;
-            }
-            if (row && row->kind == rowkind::kValue)
-            {
-                if (row->simulated)
-                {
-                    return true;
-                }
-                if (row->extra.empty())
-                {
-                    return true;
-                }
-                const int index = ListView_GetNextItem(browse_.values().hwnd(), -1, LVNI_SELECTED);
-                if (index >= 0)
-                {
-                    SetFocus(browse_.values().hwnd());
-                    ListView_EditLabel(browse_.values().hwnd(), index);
-                }
-                return true;
-            }
             return true;
         }
-    default:
-        return false;
     }
+    else
+    {
+        const ListRow* row = selected_rows.front();
+        if (row->extra.empty())
+        {
+            return true;
+        }
+        const bool value = row->kind == rowkind::kValue && !row->simulated;
+        if (!value && row->kind != rowkind::kKey)
+        {
+            return true;
+        }
+        const int index = ListView_GetNextItem(browse_.values().hwnd(), -1, LVNI_SELECTED);
+        if (index >= 0 && (value || focus == browse_.values().hwnd()))
+        {
+            SetFocus(browse_.values().hwnd());
+            ListView_EditLabel(browse_.values().hwnd(), index);
+            return true;
+        }
+        if (value || !SelectTreePath(registry_path::Build(*browse_.current_node()) + L"\\" + row->extra))
+        {
+            return true;
+        }
+    }
+    if (HTREEITEM selected = TreeView_GetSelection(browse_.tree().hwnd()))
+    {
+        SetFocus(browse_.tree().hwnd());
+        TreeView_EditLabel(browse_.tree().hwnd(), selected);
+    }
+    return true;
 }
 
 bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
@@ -685,7 +642,31 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
         {
             return true;
         }
-        if (!RegistryStore::DeleteValue(*browse_.current_node(), name))
+        const auto selected = SelectedListRows(browse_.values());
+        if (selected.size() != 1 || selected.front()->kind != rowkind::kValue || selected.front()->simulated || selected.front()->extra != name)
+        {
+            ui::ShowError(hwnd_, util::Tr(L"The selection changed. Reopen the menu and choose again."));
+            return true;
+        }
+        const auto current = CollectDefaultChoices(name);
+        if (current.empty())
+        {
+            return true;
+        }
+        if (index >= current.size() || current[index].present || current[index].source.lock() != choice.source.lock())
+        {
+            ui::ShowError(hwnd_, util::Tr(L"The defaults changed. Reopen the menu and choose again."));
+            return true;
+        }
+        if (!RegistryStore::QueryValue(node, name, &entry, &absent))
+        {
+            if (!absent)
+            {
+                ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
+            }
+            return true;
+        }
+        if (!RegistryStore::DeleteValue(node, name))
         {
             ui::ShowError(hwnd_, util::Tr(L"Failed to delete value."));
             return true;
@@ -729,7 +710,6 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
     else
     {
         op.type = changes::UndoOperation::Type::kCreateValue;
-        op.name = name;
         op.new_value.name = name;
         op.new_value.type = choice.type;
         op.new_value.data = choice.data;
@@ -761,237 +741,196 @@ void MainWindow::Impl::RecoverFailedDelete(const RegistryNode& key, const change
     ui::ShowError(hwnd_, util::Tr(L"Failed to delete key."));
 }
 
-bool MainWindow::Impl::HandleDeleteCommand(int command_id)
+bool MainWindow::Impl::HandleDeleteCommand()
 {
-    switch (command_id)
+    if (!EnsureWritable() || !browse_.current_node())
     {
-    case cmd::kEditDelete:
+        return true;
+    }
+    const HWND focus = GetFocus();
+    const bool tree_key = focus == browse_.tree().hwnd() && !browse_.current_node()->subkey.empty();
+    std::vector<const ListRow*> selected_rows;
+    if (!tree_key)
+    {
+        selected_rows = SelectedListRows(browse_.values());
+        if (selected_rows.empty())
         {
-            if (!EnsureWritable())
-            {
-                return true;
-            }
-            if (!browse_.current_node())
-            {
-                return true;
-            }
-            HWND focus = GetFocus();
-            bool tree_focus = (focus == browse_.tree().hwnd());
-            if (tree_focus && browse_.current_node() && !browse_.current_node()->subkey.empty())
-            {
-                const RegistryNode target = *browse_.current_node();
-                const RegistrySession* session = session_.get();
-                const RegistryTree* tree = &browse_.tree();
-                std::wstring name = LeafName(target);
-                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), registry_path::DisplayName(name)) || !EnsureSameTarget(session, tree, &target))
-                {
-                    return true;
-                }
-                RegistryNode parent = target;
-                parent.subkey = registry_path::Parent(target.subkey);
-                changes::KeySnapshot snapshot = changes::CaptureKey(target);
-                const bool restorable = snapshot.complete;
-                if (!restorable && (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), registry_path::DisplayName(name), util::Tr(L"Part of this key couldn't be read, so this delete can't be "
-                                                                                                                                  L"undone. Delete anyway?")) ||
-                                    !EnsureSameTarget(session, tree, &target)))
-                {
-                    return true;
-                }
-                HTREEITEM deleted_item = TreeView_GetSelection(browse_.tree().hwnd());
-                HTREEITEM parent_item = deleted_item ? TreeView_GetParent(browse_.tree().hwnd(), deleted_item) : nullptr;
-                const std::wstring neighbour_path = TreeNeighbourPath(deleted_item);
-                if (!RegistryStore::DeleteKey(target))
-                {
-                    RecoverFailedDelete(target, snapshot);
-                }
-                else
-                {
-                    AppendHistoryEntry(L"Delete key " + name, name, L"");
-                    MarkOfflineDirty();
-                    if (restorable)
-                    {
-                        changes::UndoOperation op;
-                        op.type = changes::UndoOperation::Type::kDeleteKey;
-                        op.node = parent;
-                        op.name = name;
-                        op.key_snapshot = std::move(snapshot);
-                        PushUndo(std::move(op));
-                    }
-                    if (deleted_item)
-                    {
-                        TreeView_DeleteItem(browse_.tree().hwnd(), deleted_item);
-                    }
-                    std::wstring next_path = neighbour_path.empty() ? registry_path::Build(parent) : neighbour_path;
-                    const bool moved = !next_path.empty() && SelectTreePath(next_path);
-                    RefreshMatchingTreeNodes(parent_item);
-                    if (!moved)
-                    {
-                        UpdateValueListForNode(browse_.current_node());
-                    }
-                }
-                return true;
-            }
-
-            std::vector<const ListRow*> selected_rows = SelectedListRows(browse_.values());
-            if (focus == browse_.values().hwnd() && selected_rows.size() > 1)
-            {
-                const bool all_values =
-                    std::all_of(selected_rows.begin(), selected_rows.end(), [](const ListRow* selected) {
-                        return selected->kind == rowkind::kValue && !selected->simulated;
-                    });
-                if (!all_values)
-                {
-                    ui::ShowWarning(hwnd_, util::Tr(L"Bulk deletion only supports registry values."));
-                    return true;
-                }
-                std::erase_if(selected_rows, [](const ListRow* selected) { return selected->missing; });
-                if (selected_rows.empty())
-                {
-                    return true;
-                }
-
-                const RegistryNode node = *browse_.current_node();
-                const RegistrySession* session = session_.get();
-                const RegistryTree* tree = &browse_.tree();
-                std::vector<RegistryValue> entries;
-                entries.reserve(selected_rows.size());
-                for (const ListRow* selected : selected_rows)
-                {
-                    RegistryValue entry;
-                    if (!RegistryStore::QueryValue(node, selected->extra, &entry))
-                    {
-                        ui::ShowError(hwnd_, util::Tr(L"Failed to read all selected values."));
-                        return true;
-                    }
-                    entries.push_back(std::move(entry));
-                }
-
-                std::vector<std::wstring> names;
-                names.reserve(entries.size());
-                for (const auto& entry : entries)
-                {
-                    names.push_back(entry.name);
-                }
-                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Values"), names) || !EnsureSameTarget(session, tree, &node))
-                {
-                    return true;
-                }
-
-                std::vector<changes::UndoOperation> steps;
-                std::vector<HistoryEntry> history;
-                steps.reserve(entries.size());
-                history.reserve(entries.size());
-                for (auto& entry : entries)
-                {
-                    if (!RegistryStore::DeleteValue(*browse_.current_node(), entry.name))
-                    {
-                        continue;
-                    }
-                    std::wstring display_name = entry.name.empty() ? L"(Default)" : entry.name;
-                    history.push_back(ValueHistoryEntry(L"Delete value " + display_name, display_name, L"", *browse_.current_node(), entry.name, HistoryEntry::RevertKind::kSetValue, &entry));
-                    changes::UndoOperation op;
-                    op.type = changes::UndoOperation::Type::kDeleteValue;
-                    op.node = *browse_.current_node();
-                    op.old_value = std::move(entry);
-                    steps.push_back(std::move(op));
-                }
-                const size_t deleted = steps.size();
-                AppendHistoryEntries(std::move(history));
-                PushUndo(std::move(steps));
-
-                if (deleted > 0)
-                {
-                    MarkOfflineDirty();
-                    UpdateValueListForNode(browse_.current_node());
-                }
-                if (deleted != selected_rows.size())
-                {
-                    ui::ShowError(hwnd_, util::Tr(L"Some of the selected values couldn't be deleted."));
-                }
-                return true;
-            }
-
-            const ListRow selected = selected_rows.empty() ? ListRow{} : *selected_rows.front();
-            const ListRow* row = selected_rows.empty() ? nullptr : &selected;
-            const RegistryNode node = *browse_.current_node();
-            const RegistrySession* session = session_.get();
-            const RegistryTree* tree = &browse_.tree();
-            if (row && row->kind == rowkind::kKey)
-            {
-                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), row->name) || !EnsureSameTarget(session, tree, &node))
-                {
-                    return true;
-                }
-                RegistryNode child = ChildNode(node, row->extra);
-                changes::KeySnapshot snapshot = changes::CaptureKey(child);
-                const bool restorable = snapshot.complete;
-                if (!restorable && (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), row->name, util::Tr(L"Part of this key couldn't be read, so this delete can't be "
-                                                                                                           L"undone. Delete anyway?")) ||
-                                    !EnsureSameTarget(session, tree, &node)))
-                {
-                    return true;
-                }
-                if (!RegistryStore::DeleteKey(child))
-                {
-                    RecoverFailedDelete(child, snapshot);
-                }
-                else
-                {
-                    AppendHistoryEntry(L"Delete key " + row->extra, row->extra, L"");
-                    MarkOfflineDirty();
-                    if (restorable)
-                    {
-                        changes::UndoOperation op;
-                        op.type = changes::UndoOperation::Type::kDeleteKey;
-                        op.node = node;
-                        op.name = row->extra;
-                        op.key_snapshot = std::move(snapshot);
-                        PushUndo(std::move(op));
-                    }
-                    RefreshTreeSelection();
-                    UpdateValueListForNode(browse_.current_node());
-                }
-                return true;
-            }
-            if (row && row->kind == rowkind::kValue)
-            {
-                if (row->simulated || row->missing)
-                {
-                    return true;
-                }
-                std::wstring display_name = row->extra.empty() ? L"(Default)" : row->extra;
-                if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), registry_path::DisplayName(row->extra)) || !EnsureSameTarget(session, tree, &node))
-                {
-                    return true;
-                }
-                RegistryValue entry;
-                if (!RegistryStore::QueryValue(node, row->extra, &entry))
-                {
-                    ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
-                    return true;
-                }
-                if (!RegistryStore::DeleteValue(*browse_.current_node(), row->extra))
-                {
-                    ui::ShowError(hwnd_, util::Tr(L"Failed to delete value."));
-                }
-                else
-                {
-                    AppendValueHistoryEntry(L"Delete value " + display_name, display_name, L"", *browse_.current_node(), row->extra, HistoryEntry::RevertKind::kSetValue, &entry);
-                    MarkOfflineDirty();
-                    changes::UndoOperation op;
-                    op.type = changes::UndoOperation::Type::kDeleteValue;
-                    op.node = *browse_.current_node();
-                    op.old_value = std::move(entry);
-                    PushUndo(std::move(op));
-                    UpdateValueListForNode(browse_.current_node());
-                }
-                return true;
-            }
             return true;
         }
-    default:
-        return false;
     }
+
+    const RegistryNode node = *browse_.current_node();
+    const RegistrySession* session = session_.get();
+    const RegistryTree* tree = &browse_.tree();
+    if (focus == browse_.values().hwnd() && selected_rows.size() > 1)
+    {
+        const bool all_values = std::ranges::all_of(selected_rows, [](const ListRow* selected) {
+            return selected->kind == rowkind::kValue && !selected->simulated;
+        });
+        if (!all_values)
+        {
+            ui::ShowWarning(hwnd_, util::Tr(L"Bulk deletion only supports registry values."));
+            return true;
+        }
+        std::erase_if(selected_rows, [](const ListRow* selected) { return selected->missing; });
+        if (selected_rows.empty())
+        {
+            return true;
+        }
+
+        std::vector<RegistryValue> entries;
+        entries.reserve(selected_rows.size());
+        for (const ListRow* selected : selected_rows)
+        {
+            RegistryValue entry;
+            if (!RegistryStore::QueryValue(node, selected->extra, &entry))
+            {
+                ui::ShowError(hwnd_, util::Tr(L"Failed to read all selected values."));
+                return true;
+            }
+            entries.push_back(std::move(entry));
+        }
+
+        std::vector<std::wstring> names;
+        names.reserve(entries.size());
+        for (const auto& entry : entries)
+        {
+            names.push_back(entry.name);
+        }
+        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Values"), names) || !EnsureSameTarget(session, tree, &node))
+        {
+            return true;
+        }
+
+        std::vector<changes::UndoOperation> steps;
+        std::vector<HistoryEntry> history;
+        steps.reserve(entries.size());
+        history.reserve(entries.size());
+        for (auto& entry : entries)
+        {
+            if (!RegistryStore::DeleteValue(*browse_.current_node(), entry.name))
+            {
+                continue;
+            }
+            std::wstring display_name = entry.name.empty() ? L"(Default)" : entry.name;
+            history.push_back(ValueHistoryEntry(L"Delete value " + display_name, display_name, L"", *browse_.current_node(), entry.name, HistoryEntry::RevertKind::kSetValue, &entry));
+            changes::UndoOperation op;
+            op.type = changes::UndoOperation::Type::kDeleteValue;
+            op.node = *browse_.current_node();
+            op.old_value = std::move(entry);
+            steps.push_back(std::move(op));
+        }
+        const size_t deleted = steps.size();
+        AppendHistoryEntries(std::move(history));
+        PushUndo(std::move(steps));
+
+        if (deleted > 0)
+        {
+            MarkOfflineDirty();
+            UpdateValueListForNode(browse_.current_node());
+        }
+        if (deleted != selected_rows.size())
+        {
+            ui::ShowError(hwnd_, util::Tr(L"Some of the selected values couldn't be deleted."));
+        }
+        return true;
+    }
+
+    if (tree_key || selected_rows.front()->kind == rowkind::kKey)
+    {
+        const std::wstring name = tree_key ? LeafName(node) : selected_rows.front()->extra;
+        const std::wstring display_name = tree_key ? registry_path::DisplayName(name) : selected_rows.front()->name;
+        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), display_name) || !EnsureSameTarget(session, tree, &node))
+        {
+            return true;
+        }
+        RegistryNode parent = node;
+        if (tree_key)
+        {
+            parent.subkey = registry_path::Parent(node.subkey);
+        }
+        const RegistryNode target = tree_key ? node : ChildNode(node, name);
+        changes::KeySnapshot snapshot = changes::CaptureKey(target);
+        if (!snapshot.complete)
+        {
+            const auto warning = util::Tr(L"Part of this key couldn't be read, so this delete can't be undone. Delete anyway?");
+            if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), display_name, warning) || !EnsureSameTarget(session, tree, &node))
+            {
+                return true;
+            }
+        }
+        HTREEITEM deleted_item = tree_key ? TreeView_GetSelection(browse_.tree().hwnd()) : nullptr;
+        HTREEITEM parent_item = deleted_item ? TreeView_GetParent(browse_.tree().hwnd(), deleted_item) : nullptr;
+        const std::wstring neighbour_path = TreeNeighbourPath(deleted_item);
+        if (!RegistryStore::DeleteKey(target))
+        {
+            RecoverFailedDelete(target, snapshot);
+            return true;
+        }
+        AppendHistoryEntry(L"Delete key " + name, name, L"");
+        MarkOfflineDirty();
+        if (snapshot.complete)
+        {
+            changes::UndoOperation op;
+            op.type = changes::UndoOperation::Type::kDeleteKey;
+            op.node = parent;
+            op.name = name;
+            op.key_snapshot = std::move(snapshot);
+            PushUndo(std::move(op));
+        }
+        if (tree_key)
+        {
+            if (deleted_item)
+            {
+                TreeView_DeleteItem(browse_.tree().hwnd(), deleted_item);
+            }
+            const std::wstring next_path = neighbour_path.empty() ? registry_path::Build(parent) : neighbour_path;
+            const bool moved = !next_path.empty() && SelectTreePath(next_path);
+            RefreshMatchingTreeNodes(parent_item);
+            if (moved)
+            {
+                return true;
+            }
+        }
+        else
+        {
+            RefreshTreeSelection();
+        }
+        UpdateValueListForNode(browse_.current_node());
+        return true;
+    }
+
+    const ListRow* row = selected_rows.front();
+    if (row->kind != rowkind::kValue || row->simulated || row->missing)
+    {
+        return true;
+    }
+    const std::wstring name = row->extra;
+    if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), registry_path::DisplayName(name)) || !EnsureSameTarget(session, tree, &node))
+    {
+        return true;
+    }
+    RegistryValue entry;
+    if (!RegistryStore::QueryValue(node, name, &entry))
+    {
+        ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
+        return true;
+    }
+    if (!RegistryStore::DeleteValue(*browse_.current_node(), name))
+    {
+        ui::ShowError(hwnd_, util::Tr(L"Failed to delete value."));
+        return true;
+    }
+    const std::wstring display_name = name.empty() ? L"(Default)" : name;
+    AppendValueHistoryEntry(L"Delete value " + display_name, display_name, L"", *browse_.current_node(), name, HistoryEntry::RevertKind::kSetValue, &entry);
+    MarkOfflineDirty();
+    changes::UndoOperation op;
+    op.type = changes::UndoOperation::Type::kDeleteValue;
+    op.node = *browse_.current_node();
+    op.old_value = std::move(entry);
+    PushUndo(std::move(op));
+    UpdateValueListForNode(browse_.current_node());
+    return true;
 }
 
 }

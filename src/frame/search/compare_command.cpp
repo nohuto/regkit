@@ -17,12 +17,8 @@ using namespace command_detail;
 namespace
 {
 
-bool ResolveRemoteNode(const std::wstring& machine, HKEY hklm, HKEY hku, const std::wstring& base, RegistryNode* node)
+bool ResolveRemoteNode(const std::wstring& machine, const std::wstring& base, win32ui::UniqueHKey* key, RegistryNode* node, std::wstring* error)
 {
-    if (!node)
-    {
-        return false;
-    }
     std::wstring rest = base;
     const std::wstring prefix = machine + L"\\";
     if (StartsWithInsensitive(rest, prefix))
@@ -31,28 +27,58 @@ bool ResolveRemoteNode(const std::wstring& machine, HKEY hklm, HKEY hku, const s
     }
     const size_t slash = rest.find(L'\\');
     const std::wstring root_name = slash == std::wstring::npos ? rest : rest.substr(0, slash);
+    HKEY root = nullptr;
     if (EqualsInsensitive(root_name, L"HKEY_LOCAL_MACHINE") || EqualsInsensitive(root_name, L"HKLM"))
     {
-        node->root = hklm;
+        root = HKEY_LOCAL_MACHINE;
     }
     else if (EqualsInsensitive(root_name, L"HKEY_USERS") || EqualsInsensitive(root_name, L"HKU"))
     {
-        node->root = hku;
+        root = HKEY_USERS;
     }
-    if (!node->root)
+    if (root)
     {
-        return false;
+        const LONG status = RegConnectRegistryW(machine.c_str(), root, key->put());
+        if (status != ERROR_SUCCESS)
+        {
+            *error = win32ui::FormatWin32Error(status);
+            return false;
+        }
+        node->root = key->get();
+        node->root_name = machine + L"\\" + root_name;
+        node->subkey = slash == std::wstring::npos ? std::wstring() : rest.substr(slash + 1);
+        KeyInfo info = {};
+        if (RegistryStore::QueryKeyInfo(*node, &info))
+        {
+            return true;
+        }
     }
-    node->root_name = machine + L"\\" + root_name;
-    node->subkey = slash == std::wstring::npos ? std::wstring() : rest.substr(slash + 1);
-    KeyInfo info = {};
-    return RegistryStore::QueryKeyInfo(*node, &info);
+    *error = util::TrDetail(L"Network registry path not found.", base);
+    return false;
 }
 
 }
 
 void MainWindow::Impl::StartCompareRegistries()
 {
+    const auto session = session_;
+    const auto roots = browse_.roots();
+    const auto contexts = RegistryPathContexts();
+    const auto sid = util::GetCurrentUserSidString();
+    search::Source shown{search::Source::Kind::kLocal, {}, session->view};
+    for (size_t i = 0; i < tabs_.size(); ++i)
+    {
+        const auto& entry = tabs_[i];
+        if (entry.session == session && entry.kind != TabEntry::Kind::kSearch)
+        {
+            shown = TabSource(static_cast<int>(i));
+            if (entry.kind == TabEntry::Kind::kRegFile)
+            {
+                shown.instance = entry.reg_file_session_key;
+            }
+            break;
+        }
+    }
     const std::wstring path = browse_.current_node() ? registry_path::Build(*browse_.current_node()) : L"HKEY_LOCAL_MACHINE";
     CompareDialogDefaults defaults;
     defaults.left.key_path = path;
@@ -68,17 +94,16 @@ void MainWindow::Impl::StartCompareRegistries()
         }
     }
 
-    CompareDialogResult selection;
+    CompareDialogDefaults selection;
     if (!ShowCompareDialog(hwnd_, defaults, &selection))
     {
         return;
     }
-    CompareDialogDefaults used{selection.left, selection.right, selection.filter};
+    const auto before = state;
     workspace::DialogFields store(&state, true);
-    CompareDialogFields(store, &used);
-    ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
+    CompareDialogFields(store, &selection);
+    ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
 
-    // resolve paths and visible tab keys here, worker only reads
     struct Side
     {
         CompareDialogSelection source;
@@ -88,7 +113,7 @@ void MainWindow::Impl::StartCompareRegistries()
     std::array<Side, 2> sides = {Side{selection.left}, Side{selection.right}};
     for (Side& side : sides)
     {
-        side.base = NormalizeRegistryPath(side.source.key_path);
+        side.base = NormalizeRegistryPath(side.source.key_path, sid, contexts);
         if (side.base.empty() && side.source.type != CompareSourceType::kOfflineHive)
         {
             ui::ShowError(hwnd_, util::Tr(L"Invalid registry path."));
@@ -96,15 +121,17 @@ void MainWindow::Impl::StartCompareRegistries()
         }
         KeyInfo info = {};
         if (side.source.type == CompareSourceType::kRegistry &&
-            (!ResolvePathToNode(side.base, &side.node) || !RegistryStore::QueryKeyInfo(side.node, &info)))
+            (session_ != session || !std::ranges::equal(roots, browse_.roots(), [](const auto& a, const auto& b) {
+                 return a.root == b.root && a.view == b.view && a.path_name == b.path_name;
+             }) ||
+             !ResolvePathInRoots(roots, side.base, &side.node) || !RegistryStore::QueryKeyInfo(side.node, &info)))
         {
             ui::ShowError(hwnd_, util::TrDetail(L"Registry path not found.", side.base));
             return;
         }
     }
-    // the task releases its hold even if the worker throws or never starts
     auto hold = std::make_shared<SourceHold>();
-    hold->sessions.push_back(session_);
+    hold->sessions.push_back(session);
     for (Side& side : sides)
     {
         if (side.source.type == CompareSourceType::kRegistry)
@@ -113,7 +140,7 @@ void MainWindow::Impl::StartCompareRegistries()
         }
     }
 
-    auto source_ref = [shown = CurrentTabSource()](const CompareDialogSelection& sel) {
+    auto source_ref = [&](const CompareDialogSelection& sel) {
         switch (sel.type)
         {
         case CompareSourceType::kRegFile:
@@ -131,23 +158,14 @@ void MainWindow::Impl::StartCompareRegistries()
 
     const uint64_t started = compare_session_.Start(
         L"CompareThread",
-        [hwnd = hwnd_, sides, hold, filter = selection.filter, sources, sid = util::GetCurrentUserSidString(), contexts = RegistryPathContexts()](
+        [hwnd = hwnd_, sides, hold, filter = selection.filter, sources = std::move(sources), sid, contexts](
             uint64_t generation,
             std::atomic_bool& cancel
-        ) {
-            auto payload = std::make_unique<ComparePayload>();
-            payload->generation = generation;
-            payload->filter = filter;
-            payload->sources = sources;
+        ) mutable {
             auto build_snapshot = [&](const Side& side, search::compare::Snapshot* snapshot, std::wstring* error) -> bool {
                 const CompareDialogSelection& source = side.source;
                 if (source.type == CompareSourceType::kRegFile)
                 {
-                    if (!source.document)
-                    {
-                        *error = util::Tr(L"Failed to read registry file.");
-                        return false;
-                    }
                     return search::compare::LoadRegFile(
                         source.file_path,
                         *source.document,
@@ -156,24 +174,26 @@ void MainWindow::Impl::StartCompareRegistries()
                         [&](const std::wstring& path) { return NormalizeRegistryPath(path, sid, contexts); },
                         snapshot,
                         error,
-                        &cancel
+                        cancel
                     );
                 }
                 if (source.type == CompareSourceType::kOfflineHive)
                 {
-                    HKEY hive = nullptr;
-                    if (!RegistryStore::OpenOfflineHive(source.file_path, &hive, error))
+                    auto close = [](HKEY hive) {
+                        RegistryStore::RemoveOfflineRoot(hive);
+                        RegistryStore::CloseOfflineHive(hive, nullptr);
+                    };
+                    win32ui::UniqueNullable<HKEY, decltype(close)> hive;
+                    if (!RegistryStore::OpenOfflineHive(source.file_path, hive.put(), error))
                     {
                         return false;
                     }
-                    RegistryStore::AddOfflineRoot(hive);
+                    RegistryStore::AddOfflineRoot(hive.get());
                     RegistryNode hive_node;
-                    hive_node.root = hive;
+                    hive_node.root = hive.get();
                     hive_node.root_name = util::FileName(source.file_path);
                     hive_node.subkey = side.base;
-                    const bool ok = search::compare::CaptureRegistry(side.base.empty() ? hive_node.root_name : side.base, hive_node, source.recursive, snapshot, error, &cancel);
-                    RegistryStore::RemoveOfflineRoot(hive);
-                    RegistryStore::CloseOfflineHive(hive, nullptr);
+                    const bool ok = search::compare::CaptureRegistry(side.base.empty() ? hive_node.root_name : side.base, hive_node, source.recursive, snapshot, error, cancel);
                     if (!ok && error->empty())
                     {
                         *error = util::TrDetail(L"Failed to read the hive file.", source.file_path);
@@ -188,94 +208,91 @@ void MainWindow::Impl::StartCompareRegistries()
                         *error = util::Tr(L"Select a computer to compare against.");
                         return false;
                     }
-                    HKEY hklm = nullptr;
-                    const LONG connected = RegConnectRegistryW(machine.c_str(), HKEY_LOCAL_MACHINE, &hklm);
-                    if (connected != ERROR_SUCCESS)
-                    {
-                        *error = win32ui::FormatWin32Error(connected);
-                        return false;
-                    }
-                    HKEY hku = nullptr;
-                    RegConnectRegistryW(machine.c_str(), HKEY_USERS, &hku);
+                    win32ui::UniqueHKey key;
                     RegistryNode node;
-                    bool ok = ResolveRemoteNode(machine, hklm, hku, side.base, &node);
-                    if (!ok)
-                    {
-                        *error = util::TrDetail(L"Network registry path not found.", side.base);
-                    }
-                    if (ok)
-                    {
-                        ok = search::compare::CaptureRegistry(side.base, node, source.recursive, snapshot, error, &cancel);
-                    }
-                    if (hku)
-                    {
-                        RegCloseKey(hku);
-                    }
-                    RegCloseKey(hklm);
-                    return ok;
+                    return ResolveRemoteNode(machine, side.base, &key, &node, error) &&
+                           search::compare::CaptureRegistry(side.base, node, source.recursive, snapshot, error, cancel);
                 }
-                return search::compare::CaptureRegistry(side.base, side.node, source.recursive, snapshot, error, &cancel);
+                return search::compare::CaptureRegistry(side.base, side.node, source.recursive, snapshot, error, cancel);
             };
 
-            search::compare::Snapshot left_snapshot;
-            search::compare::Snapshot right_snapshot;
-            std::wstring left_error;
-            std::wstring right_error;
-            bool right_ok = false;
-            const auto read_right = [&]() noexcept {
-                try
-                {
-                    right_ok = build_snapshot(sides[1], &right_snapshot, &right_error);
-                }
-                catch (...)
-                {
-                }
-            };
-            // read both sides concurrently, registry reads scale with reader count
-            std::jthread right_reader;
+            std::unique_ptr<ComparePayload> payload;
             try
             {
-                right_reader = std::jthread(read_right);
-            }
-            catch (const std::exception&)
-            {
-                // no second thread, the right side is read after the left one
-            }
-            const bool left_ok = build_snapshot(sides[0], &left_snapshot, &left_error);
-            if (right_reader.joinable())
-            {
-                right_reader.join();
-            }
-            else
-            {
-                read_right();
-            }
-            if (cancel.load())
-            {
-                return;
-            }
-            if (!left_ok || !right_ok)
-            {
-                payload->error = left_ok ? right_error : left_error;
-            }
-            else
-            {
-                payload->rows = search::compare::BuildRows(left_snapshot, right_snapshot, filter, &cancel);
-                for (const search::compare::Snapshot* side : {&left_snapshot, &right_snapshot})
-                {
-                    if (!side->unreadable.empty())
+                payload = std::make_unique<ComparePayload>();
+                payload->generation = generation;
+                payload->filter = filter;
+                payload->sources = std::move(sources);
+                std::array<search::compare::Snapshot, 2> snapshots;
+                std::array<std::wstring, 2> errors;
+                bool ok[2] = {};
+                const auto read = [&](size_t i) noexcept {
+                    try
                     {
-                        payload->unreadable = util::TrDetail(L"Couldn't read the registry key.", side->base_path + L"\\" + side->unreadable.front() + L"\n" + util::TrLabel(L"Skipped", std::to_wstring(side->unreadable.size())));
-                        break;
+                        ok[i] = build_snapshot(sides[i], &snapshots[i], &errors[i]);
+                    }
+                    catch (...)
+                    {
+                    }
+                };
+                std::jthread right;
+                try
+                {
+                    right = std::jthread(read, 1);
+                }
+                catch (const std::exception&)
+                {
+                }
+                read(0);
+                if (right.joinable())
+                {
+                    right.join();
+                }
+                else
+                {
+                    read(1);
+                }
+                if (cancel.load())
+                {
+                    return;
+                }
+                if (!ok[0] || !ok[1])
+                {
+                    payload->error = std::move(errors[ok[0] ? 1 : 0]);
+                    if (payload->error.empty())
+                    {
+                        payload->error = util::Tr(L"Registry comparison failed.");
+                    }
+                }
+                else
+                {
+                    payload->rows = search::compare::BuildRows(snapshots[0], snapshots[1], filter, cancel);
+                    for (const auto& side : snapshots)
+                    {
+                        if (side.unreadable.empty())
+                        {
+                            continue;
+                        }
+                        if (!payload->unreadable.empty())
+                        {
+                            payload->unreadable += L"\n\n";
+                        }
+                        payload->unreadable += util::TrDetail(L"Couldn't read the registry key.", side.base_path + L"\\" + side.unreadable.front());
+                        if (side.first_error)
+                        {
+                            payload->unreadable += L"\n" + win32ui::FormatWin32Error(side.first_error);
+                        }
+                        payload->unreadable += L"\n" + util::TrLabel(L"Skipped", std::to_wstring(side.unreadable.size()));
                     }
                 }
             }
-            // free before posting, UI thread joins this worker when the result arrives
-            left_snapshot = {};
-            right_snapshot = {};
-            if (!cancel.load())
+            catch (...)
             {
-                win32ui::PostPayload(hwnd, frame::message_id::kCompareReady, static_cast<WPARAM>(generation), payload);
+                payload.reset();
+            }
+            while (!cancel.load() && !win32ui::PostPayload(hwnd, frame::message_id::kCompareReady, static_cast<WPARAM>(generation), payload))
+            {
+                Sleep(50);
             }
         }
     );
@@ -284,7 +301,6 @@ void MainWindow::Impl::StartCompareRegistries()
         ui::ShowStartError(hwnd_);
         return;
     }
-    // keep message until compare result arrives
     SetStatusMessage(util::Tr(L"Compare Registries..."), 0);
 }
 
@@ -308,13 +324,17 @@ void MainWindow::Impl::ApplyComparePayload(std::unique_ptr<ComparePayload> paylo
     tab.is_compare = true;
     tab.compare_filter = payload->filter;
     tab.sources = std::move(payload->sources);
-    search_tabs_.push_back(std::move(tab));
-    int search_index = static_cast<int>(search_tabs_.size() - 1);
     TCITEMW item = {};
     item.mask = TCIF_TEXT;
-    item.pszText = const_cast<wchar_t*>(search_tabs_.back().label.c_str());
-    int tab_index = TabCtrl_GetItemCount(tab_);
-    TabCtrl_InsertItem(tab_, tab_index, &item);
+    item.pszText = tab.label.data();
+    const int tab_index = TabCtrl_InsertItem(tab_, TabCtrl_GetItemCount(tab_), &item);
+    if (tab_index < 0)
+    {
+        ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
+        return;
+    }
+    const int search_index = static_cast<int>(search_tabs_.size());
+    search_tabs_.push_back(std::move(tab));
     tabs_.push_back({TabEntry::Kind::kSearch, search_index});
 
     UpdateTabWidth();
@@ -370,7 +390,7 @@ int MainWindow::Impl::FindSourceTab(const search::Source& source) const
             continue;
         }
         const search::Source candidate = TabSource(static_cast<int>(i));
-        if (candidate.kind != source.kind)
+        if (candidate.kind != source.kind || (!source.instance.empty() && entry.reg_file_session_key != source.instance))
         {
             continue;
         }
@@ -425,27 +445,51 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
     bool selected = false;
     if (source.kind == search::Source::Kind::kRegFile)
     {
-        pending_compare_key_path_ = path;
-        pending_compare_value_name_ = value_name;
         if (new_tab)
         {
             if (!OpenRegFileTab(source.name, true))
             {
-                pending_compare_key_path_.clear();
-                pending_compare_value_name_.clear();
                 return false;
             }
         }
         else if (existing == TabCtrl_GetCurSel(tab_))
         {
-            SyncRegFileTabSelection();
+            if (!SyncRegFileTabSelection())
+            {
+                return false;
+            }
         }
-        else
+        else if (!ActivateTabIndex(existing))
         {
-            ActivateTabIndex(existing);
+            return false;
         }
-        // a tab still parsing selects the key once its roots exist
-        selected = pending_compare_key_path_.empty() && SelectTreePath(path);
+        const int index = TabCtrl_GetCurSel(tab_);
+        if (!IsTabKind(index, TabEntry::Kind::kRegFile))
+        {
+            return false;
+        }
+        const auto& entry = tabs_[static_cast<size_t>(index)];
+        if (entry.reg_file_roots.empty())
+        {
+            const auto pending = reg_file_parse_sessions_.find(entry.reg_file_session_key);
+            if (pending != reg_file_parse_sessions_.end())
+            {
+                tabs_[static_cast<size_t>(index)].pending_history_target = false;
+                pending->second->selected_path = path;
+                pending->second->selected_values.clear();
+                if (!value_name.empty())
+                {
+                    pending->second->selected_values.push_back(value_name);
+                }
+            }
+            return false;
+        }
+        RegistryNode node;
+        if (!KeyPathExists(path, &node))
+        {
+            return false;
+        }
+        selected = SelectTreePath(path);
     }
     else
     {
@@ -453,7 +497,10 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
         const bool remote = source.kind == search::Source::Kind::kRemote;
         if (new_tab)
         {
-            OpenLocalRegistryTab(offline || remote ? 0 : source.view);
+            if (!OpenLocalRegistryTab(offline || remote ? 0 : source.view))
+            {
+                return false;
+            }
             if (offline && !LoadOfflineRegistryFromPath(source.name, false))
             {
                 return false;
@@ -463,11 +510,13 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
                 return false;
             }
         }
-        else
+        else if (!ActivateTabIndex(existing))
         {
-            ActivateTabIndex(existing);
+            return false;
         }
-        selected = offline ? SelectTreePath(OfflineSourcePath(*session_, path, source.name)) : SelectTreePath(path);
+        const auto& resolved = offline ? OfflineSourcePath(*session_, path, source.name) : path;
+        RegistryNode node;
+        selected = KeyPathExists(resolved, &node) && SelectTreePath(resolved);
     }
     ApplyViewVisibility();
     UpdateStatus();

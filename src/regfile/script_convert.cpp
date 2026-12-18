@@ -72,7 +72,7 @@ bool ReadOperations(const std::wstring& path, Format format, std::vector<Operati
 
 bool ParseText(std::wstring_view content, Format format, std::vector<Operation>* operations, std::wstring* error)
 {
-    const bool parsed = format == Format::kReg     ? ParseOperations(content, operations, nullptr, nullptr, error)
+    const bool parsed = format == Format::kReg     ? ParseOperations(content, operations, nullptr, error)
                         : format == Format::kBatch ? ParseBatch(content, operations, error)
                                                    : ParsePowerShell(content, operations, error);
     for (size_t index = 0; parsed && index < operations->size(); ++index)
@@ -148,16 +148,10 @@ std::wstring RenderOperations(Format format, const std::vector<Operation>& opera
     return RenderReg(operations);
 }
 
-bool SaveRendered(const std::wstring& path, Format format, const std::wstring& text)
+DWORD SaveRendered(const std::wstring& path, Format format, const std::wstring& text)
 {
     const bool ascii = std::all_of(text.begin(), text.end(), [](wchar_t character) { return character < 0x80; });
-    const DWORD error = win32ui::WriteTextFileAtomic(path.c_str(), text, format == Format::kReg || (format == Format::kPowerShell && !ascii) ? win32ui::TextEncoding::kUtf16 : win32ui::TextEncoding::kUtf8);
-    if (error != ERROR_SUCCESS)
-    {
-        SetLastError(error);
-        return false;
-    }
-    return true;
+    return win32ui::WriteTextFileAtomic(path.c_str(), text, format == Format::kReg || (format == Format::kPowerShell && !ascii) ? win32ui::TextEncoding::kUtf16 : win32ui::TextEncoding::kUtf8);
 }
 
 bool NormalizeKeyPath(std::wstring_view text, std::wstring* path)

@@ -3,21 +3,27 @@
 
 #pragma once
 
-#include <windows.h>
+#include "frame/window/message_ids.h"
 
-namespace regkit::frame
+namespace regkit::frame::message_id
 {
 
-enum class MessageArea
-{
-    kUnknown,
-    kLifecycle,
-    kWorker,
-    kExternal,
-    kAppearance,
-    kBrowse,
+constexpr UINT kPayloadMessages[] = {
+    kTraceLoadReady,
+    kDefaultLoadReady,
+    kStartupCacheReady,
+    kRegFileLoadReady,
+    kTraceParseBatch,
+    kDefaultParseBatch,
+    kValueListReady,
+    kReplaceReady,
+    kCompareReady,
+    kValuePreviewReady,
+    kSearchPreviewReady,
+    kSearchSortReady,
+    kSearchTabLoadReady,
+    kUpdateCheckReady,
+    kExternalHandoff,
 };
-
-MessageArea ClassifyMessage(UINT message) noexcept;
 
 }

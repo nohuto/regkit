@@ -41,9 +41,6 @@ struct CreateRequest
 
 struct ColumnState : ui::ColumnSet
 {
-    std::vector<int> saved_widths;
-    std::vector<bool> saved_visible;
-    bool saved = false;
     int sort_column = 0;
     bool sort_ascending = true;
     util::SortKeys sort_earlier;
@@ -93,7 +90,7 @@ class Pane
     NavigationAvailability navigation() const noexcept;
     void ResetNavigation();
 
-    bool SelectValue(std::wstring_view name);
+    bool SelectValue(std::wstring_view name, bool link = false);
 
   private:
     HWND address_ = nullptr;

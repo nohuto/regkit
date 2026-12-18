@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "win32/restart.h"
+
 #include <windows.h>
 
 #include <string>
@@ -24,6 +26,7 @@ extern const RestartTarget kAdminTarget;
 extern const RestartTarget kSystemTarget;
 extern const RestartTarget kTrustedInstallerTarget;
 
+std::wstring RestartSessionPath(win32::RestartParent parent = {});
 bool LaunchTarget(HWND owner, const RestartTarget& target, const std::wstring& arguments, std::wstring* failure, DWORD* restore_error);
 
 }

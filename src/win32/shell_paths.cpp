@@ -8,41 +8,48 @@
 namespace regkit::util
 {
 
-std::wstring GetAppDataFolder()
+std::wstring GetAppDataFolder(std::wstring_view leaf)
 {
+    std::wstring folder;
     const DWORD override_size = GetEnvironmentVariableW(L"REGKIT_DATA_DIR", nullptr, 0);
     if (override_size > 1)
     {
-        std::wstring path(override_size, L'\0');
-        const DWORD written = GetEnvironmentVariableW(L"REGKIT_DATA_DIR", path.data(), override_size);
-        if (written > 0 && written < override_size)
-        {
-            path.resize(written);
-            win32ui::EnsureDirectory(path.c_str());
-            return path;
-        }
+        folder.resize(override_size);
+        const DWORD written = GetEnvironmentVariableW(L"REGKIT_DATA_DIR", folder.data(), override_size);
+        folder.resize(written < override_size ? written : 0);
     }
 
-    const std::wstring base = win32ui::KnownFolderPath(FOLDERID_LocalAppData);
-    if (base.empty())
+    if (folder.empty())
     {
-        return {};
+        const std::wstring base = win32ui::KnownFolderPath(FOLDERID_LocalAppData);
+        if (base.empty())
+        {
+            return {};
+        }
+        folder = win32ui::JoinPath(base, L"Noverse\\RegKit");
     }
-    std::wstring folder = JoinPath(base, L"Noverse\\RegKit");
     win32ui::EnsureDirectory(folder.c_str());
-    return folder;
+    if (leaf.empty())
+    {
+        return folder;
+    }
+    return win32ui::JoinPath(folder, leaf);
 }
 
-std::wstring GetCacheFolder()
+std::wstring GetCacheFolder(std::wstring_view leaf)
 {
     std::wstring folder = GetAppDataFolder();
     if (folder.empty())
     {
         return {};
     }
-    folder = JoinPath(folder, L"cache");
+    folder = win32ui::JoinPath(folder, L"cache");
     win32ui::EnsureDirectory(folder.c_str());
-    return folder;
+    if (leaf.empty())
+    {
+        return folder;
+    }
+    return win32ui::JoinPath(folder, leaf);
 }
 
 }

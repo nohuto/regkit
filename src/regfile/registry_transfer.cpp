@@ -188,7 +188,7 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
         }
         bool changed = false;
         size_t line = 0;
-        while (line < text.size())
+        while ((line = text.find_first_not_of(L" \t", line)) != std::wstring::npos)
         {
             const size_t root = line + (text.compare(line, 2, L"[-") == 0 ? 2 : 1);
             const size_t end = text.find_first_of(L"\\]\r\n", root);
@@ -343,7 +343,7 @@ LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE f
         return ERROR_NOT_SUPPORTED;
     }
     *native_name = name;
-    return util::RestoreKeyFromFile(handle.get(), file, REG_FORCE_RESTORE);
+    return util::RestoreKeyFromFile(handle.get(), file);
 }
 
 std::wstring HiveTransferError(LONG status, const std::wstring& path)

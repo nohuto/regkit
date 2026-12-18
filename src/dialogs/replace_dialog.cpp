@@ -22,26 +22,21 @@ namespace regkit
 namespace
 {
 
-struct State
-{
-    ReplaceDialogResult* out = nullptr;
-};
-
 constexpr struct
 {
     int id;
     const wchar_t* key;
-    bool ReplaceDialogResult::* field;
+    bool search::ReplaceOptions::* field;
 } kChecks[] = {
-    {IDC_REPLACE_RECURSIVE, L"replace_recursive", &ReplaceDialogResult::recursive},
-    {IDC_REPLACE_CASE, L"replace_match_case", &ReplaceDialogResult::match_case},
-    {IDC_REPLACE_WHOLE, L"replace_match_whole", &ReplaceDialogResult::match_whole},
-    {IDC_REPLACE_REGEX, L"replace_regex", &ReplaceDialogResult::use_regex},
-    {IDC_REPLACE_KEYS, L"replace_keys", &ReplaceDialogResult::replace_keys},
-    {IDC_REPLACE_VALUES, L"replace_values", &ReplaceDialogResult::replace_values},
-    {IDC_REPLACE_DATA, L"replace_data", &ReplaceDialogResult::replace_data},
-    {IDC_REPLACE_DECIMAL, L"replace_decimal", &ReplaceDialogResult::number_decimal},
-    {IDC_REPLACE_HEX, L"replace_hex", &ReplaceDialogResult::number_hex},
+    {IDC_REPLACE_RECURSIVE, L"replace_recursive", &search::ReplaceOptions::recursive},
+    {IDC_REPLACE_CASE, L"replace_match_case", &search::ReplaceOptions::match_case},
+    {IDC_REPLACE_WHOLE, L"replace_match_whole", &search::ReplaceOptions::match_whole},
+    {IDC_REPLACE_REGEX, L"replace_regex", &search::ReplaceOptions::use_regex},
+    {IDC_REPLACE_KEYS, L"replace_keys", &search::ReplaceOptions::replace_keys},
+    {IDC_REPLACE_VALUES, L"replace_values", &search::ReplaceOptions::replace_values},
+    {IDC_REPLACE_DATA, L"replace_data", &search::ReplaceOptions::replace_data},
+    {IDC_REPLACE_DECIMAL, L"replace_decimal", &search::ReplaceOptions::number_decimal},
+    {IDC_REPLACE_HEX, L"replace_hex", &search::ReplaceOptions::number_hex},
 };
 
 void UpdateValueDataOptions(HWND dialog)
@@ -53,9 +48,9 @@ void UpdateValueDataOptions(HWND dialog)
     }
 }
 
-bool Accept(HWND dialog, State* state)
+bool Accept(HWND dialog, search::ReplaceOptions* out)
 {
-    ReplaceDialogResult result;
+    search::ReplaceOptions result;
     result.find_text = win32ui::DialogItemText(dialog, IDC_REPLACE_FIND);
     if (result.find_text.empty())
     {
@@ -73,24 +68,23 @@ bool Accept(HWND dialog, State* state)
         ui::ShowWarning(dialog, util::Tr(L"Select what should be replaced."));
         return false;
     }
-    *state->out = std::move(result);
+    *out = std::move(result);
     return true;
 }
 
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
 {
-    auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
+    auto* options = reinterpret_cast<search::ReplaceOptions*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<State*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
-        const ReplaceDialogResult& initial = *state->out;
-        SetDlgItemTextW(dialog, IDC_REPLACE_FIND, initial.find_text.c_str());
-        SetDlgItemTextW(dialog, IDC_REPLACE_WITH, initial.replace_text.c_str());
-        SetDlgItemTextW(dialog, IDC_REPLACE_KEY, initial.start_key.c_str());
+        options = reinterpret_cast<search::ReplaceOptions*>(lparam);
+        SetWindowLongPtrW(dialog, DWLP_USER, lparam);
+        SetDlgItemTextW(dialog, IDC_REPLACE_FIND, options->find_text.c_str());
+        SetDlgItemTextW(dialog, IDC_REPLACE_WITH, options->replace_text.c_str());
+        SetDlgItemTextW(dialog, IDC_REPLACE_KEY, options->start_key.c_str());
         for (const auto& check : kChecks)
         {
-            CheckDlgButton(dialog, check.id, initial.*check.field ? BST_CHECKED : BST_UNCHECKED);
+            CheckDlgButton(dialog, check.id, options->*check.field ? BST_CHECKED : BST_UNCHECKED);
         }
         UpdateValueDataOptions(dialog);
         win32ui::AttachAutoComplete(GetDlgItem(dialog, IDC_REPLACE_KEY), appearance::SuggestKeys);
@@ -105,7 +99,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         ));
         return TRUE;
     }
-    if (message != WM_COMMAND || !state)
+    if (message != WM_COMMAND || !options)
     {
         return FALSE;
     }
@@ -124,7 +118,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             return TRUE;
         }
     case IDOK:
-        if (Accept(dialog, state))
+        if (Accept(dialog, options))
         {
             win32ui::EndDialogWindow(dialog, IDOK);
         }
@@ -139,14 +133,12 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 
 }
 
-bool ShowReplaceDialog(HWND owner, ReplaceDialogResult* result)
+bool ShowReplaceDialog(HWND owner, search::ReplaceOptions* result)
 {
-    State state;
-    state.out = result;
-    return result && win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_REPLACE), DialogProc, reinterpret_cast<LPARAM>(&state)) == IDOK;
+    return result && win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_REPLACE), DialogProc, reinterpret_cast<LPARAM>(result)) == IDOK;
 }
 
-void ReplaceDialogFields(workspace::DialogFields& fields, ReplaceDialogResult* result)
+void ReplaceDialogFields(workspace::DialogFields& fields, search::ReplaceOptions* result)
 {
     for (const auto& check : kChecks)
     {

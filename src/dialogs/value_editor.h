@@ -36,11 +36,6 @@ struct FlaggedValueRequest
     bool read_only = false;
 };
 
-struct FlaggedValueResult
-{
-    std::vector<BYTE> data;
-};
-
 struct BitsRequest
 {
     std::wstring value_name;
@@ -52,6 +47,6 @@ struct BitsRequest
 
 bool EditValueBits(HWND owner, const BitsRequest& request, std::vector<BYTE>* data);
 bool EditCustomValue(HWND owner, const CustomValueRequest& request, CustomValueResult* result);
-bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, FlaggedValueResult* result);
+bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, std::vector<BYTE>* result);
 
 }

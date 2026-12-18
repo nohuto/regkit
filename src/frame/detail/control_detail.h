@@ -69,6 +69,8 @@ std::wstring LeafName(const RegistryNode& node);
 
 bool UseBinaryValueIcon(DWORD type);
 
+std::wstring FormatValuePreview(DWORD display_type, const BYTE* data, DWORD size);
+
 ListRow MakeValueListRow(const std::wstring& name, DWORD type, const BYTE* data, DWORD data_size, bool preview = false);
 
 void UpdateLeafName(RegistryNode* node, const std::wstring& new_name);

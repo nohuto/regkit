@@ -267,8 +267,7 @@ void MainWindow::Impl::ApplySavedWindowPlacement()
     const UINT saved_dpi = static_cast<UINT>(std::max(settings_.window_dpi, 0));
     const int width = std::max(settings_.window_width, win32ui::Scale(640, saved_dpi));
     const int height = std::max(settings_.window_height, win32ui::Scale(480, saved_dpi));
-    if (!window_placement_loaded_ || saved_dpi == 0 || settings_.window_width <= 0 || settings_.window_height <= 0 || settings_.window_x > INT_MAX - width ||
-        settings_.window_y > INT_MAX - height)
+    if (saved_dpi == 0 || settings_.window_width <= 0 || settings_.window_height <= 0 || settings_.window_x > INT_MAX - width || settings_.window_y > INT_MAX - height)
     {
         SetWindowPos(hwnd_, nullptr, 0, 0, win32ui::Scale(1200, dpi), win32ui::Scale(800, dpi), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         return;
@@ -278,7 +277,7 @@ void MainWindow::Impl::ApplySavedWindowPlacement()
     win32ui::RestoreNormalRect(hwnd_, &saved, saved_dpi, {1200, 800});
 }
 
-HTREEITEM MainWindow::Impl::FindTreeItem(const std::wstring& path)
+HTREEITEM MainWindow::Impl::FindTreeItem(const std::wstring& path, bool refresh_missing)
 {
     if (!browse_.tree().hwnd())
     {
@@ -294,7 +293,7 @@ HTREEITEM MainWindow::Impl::FindTreeItem(const std::wstring& path)
     {
         TreeView_Expand(browse_.tree().hwnd(), current, TVE_EXPAND);
         HTREEITEM child = FindChildByText(browse_.tree().hwnd(), current, part);
-        if (!child)
+        if (!child && refresh_missing)
         {
             RefreshTreeItem(current);
             child = FindChildByText(browse_.tree().hwnd(), current, part);

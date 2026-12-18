@@ -38,7 +38,6 @@ regkit_add_library(regkit_frame
     window/layout.cpp
     window/lifetime.cpp
     window/menu_bar.cpp
-    window/message_dispatch.cpp
     window/message_routes.cpp
     window/notifications.cpp
     window/owner_draw.cpp

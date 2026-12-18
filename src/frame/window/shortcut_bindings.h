@@ -44,7 +44,6 @@ inline constexpr win32ui::Shortcut kShortcutBindings[] = {
     {cmd::kNavBack, FALT, VK_LEFT, L"Alt+Left"},
     {cmd::kNavForward, FALT, VK_RIGHT, L"Alt+Right"},
     {cmd::kNavUp, FALT, VK_UP, L"Alt+Up"},
-    // numbered tab shortcuts have no menu labels
     {cmd::kTabSelectBase + 0, FCONTROL, '1', nullptr},
     {cmd::kTabSelectBase + 1, FCONTROL, '2', nullptr},
     {cmd::kTabSelectBase + 2, FCONTROL, '3', nullptr},

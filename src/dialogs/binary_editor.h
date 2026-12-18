@@ -37,11 +37,6 @@ struct BinaryRequest
     bool read_only = false;
 };
 
-struct BinaryResult
-{
-    std::vector<BYTE> data;
-};
-
-bool EditBinary(HWND owner, const BinaryRequest& request, BinaryResult* result);
+bool EditBinary(HWND owner, const BinaryRequest& request, std::vector<BYTE>* result);
 
 }

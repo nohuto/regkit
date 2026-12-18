@@ -247,9 +247,18 @@ end;
 procedure DeinitializeSetup;
 var
   ResultCode: Integer;
+  Args, DataDir: String;
 begin
-  if Relaunch and (AppPath <> '') then
-    ExecAsOriginalUser(AddBackslash(AppPath) + '{#AppExeName}', '--restore-session', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+  if not Relaunch or (AppPath = '') then
+    Exit;
+  Args := '--restore-session';
+  DataDir := ExpandConstant('{param:DATA|}');
+  if DataDir <> '' then begin
+    Args := Args + ' --restart-user --data-dir "' + DataDir + '" --user-sid "' +
+      ExpandConstant('{param:USERSID|}') + '" --restart-from-pid ' + ExpandConstant('{param:FROMPID|0}') +
+      ' --restart-from-time ' + ExpandConstant('{param:FROMTIME|0}');
+  end;
+  ExecAsOriginalUser(AddBackslash(AppPath) + '{#AppExeName}', Args, '', SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
 function DataFolder: String;
@@ -277,7 +286,7 @@ var
   InstalledVersion, ThisVersion: Int64;
 begin
   Result := True;
-  // regkit closed itself for a silent update, so RELAUNCH reopens the installed copy even when setup stops before installing
+  // silent updates can stop before installation
   Relaunch := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
   if Relaunch then
     RegQueryStringValue(HKA, UninstallKey, 'Inno Setup: App Path', AppPath);

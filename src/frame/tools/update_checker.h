@@ -28,6 +28,7 @@ struct UpdateCheckPayload : win32ui::PostedPayload
     std::wstring download_url;
     std::wstring file_name;
     std::string sha256;
+    win32ui::UniqueFile verified;
     std::wstring download_path;
     std::wstring error;
 };
@@ -61,7 +62,7 @@ class UpdateChecker
     StatusCallback status_;
     win32ui::Session session_;
     std::wstring setup_path_;
-    std::string setup_sha256_;
+    win32ui::UniqueFile setup_file_;
     win32ui::UniqueHandle unwatched_setup_;
     bool setup_running_ = false;
     bool download_pending_ = false;

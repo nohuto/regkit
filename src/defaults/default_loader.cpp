@@ -8,6 +8,7 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <algorithm>
 #include <cwctype>
 #include <string_view>
 #include <utility>
@@ -15,26 +16,20 @@
 namespace regkit::defaults
 {
 
-bool Load(const std::wstring& path, NormalizePath normalize, Data* data, std::vector<Entry>* entries, std::wstring* error, const std::atomic_bool* cancel)
+bool Load(const std::wstring& path, NormalizePath normalize, std::vector<Entry>* entries, std::wstring* error, const std::atomic_bool* cancel)
 {
-    if ((!data && !entries) || !normalize)
+    if (!entries || !normalize)
     {
         return false;
     }
     regfile::Document document;
-    bool cancelled = false;
-    if (!regfile::Load(path, &document, error, cancel, &cancelled))
+    if (!regfile::Load(path, &document, error, cancel))
     {
         return false;
     }
 
-    Data loaded;
-    bool saw_key = false;
     std::vector<Entry> parsed_entries;
-    if (entries)
-    {
-        parsed_entries.reserve(document.key_order.size());
-    }
+    parsed_entries.reserve(document.key_order.size());
     for (const auto& source_path : document.key_order)
     {
         if (cancel && cancel->load())
@@ -55,21 +50,7 @@ bool Load(const std::wstring& path, NormalizePath normalize, Data* data, std::ve
         {
             continue;
         }
-        saw_key = true;
-        Key* target = nullptr;
-        if (data)
-        {
-            target = &loaded.values_by_key[util::ToLower(key_path)];
-            target->values.reserve(source.values.size());
-        }
-        if (entries)
-        {
-            // include empty keys so they remain selectable
-            Entry key_entry;
-            key_entry.source_path = source_path;
-            key_entry.key_path = key_path;
-            parsed_entries.push_back(std::move(key_entry));
-        }
+        parsed_entries.push_back({source_path, key_path});
         for (const auto& pair : source.values)
         {
             if (cancel && cancel->load())
@@ -82,22 +63,11 @@ bool Load(const std::wstring& path, NormalizePath normalize, Data* data, std::ve
                 value.data.empty() ? nullptr : value.data.data(),
                 static_cast<DWORD>(value.data.size())
             );
-            if (target)
-            {
-                target->values[util::ToLower(value.name)] = {
-                    value.type,
-                    entries ? display : std::move(display),
-                    value.data
-                };
-            }
-            if (entries)
-            {
-                parsed_entries.push_back({source_path, key_path, true, value.name, value.type, std::move(display), value.data});
-            }
+            parsed_entries.push_back({source_path, key_path, true, value.name, value.type, std::move(display), value.data});
         }
     }
 
-    if (!saw_key)
+    if (parsed_entries.empty())
     {
         if (error)
         {
@@ -105,14 +75,7 @@ bool Load(const std::wstring& path, NormalizePath normalize, Data* data, std::ve
         }
         return false;
     }
-    if (data)
-    {
-        *data = std::move(loaded);
-    }
-    if (entries)
-    {
-        *entries = std::move(parsed_entries);
-    }
+    *entries = std::move(parsed_entries);
     return true;
 }
 
@@ -171,33 +134,18 @@ std::wstring ShortLabel(const std::wstring& label, const std::wstring& source_pa
     }
     static const wchar_t* const kHiveWords[] = {L"HKLM", L"HKCU", L"HKU", L"HKCR", L"HKCC", L"HKEY", L"LOCAL", L"MACHINE", L"USER", L"USERS", L"CURRENT", L"SYSTEM", L"SOFTWARE", L"DEFAULT", L"CLASSES"};
     const std::vector<std::wstring> words = SplitLabelWords(label);
-    size_t first = 0;
-    while (first < words.size())
-    {
-        bool hive_word = false;
-        for (const wchar_t* hive : kHiveWords)
-        {
-            if (util::EqualsInsensitive(words[first], hive))
-            {
-                hive_word = true;
-                break;
-            }
-        }
-        if (!hive_word)
-        {
-            break;
-        }
-        ++first;
-    }
-    if (first >= words.size())
+    auto first = std::ranges::find_if_not(words, [](const auto& word) {
+        return std::ranges::any_of(kHiveWords, [&](const auto* hive) { return win32ui::EqualsInsensitive(word, hive); });
+    });
+    if (first == words.end())
     {
         return label;
     }
-    std::wstring text = words[first];
-    for (size_t i = first + 1; i < words.size(); ++i)
+    std::wstring text = *first;
+    while (++first != words.end())
     {
         text.push_back(L' ');
-        text.append(words[i]);
+        text.append(*first);
     }
     return text;
 }

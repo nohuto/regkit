@@ -132,18 +132,14 @@ bool RegistryStore::KeyExists(const RegistryNode& node)
     return std::any_of(names.begin(), names.end(), [&](const std::wstring& name) { return util::EqualsInsensitive(name, leaf); });
 }
 
-bool RegistryStore::QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target, bool* denied)
+LinkStatus RegistryStore::QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target)
 {
-    if (!target)
-    {
-        return false;
-    }
     target->clear();
     return Dispatch(
         node,
-        [&](VirtualRegistryData&) { return false; },
-        [&] { return registry_backend::offline::QuerySymbolicLinkTarget(node, target); },
-        [&] { return registry_backend::live::QuerySymbolicLinkTarget(node, target, denied); }
+        [&](VirtualRegistryData&) { return LinkStatus::kNone; },
+        [&] { return registry_backend::offline::QuerySymbolicLinkTarget(node, target) ? LinkStatus::kLink : LinkStatus::kNone; },
+        [&] { return registry_backend::live::QuerySymbolicLinkTarget(node, target); }
     );
 }
 
@@ -199,13 +195,13 @@ bool RegistryStore::EnumKeyStreaming(const RegistryNode& node, bool include_valu
     return Dispatch(
         node,
         [&](const VirtualRegistryData& data) {
-            return registry_backend::virtual_store::EnumKeyStreaming(data, node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch, ordered);
+            return registry_backend::virtual_store::EnumKeyStreaming(data, node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, ordered);
         },
         [&] {
-            return registry_backend::offline::EnumKeyStreaming(node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch, ordered);
+            return registry_backend::offline::EnumKeyStreaming(node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
         },
         [&] {
-            return registry_backend::live::EnumKeyStreaming(node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch, ordered, open_link);
+            return registry_backend::live::EnumKeyStreaming(node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch, open_link);
         }
     );
 }
@@ -285,8 +281,10 @@ bool RegistryStore::CreateKey(const RegistryNode& node, const std::wstring& name
     }
     return Dispatch(
         node,
-        [&](VirtualRegistryData& data) { return registry_backend::virtual_store::CreateKey(data, node, name); },
-        [&] { return registry_backend::offline::CreateKey(node, name, options.class_name); },
+        [&](VirtualRegistryData& data) {
+            return (!options.exact || (options.class_name.empty() && !options.is_volatile)) && registry_backend::virtual_store::CreateKey(data, node, name);
+        },
+        [&] { return (!options.exact || !options.is_volatile) && registry_backend::offline::CreateKey(node, name, options.class_name); },
         [&] { return registry_backend::live::CreateKey(node, name, options, created_volatile); }
     );
 }
@@ -397,6 +395,19 @@ bool RegistryStore::SetValue(const RegistryNode& node, const std::wstring& value
         [&] { return registry_backend::offline::SetValue(node, value_name, type, data); },
         [&] { return registry_backend::live::SetValue(node, value_name, type, data); }
     );
+}
+
+bool RegistryStore::SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values)
+{
+    if (values.empty())
+    {
+        return true;
+    }
+    if (IsVirtualRoot(node.root) || IsOfflineRoot(node.root))
+    {
+        return std::all_of(values.begin(), values.end(), [&](const RegistryValue& value) { return SetValue(node, value.name, value.type, value.data); });
+    }
+    return registry_backend::live::SetValues(node, values);
 }
 
 bool RegistryStore::RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)

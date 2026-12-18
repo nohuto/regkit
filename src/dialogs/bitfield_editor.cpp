@@ -67,7 +67,6 @@ struct Editor
     bool updating = false;
     bool filtering = false;
     bool updating_combo = false;
-    bool accepted = false;
     int sort_column = 0;
     bool sort_ascending = false;
     util::SortKeys sort_earlier;
@@ -823,19 +822,15 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         LoadFromFile(dialog, editor);
         return TRUE;
     case IDC_BITFIELD_NEW:
-        EditOrCreate(dialog, editor, true);
-        return TRUE;
     case IDC_BITFIELD_EDIT_DEF:
-        EditOrCreate(dialog, editor, false);
+        EditOrCreate(dialog, editor, id == IDC_BITFIELD_NEW);
         return TRUE;
     case IDC_BITFIELD_SAVE_AS:
         SaveCurrent(dialog, editor);
         return TRUE;
     case IDC_BITFIELD_SET_ALL:
-        SetAllBits(dialog, editor, true);
-        return TRUE;
     case IDC_BITFIELD_CLEAR_ALL:
-        SetAllBits(dialog, editor, false);
+        SetAllBits(dialog, editor, id == IDC_BITFIELD_SET_ALL);
         return TRUE;
     case IDOK:
         if (!editor->read_only)
@@ -844,7 +839,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             {
                 WriteWindow(editor);
             }
-            editor->accepted = true;
             win32ui::EndDialogWindow(dialog, IDOK);
         }
         return TRUE;
@@ -887,7 +881,7 @@ bool EditBitfield(HWND owner, const BitfieldRequest& request, BitfieldResult* re
     }
 
     const INT_PTR outcome = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_BITFIELD), DialogProc, reinterpret_cast<LPARAM>(&editor));
-    if (outcome != IDOK || !editor.accepted)
+    if (outcome != IDOK)
     {
         return false;
     }

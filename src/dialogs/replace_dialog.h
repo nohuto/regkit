@@ -17,9 +17,7 @@ class DialogFields;
 namespace regkit
 {
 
-using ReplaceDialogResult = search::ReplaceOptions;
-
-bool ShowReplaceDialog(HWND owner, ReplaceDialogResult* result);
-void ReplaceDialogFields(workspace::DialogFields& fields, ReplaceDialogResult* result);
+bool ShowReplaceDialog(HWND owner, search::ReplaceOptions* result);
+void ReplaceDialogFields(workspace::DialogFields& fields, search::ReplaceOptions* result);
 
 }

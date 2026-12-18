@@ -3,10 +3,12 @@
 
 #include "frame/tools/update_checker.h"
 
+#include "frame/tools/launch_bridge.h"
 #include "frame/window/message_ids.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
 #include "win32/file_text.h"
+#include "win32/process_rights.h"
 #include "win32/shell_paths.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
@@ -18,10 +20,12 @@
 #include <win32ui/system/hash.h>
 #include <win32ui/system/http.h>
 #include <win32ui/system/paths.h>
+#include <win32ui/system/process_launch.h>
 #include <win32ui/system/registry_value.h>
 #include <win32ui/system/shell_open.h>
 #include <win32ui/system/strings.h>
 
+#include <shellapi.h>
 #include <shlobj.h>
 
 #include <algorithm>
@@ -42,7 +46,6 @@ constexpr wchar_t kLatestReleaseUrl[] = L"https://api.github.com/repos/nohuto/re
 constexpr const wchar_t* kSetupSuffix = sizeof(void*) == 8 ? L"-x64.exe" : L"-x86.exe";
 constexpr const wchar_t* kPortableSuffix = sizeof(void*) == 8 ? L"-x64.zip" : L"-x86.zip";
 constexpr wchar_t kUninstallKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\4678f42c-c6a2-4df9-bc2a-dddbd2613045_is1";
-constexpr wchar_t kSetupArguments[] = L"/VERYSILENT /NORESTART /RELAUNCH=1 ";
 constexpr DWORD kSetupCancelledBeforeInstall = 2;
 constexpr size_t kMaxReleaseJsonBytes = 4ull * 1024ull * 1024ull;
 constexpr size_t kMaxSetupBytes = 192ull * 1024ull * 1024ull;
@@ -57,17 +60,39 @@ const wchar_t* InstallScope()
         {
             continue;
         }
-        std::wstring_view path(location);
-        while (path.size() > 3 && path.back() == L'\\')
+        if (location.size() > 3)
         {
-            path.remove_suffix(1);
+            location.resize(std::max<size_t>(3, location.find_last_not_of(L'\\') + 1));
         }
-        if (util::EqualsInsensitive(path, directory))
+        if (win32ui::EqualsInsensitive(location, directory))
         {
             return scope;
         }
     }
     return nullptr;
+}
+
+std::wstring SetupArguments(const wchar_t* scope)
+{
+    std::wstring data = util::GetAppDataFolder();
+    const std::wstring sid = util::GetShellUserSidString();
+    if (data.empty() || sid.empty())
+    {
+        return {};
+    }
+    data = win32ui::FullPath(data.c_str());
+    if (data.ends_with(L'\\'))
+    {
+        data += L'.';
+    }
+    const DWORD pid = GetCurrentProcessId();
+    std::wstring args = L"/VERYSILENT /NORESTART /RELAUNCH=1 /DATA=\"" + data + L"\" /USERSID=" + sid;
+    args += L" /FROMPID=" + std::to_wstring(pid) + L" /FROMTIME=" + std::to_wstring(win32ui::ProcessCreationTime(pid));
+    if (scope)
+    {
+        args.append(L" ").append(scope);
+    }
+    return args;
 }
 
 std::wstring ReleasePage(const std::wstring& tag)
@@ -103,14 +128,20 @@ std::wstring HttpGet(const std::wstring& url, const std::atomic_bool& cancel, st
 bool ReadRelease(const std::string& body, UpdateCheckPayload* release, std::wstring* digest)
 {
     const std::wstring text = win32ui::Utf8ToWide(body).value_or(std::wstring());
+    win32ui::JsonReader tag(text);
+    if (!tag.Object([&](const std::wstring& member) { return member == L"tag_name" ? tag.String(&release->version, 64) : tag.Skip(); }) || !tag.End())
+    {
+        return false;
+    }
+    std::wstring_view version = release->version;
+    if (version.starts_with(L'v') || version.starts_with(L'V'))
+    {
+        version.remove_prefix(1);
+    }
+    std::wstring expected = release->installed ? L"RegKit-Setup-" : L"RegKit-Portable-";
+    expected.append(version).append(release->installed ? kSetupSuffix : kPortableSuffix);
     win32ui::JsonReader reader(text);
-    const std::wstring_view prefix = release->installed ? L"RegKit-Setup-" : L"RegKit-Portable-";
-    const std::wstring_view suffix = release->installed ? kSetupSuffix : kPortableSuffix;
     return reader.Object([&](const std::wstring& member) {
-        if (member == L"tag_name")
-        {
-            return reader.String(&release->version, 64);
-        }
         if (member != L"assets")
         {
             return reader.Skip();
@@ -126,8 +157,7 @@ bool ReadRelease(const std::string& body, UpdateCheckPayload* release, std::wstr
                                                                        : nullptr;
                 return out && reader.Next() == L'"' ? reader.String(out) : reader.Skip();
             });
-            if (read && release->download_url.empty() && name.starts_with(prefix) && name.size() > prefix.size() + suffix.size() &&
-                name.ends_with(suffix) && win32ui::SafeFileName(name) == name)
+            if (read && release->download_url.empty() && name == expected)
             {
                 release->download_url = std::move(link);
                 release->file_name = std::move(name);
@@ -195,8 +225,32 @@ void Deliver(HWND owner, uint64_t generation, std::unique_ptr<UpdateCheckPayload
     }
 }
 
-std::wstring SaveDownload(const std::wstring& url, const std::string& sha256, const std::wstring& file_name, bool installed, const std::atomic_bool& cancel, std::wstring* path)
+win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, std::string_view expected, const std::atomic_bool& cancel)
 {
+    win32ui::UniqueFile file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    LARGE_INTEGER size = {};
+    if (!file || !GetFileSizeEx(file.get(), &size) || static_cast<uint64_t>(size.QuadPart) != expected.size())
+    {
+        return {};
+    }
+    char buffer[65536];
+    while (!expected.empty())
+    {
+        const DWORD count = static_cast<DWORD>(std::min(sizeof(buffer), expected.size()));
+        DWORD read = 0;
+        if (cancel.load() || !ReadFile(file.get(), buffer, count, &read, nullptr) || read != count || !expected.starts_with(std::string_view(buffer, read)))
+        {
+            return {};
+        }
+        expected.remove_prefix(read);
+    }
+    return file;
+}
+
+std::wstring SaveDownload(const std::wstring& url, const std::wstring& file_name, const std::atomic_bool& cancel, UpdateCheckPayload* payload)
+{
+    const auto& sha256 = payload->sha256;
+    const bool installed = payload->installed;
     if (sha256.size() != 64 || sha256.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
     {
         return util::Tr(L"The release didn't publish a checksum for this download.");
@@ -227,7 +281,7 @@ std::wstring SaveDownload(const std::wstring& url, const std::string& sha256, co
     {
         return win32ui::FormatWin32Error(directory_error);
     }
-    win32ui::UniqueHandle file;
+    win32ui::UniqueFile file;
     DWORD code = ERROR_FILE_EXISTS;
     try
     {
@@ -243,7 +297,7 @@ std::wstring SaveDownload(const std::wstring& url, const std::string& sha256, co
             code = file ? ERROR_SUCCESS : GetLastError();
             if (file)
             {
-                *path = std::move(candidate);
+                payload->download_path = std::move(candidate);
             }
         }
     }
@@ -263,10 +317,10 @@ std::wstring SaveDownload(const std::wstring& url, const std::string& sha256, co
     file.reset();
     if (code != ERROR_SUCCESS)
     {
-        if (!path->empty())
+        if (!payload->download_path.empty())
         {
-            DeleteFileW(path->c_str());
-            path->clear();
+            DeleteFileW(payload->download_path.c_str());
+            payload->download_path.clear();
         }
         if (installed)
         {
@@ -274,26 +328,15 @@ std::wstring SaveDownload(const std::wstring& url, const std::string& sha256, co
         }
         return win32ui::FormatWin32Error(code);
     }
+    if (installed)
+    {
+        payload->verified = OpenVerifiedSetup(payload->download_path, data, cancel);
+        if (!payload->verified)
+        {
+            return util::Tr(L"The downloaded setup changed after RegKit verified it and wasn't started.");
+        }
+    }
     return {};
-}
-
-win32ui::UniqueHandle OpenVerifiedSetup(const std::wstring& path, const std::string& sha256)
-{
-    win32ui::UniqueHandle file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
-    LARGE_INTEGER size = {};
-    if (!file || !GetFileSizeEx(file.get(), &size) || size.QuadPart <= 0 ||
-        static_cast<uint64_t>(size.QuadPart) > kMaxSetupBytes)
-    {
-        return {};
-    }
-    std::string data(static_cast<size_t>(size.QuadPart), '\0');
-    DWORD read = 0;
-    if (!ReadFile(file.get(), data.data(), static_cast<DWORD>(data.size()), &read, nullptr) || read != data.size() ||
-        CheckSha256(data, sha256) != ERROR_SUCCESS)
-    {
-        return {};
-    }
-    return file;
 }
 
 }
@@ -302,6 +345,7 @@ UpdateCheckPayload::~UpdateCheckPayload()
 {
     if (installed && !download_path.empty())
     {
+        verified.reset();
         DeleteSetup(download_path);
     }
 }
@@ -380,7 +424,7 @@ void UpdateChecker::Download(const UpdateCheckPayload& release)
             bool saved = false;
             try
             {
-                const std::wstring error = SaveDownload(url, payload->sha256, file_name, payload->installed, cancel, &payload->download_path);
+                const std::wstring error = SaveDownload(url, file_name, cancel, payload.get());
                 saved = error.empty();
                 if (!saved)
                 {
@@ -393,7 +437,6 @@ void UpdateChecker::Download(const UpdateCheckPayload& release)
             if (!saved)
             {
                 payload->failed = true;
-                payload->download_path.clear();
             }
             Deliver(owner, generation, payload, cancel);
         }
@@ -446,7 +489,7 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
         }
         DropSetup();
         setup_path_ = std::exchange(payload->download_path, {});
-        setup_sha256_ = std::move(payload->sha256);
+        setup_file_ = std::move(payload->verified);
         // a full queue would refuse a posted close and leave the setup staged
         SendMessageW(owner_, WM_CLOSE, 0, 0);
         return;
@@ -488,31 +531,27 @@ bool UpdateChecker::StartSetup()
         completion = std::make_unique<UpdateCheckPayload>();
         completion->installed = true;
         completion->download_path.swap(setup_path_);
-        completion->sha256.swap(setup_sha256_);
+        const win32ui::UniqueFile verified = std::move(setup_file_);
         completion->setup_exited = true;
-        const wchar_t* scope = InstallScope();
-        const std::wstring arguments = std::wstring(kSetupArguments) + (scope ? scope : L"");
+        const std::wstring arguments = SetupArguments(InstallScope());
         SHELLEXECUTEINFOW info = {sizeof(info)};
         info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
         info.hwnd = owner_;
         info.lpFile = completion->download_path.c_str();
         info.lpParameters = arguments.c_str();
         info.nShow = SW_SHOWNORMAL;
-        const win32ui::UniqueHandle verified = OpenVerifiedSetup(completion->download_path, completion->sha256);
-        if (!verified)
+        if (arguments.empty() || !ShellExecuteExW(&info) || !info.hProcess)
         {
-            ui::ShowError(owner_, util::Tr(L"The downloaded setup changed after RegKit verified it and wasn't started."));
-            return false;
-        }
-        if (!ShellExecuteExW(&info) || !info.hProcess)
-        {
-            ui::ShowError(owner_, util::TrDetail(L"The setup couldn't be started.", win32ui::FormatWin32Error(GetLastError())));
+            const DWORD error = arguments.empty() ? ERROR_INVALID_DATA : GetLastError();
+            DeleteFileW(RestartSessionPath().c_str());
+            ui::ShowError(owner_, util::TrError(L"The setup couldn't be started.", error));
             return false;
         }
         setup.reset(info.hProcess);
     }
     catch (const std::bad_alloc&)
     {
+        DeleteFileW(RestartSessionPath().c_str());
         return false;
     }
     const uint64_t watcher = session_.Start(L"UpdateSetupThread", [owner = owner_, process = setup.get(), completion = completion.get()](uint64_t generation, std::atomic_bool& cancel) {
@@ -537,7 +576,7 @@ bool UpdateChecker::StartSetup()
     });
     if (!watcher)
     {
-        // session end still needs to recognize the running installer
+        // shutdown still checks the process handle when the watcher cannot start
         unwatched_setup_ = std::move(setup);
         return false;
     }
@@ -551,9 +590,9 @@ void UpdateChecker::DropSetup()
 {
     if (!setup_path_.empty())
     {
+        setup_file_.reset();
         DeleteSetup(setup_path_);
         setup_path_.clear();
-        setup_sha256_.clear();
     }
 }
 

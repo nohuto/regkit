@@ -85,6 +85,16 @@ bool UseBinaryValueIcon(DWORD type)
     }
 }
 
+std::wstring FormatValuePreview(DWORD display_type, const BYTE* data, DWORD size)
+{
+    std::wstring text = value_format::DisplayData(display_type, data, std::min(size, kValuePreviewBytes));
+    if (text.size() > kValuePreviewLimit)
+    {
+        text.resize(kValuePreviewLimit);
+    }
+    return text;
+}
+
 ListRow MakeValueListRow(const std::wstring& name, DWORD type, const BYTE* data, DWORD data_size, bool preview)
 {
     ListRow row;
@@ -95,18 +105,12 @@ ListRow MakeValueListRow(const std::wstring& name, DWORD type, const BYTE* data,
     {
         row.data_preview = preview && data_size > kValuePreviewBytes;
         const DWORD display_type = row.data_preview && !value_format::HasTypedForm(value_format::NormalizeType(type), {data, data_size}) ? REG_BINARY : type;
-        row.data = value_format::DisplayData(display_type, data, row.data_preview ? kValuePreviewBytes : data_size);
-        if (row.data_preview && row.data.size() > kValuePreviewLimit)
-        {
-            row.data.resize(kValuePreviewLimit);
-        }
+        row.data = row.data_preview ? FormatValuePreview(display_type, data, data_size) : value_format::DisplayData(type, data, data_size);
     }
     row.image_index = UseBinaryValueIcon(type) ? kBinaryIconIndex : kValueIconIndex;
     row.kind = rowkind::kValue;
     row.extra = name;
     row.size = std::to_wstring(data_size);
-    row.size_value = data_size;
-    row.has_size = true;
     row.value_type = type;
     row.value_data_size = data_size;
     return row;
@@ -182,21 +186,21 @@ static int CompareValueRow(const ListRow& left, const ListRow& right, int column
     switch (column)
     {
     case kValueColSize:
-        if (left.has_size != right.has_size)
+        if (left.size.empty() != right.size.empty())
         {
-            return left.has_size ? -1 : 1;
+            return left.size.empty() ? 1 : -1;
         }
-        return CompareUint64(left.size_value, right.size_value);
+        return CompareUint64(left.value_data_size, right.value_data_size);
     case kValueColDate:
-        if (left.has_date != right.has_date)
+        if ((left.date_value == 0) != (right.date_value == 0))
         {
-            return left.has_date ? -1 : 1;
+            return left.date_value == 0 ? 1 : -1;
         }
         return CompareUint64(left.date_value, right.date_value);
     case kValueColDetails:
-        if (left.has_details != right.has_details)
+        if (left.details.empty() != right.details.empty())
         {
-            return left.has_details ? -1 : 1;
+            return left.details.empty() ? 1 : -1;
         }
         if (left.detail_key_count != right.detail_key_count)
         {

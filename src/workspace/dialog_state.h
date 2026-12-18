@@ -17,7 +17,7 @@ using DialogState = std::map<std::wstring, std::wstring, std::less<>>;
 
 std::wstring DialogStatePath();
 DialogState LoadDialogState(std::wstring* error = nullptr);
-DWORD SaveDialogState(const DialogState& state);
+DWORD SaveDialogState(const DialogState& state, const DialogState& before);
 
 class DialogFields
 {

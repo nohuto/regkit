@@ -87,9 +87,8 @@ struct RegFileParsePayload : win32ui::PostedPayload
     uint64_t generation = 0;
     std::wstring source_path;
     std::wstring source_lower;
-    std::vector<regfile::VirtualRoot> roots;
+    std::vector<std::shared_ptr<VirtualRegistryData>> roots;
     std::wstring error;
-    bool cancelled = false;
 };
 
 }

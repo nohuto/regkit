@@ -4,15 +4,15 @@
 #include "changes/change_history.h"
 
 #include "records/escaped_fields.h"
-#include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "win32/file_text.h"
 #include "win32/text_transform.h"
 
-#include <win32ui/handle_owner.h>
 #include <win32ui/system/date_time.h>
 
 #include <algorithm>
+#include <span>
+#include <unordered_set>
 
 namespace regkit::changes
 {
@@ -114,7 +114,7 @@ void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)
     entry->revert_value = std::move(value);
 }
 
-std::wstring SerializeHistory(const std::vector<HistoryEntry>& entries)
+std::wstring SerializeHistory(std::span<const HistoryEntry> entries)
 {
     std::wstring lines;
     for (const HistoryEntry& entry : entries)
@@ -160,9 +160,9 @@ std::vector<HistoryEntry>& ChangeHistory::entries() noexcept
     return entries_;
 }
 
-HistoryDocument ParseHistory(std::wstring_view content, std::wstring* error)
+std::vector<HistoryEntry> ParseHistory(std::wstring_view content, std::wstring* error)
 {
-    HistoryDocument document;
+    std::vector<HistoryEntry> entries;
     size_t line_number = 0;
     for (const std::wstring_view line : win32ui::LineViews(content))
     {
@@ -197,67 +197,86 @@ HistoryDocument ParseHistory(std::wstring_view content, std::wstring* error)
             entry.source_name = std::move(fields[13]);
             entry.source_view = static_cast<REGSAM>(view);
         }
-        document.entries.push_back(std::move(entry));
+        entries.push_back(std::move(entry));
     }
-    return document;
+    return entries;
 }
 
-bool WriteHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& entries)
+DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& appended, const std::vector<HistoryEntry>& removed, std::vector<HistoryEntry>* remaining)
 {
-    if (path.empty())
+    std::wstring content;
+    const DWORD read = win32ui::ReadTextFile(path.c_str(), &content, util::kMaxHistoryFileBytes);
+    if (read != ERROR_SUCCESS && read != ERROR_FILE_NOT_FOUND && read != ERROR_PATH_NOT_FOUND)
     {
-        return false;
+        return read;
     }
-    const std::wstring content = SerializeHistory(entries);
-    if (content.empty())
+    std::wstring error;
+    auto entries = ParseHistory(content, &error);
+    if (!error.empty())
     {
-        return DeleteFileW(path.c_str()) != 0 || GetLastError() == ERROR_FILE_NOT_FOUND;
+        return ERROR_FILE_CORRUPT;
     }
-    return win32ui::WriteTextFileAtomic(path.c_str(), content) == ERROR_SUCCESS;
-}
-
-bool AppendHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& entries)
-{
-    const std::string bytes = win32ui::WideToMultiByte(SerializeHistory(entries), CP_UTF8);
-    win32ui::UniqueHandle file(path.empty() ? INVALID_HANDLE_VALUE : CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
-    DWORD written = 0;
-    return file && !bytes.empty() &&
-           WriteFile(file.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
-           written == bytes.size();
-}
-bool PrepareRevert(const HistoryEntry& entry, HistoryEntry* prepared)
-{
-    if (!prepared || entry.key_path.empty() || entry.revert_kind == HistoryEntry::RevertKind::kNone)
+    entries.insert(entries.end(), appended.begin(), appended.end());
+    if (!removed.empty())
     {
-        return false;
-    }
-    *prepared = entry;
-    return true;
-}
-
-bool FindNearestExistingPath(const std::wstring& path, const PathExists& path_exists, std::wstring* nearest_path)
-{
-    if (!nearest_path || !path_exists)
-    {
-        return false;
-    }
-    nearest_path->clear();
-    std::wstring candidate = registry_path::Clean(path);
-    while (!candidate.empty())
-    {
-        if (path_exists(candidate))
+        std::unordered_multiset<std::wstring> selected;
+        for (const auto& entry : removed)
         {
-            *nearest_path = std::move(candidate);
+            selected.insert(SerializeHistory({&entry, 1}));
+        }
+        std::erase_if(entries, [&](const HistoryEntry& entry) {
+            const auto found = selected.find(SerializeHistory({&entry, 1}));
+            if (found == selected.end())
+            {
+                return false;
+            }
+            selected.erase(found);
             return true;
-        }
-        const std::wstring parent = registry_path::Parent(candidate);
-        if (parent.empty() || parent == candidate)
-        {
-            return false;
-        }
-        candidate = parent;
+        });
     }
-    return false;
+    if (entries.empty())
+    {
+        if (!DeleteFileW(path.c_str()))
+        {
+            const DWORD code = GetLastError();
+            if (code != ERROR_FILE_NOT_FOUND && code != ERROR_PATH_NOT_FOUND)
+            {
+                return code;
+            }
+        }
+    }
+    else
+    {
+        const auto bytes = win32ui::WideToUtf8(SerializeHistory(entries));
+        if (!bytes)
+        {
+            return ERROR_NO_UNICODE_TRANSLATION;
+        }
+        std::string_view kept(*bytes);
+        size_t first = 0;
+        while (kept.size() > util::kMaxHistoryFileBytes)
+        {
+            if (++first == entries.size())
+            {
+                return ERROR_FILE_TOO_LARGE;
+            }
+            kept.remove_prefix(kept.find('\n') + 1);
+        }
+        const DWORD code = win32ui::WriteFileAtomic(path.c_str(), kept);
+        if (code != ERROR_SUCCESS)
+        {
+            return code;
+        }
+        if (remaining)
+        {
+            entries.erase(entries.begin(), entries.begin() + static_cast<std::ptrdiff_t>(first));
+        }
+    }
+    if (remaining)
+    {
+        *remaining = std::move(entries);
+    }
+    return ERROR_SUCCESS;
 }
 
 }

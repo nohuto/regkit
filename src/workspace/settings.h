@@ -49,7 +49,6 @@ struct Settings
     bool auto_check_updates = false;
     bool default_reset_enabled = false;
 
-    bool window_placement_present = false;
     int window_x = 0;
     int window_y = 0;
     int window_width = 0;
@@ -80,6 +79,6 @@ bool ParseSettings(std::wstring_view content, Settings* output = nullptr, std::w
 std::wstring SerializeSettings(const Settings& settings);
 Settings DefaultOptions(const Settings& settings);
 bool LoadSettings(const std::wstring& path, Settings* settings, std::wstring* error = nullptr);
-DWORD SaveSettings(const std::wstring& path, const Settings& settings);
+DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings* previous = nullptr);
 
 }

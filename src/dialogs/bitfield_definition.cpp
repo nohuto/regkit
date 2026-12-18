@@ -14,6 +14,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
+#include <unordered_set>
 
 namespace regkit::editors::bitfield
 {
@@ -470,6 +472,8 @@ bool Validate(Definition* definition, std::wstring* error)
         {
             return fail(util::Tr(L"A field lists more than 256 states."));
         }
+        std::bitset<kMaxStates> seen;
+        std::unordered_set<uint64_t> large;
         for (const State& state : field.states)
         {
             if (state.name.empty() || state.name.size() > kMaxNameLength)
@@ -484,6 +488,19 @@ bool Validate(Definition* definition, std::wstring* error)
             {
                 return fail(util::Tr(L"A state value doesn't fit the bits of its field."));
             }
+            if (state.value < kMaxStates)
+            {
+                const size_t index = static_cast<size_t>(state.value);
+                if (seen.test(index))
+                {
+                    return fail(util::Tr(L"Two states of one field share the same value."));
+                }
+                seen.set(index);
+            }
+            else if (!large.insert(state.value).second)
+            {
+                return fail(util::Tr(L"Two states of one field share the same value."));
+            }
         }
         for (size_t j = 0; j < i; ++j)
         {
@@ -497,10 +514,6 @@ bool Validate(Definition* definition, std::wstring* error)
     for (Field& field : definition->fields)
     {
         std::ranges::sort(field.states, {}, &State::value);
-        if (std::ranges::adjacent_find(field.states, {}, &State::value) != field.states.end())
-        {
-            return fail(util::Tr(L"Two states of one field share the same value."));
-        }
     }
     return true;
 }

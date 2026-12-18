@@ -31,7 +31,9 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <iterator>
 #include <limits>
+#include <span>
 #include <vector>
 
 namespace regkit
@@ -69,35 +71,26 @@ constexpr std::pair<int, uint32_t> kAnomalyBoxes[] = {
 
 std::wstring SearchHistoryPath()
 {
-    std::wstring folder = util::GetCacheFolder();
-    if (folder.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(folder, L"search_history.txt");
+    return util::GetCacheFolder(L"search_history.txt");
 }
 
 std::vector<std::wstring> LoadSearchHistory(HWND owner)
 {
-    std::vector<std::wstring> items;
     std::wstring content;
     std::wstring error;
     const std::wstring path = SearchHistoryPath();
-    if (!path.empty() && !util::ReadStateFile(path, &content, &error))
+    if (path.empty())
+    {
+        return {};
+    }
+    if (!util::ReadStateFile(path, &content, &error))
     {
         ui::ShowError(owner, util::TrDetail(L"RegKit couldn't read this file and didn't use it.", path + L"\n" + error));
+        return {};
     }
-    else if (!path.empty())
-    {
-        for (const std::wstring_view line : win32ui::LineViews(content))
-        {
-            if (!line.empty())
-            {
-                items.emplace_back(line);
-            }
-        }
-    }
-    return items;
+    auto lines = win32ui::LineViews(content);
+    std::erase(lines, std::wstring_view{});
+    return {lines.begin(), lines.end()};
 }
 
 void SaveSearchHistory(HWND owner, const std::vector<std::wstring>& items)
@@ -226,7 +219,7 @@ std::vector<std::wstring> SplitExcludePaths(const std::wstring& text, size_t* la
     bool kept = false;
     size_t start = 0;
     auto finish = [&] {
-        if (!kept)
+        if (!last_start && !kept)
         {
             current.erase(current.begin(), std::find_if(current.begin(), current.end(), [](wchar_t c) { return c != L' '; }));
             while (!current.empty() && current.back() == L' ')
@@ -234,7 +227,7 @@ std::vector<std::wstring> SplitExcludePaths(const std::wstring& text, size_t* la
                 current.pop_back();
             }
         }
-        if (!current.empty())
+        if (!last_start && !current.empty())
         {
             items.push_back(std::move(current));
         }
@@ -287,7 +280,7 @@ std::vector<std::wstring> SplitExcludePaths(const std::wstring& text, size_t* la
     return items;
 }
 
-std::wstring JoinExcludePaths(const std::vector<std::wstring>& items)
+std::wstring JoinExcludePaths(std::span<const std::wstring> items)
 {
     std::wstring out;
     for (const auto& item : items)
@@ -390,10 +383,7 @@ void LoadInitialState(SearchDialogState* state)
     state->root_names.clear();
     state->root_selected.clear();
     state->root_names.reserve(roots.size());
-    for (const auto& root : roots)
-    {
-        state->root_names.push_back(root.path_name);
-    }
+    std::ranges::transform(roots, std::back_inserter(state->root_names), &RegistryRootEntry::path_name);
     state->root_selected.assign(state->root_names.size(), true);
     if (!initial.root_paths.empty())
     {
@@ -661,7 +651,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
             std::vector<std::wstring> items = appearance::SuggestKeys(paths.back());
             for (auto& item : items)
             {
-                item = head + JoinExcludePaths({item});
+                item = head + JoinExcludePaths({&item, 1});
             }
             return items;
         });
@@ -752,7 +742,9 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
                     };
                     if (win32ui::PromptText(hwnd, prompt, &keys) == 0)
                     {
-                        SetWindowTextW(Item(state, IDC_FIND_EXCLUDE_EDIT), JoinExcludePaths(util::SplitLines(keys)).c_str());
+                        const auto lines = win32ui::LineViews(keys);
+                        const std::vector<std::wstring> paths(lines.begin(), lines.end());
+                        SetWindowTextW(Item(state, IDC_FIND_EXCLUDE_EDIT), JoinExcludePaths(paths).c_str());
                     }
                     return TRUE;
                 }

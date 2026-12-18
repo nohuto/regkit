@@ -3,7 +3,10 @@
 
 #pragma once
 
+#include <windows.h>
+
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace regkit::workspace
@@ -41,6 +44,7 @@ struct TabState
 {
     int active_index = 0;
     std::vector<PersistedTab> tabs;
+    std::vector<std::pair<std::wstring, DWORD>> remote_services;
 };
 
 TabState ParseTabs(std::wstring_view content, std::wstring* error = nullptr);

@@ -14,11 +14,11 @@ namespace live
 
 bool HasSubKeys(const RegistryNode& node);
 bool QueryKeyInfo(const RegistryNode& node, KeyInfo* info);
-bool QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target, bool* denied = nullptr);
+LinkStatus QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target);
 KeyInspection InspectKey(const RegistryNode& node, bool want_info, bool want_source);
 bool IsBrokenLink(const RegistryNode& node, std::wstring* target);
 std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted);
-bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool ordered, bool open_link = false);
+bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool open_link);
 bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing);
 bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link = false);
 bool CreateRegistryLink(const RegistryNode& node, const std::wstring& name, const std::wstring& nt_target, DWORD* error, const KeyCreateOptions& options = {});
@@ -30,6 +30,7 @@ bool DeleteKey(const RegistryNode& node);
 bool RenameKey(const RegistryNode& node, const std::wstring& new_name);
 bool DeleteValue(const RegistryNode& node, const std::wstring& value_name);
 bool SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data);
+bool SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values);
 bool RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left);
 
 }
@@ -42,7 +43,7 @@ bool QueryKeyInfo(const RegistryNode& node, KeyInfo* info);
 bool QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target);
 bool IsLink(const RegistryNode& node);
 std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted);
-bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool ordered);
+bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch);
 bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing);
 bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details);
 std::wstring SelectedControlSet(const RegistryNode& node);
@@ -65,7 +66,7 @@ std::shared_ptr<VirtualRegistryData> FindRoot(HKEY root, std::wstring* root_name
 bool HasSubKeys(const VirtualRegistryData& data, const RegistryNode& node);
 bool QueryKeyInfo(const VirtualRegistryData& data, const RegistryNode& node, KeyInfo* info);
 std::vector<std::wstring> EnumSubKeyNames(const VirtualRegistryData& data, const RegistryNode& node, bool sorted);
-bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool ordered);
+bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, bool ordered);
 bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing);
 bool CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& name);
 bool DeleteKey(VirtualRegistryData& data, const RegistryNode& node);

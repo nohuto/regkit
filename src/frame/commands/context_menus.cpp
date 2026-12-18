@@ -645,10 +645,8 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
             return;
         }
     case kSearchOpenSecondKey:
-        OpenSourceEntry(second_source, second_key_path, row_value_name, SearchResultOpensInNewTab());
-        return;
     case kSearchOpenSecondKeyNewTab:
-        OpenSourceEntry(second_source, second_key_path, row_value_name, true);
+        OpenSourceEntry(second_source, second_key_path, row_value_name, command == kSearchOpenSecondKeyNewTab || SearchResultOpensInNewTab());
         return;
     case kSearchModify:
         run_on_value(cmd::kEditModify);
@@ -681,10 +679,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
             return;
         }
     case kSearchCopyKeyPath:
-        if (!key_path.empty())
-        {
-            ui::CopyText(hwnd_, key_path);
-        }
+        ui::CopyText(hwnd_, key_path);
         return;
     case cmd::kEditCopyKeyPathAbbrev:
     case cmd::kEditCopyKeyPathRegEdit:

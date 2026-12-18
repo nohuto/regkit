@@ -151,22 +151,18 @@ Decoded Success(Field first, Field second = {})
 
 bool ValidSurrogates(std::wstring_view text)
 {
-    for (size_t i = 0; i < text.size(); ++i)
+    while (!text.empty())
     {
-        const wchar_t unit = text[i];
-        if (unit >= 0xD800 && unit <= 0xDBFF)
+        size_t count = std::min(text.size(), static_cast<size_t>(INT_MAX / 3));
+        if (count < text.size() && IS_HIGH_SURROGATE(text[count - 1]))
         {
-            if (i + 1 >= text.size() || text[i + 1] < 0xDC00 || text[i + 1] > 0xDFFF)
-            {
-                return false;
-            }
-            ++i;
-            continue;
+            --count;
         }
-        if (unit >= 0xDC00 && unit <= 0xDFFF)
+        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), static_cast<int>(count), nullptr, 0, nullptr, nullptr))
         {
             return false;
         }
+        text.remove_prefix(count);
     }
     return true;
 }

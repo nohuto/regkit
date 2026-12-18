@@ -6,7 +6,6 @@
 #include "registry/registry_store.h"
 #include "win32/text_transform.h"
 
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -40,13 +39,6 @@ struct HistoryEntry
 namespace changes
 {
 
-struct HistoryDocument
-{
-    std::vector<HistoryEntry> entries;
-};
-
-using PathExists = std::function<bool(const std::wstring&)>;
-
 class ChangeHistory
 {
   public:
@@ -61,11 +53,8 @@ class ChangeHistory
     std::vector<HistoryEntry> entries_;
 };
 
-HistoryDocument ParseHistory(std::wstring_view content, std::wstring* error = nullptr);
-bool AppendHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& entries);
-bool WriteHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& entries);
-bool PrepareRevert(const HistoryEntry& entry, HistoryEntry* prepared);
-bool FindNearestExistingPath(const std::wstring& path, const PathExists& path_exists, std::wstring* nearest_path);
+std::vector<HistoryEntry> ParseHistory(std::wstring_view content, std::wstring* error = nullptr);
+DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& appended, const std::vector<HistoryEntry>& removed = {}, std::vector<HistoryEntry>* remaining = nullptr);
 
 }
 }

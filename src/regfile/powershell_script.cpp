@@ -12,6 +12,7 @@
 #include <climits>
 #include <cwctype>
 #include <initializer_list>
+#include <memory>
 #include <new>
 #include <span>
 #include <unordered_map>
@@ -22,7 +23,6 @@ namespace
 {
 
 constexpr size_t kMaxInterpolated = 16 << 20;
-// one variable can feed many values
 constexpr size_t kMaxRetained = sizeof(void*) == 8 ? size_t{1024} << 20 : size_t{256} << 20;
 constexpr wchar_t kNativeHelper[] =
     L"Add-Type -Namespace RegKit -Name Native -MemberDefinition '[DllImport(\"advapi32.dll\", CharSet = CharSet.Unicode)] "
@@ -104,6 +104,7 @@ struct Item
     long long number = 0;
     bool wide = false;
     bool read_only = false;
+    std::shared_ptr<bool> closed;
     std::wstring cast;
     std::vector<Item> items;
 };
@@ -177,7 +178,7 @@ std::vector<Token> Tokenize(std::wstring_view text)
         // byte arrays can exhaust the 32 bit address space before the first write
         if constexpr (sizeof(void*) == 4)
         {
-            if (tokens.size() >= kMaxRetained / (sizeof(Token) + sizeof(Item)))
+            if (tokens.size() >= kMaxRetained / sizeof(Token))
             {
                 fail(util::Tr(L"Input is too large to decode."));
             }
@@ -345,16 +346,11 @@ std::vector<Token> Tokenize(std::wstring_view text)
             ++depth;
             index += 2;
         }
-        else if (character == L':' && at(index + 1) == L':')
+        else if ((character == L':' && at(index + 1) == L':') || (character == L'.' && adjacent && !tokens.empty()))
         {
-            push(Kind::kPunct, L"::");
-            index += 2;
-            member = true;
-        }
-        else if (character == L'.' && adjacent && !tokens.empty())
-        {
-            push(Kind::kPunct, L".");
-            ++index;
+            const size_t width = character == L':' ? 2 : 1;
+            push(Kind::kPunct, std::wstring(text.substr(index, width)));
+            index += width;
             member = true;
         }
         else if (std::wstring_view(L"(){},=|!").find(character) != std::wstring_view::npos)
@@ -397,7 +393,6 @@ std::vector<Token> Tokenize(std::wstring_view text)
             }
             const unsigned long long value = parsed.value_or(0);
             Token& token = push(Kind::kNumber, std::wstring(text.substr(start, index - start)));
-            // hex literals represent signed bit patterns
             token.wide = suffix || (hex ? value > 0xFFFFFFFFull : value > (negative ? 0x80000000ull : 0x7FFFFFFFull));
             token.number = hex && !token.wide ? static_cast<int>(static_cast<unsigned int>(value)) : static_cast<long long>(value);
             // negating the minimum signed integer overflows
@@ -544,6 +539,7 @@ class Interpreter
 
     bool Statement()
     {
+        remaining_items_ = kMaxRetained / sizeof(Item) - stored_items_;
         if (At(Kind::kWord, L"exit") || At(Kind::kWord, L"return"))
         {
             return true;
@@ -565,7 +561,14 @@ class Interpreter
             Item value = At(Kind::kWord) ? Command() : Expression(false);
             if (name != L"null")
             {
-                variables_[name] = std::move(value);
+                Item& slot = variables_[name];
+                stored_items_ -= slot.items.size();
+                if (value.items.size() > kMaxRetained / sizeof(Item) - stored_items_)
+                {
+                    Fail(util::Tr(L"Input is too large to decode."));
+                }
+                stored_items_ += value.items.size();
+                slot = std::move(value);
             }
             return false;
         }
@@ -935,7 +938,8 @@ class Interpreter
         else if (type == L"regkit.native" && member == L"setvalue")
         {
             const std::vector<Item> arguments = CallArguments();
-            if (arguments.size() != 4 || arguments[0].type != Item::Type::kKey || arguments[0].read_only || arguments[2].type != Item::Type::kNumber)
+            if (arguments.size() != 4 || arguments[0].type != Item::Type::kKey || arguments[0].read_only ||
+                (arguments[0].closed && *arguments[0].closed) || arguments[2].type != Item::Type::kNumber)
             {
                 Fail(util::Tr(L"Invalid RegKit.Native call."));
             }
@@ -963,11 +967,12 @@ class Interpreter
                 Fail(util::TrLabel(L"Unsupported member", L"." + member));
             }
             const std::vector<Item> arguments = CallArguments();
-            const bool closes = member == L"close" || member == L"dispose" || member == L"flush";
+            const bool closes = member == L"close" || member == L"dispose";
+            const bool no_arguments = closes || member == L"flush";
             static constexpr std::wstring_view kChecks[] = {L"default", L"readsubtree", L"readwritesubtree"};
             const bool checked = (member == L"createsubkey" || member == L"opensubkey") && arguments.size() == 2 && arguments[1].type == Item::Type::kString &&
                                  std::find(std::begin(kChecks), std::end(kChecks), util::ToLower(arguments[1].text)) != std::end(kChecks);
-            if (arguments.empty() != closes || arguments.size() > (member == L"setvalue" ? size_t{3} : size_t{2}) ||
+            if ((!closes && item.closed && *item.closed) || arguments.empty() != no_arguments || arguments.size() > (member == L"setvalue" ? size_t{3} : size_t{2}) ||
                 (arguments.size() == 2 && member != L"setvalue" && arguments[1].cast != L"bool" && !checked))
             {
                 Fail(util::TrLabel(L"Unsupported member", L"." + member));
@@ -975,7 +980,7 @@ class Interpreter
             const std::wstring sub = arguments.empty() ? std::wstring() : Text(arguments[0]);
             const std::wstring path = sub.empty() ? item.text : item.text + L"\\" + sub;
             const bool allowed = condition_ == Condition::kMissing ? member == L"createsubkey" : member == L"deletevalue" || member == L"deletesubkeytree";
-            const bool changes = member != L"opensubkey" && !closes;
+            const bool changes = member != L"opensubkey" && !no_arguments;
             if (changes && item.read_only)
             {
                 Fail(util::TrLabel(L"Unsupported member", L"." + member));
@@ -991,6 +996,7 @@ class Interpreter
                     Emit({Operation::Kind::kKey, path});
                 }
                 item = KeyItem(path);
+                item.closed = std::make_shared<bool>(false);
                 item.read_only = arguments.size() == 1 ? member == L"opensubkey" : !checked && !arguments[1].number;
             }
             else if (member == L"setvalue" && arguments.size() >= 2)
@@ -1018,7 +1024,7 @@ class Interpreter
                 }
                 else if ((inferred || kind == L"string" || kind == L"expandstring") && given.cast == L"bool")
                 {
-                    coerced = StringItem(given.number ? L"True" : L"False");
+                    coerced = StringItem(Text(given));
                 }
                 else if (inferred && given.wide)
                 {
@@ -1045,8 +1051,12 @@ class Interpreter
                 Emit({Operation::Kind::kRemoveKey, path});
                 item = {};
             }
-            else if (closes)
+            else if (no_arguments)
             {
+                if (closes && item.closed)
+                {
+                    *item.closed = true;
+                }
                 item = {};
             }
             else
@@ -1061,6 +1071,10 @@ class Interpreter
     {
         if (item.type == Item::Type::kNumber)
         {
+            if (item.cast == L"bool")
+            {
+                return item.number ? L"True" : L"False";
+            }
             return std::to_wstring(item.number);
         }
         if (item.type != Item::Type::kString)
@@ -1231,13 +1245,11 @@ class Interpreter
             {
                 const std::wstring drive = util::ToLower(text.substr(0, colon));
                 const auto mapped = drives_.find(drive);
-                root = drive == L"hklm" ? L"HKEY_LOCAL_MACHINE" : drive == L"hkcu"      ? L"HKEY_CURRENT_USER"
-                                                              : mapped != drives_.end() ? mapped->second
-                                                                                        : L"";
-                if (root.empty())
+                if (mapped == drives_.end())
                 {
                     Fail(util::TrLabel(L"Not a registry path", text));
                 }
+                root = mapped->second;
                 text.erase(0, colon + 1);
                 text = root + (text.empty() || text.front() == L'\\' ? L"" : L"\\") + text;
             }
@@ -1303,7 +1315,10 @@ class Interpreter
             {
                 Fail(util::Tr(L"Only registry drives are supported."));
             }
-            drives_[util::ToLower(Text(*drive))] = path;
+            if (!drives_.try_emplace(util::ToLower(Text(*drive)), std::move(path)).second)
+            {
+                Fail(util::Tr(L"The drive name is already in use."));
+            }
             return;
         }
         size_t shift = 0;
@@ -1396,9 +1411,10 @@ class Interpreter
     size_t position_ = 0;
     std::vector<Operation>* output_;
     std::unordered_map<std::wstring, Item> variables_;
-    std::unordered_map<std::wstring, std::wstring> drives_;
+    std::unordered_map<std::wstring, std::wstring> drives_{{L"hkcu", L"HKEY_CURRENT_USER"}, {L"hklm", L"HKEY_LOCAL_MACHINE"}};
     Condition condition_ = Condition::kNone;
-    size_t remaining_items_ = kMaxRetained / sizeof(Item);
+    size_t stored_items_ = 0;
+    size_t remaining_items_ = 0;
     std::wstring tested_;
     int depth_ = 0;
     size_t interpolated_ = 0;

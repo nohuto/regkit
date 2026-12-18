@@ -23,8 +23,7 @@ std::wstring ProblemText(const win32ui::ThemePresetResult& result)
 
 std::wstring ThemePresetStore::Path()
 {
-    const std::wstring folder = util::GetAppDataFolder();
-    return folder.empty() ? std::wstring() : util::JoinPath(folder, L"theme_presets.rktheme");
+    return util::GetAppDataFolder(L"theme_presets.rktheme");
 }
 
 win32ui::ThemePresetLoad ThemePresetStore::Load(std::vector<ThemePreset>* presets, std::wstring* active_name, std::wstring* error)

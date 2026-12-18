@@ -193,7 +193,12 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
         add(flags, util::Tr(L"Volatile"), yes_no((native.key_flags.value_or(0) & util::kKeyFlagVolatile) || registry_path::InVolatileHive(native.native_name)));
     }
     std::wstring target;
-    add(flags, util::Tr(L"Symbolic link"), RegistryStore::QuerySymbolicLinkTarget(node, &target) ? target : yes_no(false));
+    const LinkStatus link = RegistryStore::QuerySymbolicLinkTarget(node, &target);
+    if (link == LinkStatus::kUnknown)
+    {
+        target = util::Tr(L"Unknown");
+    }
+    add(flags, util::Tr(L"Symbolic link"), target.empty() ? yes_no(link == LinkStatus::kLink) : target);
     if (win32::HasAlternateView() && session_->mode == RegistryMode::kLocal && !native.native_name.empty())
     {
         RegistryNode other = node;
@@ -292,7 +297,7 @@ bool MainWindow::Impl::ShowResourceList(const RegistryValue& value)
 }
 
 const RestartTarget kAdminTarget = {
-    kRestartAdminArg,
+    win32::kRestartAdminArg,
     win32ui::IsProcessElevated,
     nullptr,
     util::TrNoop(L"Failed to restart with administrator rights."),
@@ -300,7 +305,7 @@ const RestartTarget kAdminTarget = {
     nullptr
 };
 const RestartTarget kSystemTarget = {
-    kRestartSystemArg,
+    win32::kRestartSystemArg,
     win32ui::IsProcessSystem,
     win32ui::LaunchAsSystem,
     util::TrNoop(L"Failed to request SYSTEM restart."),
@@ -308,7 +313,7 @@ const RestartTarget kSystemTarget = {
     util::TrNoop(L"Restart as SYSTEM")
 };
 const RestartTarget kTrustedInstallerTarget = {
-    kRestartTiArg,
+    win32::kRestartTiArg,
     win32ui::IsProcessTrustedInstaller,
     win32ui::LaunchAsTrustedInstaller,
     util::TrNoop(L"Failed to request TrustedInstaller restart."),
@@ -327,7 +332,6 @@ bool LaunchTarget(HWND owner, const RestartTarget& target, const std::wstring& a
     auto broker = target.launch;
     if (&target == &kAdminTarget && (win32ui::IsProcessSystem() || win32ui::IsProcessTrustedInstaller()))
     {
-        // request elevation from the signed in shell
         broker = win32ui::LaunchAsShellUser;
     }
     if (!broker || (target.title && !win32ui::IsProcessElevated()))
@@ -358,45 +362,64 @@ bool LaunchTarget(HWND owner, const RestartTarget& target, const std::wstring& a
     return error == ERROR_SUCCESS;
 }
 
-namespace
+std::wstring RestartSessionPath(win32::RestartParent parent)
 {
-
-bool RestartWindow(HWND owner, const RestartTarget& target, bool* closing, bool* confirmed, bool* restarting, const frame::UpdateChecker& updates, const auto& prepare)
-{
-    if (std::exchange(*closing, true))
+    const std::wstring folder = util::GetCacheFolder();
+    if (folder.empty())
     {
-        return false;
+        return {};
+    }
+    if (!parent.pid)
+    {
+        parent.pid = GetCurrentProcessId();
+        parent.created = win32ui::ProcessCreationTime(parent.pid);
+    }
+    return util::JoinPath(folder, L"session_" + std::to_wstring(parent.pid) + L"_" + std::to_wstring(parent.created) + L".ini");
+}
+
+void MainWindow::Impl::RestartWindow(const RestartTarget& target)
+{
+    if (std::exchange(closing_, true))
+    {
+        return;
     }
     bool launched = false;
-    const bool allowed = !target.title || !win32ui::IsProcessElevated() || ui::ConfirmPrivilegedRestart(owner, util::Tr(target.title));
-    if (allowed && prepare())
+    const bool allowed = !target.title || !win32ui::IsProcessElevated() || ui::ConfirmPrivilegedRestart(hwnd_, util::Tr(target.title));
+    if (allowed && !ConfirmCloseAllTabs())
+    {
+        updates_.DropSetup();
+        closing_ = false;
+        return;
+    }
+    if (allowed && PrepareSessionHandover())
     {
         DWORD restore_error = ERROR_SUCCESS;
         std::wstring failure;
-        launched = LaunchTarget(owner, target, win32::RestartArguments(target.arg), &failure, &restore_error);
+        launched = LaunchTarget(hwnd_, target, win32::RestartArguments(target.arg), &failure, &restore_error);
         if (restore_error != ERROR_SUCCESS)
         {
-            ui::ShowError(owner, util::TrError(L"RegKit couldn't restore its own security context and must close now.", restore_error));
+            ui::ShowError(hwnd_, util::TrError(L"RegKit couldn't restore its own security context and must close now.", restore_error));
             ExitProcess(launched ? 0u : 1u);
+        }
+        if (!launched)
+        {
+            DeleteFileW(RestartSessionPath().c_str());
         }
         if (!failure.empty())
         {
-            ui::ShowError(owner, failure);
+            ui::ShowError(hwnd_, failure);
         }
     }
-    *closing = false;
+    closing_ = false;
     if (launched)
     {
-        *confirmed = true;
-        *restarting = true;
+        close_confirmed_ = true;
+        restart_on_close_ = true;
     }
-    if (launched || updates.SetupPending())
+    if (launched || updates_.SetupPending())
     {
-        SendMessageW(owner, WM_CLOSE, 0, 0);
+        SendMessageW(hwnd_, WM_CLOSE, 0, 0);
     }
-    return launched;
-}
-
 }
 
 bool MainWindow::Impl::PrepareSessionHandover()
@@ -409,22 +432,38 @@ bool MainWindow::Impl::PrepareSessionHandover()
     return true;
 }
 
-bool MainWindow::Impl::SaveSessionForRestart()
+bool MainWindow::Impl::SaveSessionForRestart(bool save_tabs)
 {
-    if (SaveTabState(SessionCachePath(), workspace::kSaveTabsAll))
+    const std::wstring path = RestartSessionPath();
+    if (!path.empty() && SaveTabState(path, save_tabs ? workspace::kSaveTabsAll : 0))
     {
         return true;
     }
+    DeleteFileW(path.c_str());
     ui::ShowError(hwnd_, util::Tr(L"The current session couldn't be saved for the restart."));
     return false;
 }
 
 bool MainWindow::Impl::LaunchRestart(bool restore_session)
 {
-    const DWORD error = ui::LaunchNewInstance(hwnd_, win32::RestartArguments(nullptr, restore_session));
+    if (!restore_session && (!pending_remote_services_.empty() || std::ranges::any_of(tabs_, [](const TabEntry& tab) {
+            return tab.session && tab.session->remote_service_started;
+        })))
+    {
+        if (!SaveSessionForRestart(false))
+        {
+            return false;
+        }
+        restore_session = true;
+    }
+    const DWORD error = win32ui::LaunchProcess(hwnd_, win32ui::ModulePath().c_str(), win32::RestartArguments(nullptr, restore_session).c_str());
     if (error == ERROR_SUCCESS)
     {
         return true;
+    }
+    if (restore_session)
+    {
+        DeleteFileW(RestartSessionPath().c_str());
     }
     ui::ShowError(hwnd_, util::TrError(L"RegKit couldn't be restarted.", error));
     return false;
@@ -437,7 +476,6 @@ bool MainWindow::Impl::RestartCurrentInstance()
 
 bool MainWindow::Impl::RestartAfterCacheClear(CacheKind kind)
 {
-    // dont restore tab data when its cache was cleared
     const bool restore_session = kind != CacheKind::kAll && kind != CacheKind::kTabs;
     // tabs carry their own tree state
     drop_tree_state_ = kind == CacheKind::kTreeState;
@@ -457,6 +495,10 @@ bool MainWindow::Impl::RestartAfterCacheClear(CacheKind kind)
         }
         if (!cleared)
         {
+            if (restore_session)
+            {
+                DeleteFileW(RestartSessionPath().c_str());
+            }
             ui::ShowError(hwnd_, util::Tr(L"One or more cache files couldn't be removed."));
         }
         return false;
@@ -474,50 +516,45 @@ bool MainWindow::Impl::RestartAfterSettingsReset()
     const std::wstring path = SettingsPath();
     if (path.empty())
     {
+        DeleteFileW(RestartSessionPath().c_str());
         ui::ShowError(hwnd_, util::Tr(L"Failed to find the settings file."));
         return false;
     }
-    if (const DWORD error = workspace::SaveSettings(path, workspace::DefaultOptions(CurrentSettings())); error != ERROR_SUCCESS)
+    const auto reset = workspace::DefaultOptions(CurrentSettings());
+    if (const DWORD error = workspace::SaveSettings(path, reset); error != ERROR_SUCCESS)
     {
+        DeleteFileW(RestartSessionPath().c_str());
         ui::ShowError(hwnd_, util::TrError(L"The settings file couldn't be reset.", error));
         return false;
     }
     if (!LaunchRestart(true))
     {
-        // recreate settings when the replacement process couldnt start
+        saved_settings_ = reset;
         SaveSettings();
         return false;
     }
     return true;
 }
 
-bool MainWindow::Impl::RestartAsAdmin()
+void MainWindow::Impl::RestartAsAdmin()
 {
-    return RestartWindow(hwnd_, kAdminTarget, &closing_, &close_confirmed_, &restart_on_close_, updates_, [this] {
-        return ConfirmCloseAllTabs() && PrepareSessionHandover();
-    });
+    RestartWindow(kAdminTarget);
 }
 
-bool MainWindow::Impl::RestartAsUser()
+void MainWindow::Impl::RestartAsUser()
 {
-    static const RestartTarget user = {kRestartUserArg, nullptr, win32ui::LaunchAsShellUser, nullptr, util::TrNoop(L"Failed to restart as the signed-in user."), nullptr};
-    return RestartWindow(hwnd_, user, &closing_, &close_confirmed_, &restart_on_close_, updates_, [this] {
-        return ConfirmCloseAllTabs() && PrepareSessionHandover();
-    });
+    static const RestartTarget user = {win32::kRestartUserArg, nullptr, win32ui::LaunchAsShellUser, nullptr, util::TrNoop(L"Failed to restart as the signed-in user."), nullptr};
+    RestartWindow(user);
 }
 
-bool MainWindow::Impl::RestartAsSystem()
+void MainWindow::Impl::RestartAsSystem()
 {
-    return RestartWindow(hwnd_, kSystemTarget, &closing_, &close_confirmed_, &restart_on_close_, updates_, [this] {
-        return ConfirmCloseAllTabs() && PrepareSessionHandover();
-    });
+    RestartWindow(kSystemTarget);
 }
 
-bool MainWindow::Impl::RestartAsTrustedInstaller()
+void MainWindow::Impl::RestartAsTrustedInstaller()
 {
-    return RestartWindow(hwnd_, kTrustedInstallerTarget, &closing_, &close_confirmed_, &restart_on_close_, updates_, [this] {
-        return ConfirmCloseAllTabs() && PrepareSessionHandover();
-    });
+    RestartWindow(kTrustedInstallerTarget);
 }
 
 void MainWindow::Impl::ReplaceRegEdit(bool enable)
@@ -550,7 +587,6 @@ void MainWindow::Impl::ReplaceRegEdit(bool enable)
 
     bool conflict = false;
     LONG result = win32::SetRegEditReplacement(exe_path, enable, &conflict, false, writable_location);
-    // dont overwrite another debugger registration without approval
     if (result != ERROR_SUCCESS && conflict && enable)
     {
         const int choice = ui::PromptChoice(hwnd_, util::Tr(L"RegEdit already has a Debugger entry owned by another program.\n\n"

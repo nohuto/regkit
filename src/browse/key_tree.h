@@ -26,7 +26,7 @@ inline constexpr wchar_t kRealGroupLabel[] = L"REGISTRY";
 class RegistryTree
 {
   public:
-    void Create(HWND parent, HINSTANCE instance, int control_id, bool show_border = true, bool allow_label_edit = false);
+    void Create(HWND parent, HINSTANCE instance, int control_id, bool allow_label_edit);
     HWND hwnd() const;
     void SetImageList(HIMAGELIST image_list);
     void SetIconResolver(std::function<int(const RegistryNode&)> resolver);
@@ -34,8 +34,8 @@ class RegistryTree
         std::function<void(const RegistryNode&, const std::unordered_set<std::wstring>&, std::vector<std::wstring>*)>
             provider
     );
-    void SetRootLabel(std::wstring_view label, int icon = 0);
-    void SetRegEditLayout(bool enabled);
+    void SetRootLabel(std::wstring_view label, int icon);
+    void EnableRegEditLayout();
     void SuspendRedraw();
     void ResumeRedraw();
     bool IsRedrawSuspended() const noexcept

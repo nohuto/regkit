@@ -1,6 +1,7 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/sources/source_lists.h"
 #include "frame/sources/source_worker.h"
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
@@ -137,30 +138,13 @@ void MainWindow::Impl::StartDefaultLoadWorker()
         }
         return;
     }
-    StartSourceWorker(default_load_session_, L"DefaultsLoadThread", hwnd_, frame::message_id::kDefaultLoadReady, [this, entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
-        auto payload = std::make_unique<DefaultLoadPayload>();
-        std::unordered_set<std::wstring> loaded;
-        for (const auto& entry : entries)
-        {
-            if (cancel.load())
+    auto task = [this, payload = std::make_unique<DefaultLoadPayload>(), entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
+        auto resolve = [this](const std::wstring& label) { return ResolveBundledDefaultPath(label); };
+        auto load = [&](const std::wstring& source, const std::wstring& label, const std::wstring& source_lower) {
+            std::vector<defaults::Entry> parsed;
+            if (!defaults::Load(source, trace::NormalizeKeyPathBasic, &parsed, nullptr, &cancel))
             {
                 return;
-            }
-            std::wstring source;
-            std::wstring use_label;
-            if (!ResolveActiveSource(entry, [this](const std::wstring& label) { return ResolveBundledDefaultPath(label); }, L"Default", &source, &use_label))
-            {
-                continue;
-            }
-            std::wstring source_lower = ToLower(source);
-            if (!loaded.insert(source_lower).second)
-            {
-                continue;
-            }
-            std::vector<defaults::Entry> parsed;
-            if (!defaults::Load(source, trace::NormalizeKeyPathBasic, nullptr, &parsed, nullptr, &cancel))
-            {
-                continue;
             }
             auto default_data = std::make_shared<defaults::Data>();
             defaults::Merge(default_data.get(), parsed, trace::MapControlSetToCurrent);
@@ -171,68 +155,41 @@ void MainWindow::Impl::StartDefaultLoadWorker()
                 selection = std::move(found->second);
             }
             payload->defaults.push_back(
-                {use_label, source, default_data, std::make_shared<trace::Selection>(std::move(selection))}
+                {label, source, default_data, std::make_shared<trace::Selection>(std::move(selection))}
             );
-        }
-
+        };
+        LoadSources(entries, cancel, L"Default", nullptr, resolve, load, &payload->file_errors);
         publish(payload);
-    });
+    };
+    if (!StartSourceWorker(default_load_session_, L"DefaultsLoadThread", hwnd_, frame::message_id::kDefaultLoadReady, std::move(task)))
+    {
+        ReportFileError(active_path, util::Tr(L"The file couldn't be read."));
+    }
 }
 
 void MainWindow::Impl::StopDefaultParseSessions()
 {
-    for (auto& entry : default_parse_sessions_)
-    {
-        if (!entry.second)
-        {
-            continue;
-        }
-        entry.second->work.CancelAndJoin();
-    }
-    default_parse_sessions_.clear();
+    StopSessions(default_parse_sessions_);
 }
 
 void MainWindow::Impl::StopRegFileParseSessions()
 {
-    for (auto& entry : reg_file_parse_sessions_)
-    {
-        if (!entry.second)
-        {
-            continue;
-        }
-        entry.second->work.CancelAndJoin();
-    }
-    reg_file_parse_sessions_.clear();
+    StopSessions(reg_file_parse_sessions_);
 }
 
-std::wstring MainWindow::Impl::ActiveTracesPath() const
+std::wstring MainWindow::Impl::ActiveTracesPath()
 {
-    std::wstring folder = util::GetAppDataFolder();
-    if (folder.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(folder, L"active_traces.ini");
+    return util::GetAppDataFolder(L"active_traces.ini");
 }
 
-std::wstring MainWindow::Impl::ActiveDefaultsPath() const
+std::wstring MainWindow::Impl::ActiveDefaultsPath()
 {
-    std::wstring folder = util::GetAppDataFolder();
-    if (folder.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(folder, L"active_defaults.ini");
+    return util::GetAppDataFolder(L"active_defaults.ini");
 }
 
-std::wstring MainWindow::Impl::TraceSettingsPath() const
+std::wstring MainWindow::Impl::TraceSettingsPath()
 {
-    std::wstring folder = util::GetAppDataFolder();
-    if (folder.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(folder, L"trace_settings.ini");
+    return util::GetAppDataFolder(L"trace_settings.ini");
 }
 
 void MainWindow::Impl::LoadTraceSettings()
@@ -263,31 +220,16 @@ void MainWindow::Impl::LoadTraceSettings()
     std::wstring current_label;
     bool has_entry = false;
 
-    auto normalize_selection = [&]() {
-        std::vector<std::wstring> cleaned;
-        cleaned.reserve(selection.key_paths.size());
-        std::unordered_set<std::wstring> seen;
-        for (auto& path : selection.key_paths)
-        {
-            if (path.empty())
-            {
-                continue;
-            }
-            if (seen.insert(ToLower(path)).second)
-            {
-                cleaned.push_back(std::move(path));
-            }
-        }
-        selection.key_paths.swap(cleaned);
-        selection.Prepare();
-    };
-
     auto flush_entry = [&]() {
         if (!has_entry)
         {
             return;
         }
-        normalize_selection();
+        std::unordered_set<std::wstring> seen;
+        std::erase_if(selection.key_paths, [&](const std::wstring& key) {
+            return key.empty() || !seen.insert(ToLower(key)).second;
+        });
+        selection.Prepare();
         std::wstring key = current_path;
         if (key.empty() && !current_label.empty())
         {
@@ -453,7 +395,7 @@ void MainWindow::Impl::SaveActiveTraces() const
     const std::wstring path = ActiveTracesPath();
     if (!path.empty())
     {
-        SaveSourceList(hwnd_, path, SerializeActiveList(active_traces_, [this](const std::wstring& label) { return ResolveBundledTracePath(label); }));
+        SaveSourceList(hwnd_, path, SerializeActiveList(active_traces_, ResolveBundledTracePath));
     }
 }
 

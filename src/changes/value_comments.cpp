@@ -80,11 +80,11 @@ bool ReadType(win32ui::JsonReader& reader, std::optional<DWORD>* type)
         {
             return false;
         }
-        for (DWORD candidate = REG_NONE; candidate <= REG_QWORD; ++candidate)
+        for (const auto& label : value_format::TypeLabels())
         {
-            if (util::EqualsInsensitive(name, value_format::TypeName(candidate)))
+            if (win32ui::EqualsInsensitive(name, label.name))
             {
-                *type = candidate;
+                *type = label.type;
                 return true;
             }
         }
@@ -146,20 +146,6 @@ bool ReadRule(win32ui::JsonReader& reader, CommentRule* rule)
     return !rule->key || ((seen & 12) == 0 && rule->key_scope == CommentKeyScope::kExact) ||
            reader.Fail(util::Tr(L"A key comment needs a key and can't have a name, type, size or tree."));
 }
-
-void AppendMember(std::wstring* out, const wchar_t* name, std::wstring_view value, bool quote)
-{
-    out->append(out->back() == L'{' ? L"\n      \"" : L",\n      \"").append(name).append(L"\": ");
-    if (quote)
-    {
-        win32ui::AppendJsonString(out, value);
-    }
-    else
-    {
-        out->append(value);
-    }
-}
-
 }
 
 bool ValueComments::Load(const std::wstring& path)
@@ -177,7 +163,8 @@ bool ValueComments::Load(const std::wstring& path)
 
 bool ValueComments::Save(const std::wstring& path) const
 {
-    return !path.empty() && win32ui::WriteTextFileAtomic(path.c_str(), SerializeComments(*this)) == ERROR_SUCCESS;
+    const auto bytes = win32ui::WideToUtf8(SerializeComments(*this));
+    return !path.empty() && bytes && bytes->size() <= util::kMaxCommentFileBytes && win32ui::WriteFileAtomic(path.c_str(), *bytes) == ERROR_SUCCESS;
 }
 
 void ValueComments::Clear()
@@ -201,6 +188,30 @@ void ValueComments::Merge(const std::vector<CommentRule>& rules)
     }
     rules_.assign(std::make_move_iterator(unique.rbegin()), std::make_move_iterator(unique.rend()));
     Reindex();
+}
+
+void ValueComments::ApplyChanges(const ValueComments& before, const ValueComments& after)
+{
+    std::unordered_map<std::wstring, std::wstring_view> previous;
+    for (const CommentRule& rule : before.rules_)
+    {
+        previous.emplace(ConditionKey(rule), rule.text);
+    }
+    std::vector<CommentRule> updates;
+    for (const CommentRule& rule : after.rules_)
+    {
+        const auto found = previous.find(ConditionKey(rule));
+        if (found == previous.end() || found->second != rule.text)
+        {
+            updates.push_back(rule);
+        }
+        if (found != previous.end())
+        {
+            previous.erase(found);
+        }
+    }
+    std::erase_if(rules_, [&](const CommentRule& rule) { return previous.contains(ConditionKey(rule)); });
+    Merge(updates);
 }
 
 const CommentRule* ValueComments::Match(const CommentTarget& target) const
@@ -320,34 +331,39 @@ bool ValidateCatalog(const std::vector<CommentRule>& rules)
 
 std::wstring SerializeComments(const ValueComments& comments)
 {
-    std::wstring out = L"{\n  \"format\": \"regkit-comments\",\n  \"comments\": [";
-    bool first = true;
+    win32ui::JsonWriter writer;
+    writer.BeginObject();
+    writer.String(L"format", kFormat);
+    writer.BeginArray(L"comments");
     for (const CommentRule& rule : comments.rules())
     {
-        out.append(first ? L"\n    {" : L",\n    {");
+        writer.BeginObject();
         if (!rule.key)
         {
-            AppendMember(&out, L"name", rule.name, true);
+            writer.String(L"name", rule.name);
         }
-        if (rule.type)
+        if (rule.type && *rule.type <= REG_QWORD)
         {
-            const bool named = *rule.type <= REG_QWORD;
-            AppendMember(&out, L"type", named ? value_format::TypeName(*rule.type) : std::to_wstring(*rule.type), named);
+            writer.String(L"type", value_format::TypeName(*rule.type));
+        }
+        else if (rule.type)
+        {
+            writer.Unsigned(L"type", *rule.type);
         }
         if (rule.data_size)
         {
-            AppendMember(&out, L"size", std::to_wstring(*rule.data_size), false);
+            writer.Unsigned(L"size", *rule.data_size);
         }
         if (rule.key_scope != CommentKeyScope::kAny)
         {
-            AppendMember(&out, rule.key_scope == CommentKeyScope::kExact ? L"key" : L"tree", rule.key_path, true);
+            writer.String(rule.key_scope == CommentKeyScope::kExact ? L"key" : L"tree", rule.key_path);
         }
-        AppendMember(&out, L"text", rule.text, true);
-        out.append(L"\n    }");
-        first = false;
+        writer.String(L"text", rule.text);
+        writer.EndObject();
     }
-    out.append(first ? L"]\n}\n" : L"\n  ]\n}\n");
-    return out;
+    writer.EndArray();
+    writer.EndObject();
+    return writer.Take();
 }
 
 CommentRule ValueRule(const CommentTarget& target)
@@ -363,13 +379,13 @@ CommentRule ValueRule(const CommentTarget& target)
 
 ResolvedComment ResolveComment(const ValueComments& user, const ValueComments& defaults, const CommentTarget& target)
 {
-    for (const auto& [comments, source] :
-         {std::pair{&user, CommentSource::kUser}, std::pair{&defaults, CommentSource::kDefault}})
+    if (const auto* rule = user.Match(target))
     {
-        if (const CommentRule* rule = comments->Match(target))
-        {
-            return {rule->text, source, *rule};
-        }
+        return {true, *rule};
+    }
+    if (const auto* rule = defaults.Match(target))
+    {
+        return {false, *rule};
     }
     return {};
 }

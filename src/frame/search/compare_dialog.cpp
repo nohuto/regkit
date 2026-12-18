@@ -18,6 +18,8 @@
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/file_dialog.h>
+#include <win32ui/handle_owner.h>
+#include <win32ui/system/paths.h>
 
 #include <commctrl.h>
 #include <shellapi.h>
@@ -57,7 +59,7 @@ CompareSourceType CompareSourceFromIndex(int index)
 std::vector<std::wstring> ExtractRegFileKeys(const regfile::Document& data)
 {
     std::vector<std::wstring> keys = data.key_order;
-    std::sort(keys.begin(), keys.end(), [](const std::wstring& a, const std::wstring& b) { return util::CompareInsensitive(a, b) < 0; });
+    registry_path::SortNames(&keys);
     return keys;
 }
 
@@ -83,8 +85,16 @@ void ToggleCompareControls(HWND dlg, bool left, CompareSourceType type)
 
 bool ReadFileKeys(CompareDialogSelection* side, const std::wstring& path, std::wstring* error)
 {
-    WIN32_FILE_ATTRIBUTE_DATA revision = {};
-    if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &revision) && side->document && path == side->file_path &&
+    // deny writes and replacement while the path based loader reads this revision
+    const win32ui::UniqueFile file(CreateFileW(win32ui::ExtendedPath(path.c_str()).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    BY_HANDLE_FILE_INFORMATION revision = {};
+    FILE_BASIC_INFO basic = {};
+    const bool known = file && GetFileInformationByHandle(file.get(), &revision) &&
+                       (revision.nFileIndexHigh || revision.nFileIndexLow) &&
+                       GetFileInformationByHandleEx(file.get(), FileBasicInfo, &basic, sizeof(basic)) && basic.ChangeTime.QuadPart;
+    if (known && side->document && path == side->file_path && side->change_time.QuadPart == basic.ChangeTime.QuadPart &&
+        revision.dwVolumeSerialNumber == side->revision.dwVolumeSerialNumber &&
+        revision.nFileIndexHigh == side->revision.nFileIndexHigh && revision.nFileIndexLow == side->revision.nFileIndexLow &&
         revision.nFileSizeHigh == side->revision.nFileSizeHigh && revision.nFileSizeLow == side->revision.nFileSizeLow &&
         CompareFileTime(&revision.ftLastWriteTime, &side->revision.ftLastWriteTime) == 0)
     {
@@ -102,6 +112,7 @@ bool ReadFileKeys(CompareDialogSelection* side, const std::wstring& path, std::w
     }
     side->file_path = path;
     side->revision = revision;
+    side->change_time = basic.ChangeTime;
     side->document = std::move(data);
     return true;
 }
@@ -151,7 +162,7 @@ void PopulateFileKeys(HWND dlg, bool left, CompareDialogSelection* side, bool br
     {
         SetComboSelection(combo, current);
     }
-    else if (!keys.empty())
+    else
     {
         SendMessageW(combo, CB_SETCURSEL, 0, 0);
         SetDlgItemTextW(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY, keys.front().c_str());
@@ -261,26 +272,19 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                     browse_source ? static_cast<int>(SendMessageW(browse_source, CB_GETCURSEL, 0, 0)) : 0
                 );
                 std::wstring path;
-                if (browse_type == CompareSourceType::kNetwork)
-                {
-                    if (!ui::ReportUnlessCancelled(dlg, win32ui::ChooseComputer(dlg, &path)))
-                    {
-                        return TRUE;
-                    }
-                    SetDlgItemTextW(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE, path.c_str());
-                    return TRUE;
-                }
                 static constexpr COMDLG_FILTERSPEC kHives[] = {{util::TrNoop(L"Registry Hive Files"), L"*.*"}};
-                if (!ui::PromptOpenFile(dlg, browse_type == CompareSourceType::kOfflineHive ? std::span<const COMDLG_FILTERSPEC>(kHives) : ui::kRegFileFilter, &path))
+                const bool picked = browse_type == CompareSourceType::kNetwork
+                                        ? ui::ReportUnlessCancelled(dlg, win32ui::ChooseComputer(dlg, &path))
+                                        : ui::PromptOpenFile(dlg, browse_type == CompareSourceType::kOfflineHive ? std::span<const COMDLG_FILTERSPEC>(kHives) : ui::kRegFileFilter, &path);
+                if (!picked)
                 {
                     return TRUE;
                 }
                 SetDlgItemTextW(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE, path.c_str());
-                if (browse_type == CompareSourceType::kOfflineHive)
+                if (browse_type != CompareSourceType::kNetwork && browse_type != CompareSourceType::kOfflineHive)
                 {
-                    return TRUE;
+                    PopulateFileKeys(dlg, left, left ? &state->left : &state->right, true);
                 }
-                PopulateFileKeys(dlg, left, left ? &state->left : &state->right, true);
                 return TRUE;
             }
             if (id == IDOK)
@@ -376,7 +380,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
 }
 }
 
-bool ShowCompareDialog(HWND owner, const CompareDialogDefaults& defaults, CompareDialogResult* out)
+bool ShowCompareDialog(HWND owner, const CompareDialogDefaults& defaults, CompareDialogDefaults* out)
 {
     if (!out)
     {
@@ -388,7 +392,7 @@ bool ShowCompareDialog(HWND owner, const CompareDialogDefaults& defaults, Compar
     {
         return false;
     }
-    *out = {std::move(state.left), std::move(state.right), state.filter};
+    *out = std::move(state);
     return true;
 }
 

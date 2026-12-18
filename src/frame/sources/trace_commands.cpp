@@ -1,6 +1,7 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/sources/source_lists.h"
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
 #include "trace/trace_paths.h"
@@ -10,28 +11,6 @@
 namespace regkit
 {
 using namespace window_detail;
-
-void MainWindow::Impl::StartTraceDialogLoad(HWND hwnd, void* context)
-{
-    auto* ctx = reinterpret_cast<TraceDialogStartContext*>(context);
-    if (!ctx || !ctx->window || !ctx->session)
-    {
-        return;
-    }
-    ctx->session->dialog = hwnd;
-    ctx->window->StartTraceParseThread(ctx->session);
-}
-
-void MainWindow::Impl::StartDefaultDialogLoad(HWND hwnd, void* context)
-{
-    auto* ctx = reinterpret_cast<DefaultDialogStartContext*>(context);
-    if (!ctx || !ctx->window || !ctx->session)
-    {
-        return;
-    }
-    ctx->session->dialog = hwnd;
-    ctx->window->StartDefaultParseThread(ctx->session);
-}
 
 bool MainWindow::Impl::AllowTraceSimulation(const RegistryNode& node) const
 {
@@ -102,9 +81,7 @@ void MainWindow::Impl::CollectTraceChildren(const std::vector<ActiveTrace>& trac
             out->push_back(child.second);
         }
     }
-    std::sort(out->begin(), out->end(), [](const std::wstring& left, const std::wstring& right) {
-        return util::CompareInsensitive(left, right) < 0;
-    });
+    registry_path::SortNames(out);
 }
 
 void MainWindow::Impl::AppendTraceChildren(const RegistryNode& node, const std::unordered_set<std::wstring>& existing_lower, std::vector<std::wstring>* out) const
@@ -130,7 +107,7 @@ void MainWindow::Impl::AppendTraceChildren(const RegistryNode& node, const std::
     CollectTraceChildren(active_traces_, key_lower, existing_lower, out);
 }
 
-std::wstring MainWindow::Impl::ResolveBundledTracePath(const std::wstring& label) const
+std::wstring MainWindow::Impl::ResolveBundledTracePath(std::wstring_view label)
 {
     std::wstring file = TrimWhitespace(label);
     if (file.empty())
@@ -151,14 +128,14 @@ std::wstring MainWindow::Impl::ResolveBundledTracePath(const std::wstring& label
     return util::JoinPath(util::JoinPath(assets, L"records"), file);
 }
 
-bool MainWindow::Impl::LoadBundledTrace(const std::wstring& label, const trace::Selection* selection_override)
+bool MainWindow::Impl::LoadBundledTrace(const std::wstring& label)
 {
     std::wstring path = ResolveBundledTracePath(label);
     if (path.empty())
     {
         return false;
     }
-    return LoadTraceFromFile(label, path, selection_override);
+    return AddTraceFromFile(label, path, true);
 }
 
 std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& label) const
@@ -210,7 +187,7 @@ std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& lab
     return found.empty() ? direct : found;
 }
 
-bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::wstring& path, const trace::Selection* selection_override, bool prompt_for_selection, bool update_ui)
+bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::wstring& path, bool interactive)
 {
     std::wstring source = TrimWhitespace(path);
     if (source.empty())
@@ -232,7 +209,7 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
         }
         else
         {
-            if (update_ui)
+            if (interactive)
             {
                 ui::ShowError(hwnd_, util::Tr(L"Trace file not found."));
             }
@@ -260,82 +237,27 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
         return true;
     }
 
-    trace::Selection selection = {};
-    selection.select_all = true;
-    selection.recursive = true;
-    if (selection_override)
-    {
-        selection = *selection_override;
-    }
-    else if (!prompt_for_selection)
-    {
-        auto it = trace_selection_cache_.find(source_lower);
-        if (it != trace_selection_cache_.end())
-        {
-            selection = it->second;
-        }
-    }
-
     auto session = std::make_unique<TraceParseSession>();
     session->label = use_label;
     session->source_path = source;
     session->source_lower = source_lower;
     session->data = std::make_shared<trace::Data>();
-    session->data->label = use_label;
-    session->data->source_path = source;
-    session->selection = selection;
-
-    TraceParseSession* session_ptr = session.get();
-    const auto data = session->data;
-    trace_parse_sessions_.emplace(source_lower, std::move(session));
-
-    if (prompt_for_selection)
+    session->selection.select_all = true;
+    if (!interactive)
     {
-        trace::Selection dialog_selection = selection;
-        TraceDialogOptions options;
-        options.title = util::Tr(L"Trace entries") + (use_label.empty() ? std::wstring() : L" - " + use_label);
-        options.show_values = true;
-        TraceDialogStartContext context;
-        context.window = this;
-        context.session = session_ptr;
-        const bool accepted = ShowTraceDialog(hwnd_, options, &dialog_selection, StartTraceDialogLoad, &context);
-        const auto current = trace_parse_sessions_.find(source_lower);
-        if (current == trace_parse_sessions_.end() || current->second->data != data)
+        if (const auto it = trace_selection_cache_.find(source_lower); it != trace_selection_cache_.end())
         {
-            return false;
-        }
-        session_ptr = current->second.get();
-        if (!accepted)
-        {
-            session_ptr->work.CancelAndJoin();
-            trace_parse_sessions_.erase(source_lower);
-            return false;
-        }
-        session_ptr->dialog = nullptr;
-        session_ptr->selection = std::move(dialog_selection);
-    }
-    else
-    {
-        StartTraceParseThread(session_ptr);
-        const auto current = trace_parse_sessions_.find(source_lower);
-        if (current == trace_parse_sessions_.end() || current->second->data != data)
-        {
-            return false;
+            session->selection = it->second;
         }
     }
 
-    session_ptr->added_to_active = true;
-    active_traces_.push_back(
-        {use_label, source, session_ptr->data, std::make_shared<trace::Selection>(session_ptr->selection)}
-    );
-    trace_selection_cache_[source_lower] = session_ptr->selection;
-    if (session_ptr->parsing_done)
+    const wchar_t* title = interactive ? util::Tr(L"Trace entries") : nullptr;
+    if (!RegisterSource(hwnd_, use_label, title, std::move(session), trace_parse_sessions_, active_traces_, [this](TraceParseSession* pending) { return StartTraceParseThread(pending); }))
     {
-        session_ptr->work.Join();
-        trace_parse_sessions_.erase(source_lower);
+        return false;
     }
-
-    if (update_ui)
+    trace_selection_cache_[source_lower] = *active_traces_.back().selection;
+    if (interactive)
     {
         SaveActiveTraces();
         SaveTraceSettings();
@@ -344,11 +266,6 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
         SaveSettings();
     }
     return true;
-}
-
-bool MainWindow::Impl::LoadTraceFromFile(const std::wstring& label, const std::wstring& path, const trace::Selection* selection_override)
-{
-    return AddTraceFromFile(label, path, selection_override, true, true);
 }
 
 bool MainWindow::Impl::LoadTraceFromPrompt()
@@ -364,7 +281,7 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
     {
         label = L"Custom";
     }
-    if (!LoadTraceFromFile(label, path))
+    if (!AddTraceFromFile(label, path, true))
     {
         return false;
     }

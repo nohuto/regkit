@@ -70,6 +70,7 @@ bool CountedName(const std::wstring& text, UNICODE_STRING* name)
 }
 
 std::atomic_bool g_backup_restore{false};
+thread_local unsigned g_rollback_depth = 0;
 
 LONG OpenNative(HKEY parent, const std::wstring& path, REGSAM access, bool open_link, win32ui::UniqueHKey* key, ULONG options = 0)
 {
@@ -164,7 +165,7 @@ LONG OpenRegistryPath(HKEY root, const std::wstring& subkey, REGSAM access, bool
 
     const ULONG_PTR value = reinterpret_cast<ULONG_PTR>(root);
     const bool predefined = (value & ~static_cast<ULONG_PTR>(0xFF)) == reinterpret_cast<ULONG_PTR>(HKEY_CLASSES_ROOT);
-    if (result == ERROR_ACCESS_DENIED && g_backup_restore && !merged && !subkey.empty() && (predefined || !(value & 3)))
+    if (result == ERROR_ACCESS_DENIED && (g_backup_restore || g_rollback_depth) && !merged && !subkey.empty() && (predefined || !(value & 3)))
     {
         // native names are the 64-bit view, so a 32-bit view opens the parent through Win32 first
         const size_t split = predefined && (access & KEY_WOW64_32KEY) ? subkey.rfind(L'\\', null_char) : std::wstring::npos;
@@ -185,6 +186,16 @@ LONG OpenRegistryPath(HKEY root, const std::wstring& subkey, REGSAM access, bool
 void SetBackupRestoreMode(bool enable)
 {
     g_backup_restore = enable;
+}
+
+RegistryRollback::RegistryRollback()
+{
+    ++g_rollback_depth;
+}
+
+RegistryRollback::~RegistryRollback()
+{
+    --g_rollback_depth;
 }
 
 LONG CreateRegistryKey(HKEY parent, const std::wstring& name, REGSAM access, DWORD options, win32ui::UniqueHKey* key, DWORD* disposition, const std::wstring& class_name)
@@ -249,11 +260,11 @@ LONG SaveKeyToFile(HKEY key, HANDLE file)
     return save_key && handle ? win32ui::Win32FromNtStatus(save_key(handle, file, REG_LATEST_FORMAT)) : ERROR_INVALID_HANDLE;
 }
 
-LONG RestoreKeyFromFile(HKEY key, HANDLE file, DWORD flags)
+LONG RestoreKeyFromFile(HKEY key, HANDLE file)
 {
     static const auto restore_key = win32ui::ImportProc<NtRestoreKeyFn>(L"ntdll.dll", "NtRestoreKey");
     const HANDLE handle = RootHandle(key);
-    return restore_key && handle ? win32ui::Win32FromNtStatus(restore_key(handle, file, flags)) : ERROR_INVALID_HANDLE;
+    return restore_key && handle ? win32ui::Win32FromNtStatus(restore_key(handle, file, REG_FORCE_RESTORE)) : ERROR_INVALID_HANDLE;
 }
 
 LONG DeleteRegistryTree(HKEY key, REGSAM view)

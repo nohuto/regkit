@@ -9,6 +9,7 @@
 #include "win32/shell_paths.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
+#include "workspace/state_file.h"
 
 #include <win32ui/system/error_text.h>
 
@@ -51,7 +52,7 @@ bool SaveToFile(const std::wstring& path, const std::vector<std::wstring>& favor
     {
         content.append(record_fields::Escape(favorite)).push_back(L'\n');
     }
-    return !path.empty() && win32ui::WriteTextFileAtomic(path.c_str(), content) == ERROR_SUCCESS;
+    return WriteStateFile(path, content) == ERROR_SUCCESS;
 }
 
 size_t MergeUnique(std::vector<std::wstring>* favorites, const std::vector<std::wstring>& additions)
@@ -74,8 +75,7 @@ size_t MergeUnique(std::vector<std::wstring>* favorites, const std::vector<std::
 
 std::wstring FavoritesStore::FavoritesPath()
 {
-    const std::wstring folder = util::GetAppDataFolder();
-    return folder.empty() ? std::wstring() : util::JoinPath(folder, L"favorites.txt");
+    return util::GetAppDataFolder(L"favorites.txt");
 }
 
 bool FavoritesStore::Load(std::vector<std::wstring>* favorites)
@@ -84,39 +84,55 @@ bool FavoritesStore::Load(std::vector<std::wstring>* favorites)
     return LoadFromFile(path, favorites) || (!path.empty() && util::IsMissing(path.c_str()));
 }
 
-bool FavoritesStore::Save(const std::vector<std::wstring>& favorites)
+bool FavoritesStore::Save(const std::vector<std::wstring>& original, const std::vector<std::wstring>& updated)
 {
-    return SaveToFile(FavoritesPath(), favorites);
+    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
+    std::vector<std::wstring> current;
+    if (!lock.owned() || !Load(&current))
+    {
+        return false;
+    }
+    auto merged = updated;
+    const auto contains = [](const auto& entries, const auto& name) {
+        return std::any_of(entries.begin(), entries.end(), [&](const auto& entry) { return util::EqualsInsensitive(entry, name); });
+    };
+    std::erase_if(merged, [&](const auto& name) { return contains(original, name) && !contains(current, name); });
+    std::erase_if(current, [&](const auto& name) { return contains(original, name); });
+    MergeUnique(&merged, current);
+    return SaveToFile(FavoritesPath(), merged);
 }
 
 bool FavoritesStore::Add(const std::wstring& path)
 {
     std::vector<std::wstring> favorites;
-    return !path.empty() && Load(&favorites) && (MergeUnique(&favorites, {path}) == 0 || Save(favorites));
+    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
+    return lock.owned() && !path.empty() && Load(&favorites) && (MergeUnique(&favorites, {path}) == 0 || SaveToFile(FavoritesPath(), favorites));
 }
 
 bool FavoritesStore::Remove(const std::wstring& path)
 {
     std::vector<std::wstring> favorites;
-    if (path.empty() || !Load(&favorites))
+    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
+    if (!lock.owned() || path.empty() || !Load(&favorites))
     {
         return false;
     }
     const size_t removed =
         std::erase_if(favorites, [&](const std::wstring& entry) { return util::EqualsInsensitive(entry, path); });
-    return removed == 0 || Save(favorites);
+    return removed == 0 || SaveToFile(FavoritesPath(), favorites);
 }
 
 bool FavoritesStore::ImportFromFile(const std::wstring& path, size_t* imported_count)
 {
     std::vector<std::wstring> imported;
     std::vector<std::wstring> favorites;
-    if (!LoadFromFile(path, &imported) || !Load(&favorites))
+    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
+    if (!lock.owned() || !LoadFromFile(path, &imported) || !Load(&favorites))
     {
         return false;
     }
     *imported_count = MergeUnique(&favorites, imported);
-    return *imported_count == 0 || Save(favorites);
+    return *imported_count == 0 || SaveToFile(FavoritesPath(), favorites);
 }
 
 bool FavoritesStore::ExportToFile(const std::wstring& path)
@@ -143,7 +159,8 @@ bool FavoritesStore::ImportFromRegEdit(size_t* imported_count, std::wstring* err
         imported.push_back(std::move(favorite.path));
     }
     std::vector<std::wstring> favorites;
-    if (!Load(&favorites))
+    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
+    if (!lock.owned() || !Load(&favorites))
     {
         if (error)
         {
@@ -152,7 +169,7 @@ bool FavoritesStore::ImportFromRegEdit(size_t* imported_count, std::wstring* err
         return false;
     }
     const size_t added = MergeUnique(&favorites, imported);
-    if (added != 0 && !Save(favorites))
+    if (added != 0 && !SaveToFile(FavoritesPath(), favorites))
     {
         if (error)
         {

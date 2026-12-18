@@ -16,26 +16,6 @@ namespace regkit::reg_exe
 namespace
 {
 
-struct ValueType
-{
-    const wchar_t* name;
-    DWORD type;
-};
-
-constexpr ValueType kTypes[] = {
-    {L"REG_SZ", REG_SZ},
-    {L"REG_MULTI_SZ", REG_MULTI_SZ},
-    {L"REG_EXPAND_SZ", REG_EXPAND_SZ},
-    {L"REG_DWORD", REG_DWORD},
-    {L"REG_DWORD_LITTLE_ENDIAN", REG_DWORD_LITTLE_ENDIAN},
-    {L"REG_DWORD_BIG_ENDIAN", REG_DWORD_BIG_ENDIAN},
-    {L"REG_QWORD", REG_QWORD},
-    {L"REG_QWORD_LITTLE_ENDIAN", REG_QWORD_LITTLE_ENDIAN},
-    {L"REG_BINARY", REG_BINARY},
-    {L"REG_NONE", REG_NONE},
-    {L"REG_LINK", REG_LINK},
-};
-
 bool Fail(std::wstring* error, const std::wstring& message)
 {
     if (error)
@@ -180,9 +160,21 @@ bool ParseOptions(const std::vector<std::wstring>& args, size_t first, Options* 
 
 bool ParseType(std::wstring_view text, DWORD* type)
 {
-    for (const ValueType& entry : kTypes)
+    if (win32ui::EqualsInsensitive(text, L"REG_DWORD_LITTLE_ENDIAN"))
     {
-        if (util::EqualsInsensitive(text, entry.name))
+        text = L"REG_DWORD";
+    }
+    else if (win32ui::EqualsInsensitive(text, L"REG_QWORD_LITTLE_ENDIAN"))
+    {
+        text = L"REG_QWORD";
+    }
+    for (const auto& entry : value_format::TypeLabels())
+    {
+        if (entry.type >= REG_RESOURCE_LIST && entry.type <= REG_RESOURCE_REQUIREMENTS_LIST)
+        {
+            continue;
+        }
+        if (win32ui::EqualsInsensitive(text, entry.name))
         {
             *type = entry.type;
             return true;
@@ -202,18 +194,6 @@ bool ParseType(std::wstring_view text, DWORD* type)
     }
     *type = static_cast<DWORD>(negative ? 0ull - *number : *number);
     return true;
-}
-
-std::wstring TypeName(DWORD type)
-{
-    for (const ValueType& entry : kTypes)
-    {
-        if (entry.type == type)
-        {
-            return entry.name;
-        }
-    }
-    return value_format::TypeName(type);
 }
 
 bool BuildData(DWORD type, std::wstring_view text, std::wstring_view separator, std::vector<BYTE>* data, std::wstring* error)

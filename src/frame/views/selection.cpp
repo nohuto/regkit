@@ -65,7 +65,7 @@ std::wstring MainWindow::Impl::TreeNeighbourPath(HTREEITEM item)
 
 bool MainWindow::Impl::SelectTreePath(const std::wstring& path)
 {
-    const HTREEITEM item = FindTreeItem(path);
+    const HTREEITEM item = FindTreeItem(path, true);
     if (!item)
     {
         return false;
@@ -90,6 +90,7 @@ void MainWindow::Impl::RestoreValueSelection()
     HWND list = browse_.values().hwnd();
     std::vector<std::wstring> names;
     names.swap(pending_value_selection_);
+    const bool select_link = std::exchange(pending_link_selection_, false);
     const int top = pending_value_top_index_;
     pending_value_top_index_ = 0;
     pending_value_selection_key_.clear();
@@ -98,10 +99,14 @@ void MainWindow::Impl::RestoreValueSelection()
         return;
     }
     std::unordered_multiset<std::wstring> wanted(names.begin(), names.end());
+    if (select_link)
+    {
+        wanted.extract(L"SymbolicLinkValue");
+    }
     win32ui::ListSelection selection;
     int link = -1;
     const int rows = static_cast<int>(browse_.values().RowCount());
-    for (int row_index = 0; row_index < rows && !wanted.empty(); ++row_index)
+    for (int row_index = 0; row_index < rows && (!wanted.empty() || (select_link && link < 0)); ++row_index)
     {
         const ListRow* row = browse_.values().RowAt(row_index);
         if (!row || row->kind != rowkind::kValue)
@@ -119,7 +124,7 @@ void MainWindow::Impl::RestoreValueSelection()
             wanted.erase(match);
         }
     }
-    if (link >= 0 && wanted.contains(browse_.values().RowAt(link)->extra))
+    if (link >= 0 && (select_link || wanted.contains(browse_.values().RowAt(link)->extra)))
     {
         selection.rows.insert(std::lower_bound(selection.rows.begin(), selection.rows.end(), link), link);
     }
@@ -149,6 +154,7 @@ void MainWindow::Impl::SelectValueAfterRefresh(std::wstring_view name)
         return;
     }
     retained_value_name_ = name;
+    retained_value_link_ = false;
     retained_value_key_path_ = registry_path::Build(*browse_.current_node());
 }
 

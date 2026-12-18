@@ -27,7 +27,6 @@ struct State
 {
     const CommentRequest* request = nullptr;
     CommentResult value;
-    bool accepted = false;
 };
 
 bool Checked(HWND dialog, int id)
@@ -136,7 +135,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             ui::ShowError(dialog, util::Tr(L"Enter a key path."));
             return TRUE;
         }
-        state->accepted = true;
         win32ui::EndDialogWindow(dialog, IDOK);
         return TRUE;
     case IDCANCEL:
@@ -162,7 +160,7 @@ bool EditComment(HWND owner, const CommentRequest& request, CommentResult* resul
     state.request = &request;
     const INT_PTR dialog_result =
         win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(request.key ? IDD_KEY_COMMENT : IDD_COMMENT), DialogProc, reinterpret_cast<LPARAM>(&state));
-    if (dialog_result != IDOK || !state.accepted)
+    if (dialog_result != IDOK)
     {
         return false;
     }

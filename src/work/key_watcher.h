@@ -25,6 +25,7 @@ class KeyWatcher
     void Watch(HWND window, UINT message, HKEY root, const std::wstring& subkey, REGSAM view);
     void Rearm();
     void Stop();
+    void Close();
     uint64_t generation() const noexcept
     {
         return generation_.load();

@@ -173,6 +173,15 @@ TabState ParseTabs(std::wstring_view content, std::wstring* error)
             continue;
         }
         const auto fields = record_fields::DecodeRecord(line);
+        if (fields.size() == 3 && fields[0] == L"service" && fields[1].starts_with(L"\\\\") && fields[1].size() > 2)
+        {
+            const int type = Number(fields[2]);
+            if (type >= SERVICE_AUTO_START && type <= SERVICE_DISABLED)
+            {
+                state.remote_services.emplace_back(fields[1], type);
+                continue;
+            }
+        }
         const KindName* kind =
             fields.size() >= 3 && util::EqualsInsensitive(fields[0], L"tab") ? FindKind(fields[1]) : nullptr;
         PersistedTab tab;
@@ -198,6 +207,10 @@ TabState ParseTabs(std::wstring_view content, std::wstring* error)
 std::wstring SerializeTabs(const TabState& state)
 {
     std::wstring content = L"active=" + std::to_wstring(state.active_index) + L"\n";
+    for (const auto& [machine, type] : state.remote_services)
+    {
+        record_fields::AppendRecord(&content, {L"service", machine, std::to_wstring(type)});
+    }
     for (const PersistedTab& tab : state.tabs)
     {
         std::vector<std::wstring> fields = {L"tab", KindTag(tab.kind), tab.label};

@@ -1,19 +1,22 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/window_detail.h"
 #include "trace/trace_paths.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/focus.h>
 #include <win32ui/gdi/buffered_paint.h>
+#include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/single_instance.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
+#include <array>
 #include <utility>
 
 namespace regkit
@@ -79,26 +82,26 @@ bool MainWindow::Impl::HasUnsavedChanges() const
 
 LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam)
 {
+    static constexpr std::array handlers = {
+        &Impl::HandleLifecycleMessage,
+        &Impl::HandleBrowseMessage,
+        &Impl::HandleAppearanceMessage,
+        &Impl::HandleExternalMessage,
+        &Impl::HandleSearchWorkerMessage,
+        &Impl::HandleLoadWorkerMessage,
+        &Impl::HandleRegFileWorkerMessage,
+        &Impl::HandleTraceWorkerMessage,
+        &Impl::HandleDefaultWorkerMessage,
+        &Impl::HandleValueWorkerMessage,
+    };
     std::optional<LRESULT> result;
-    switch (frame::ClassifyMessage(message))
+    for (const auto handler : handlers)
     {
-    case frame::MessageArea::kLifecycle:
-        result = HandleLifecycleMessage(message, wparam, lparam);
-        break;
-    case frame::MessageArea::kWorker:
-        result = HandleWorkerMessage(message, wparam, lparam);
-        break;
-    case frame::MessageArea::kExternal:
-        result = HandleExternalMessage(message, wparam, lparam);
-        break;
-    case frame::MessageArea::kAppearance:
-        result = HandleAppearanceMessage(message, wparam, lparam);
-        break;
-    case frame::MessageArea::kBrowse:
-        result = HandleBrowseMessage(message, wparam, lparam);
-        break;
-    case frame::MessageArea::kUnknown:
-        break;
+        result = (this->*handler)(message, wparam, lparam);
+        if (result)
+        {
+            break;
+        }
     }
     if (shutdown_blocked_ && (message == WM_ENDSESSION || message == WM_DESTROY ||
                               (message == WM_QUERYENDSESSION ? result == TRUE : !HasUnsavedChanges())))
@@ -216,7 +219,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         }
         else if (wparam && (lparam & ENDSESSION_CLOSEAPP) == 0)
         {
-            workspace::SaveSettings(SettingsPath(), CurrentSettings());
+            workspace::SaveSettings(SettingsPath(), CurrentSettings(), &saved_settings_);
             DestroyWindow(hwnd_);
         }
         return 0;
@@ -224,44 +227,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         return std::nullopt;
     }
     return std::nullopt;
-}
-
-std::optional<LRESULT> MainWindow::Impl::HandleWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam)
-{
-    switch (message)
-    {
-    case frame::message_id::kSearchResults:
-    case frame::message_id::kSearchPreviewRequest:
-    case frame::message_id::kSearchPreviewReady:
-    case frame::message_id::kSearchSortReady:
-    case frame::message_id::kSearchTabLoadReady:
-    case frame::message_id::kSearchProgress:
-    case frame::message_id::kSearchFailed:
-    case frame::message_id::kReplaceReady:
-    case frame::message_id::kCompareReady:
-        return HandleSearchWorkerMessage(message, wparam, lparam);
-    case frame::message_id::kLoadTraces:
-    case frame::message_id::kLoadDefaults:
-    case frame::message_id::kTraceLoadReady:
-    case frame::message_id::kDefaultLoadReady:
-    case frame::message_id::kDeferredStartup:
-    case frame::message_id::kStartupCacheReady:
-    case frame::message_id::kUpdateCheckReady:
-    case frame::message_id::kShowFileErrors:
-        return HandleLoadWorkerMessage(message, wparam, lparam);
-    case frame::message_id::kRegFileLoadReady:
-        return HandleRegFileWorkerMessage(message, wparam, lparam);
-    case frame::message_id::kTraceParseBatch:
-        return HandleTraceWorkerMessage(message, wparam, lparam);
-    case frame::message_id::kDefaultParseBatch:
-        return HandleDefaultWorkerMessage(message, wparam, lparam);
-    case frame::message_id::kValueListReady:
-    case frame::message_id::kValuePreviewReady:
-    case frame::message_id::kValuePreviewRequest:
-        return HandleValueWorkerMessage(message, wparam, lparam);
-    default:
-        return std::nullopt;
-    }
 }
 
 MainWindow::Impl::SearchTab* MainWindow::Impl::SearchTabByGeneration(uint64_t generation)
@@ -285,6 +250,7 @@ MainWindow::Impl::SearchTab* MainWindow::Impl::ShownSearchTab()
 void MainWindow::Impl::FinishSearch(SearchTab* tab)
 {
     tab->run->session.Join();
+    tab->incomplete = tab->run->incomplete;
     tab->duration_ms = std::max<uint64_t>(GetTickCount64() - tab->run->start_tick, 1);
     tab->run.reset();
     if (tab->sort_dirty)
@@ -464,9 +430,23 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
         }
         return 0;
     case frame::message_id::kReplaceReady:
+        if (!lparam && replace_session_.IsCurrent(wparam))
+        {
+            replace_session_.Join();
+            replace_result_pending_ = false;
+            ui::ShowError(hwnd_, win32ui::FormatWin32Error(ERROR_OUTOFMEMORY));
+            return 0;
+        }
         ApplyReplacePayload(win32ui::TakePayload<ReplacePayload>(lparam));
         return 0;
     case frame::message_id::kCompareReady:
+        if (!lparam && compare_session_.IsCurrent(wparam))
+        {
+            compare_session_.Join();
+            SetStatusMessage(L"");
+            ui::ShowError(hwnd_, util::Tr(L"Registry comparison failed."));
+            return 0;
+        }
         ApplyComparePayload(win32ui::TakePayload<ComparePayload>(lparam));
         return 0;
     default:
@@ -474,7 +454,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
     }
 }
 
-std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, WPARAM, LPARAM lparam)
+std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam)
 {
     switch (message)
     {
@@ -496,6 +476,10 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
                 return 0;
             }
             trace_load_session_.Join();
+            for (const auto& [path, reason] : owned->file_errors)
+            {
+                ReportFileError(path, reason);
+            }
             for (const ActiveTrace& added : active_traces_)
             {
                 if (const auto cached = trace_selection_cache_.find(ToLower(added.source_path)); cached != trace_selection_cache_.end())
@@ -526,6 +510,10 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
                 return 0;
             }
             default_load_session_.Join();
+            for (const auto& [path, reason] : owned->file_errors)
+            {
+                ReportFileError(path, reason);
+            }
             const bool edited = MergeAdded(&owned->defaults, std::move(active_defaults_));
             active_defaults_ = std::move(owned->defaults);
             if (edited)
@@ -536,7 +524,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
             return 0;
         }
     case frame::message_id::kDeferredStartup:
-        RunDeferredStartup();
+        RunDeferredStartup(static_cast<int>(wparam));
         return 0;
     case frame::message_id::kStartupCacheReady:
         ApplyStartupCachePayload(win32ui::TakePayload<StartupCachePayload>(lparam));
@@ -574,12 +562,9 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
             {
                 return 0;
             }
-            session_it->second->work.Join();
+            auto session = std::move(session_it->second);
+            session->work.Join();
             reg_file_parse_sessions_.erase(session_it);
-            if (owned->cancelled)
-            {
-                return 0;
-            }
 
             const auto tab = std::ranges::find_if(tabs_, [&](const TabEntry& entry) {
                 return entry.kind == TabEntry::Kind::kRegFile && entry.reg_file_session_key == owned->source_lower;
@@ -608,20 +593,21 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
             roots.reserve(owned->roots.size());
             for (auto& parsed : owned->roots)
             {
-                if (!parsed.data)
-                {
-                    continue;
-                }
                 TabEntry::RegFileRoot root;
-                root.name = parsed.name;
-                root.data = parsed.data;
-                root.root = RegistryStore::RegisterVirtualRoot(root.name, root.data);
+                root.data = std::move(parsed);
+                root.root = RegistryStore::RegisterVirtualRoot(root.data->root->name, root.data);
                 if (root.root)
                 {
                     roots.push_back(std::move(root));
                 }
             }
             entry.reg_file_roots = std::move(roots);
+            if (!session->selected_path.empty() && !entry.reg_file_roots.empty())
+            {
+                entry.selected_path = std::move(session->selected_path);
+                entry.selected_values = std::move(session->selected_values);
+                entry.value_top_index = 0;
+            }
             entry.reg_file_dirty = false;
             if (tab_ && TabCtrl_GetCurSel(tab_) == tab_index)
             {
@@ -667,23 +653,48 @@ std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, 
             if (session->added_to_active && touches_current && browse_.current_node())
             {
                 uint64_t now = GetTickCount64();
-                if (owned->done || (now - last_trace_refresh_tick_) >= 100)
+                if (now - last_trace_refresh_tick_ >= 100)
                 {
                     last_trace_refresh_tick_ = now;
                     UpdateValueListForNode(browse_.current_node());
                 }
             }
-            if (owned->done)
+            if (owned->affected_keys.empty())
             {
+                session->work.Join();
+                const HWND dialog = session->dialog;
+                const bool active = session->added_to_active;
+                if (!owned->error.empty())
+                {
+                    if (active)
+                    {
+                        std::erase_if(active_traces_, [&](const ActiveTrace& trace) { return trace.data == session->data; });
+                        trace_selection_cache_.erase(session->source_lower);
+                    }
+                    trace_parse_sessions_.erase(it);
+                    ui::ShowError(IsWindow(dialog) ? dialog : hwnd_, owned->error);
+                    if (IsWindow(dialog))
+                    {
+                        PostMessageW(dialog, WM_CLOSE, 0, 0);
+                    }
+                    if (active)
+                    {
+                        SaveActiveTraces();
+                        SaveTraceSettings();
+                        RefreshTreeSelection();
+                        UpdateValueListForNode(browse_.current_node());
+                        SaveSettings();
+                    }
+                    return 0;
+                }
                 session->parsing_done = true;
-                if (session->data)
                 {
                     std::unique_lock<std::shared_mutex> data_lock(*session->data->mutex);
                     trace::Selection normalized = session->selection;
                     trace::NormalizeSelection(*session->data, &normalized);
                     session->selection = normalized;
                     trace_selection_cache_[session->source_lower] = normalized;
-                    if (session->added_to_active)
+                    if (active)
                     {
                         for (auto& trace : active_traces_)
                         {
@@ -695,38 +706,17 @@ std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, 
                         }
                     }
                 }
-                if (!owned->error.empty())
-                {
-                    HWND error_owner = session->dialog && IsWindow(session->dialog) ? session->dialog : hwnd_;
-                    ui::ShowError(error_owner, owned->error);
-                    if (session->dialog && IsWindow(session->dialog))
-                    {
-                        PostMessageW(session->dialog, WM_CLOSE, 0, 0);
-                    }
-                    if (session->added_to_active)
-                    {
-                        std::erase_if(active_traces_, [&](const ActiveTrace& trace) { return EqualsInsensitive(trace.source_path, session->source_path); });
-                        trace_selection_cache_.erase(session->source_lower);
-                        SaveActiveTraces();
-                        SaveTraceSettings();
-                        RefreshTreeSelection();
-                        UpdateValueListForNode(browse_.current_node());
-                        SaveSettings();
-                        session->added_to_active = false;
-                    }
-                }
-                else if (session->dialog && IsWindow(session->dialog))
-                {
-                    TraceDialogPostDone(session->dialog, true);
-                }
-                if (session->added_to_active && browse_.current_node())
-                {
-                    UpdateValueListForNode(browse_.current_node());
-                }
-                session->work.Join();
-                if (!session->dialog || !IsWindow(session->dialog))
+                if (active)
                 {
                     trace_parse_sessions_.erase(it);
+                    if (browse_.current_node())
+                    {
+                        UpdateValueListForNode(browse_.current_node());
+                    }
+                }
+                else if (IsWindow(dialog))
+                {
+                    TraceDialogPostDone(dialog, true);
                 }
             }
             return 0;
@@ -775,47 +765,53 @@ std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message
             if (session->added_to_active && touches_current && browse_.current_node())
             {
                 uint64_t now = GetTickCount64();
-                if (owned->done || (now - last_default_refresh_tick_) >= 100)
+                if (now - last_default_refresh_tick_ >= 100)
                 {
                     last_default_refresh_tick_ = now;
                     UpdateValueListForNode(browse_.current_node());
                 }
             }
-            if (owned->done)
+            if (owned->affected_keys.empty())
             {
-                session->parsing_done = true;
+                session->work.Join();
+                const HWND dialog = session->dialog;
+                const bool active = session->added_to_active;
                 if (!owned->error.empty())
                 {
-                    if (session->show_errors)
+                    const bool show_errors = session->show_errors;
+                    if (active)
                     {
-                        HWND error_owner = session->dialog && IsWindow(session->dialog) ? session->dialog : hwnd_;
-                        ui::ShowError(error_owner, owned->error);
+                        std::erase_if(active_defaults_, [&](const ActiveDefault& source) { return source.data == session->data; });
                     }
-                    if (session->dialog && IsWindow(session->dialog))
+                    default_parse_sessions_.erase(it);
+                    if (show_errors)
                     {
-                        PostMessageW(session->dialog, WM_CLOSE, 0, 0);
+                        ui::ShowError(IsWindow(dialog) ? dialog : hwnd_, owned->error);
                     }
-                    if (session->added_to_active)
+                    if (IsWindow(dialog))
                     {
-                        std::erase_if(active_defaults_, [&](const ActiveDefault& defaults) { return EqualsInsensitive(defaults.source_path, session->source_path); });
+                        PostMessageW(dialog, WM_CLOSE, 0, 0);
+                    }
+                    if (active)
+                    {
                         SaveActiveDefaults();
                         UpdateValueListForNode(browse_.current_node());
                         SaveSettings();
-                        session->added_to_active = false;
                     }
+                    return 0;
                 }
-                else if (session->dialog && IsWindow(session->dialog))
-                {
-                    TraceDialogPostDone(session->dialog, true);
-                }
-                if (session->added_to_active && browse_.current_node())
-                {
-                    UpdateValueListForNode(browse_.current_node());
-                }
-                session->work.Join();
-                if (!session->dialog || !IsWindow(session->dialog))
+                session->parsing_done = true;
+                if (active)
                 {
                     default_parse_sessions_.erase(it);
+                    if (browse_.current_node())
+                    {
+                        UpdateValueListForNode(browse_.current_node());
+                    }
+                }
+                else if (IsWindow(dialog))
+                {
+                    TraceDialogPostDone(dialog, true);
                 }
             }
             return 0;
@@ -883,8 +879,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
                 row->value_type = item.type;
                 row->value_data_size = item.size;
                 row->type = value_format::TypeName(item.type);
-                row->size_value = item.size;
-                row->has_size = true;
                 row->size = std::to_wstring(item.size);
                 row->data_ready = true;
                 row->data_preview = item.size > kValuePreviewBytes || item.preview.size() >= kValuePreviewLimit;
@@ -943,11 +937,12 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             StartPendingValueListRename();
             if (!merge && !retained_value_key_path_.empty() && browse_.current_node() &&
                 EqualsInsensitive(registry_path::Build(*browse_.current_node()), retained_value_key_path_) &&
-                !browse_.SelectValue(retained_value_name_))
+                !browse_.SelectValue(retained_value_name_, retained_value_link_) && !retained_value_link_)
             {
                 SelectListRowAtIndex(browse_.values().hwnd(), retained_value_index_);
             }
             retained_value_name_.clear();
+            retained_value_link_ = false;
             retained_value_key_path_.clear();
             retained_value_index_ = -1;
             if (!pending_value_selection_key_.empty() && browse_.current_node() &&
@@ -1034,18 +1029,18 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         UpdateStatus();
         return 0;
     case frame::message_id::kRegistryChanged:
-        if (wparam == key_watcher_.generation())
+        if (settings_.auto_refresh && wparam == static_cast<WPARAM>(key_watcher_.generation()))
         {
             const ULONGLONG elapsed = GetTickCount64() - auto_refresh_tick_;
-            // only the refresh rearms the one-shot watch
-            if (!SetTimer(hwnd_, kAutoRefreshTimerId, elapsed >= 750 ? 250 : static_cast<UINT>(1000 - elapsed), nullptr))
+            auto_refresh_timer_ = kAutoRefreshTimerId + wparam % (UINTPTR_MAX - kAutoRefreshTimerId);
+            if (!SetTimer(hwnd_, auto_refresh_timer_, elapsed >= 750 ? 250 : static_cast<UINT>(1000 - elapsed), nullptr))
             {
                 ApplyAutoRefresh();
             }
         }
         return 0;
     case WM_TIMER:
-        if (wparam == kAutoRefreshTimerId)
+        if (auto_refresh_timer_ && wparam == auto_refresh_timer_ && settings_.auto_refresh)
         {
             ApplyAutoRefresh();
             return 0;
@@ -1066,8 +1061,8 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         {
             ULONG_PTR id = 0;
             auto payload = std::make_unique<HandoffPayload>();
-            // no file access here, the sender waits on this reply, teardown drains no later payload so it refuses once the property is gone
-            if (!GetPropW(hwnd_, kRegKitWindowProperty) ||
+            // the sender waits for this reply, defer file access until after it returns
+            if (InstanceName().empty() || !GetPropW(hwnd_, InstanceName().c_str()) ||
                 !win32ui::ReadInstanceText(wparam, lparam, kExternalMessageMaxBytes / sizeof(wchar_t) - 1, &id, &payload->target) ||
                 (id != kExternalJumpCopyDataId && id != kEditRegFileCopyDataId))
             {
@@ -1334,7 +1329,16 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
             return 0;
         }
     case WM_NOTIFY:
-        return HandleNotification(lparam);
+        {
+            const auto* header = reinterpret_cast<const NMHDR*>(lparam);
+            const bool end_edit = header && (header->code == TVN_ENDLABELEDITW || header->code == LVN_ENDLABELEDITW);
+            const auto result = HandleNotification(lparam);
+            if (end_edit && auto_refresh_pending_)
+            {
+                PostMessageW(hwnd_, WM_TIMER, auto_refresh_timer_, 0);
+            }
+            return result;
+        }
     default:
         return std::nullopt;
     }

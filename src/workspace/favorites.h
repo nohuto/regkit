@@ -20,7 +20,7 @@ class FavoritesStore
   public:
     static std::wstring FavoritesPath();
     static bool Load(std::vector<std::wstring>* favorites);
-    static bool Save(const std::vector<std::wstring>& favorites);
+    static bool Save(const std::vector<std::wstring>& original, const std::vector<std::wstring>& updated);
     static bool Add(const std::wstring& path);
     static bool Remove(const std::wstring& path);
     static bool ImportFromFile(const std::wstring& path, size_t* imported_count);

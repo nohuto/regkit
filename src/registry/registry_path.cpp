@@ -124,6 +124,13 @@ std::wstring JoinRange(const std::vector<std::wstring>& parts, size_t first, siz
 
 }
 
+void SortNames(std::vector<std::wstring>* names)
+{
+    std::sort(names->begin(), names->end(), [](const std::wstring& left, const std::wstring& right) {
+        return win32ui::CompareInsensitive(left, right) < 0;
+    });
+}
+
 bool HasComponentPrefix(std::wstring_view path, std::wstring_view prefix)
 {
     return util::StartsWithInsensitive(path, prefix) && (path.size() == prefix.size() || path[prefix.size()] == L'\\');

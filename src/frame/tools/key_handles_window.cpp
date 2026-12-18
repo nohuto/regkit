@@ -19,6 +19,7 @@
 #include <win32ui/menu/popup_menu.h>
 #include <win32ui/status_bar/status_bar.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/system/worker.h>
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
@@ -26,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <memory>
 #include <numeric>
 #include <utility>
@@ -75,7 +77,6 @@ struct Row
 
 struct Payload : win32ui::PostedPayload
 {
-    uint64_t generation = 0;
     std::vector<Row> rows;
     size_t inaccessible = 0;
     DWORD error = ERROR_SUCCESS;
@@ -126,14 +127,11 @@ std::wstring DecodeAccess(ACCESS_MASK mask)
             rest &= ~bits;
         }
     }
-    wchar_t number[32] = {};
     if (rest != 0)
     {
-        swprintf_s(number, L"0x%lX", rest);
-        text.append(text.empty() ? L"" : L", ").append(number);
+        text.append(text.empty() ? L"" : L", ").append(win32ui::FormatHex(rest));
     }
-    swprintf_s(number, L"%s(0x%08lX)", text.empty() ? L"" : L" ", mask);
-    return text.append(number);
+    return text.append(text.empty() ? L"(" : L" (").append(win32ui::FormatHex(mask, 8)).append(L")");
 }
 
 std::wstring DecodeAttributes(ULONG attributes)
@@ -158,16 +156,12 @@ std::vector<Row> BuildRows(std::vector<win32::KeyHandle>&& handles)
     for (win32::KeyHandle& handle : handles)
     {
         Row row;
-        wchar_t number[32] = {};
         row.text[kProcess] = std::move(handle.process);
-        swprintf_s(number, L"%Iu", handle.process_id);
-        row.text[kPid] = number;
-        swprintf_s(number, L"0x%IX", handle.handle);
-        row.text[kHandle] = number;
+        row.text[kPid] = std::to_wstring(handle.process_id);
+        row.text[kHandle] = win32ui::FormatHex(handle.handle);
         if (handle.object != 0)
         {
-            swprintf_s(number, L"0x%IX", handle.object);
-            row.text[kObject] = number;
+            row.text[kObject] = win32ui::FormatHex(handle.object);
         }
         if (!handle.name.empty())
         {
@@ -320,10 +314,7 @@ void ChangeView(State* state, Change change)
     ListView_SetItemCountEx(state->list, static_cast<int>(state->shown.size()), 0);
     win32ui::ListSelection after;
     after.rows.reserve(selected.size());
-    for (const size_t row : selected)
-    {
-        after.rows.push_back(item_of(row));
-    }
+    std::ranges::transform(selected, std::back_inserter(after.rows), item_of);
     after.focused = item_of(focused);
     after.mark = item_of(mark);
     win32ui::ApplyListSelection(state->list, after);
@@ -373,42 +364,46 @@ bool CellText(void*, HWND list, int item, int subitem, std::wstring* text)
 
 void Refresh(HWND dialog, State* state)
 {
-    auto completion = std::make_unique<Payload>();
-    state->scanning = true;
-    UpdateStatus(state);
-    const uint64_t started = state->session.Start(L"KeyHandleScanThread", [dialog, result = completion.get()](uint64_t generation, std::atomic_bool& cancel) {
-        std::unique_ptr<Payload> payload(result);
-        payload->generation = generation;
-        try
-        {
-            win32::KeyHandleSnapshot snapshot = win32::SnapshotKeyHandles(cancel);
-            if (cancel.load())
-            {
-                return;
-            }
-            payload->rows = BuildRows(std::move(snapshot.handles));
-            payload->inaccessible = snapshot.inaccessible_processes;
-            payload->error = snapshot.error;
-        }
-        catch (const std::exception&)
-        {
-            payload->error = ERROR_NOT_ENOUGH_MEMORY;
-        }
-        while (!cancel.load() && !win32ui::PostPayload(dialog, kSnapshotReady, static_cast<WPARAM>(generation), payload))
-        {
-            Sleep(50);
-        }
-    });
-    if (started)
+    try
     {
-        completion.release();
-    }
-    else
-    {
-        state->scanning = false;
-        state->error = ERROR_NOT_ENOUGH_MEMORY;
+        auto completion = std::make_unique<Payload>();
+        state->scanning = true;
         UpdateStatus(state);
+        const uint64_t started = state->session.Start(L"KeyHandleScanThread", [dialog, result = completion.get()](uint64_t generation, std::atomic_bool& cancel) {
+            std::unique_ptr<Payload> payload(result);
+            try
+            {
+                win32::KeyHandleSnapshot snapshot = win32::SnapshotKeyHandles(cancel);
+                if (cancel.load())
+                {
+                    return;
+                }
+                payload->rows = BuildRows(std::move(snapshot.handles));
+                payload->inaccessible = snapshot.inaccessible_processes;
+                payload->error = snapshot.error;
+            }
+            catch (const std::exception&)
+            {
+                payload->error = ERROR_NOT_ENOUGH_MEMORY;
+            }
+            while (!cancel.load() && !win32ui::PostPayload(dialog, kSnapshotReady, static_cast<WPARAM>(generation), payload))
+            {
+                Sleep(50);
+            }
+        });
+        if (started)
+        {
+            completion.release();
+            return;
+        }
     }
+    catch (const std::exception&)
+    {
+        state->session.Cancel();
+    }
+    state->scanning = false;
+    state->error = ERROR_NOT_ENOUGH_MEMORY;
+    UpdateStatus(state);
 }
 
 void Copy(HWND dialog, const State* state, int column)
@@ -603,7 +598,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     case kSnapshotReady:
         {
             const std::unique_ptr<Payload> payload = win32ui::TakePayload<Payload>(lparam);
-            if (state && state->session.IsCurrent(payload->generation))
+            if (state && state->session.IsCurrent(wparam))
             {
                 state->rows = std::move(payload->rows);
                 state->inaccessible = payload->inaccessible;

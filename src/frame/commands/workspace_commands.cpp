@@ -9,6 +9,7 @@
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/process_launch.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/system/shell_open.h>
 
@@ -53,7 +54,7 @@ bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
     switch (command_id)
     {
     case cmd::kWindowNew:
-        if (const DWORD error = ui::LaunchNewInstance(hwnd_); error != ERROR_SUCCESS)
+        if (const DWORD error = win32ui::LaunchProcess(hwnd_, win32ui::ModulePath().c_str(), L""); error != ERROR_SUCCESS)
         {
             ui::ShowError(hwnd_, util::TrDetail(L"A new RegKit window couldn't be opened.", win32ui::FormatWin32Error(error)));
         }
@@ -98,58 +99,49 @@ bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
 
 bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
 {
+    struct RunAs
+    {
+        int direct;
+        int toggle;
+        bool& enabled;
+        bool (*active)();
+        void (Impl::*restart)();
+    };
+    const RunAs policies[] = {
+        {cmd::kOptionsRestartAdmin, cmd::kOptionsAlwaysRunAdmin, settings_.always_run_as_admin, win32ui::IsProcessElevated, &Impl::RestartAsAdmin},
+        {cmd::kOptionsRestartSystem, cmd::kOptionsAlwaysRunSystem, settings_.always_run_as_system, win32ui::IsProcessSystem, &Impl::RestartAsSystem},
+        {cmd::kOptionsRestartTrustedInstaller, cmd::kOptionsAlwaysRunTrustedInstaller, settings_.always_run_as_trustedinstaller, win32ui::IsProcessTrustedInstaller, &Impl::RestartAsTrustedInstaller},
+    };
+    for (const auto& policy : policies)
+    {
+        if (command_id == policy.direct)
+        {
+            (this->*policy.restart)();
+            return true;
+        }
+        if (command_id != policy.toggle)
+        {
+            continue;
+        }
+        policy.enabled = !policy.enabled;
+        if (policy.enabled)
+        {
+            for (const auto& other : policies)
+            {
+                other.enabled = other.toggle == command_id;
+            }
+        }
+        SaveSettings();
+        if (policy.enabled && !policy.active())
+        {
+            (this->*policy.restart)();
+        }
+        return true;
+    }
     switch (command_id)
     {
-    case cmd::kOptionsRestartAdmin:
-        RestartAsAdmin();
-        return true;
     case cmd::kOptionsRestartUser:
         RestartAsUser();
-        return true;
-    case cmd::kOptionsAlwaysRunAdmin:
-        settings_.always_run_as_admin = !settings_.always_run_as_admin;
-        if (settings_.always_run_as_admin)
-        {
-            settings_.always_run_as_system = false;
-            settings_.always_run_as_trustedinstaller = false;
-        }
-        SaveSettings();
-        if (settings_.always_run_as_admin && !win32ui::IsProcessElevated())
-        {
-            RestartAsAdmin();
-        }
-        return true;
-    case cmd::kOptionsRestartSystem:
-        RestartAsSystem();
-        return true;
-    case cmd::kOptionsAlwaysRunSystem:
-        settings_.always_run_as_system = !settings_.always_run_as_system;
-        if (settings_.always_run_as_system)
-        {
-            settings_.always_run_as_admin = false;
-            settings_.always_run_as_trustedinstaller = false;
-        }
-        SaveSettings();
-        if (settings_.always_run_as_system && !win32ui::IsProcessSystem())
-        {
-            RestartAsSystem();
-        }
-        return true;
-    case cmd::kOptionsRestartTrustedInstaller:
-        RestartAsTrustedInstaller();
-        return true;
-    case cmd::kOptionsAlwaysRunTrustedInstaller:
-        settings_.always_run_as_trustedinstaller = !settings_.always_run_as_trustedinstaller;
-        if (settings_.always_run_as_trustedinstaller)
-        {
-            settings_.always_run_as_admin = false;
-            settings_.always_run_as_system = false;
-        }
-        SaveSettings();
-        if (settings_.always_run_as_trustedinstaller && !win32ui::IsProcessTrustedInstaller())
-        {
-            RestartAsTrustedInstaller();
-        }
         return true;
     case cmd::kOptionsReplaceRegEdit:
         ReplaceRegEdit(!win32::IsRegEditReplacementRegistered(util::ModulePath()));

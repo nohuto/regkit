@@ -5,6 +5,7 @@
 
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
+#include "win32/shell_paths.h"
 #include "win32/text_transform.h"
 #include "workspace/state_file.h"
 
@@ -64,13 +65,12 @@ TreeState ParseTreeState(std::wstring_view content, std::wstring* error)
             }
             return {};
         }
-        const std::wstring key = util::TrimWhitespace(line.substr(0, separator));
         const std::wstring value = record_fields::Unescape(line.substr(separator + 1));
-        if (util::EqualsInsensitive(key, L"selected"))
+        if (name == L"selected")
         {
             state.selected_path = value;
         }
-        else if (util::EqualsInsensitive(key, L"expanded") && !value.empty())
+        else if (!value.empty())
         {
             state.expanded_paths.push_back(value);
         }
@@ -128,7 +128,8 @@ bool LoadTreeState(const std::wstring& path, TreeState* state, std::wstring* err
 
 bool SaveTreeState(const std::wstring& path, const TreeState& state)
 {
-    return WriteStateFile(path, SerializeTreeState(state)) == ERROR_SUCCESS;
+    const StateLock lock(util::GetCacheFolder());
+    return lock.owned() && WriteStateFile(path, SerializeTreeState(state)) == ERROR_SUCCESS;
 }
 
 }

@@ -29,7 +29,7 @@ struct KeySnapshot
 
 KeySnapshot CaptureKey(const RegistryNode& node, bool exact = true, const std::atomic_bool* cancel = nullptr);
 // changed turns true when a failed restore leaves its key behind, dropped gains the security parts this token cannot write, which fail the restore
-bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* changed = nullptr, SECURITY_INFORMATION* dropped = nullptr);
+bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* changed = nullptr, SECURITY_INFORMATION* dropped = nullptr, bool paste = false);
 // lost gets the missing subtrees that couldnt be recreated, partly recreated ones included
 void RestoreMissingKeys(const RegistryNode& node, const KeySnapshot& snapshot, std::vector<std::pair<RegistryNode, KeySnapshot>>* lost);
 // volatile subtrees below node with the key to recreate each under, hive files never hold them

@@ -32,91 +32,153 @@ namespace regkit
 namespace
 {
 
-bool ResolveExportKey(const std::wstring& key_path, REGSAM view, RegistryNode* node, std::wstring* error)
+bool ValidateExportKey(const RegistryNode& node, std::wstring* error)
 {
-    const size_t split = key_path.find(L'\\');
-    if (!registry_path::ParseRoot(key_path.substr(0, split), node) || !node->root)
+    if (node.root != HKEY_CLASSES_ROOT && node.root != HKEY_CURRENT_USER && node.root != HKEY_LOCAL_MACHINE && node.root != HKEY_USERS && node.root != HKEY_CURRENT_CONFIG)
     {
-        if (error)
-        {
-            *error = util::Tr(L"Export supports the standard root keys only.");
-        }
+        *error = util::Tr(L"Export supports the standard root keys only.");
         return false;
     }
-    if (split != std::wstring::npos)
+    if (registry_backend::HasNull(node.subkey))
     {
-        node->subkey = key_path.substr(split + 1);
-        if (node->subkey.find(registry_path::kNullSymbol) != std::wstring::npos)
-        {
-            if (error)
-            {
-                *error = win32ui::FormatWin32Error(ERROR_INVALID_NAME) + L"\n" + key_path;
-            }
-            return false;
-        }
+        *error = win32ui::FormatWin32Error(ERROR_INVALID_NAME) + L"\n" + registry_path::Build(node);
+        return false;
     }
-    node->view = view;
     return true;
 }
 
 bool SaveExport(const std::wstring& path, regfile::Format format, const std::wstring& text, std::wstring* error)
 {
-    if (regfile::SaveRendered(path, format, text))
+    const DWORD status = regfile::SaveRendered(path, format, text);
+    if (status == ERROR_SUCCESS)
     {
         return true;
     }
     if (error)
     {
-        *error = util::TrDetail(L"Failed to write the exported registry file.", path);
+        *error = util::TrError(L"Failed to write the exported registry file.", status) + L"\n" + path;
     }
     return false;
 }
 
-LONG OpenExportKey(const RegistryNode& node, REGSAM access, win32ui::UniqueHKey* key, bool* is_volatile)
+bool PublishExport(HWND owner, const editors::ExportRequest& options, HKEY key, const std::wstring& text, std::wstring* error)
 {
-    const LONG status = util::OpenRegistryPath(node.root, node.subkey, access | ViewOf(node), true, key);
-    if (status != ERROR_SUCCESS)
+    if (options.overwrite && !key)
     {
-        return status;
+        return SaveExport(options.path, options.format, text, error);
     }
-    const auto flags = util::QueryKeyFlags(key->get());
-    if (!flags && !node.subkey.empty())
+    const std::wstring target = win32ui::ExtendedPath(options.path.c_str());
+    const std::wstring staged = options.overwrite ? target : win32ui::JoinPath(win32ui::ParentDirectory(target), win32ui::RandomFileSuffix(L".part"));
+    DWORD status = key ? static_cast<DWORD>(SaveKeyToHive(key, L"", 0, staged)) : regfile::SaveRendered(staged, options.format, text);
+    if (status == ERROR_SUCCESS)
     {
-        return ERROR_NOT_SUPPORTED;
+        if (options.overwrite || MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
+        {
+            return true;
+        }
+        status = GetLastError();
+        if (status == ERROR_ALREADY_EXISTS || status == ERROR_FILE_EXISTS)
+        {
+            if (!editors::ConfirmExportOverwrite(owner, options.path))
+            {
+                DeleteFileW(staged.c_str());
+                return false;
+            }
+            if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            {
+                return true;
+            }
+            status = GetLastError();
+        }
+        DeleteFileW(staged.c_str());
     }
-    if (flags.value_or(0) & util::kKeyFlagLink)
+    *error = key ? HiveTransferError(static_cast<LONG>(status), options.path) : util::TrError(L"Failed to write the exported registry file.", status) + L"\n" + options.path;
+    return false;
+}
+
+LONG OpenExportKey(HKEY root, const std::wstring& subkey, REGSAM view, REGSAM access, win32ui::UniqueHKey* key, bool* is_volatile)
+{
+    size_t start = 0;
+    for (;;)
     {
-        return ERROR_SYMLINK_CLASS_DISABLED;
+        const size_t end = subkey.find(L'\\', start);
+        const REGSAM rights = end == std::wstring::npos ? access : KEY_QUERY_VALUE;
+        win32ui::UniqueHKey child;
+        const LONG status = util::OpenRegistryPath(root, subkey.substr(start, end - start), rights | view, true, &child);
+        if (status != ERROR_SUCCESS)
+        {
+            return status;
+        }
+        const auto flags = util::QueryKeyFlags(child.get());
+        if (!flags && !subkey.empty())
+        {
+            return ERROR_NOT_SUPPORTED;
+        }
+        if (flags.value_or(0) & util::kKeyFlagLink)
+        {
+            return ERROR_SYMLINK_CLASS_DISABLED;
+        }
+        *key = std::move(child);
+        if (end == std::wstring::npos)
+        {
+            if (is_volatile)
+            {
+                *is_volatile = (flags.value_or(0) & util::kKeyFlagVolatile) != 0;
+            }
+            return ERROR_SUCCESS;
+        }
+        root = key->get();
+        start = end + 1;
     }
-    if (is_volatile)
-    {
-        *is_volatile = (flags.value_or(0) & util::kKeyFlagVolatile) ||
-                       (node.root == HKEY_LOCAL_MACHINE && registry_path::InVolatileHive(L"\\REGISTRY\\MACHINE\\" + node.subkey));
-    }
-    return ERROR_SUCCESS;
 }
 
 bool ReadExport(RegistryNode node, bool recurse, const std::vector<std::wstring>& names, std::vector<regfile::Operation>* operations, std::vector<std::wstring>* skipped, std::wstring* error)
 {
     using Kind = regfile::Operation::Kind;
-    std::vector<std::pair<std::wstring, bool>> pending{{node.subkey, false}};
-    for (bool top = true; !pending.empty(); top = false)
+    struct Branch
     {
-        node.subkey = std::move(pending.back().first);
-        const bool volatile_parent = pending.back().second;
-        pending.pop_back();
+        win32ui::UniqueHKey key;
+        size_t length;
+        bool is_volatile;
+        std::vector<std::wstring> children;
+    };
+    std::vector<Branch> parents;
+    for (bool top = true; top || !parents.empty(); top = false)
+    {
+        HKEY root = node.root;
+        bool volatile_parent = false;
+        std::wstring relative;
+        if (!top)
+        {
+            Branch& parent = parents.back();
+            if (parent.children.empty())
+            {
+                parents.pop_back();
+                continue;
+            }
+            root = parent.key.get();
+            volatile_parent = parent.is_volatile;
+            relative = std::move(parent.children.back());
+            parent.children.pop_back();
+            node.subkey.resize(parent.length);
+            node.subkey = registry_path::JoinSubkey(node.subkey, relative);
+        }
         const std::wstring display = registry_path::Build(node);
         win32ui::UniqueHKey key;
         bool is_volatile = false;
-        LONG status = ERROR_INVALID_NAME;
-        if (node.subkey.find(L'\0') == std::wstring::npos)
-        {
-            status = OpenExportKey(node, registry_backend::kKeyReadAccess, &key, &is_volatile);
-        }
+        LONG status = OpenExportKey(root, top ? node.subkey : relative, ViewOf(node), registry_backend::kKeyReadAccess, &key, &is_volatile);
         registry_backend::KeyContents contents;
         if (status == ERROR_SUCCESS)
         {
-            status = registry_backend::ReadKeyContents(std::move(key), true, &contents);
+            win32ui::UniqueHKey reader;
+            if (recurse)
+            {
+                status = util::OpenRegistryPath(key.get(), L"", registry_backend::kKeyReadAccess | ViewOf(node), true, &reader);
+            }
+            if (status == ERROR_SUCCESS)
+            {
+                status = registry_backend::ReadKeyContents(recurse ? std::move(reader) : std::move(key), true, &contents);
+            }
         }
         if (status != ERROR_SUCCESS)
         {
@@ -131,6 +193,10 @@ bool ReadExport(RegistryNode node, bool recurse, const std::vector<std::wstring>
             const std::wstring reason = status == ERROR_SYMLINK_CLASS_DISABLED ? util::Tr(L"registry symbolic link") : win32ui::FormatWin32Error(status);
             skipped->push_back(regfile::Describe({Kind::kKey, display}, reason));
             continue;
+        }
+        if (top && node.root == HKEY_LOCAL_MACHINE && registry_path::InVolatileHive(L"\\REGISTRY\\MACHINE\\" + node.subkey))
+        {
+            is_volatile = true;
         }
         if (is_volatile && !volatile_parent && names.empty())
         {
@@ -162,9 +228,10 @@ bool ReadExport(RegistryNode node, bool recurse, const std::vector<std::wstring>
         {
             operations->push_back({Kind::kValue, display, std::move(value)});
         }
-        for (auto child = contents.subkeys.rbegin(); recurse && child != contents.subkeys.rend(); ++child)
+        if (recurse && !contents.subkeys.empty())
         {
-            pending.emplace_back(registry_path::JoinSubkey(node.subkey, *child), volatile_parent || is_volatile);
+            std::ranges::reverse(contents.subkeys);
+            parents.push_back({std::move(key), node.subkey.size(), volatile_parent || is_volatile, std::move(contents.subkeys)});
         }
     }
     return true;
@@ -172,36 +239,34 @@ bool ReadExport(RegistryNode node, bool recurse, const std::vector<std::wstring>
 
 }
 
-bool ExportRegFile(HWND owner, const std::wstring& key_path, REGSAM view, bool allow_hive, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after)
+bool ExportRegFile(HWND owner, const RegistryNode& node, bool allow_hive, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after)
 {
     static win32::OpenAfter last_open_after = win32::OpenAfter::kNone;
+    const std::wstring key_path = registry_path::Build(node);
     editors::ExportRequest request;
     request.path = DefaultExportPath(key_path, L".reg");
     request.open_after = last_open_after;
     request.allow_hive = allow_hive;
-    editors::ExportResult options;
+    editors::ExportRequest options;
     if (!editors::ChooseExport(owner, request, &options))
     {
         return false;
     }
-    RegistryNode node;
-    if (!ResolveExportKey(key_path, view, &node, error))
+    if (!ValidateExportKey(node, error))
     {
         return false;
     }
     if (options.hive)
     {
         win32ui::UniqueHKey key;
-        const LONG opened = OpenExportKey(node, KEY_READ, &key, nullptr);
+        const LONG opened = OpenExportKey(node.root, node.subkey, ViewOf(node), KEY_READ, &key, nullptr);
         if (opened != ERROR_SUCCESS)
         {
             *error = opened == ERROR_SYMLINK_CLASS_DISABLED ? util::TrDetail(L"A registry link cannot be verified in a hive export.", key_path) : win32ui::FormatWin32Error(opened) + L"\n" + key_path;
             return false;
         }
-        const LONG saved = SaveKeyToHive(key.get(), L"", 0, options.path);
-        if (saved != ERROR_SUCCESS)
+        if (!PublishExport(owner, options, key.get(), {}, error))
         {
-            *error = HiveTransferError(saved, options.path);
             return false;
         }
         *saved_path = options.path;
@@ -225,11 +290,7 @@ bool ExportRegFile(HWND owner, const std::wstring& key_path, REGSAM view, bool a
     {
         return false;
     }
-    if (!options.overwrite && !ui::ConfirmOverwrite(owner, options.path, {}))
-    {
-        return false;
-    }
-    if (!SaveExport(options.path, options.format, text, error))
+    if (!PublishExport(owner, options, nullptr, text, error))
     {
         return false;
     }
@@ -238,7 +299,7 @@ bool ExportRegFile(HWND owner, const std::wstring& key_path, REGSAM view, bool a
     return true;
 }
 
-bool ExportRegFileSelection(HWND owner, const std::wstring& base_key_path, REGSAM view, const std::vector<std::wstring>& value_names, const std::vector<std::wstring>& subkey_names, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after)
+bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vector<std::wstring>& value_names, const std::vector<std::wstring>& subkey_names, size_t* key_count, size_t* value_count, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after)
 {
     if (value_names.empty() && subkey_names.empty())
     {
@@ -250,29 +311,27 @@ bool ExportRegFileSelection(HWND owner, const std::wstring& base_key_path, REGSA
     }
     const std::wstring first_name =
         !value_names.empty() ? (value_names.front().empty() ? L"Default" : value_names.front()) : subkey_names.front();
-    std::wstring path;
+    editors::ExportRequest options;
     if (!ui::ReportUnlessCancelled(
             owner,
-            win32::ChooseFileToSave(owner, regfile::kConvertFilter, ExportFileName(first_name, L".reg"), &path, open_after, true)
+            win32::ChooseFileToSave(owner, regfile::kConvertFilter, ExportFileName(first_name, L".reg"), &options.path, open_after, true)
         ))
     {
         return false;
     }
-    regfile::Format format = regfile::Format::kReg;
-    if (!regfile::FormatFromPath(path, &format))
+    if (!regfile::FormatFromPath(options.path, &options.format))
     {
-        path = util::EnsureFileExtension(path, L".reg");
+        options.path = util::EnsureFileExtension(options.path, L".reg");
     }
-    // scripts have no RegKit view
-    if (format != regfile::Format::kReg && open_after && *open_after == win32::OpenAfter::kRegKit)
+    if (options.format != regfile::Format::kReg && open_after && *open_after == win32::OpenAfter::kRegKit)
     {
         *open_after = win32::OpenAfter::kEditor;
     }
 
     std::vector<regfile::Operation> operations;
     std::vector<std::wstring> skipped;
-    RegistryNode base;
-    if ((!base_key_path.empty() || !value_names.empty()) && !ResolveExportKey(base_key_path, view, &base, error))
+    const bool roots = !base.root && base.root_name.empty() && base.subkey.empty();
+    if ((!roots || !value_names.empty()) && !ValidateExportKey(base, error))
     {
         return false;
     }
@@ -280,6 +339,8 @@ bool ExportRegFileSelection(HWND owner, const std::wstring& base_key_path, REGSA
     {
         return false;
     }
+    const size_t values = operations.empty() ? 0 : operations.size() - 1;
+    std::vector<size_t> keys;
     for (const auto& subkey : subkey_names)
     {
         if (subkey.empty())
@@ -287,13 +348,23 @@ bool ExportRegFileSelection(HWND owner, const std::wstring& base_key_path, REGSA
             continue;
         }
         RegistryNode node = registry_path::ChildNode(base, subkey);
-        if (base_key_path.empty() && !ResolveExportKey(subkey, view, &node, error))
+        if (roots)
+        {
+            node.root = registry_path::RootFromName(subkey);
+            node.subkey.clear();
+        }
+        if (!ValidateExportKey(node, error))
         {
             return false;
         }
+        const size_t before = operations.size();
         if (!ReadExport(std::move(node), true, {}, &operations, &skipped, error))
         {
             return false;
+        }
+        if (operations.size() != before)
+        {
+            keys.push_back(before);
         }
     }
     if (operations.empty())
@@ -301,16 +372,44 @@ bool ExportRegFileSelection(HWND owner, const std::wstring& base_key_path, REGSA
         *error = skipped.empty() ? util::Tr(L"No data to export.") : skipped.front();
         return false;
     }
-    const std::wstring text = regfile::RenderOperations(format, operations, true, &skipped);
+    const size_t read_skips = skipped.size();
+    const std::wstring text = regfile::RenderOperations(options.format, operations, true, &skipped);
     if (!skipped.empty() && !ui::ConfirmConversionSkips(owner, skipped, util::Tr(L"Export")))
     {
         return false;
     }
-    *saved_path = path;
-    return SaveExport(path, format, text, error);
+    if (!PublishExport(owner, options, nullptr, text, error))
+    {
+        return false;
+    }
+    *value_count = values;
+    *key_count = keys.size();
+    if (skipped.size() != read_skips)
+    {
+        // script diagnostics mix selected entries with descendants
+        std::vector<regfile::Operation> selected;
+        const auto emitted = [&] {
+            std::vector<std::wstring> omitted;
+            regfile::RenderOperations(options.format, selected, true, &omitted);
+            return selected.size() - omitted.size();
+        };
+        for (size_t i = 0; i < values; ++i)
+        {
+            selected.push_back(std::move(operations[i + 1]));
+        }
+        *value_count = emitted();
+        selected.clear();
+        for (const size_t index : keys)
+        {
+            selected.push_back(std::move(operations[index]));
+        }
+        *key_count = emitted();
+    }
+    *saved_path = options.path;
+    return true;
 }
 
-bool UnloadHive(HWND, HKEY root, const std::wstring& subkey, std::wstring* error)
+bool UnloadHive(HKEY root, const std::wstring& subkey, std::wstring* error)
 {
     if (subkey.find(L'\0') != std::wstring::npos)
     {

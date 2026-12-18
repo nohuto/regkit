@@ -1,6 +1,7 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/sources/source_lists.h"
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
 #include "trace/trace_paths.h"
@@ -10,7 +11,7 @@ namespace regkit
 {
 using namespace window_detail;
 
-bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::wstring& path, bool show_error, bool prompt_for_selection, bool update_ui)
+bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::wstring& path, bool interactive)
 {
     if (path.empty())
     {
@@ -31,7 +32,7 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
         }
         else
         {
-            if (show_error)
+            if (interactive)
             {
                 ui::ShowError(hwnd_, util::Tr(L"Default file not found."));
             }
@@ -59,74 +60,44 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
         return false;
     }
 
-    trace::Selection selection = {};
-    selection.select_all = true;
-    selection.recursive = true;
-
     auto session = std::make_unique<DefaultParseSession>();
-    session->label = use_label;
     session->source_path = source;
     session->source_lower = source_lower;
     session->data = std::make_shared<defaults::Data>();
-    session->selection = selection;
-    session->show_errors = show_error;
-
-    DefaultParseSession* session_ptr = session.get();
-    default_parse_sessions_.emplace(source_lower, std::move(session));
-
-    if (prompt_for_selection)
+    session->selection.select_all = true;
+    session->show_errors = interactive;
+    if (!interactive)
     {
-        trace::Selection dialog_selection = selection;
-        TraceDialogOptions options;
-        options.title = util::Tr(L"Default entries") + (use_label.empty() ? std::wstring() : L" - " + use_label);
-        options.show_values = true;
-        DefaultDialogStartContext context;
-        context.window = this;
-        context.session = session_ptr;
-        if (!ShowTraceDialog(hwnd_, options, &dialog_selection, StartDefaultDialogLoad, &context))
+        DefaultSelections selections;
+        std::wstring error;
+        const auto settings = ActiveDefaultsPath();
+        if (!ReadDefaultSelections(settings, nullptr, &selections, &error))
         {
-            session_ptr->work.CancelAndJoin();
-            default_parse_sessions_.erase(source_lower);
+            ReportFileError(settings, error);
             return false;
         }
-        session_ptr->dialog = nullptr;
-        session_ptr->selection = std::move(dialog_selection);
-    }
-    else
-    {
-        StartDefaultParseThread(session_ptr);
-    }
-
-    if (!session_ptr->selection.select_all && session_ptr->selection.key_paths.empty() &&
-        session_ptr->selection.values_by_key.empty())
-    {
-        session_ptr->selection.select_all = true;
+        if (const auto found = selections.find(source_lower); found != selections.end())
+        {
+            session->selection = std::move(found->second);
+            if (session->selection.key_paths.empty() && session->selection.values_by_key.empty())
+            {
+                session->selection.select_all = true;
+            }
+        }
     }
 
-    session_ptr->added_to_active = true;
-    active_defaults_.push_back(
-        {use_label, source, session_ptr->data, std::make_shared<trace::Selection>(session_ptr->selection)}
-    );
-    if (update_ui)
+    const wchar_t* title = interactive ? util::Tr(L"Default entries") : nullptr;
+    if (!RegisterSource(hwnd_, use_label, title, std::move(session), default_parse_sessions_, active_defaults_, [this](DefaultParseSession* pending) { return StartDefaultParseThread(pending); }))
+    {
+        return false;
+    }
+    if (interactive)
     {
         SaveActiveDefaults();
         UpdateValueListForNode(browse_.current_node());
         SaveSettings();
     }
-    if (session_ptr->parsing_done)
-    {
-        session_ptr->work.Join();
-    }
-    if (session_ptr->parsing_done && !session_ptr->dialog)
-    {
-        default_parse_sessions_.erase(source_lower);
-    }
     return true;
-}
-
-bool MainWindow::Impl::LoadDefaultFromFile(const std::wstring& label, const std::wstring& path)
-{
-    return AddDefaultFromFile(label, path, true, true, true);
 }
 
 bool MainWindow::Impl::LoadDefaultFromPrompt()
@@ -141,7 +112,7 @@ bool MainWindow::Impl::LoadDefaultFromPrompt()
     {
         label = L"Custom";
     }
-    if (!LoadDefaultFromFile(label, path))
+    if (!AddDefaultFromFile(label, path, true))
     {
         return false;
     }
@@ -160,12 +131,12 @@ void MainWindow::Impl::ClearDefaults()
     SaveSettings();
 }
 
-void MainWindow::Impl::AddRecentTracePath(const std::wstring& path)
+void MainWindow::Impl::AddRecentTracePath(std::wstring_view path)
 {
     recent_trace_paths_.Add(util::TrimWhitespace(path));
 }
 
-void MainWindow::Impl::AddRecentDefaultPath(const std::wstring& path)
+void MainWindow::Impl::AddRecentDefaultPath(std::wstring_view path)
 {
     recent_default_paths_.Add(util::TrimWhitespace(path));
 }
@@ -189,6 +160,8 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
     }
     const std::wstring key_lower = ToLower(default_path);
     const std::wstring value_lower = ToLower(value_name);
+    std::vector<const ActiveDefault*> sources;
+    std::unordered_map<std::wstring, size_t> counts;
     for (const auto& defaults : active_defaults_)
     {
         if (!defaults.data || !defaults.selection)
@@ -221,10 +194,25 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
                 choice.data = value->second.raw;
             }
         }
+        sources.push_back(&defaults);
+        ++counts[ToLower(choice.label)];
         choices.push_back(std::move(choice));
         if (choices.size() == cmd::kResetDefaultMax - cmd::kResetDefaultBase + 1)
         {
             break;
+        }
+    }
+    for (size_t i = 0; i < choices.size(); ++i)
+    {
+        auto& label = choices[i].label;
+        if (counts[ToLower(label)] > 1)
+        {
+            const auto& source = sources[i]->source_path;
+            const auto name = util::FileBaseName(source);
+            const bool repeated = std::ranges::any_of(sources, [&](const ActiveDefault* other) {
+                return other != sources[i] && win32ui::EqualsInsensitive(util::FileBaseName(other->source_path), name);
+            });
+            label += L" - " + (repeated ? source : name);
         }
     }
     if (!for_menu && !std::ranges::equal(reset_menu_.choices, choices, [](const DefaultValueChoice& shown, const DefaultValueChoice& current) {

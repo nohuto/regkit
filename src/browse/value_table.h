@@ -34,13 +34,9 @@ struct ListRow
     std::wstring date;
     std::wstring details;
     std::wstring comment;
-    uint64_t size_value = 0;
     uint64_t date_value = 0;
     uint64_t detail_key_count = 0;
     uint64_t detail_value_count = 0;
-    bool has_size = false;
-    bool has_date = false;
-    bool has_details = false;
     DWORD value_type = 0;
     DWORD value_data_size = 0;
     bool data_ready = false;
@@ -79,7 +75,6 @@ class ValueList
     std::vector<ListRow> rows_;
     std::vector<int> visible_indices_;
     std::vector<std::wstring> filter_cache_;
-    std::vector<bool> filter_cache_valid_;
     std::wstring filter_text_;
 };
 

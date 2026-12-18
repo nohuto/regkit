@@ -5,6 +5,7 @@
 
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
+#include "win32/shell_paths.h"
 #include "win32/text_transform.h"
 #include "workspace/state_file.h"
 
@@ -168,7 +169,6 @@ bool ParseSettings(std::wstring_view content, Settings* output, std::wstring* er
         else if (const auto* placement_field = FindField<IntField>(key, kPlacementFields))
         {
             settings.*(placement_field->member) = number;
-            settings.window_placement_present = true;
         }
         else if (const auto* text_field = FindField<TextField>(key, kTextFields))
         {
@@ -177,7 +177,6 @@ bool ParseSettings(std::wstring_view content, Settings* output, std::wstring* er
         else if (util::EqualsInsensitive(key, L"window_maximized"))
         {
             settings.window_maximized = util::ParseBool(value);
-            settings.window_placement_present = true;
         }
         else if (util::EqualsInsensitive(key, L"save_tabs"))
         {
@@ -282,7 +281,6 @@ std::wstring SerializeSettings(const Settings& settings)
 Settings DefaultOptions(const Settings& settings)
 {
     Settings reset;
-    reset.window_placement_present = settings.window_placement_present;
     reset.window_x = settings.window_x;
     reset.window_y = settings.window_y;
     reset.window_width = settings.window_width;
@@ -322,9 +320,57 @@ bool LoadSettings(const std::wstring& path, Settings* settings, std::wstring* er
     return false;
 }
 
-DWORD SaveSettings(const std::wstring& path, const Settings& settings)
+DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings* previous)
 {
-    return WriteStateFile(path, SerializeSettings(settings));
+    const StateLock lock(util::GetAppDataFolder(), L"Settings");
+    if (!lock.owned())
+    {
+        return ERROR_LOCK_VIOLATION;
+    }
+    Settings merged;
+    if (!previous || !LoadSettings(path, &merged))
+    {
+        merged = settings;
+    }
+    else
+    {
+        const auto update = [&](auto member) {
+            if (settings.*member != previous->*member)
+            {
+                merged.*member = settings.*member;
+            }
+        };
+        for (const auto& field : kBoolFields)
+        {
+            update(field.member);
+        }
+        for (const auto& field : kPositiveFields)
+        {
+            update(field.member);
+        }
+        for (const auto& field : kTextFields)
+        {
+            update(field.member);
+        }
+        for (const auto& field : kPlacementFields)
+        {
+            update(field.member);
+        }
+        update(&Settings::window_maximized);
+        update(&Settings::save_tabs);
+        update(&Settings::save_tab_kinds);
+        update(&Settings::use_custom_font);
+        update(&Settings::recent_traces);
+        update(&Settings::recent_defaults);
+        update(&Settings::value_column_widths);
+        update(&Settings::value_column_visible);
+    }
+    const DWORD result = WriteStateFile(path, SerializeSettings(merged));
+    if (previous && result == ERROR_SUCCESS)
+    {
+        *previous = settings;
+    }
+    return result;
 }
 
 }

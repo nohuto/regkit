@@ -46,10 +46,10 @@ std::wstring ResolveDevicePath(const std::wstring& path)
         {
             continue;
         }
-        const size_t device_len = wcslen(device);
-        if (util::StartsWithInsensitive(path, device) && (path.size() == device_len || path[device_len] == L'\\'))
+        const std::wstring_view prefix(device);
+        if (registry_path::HasComponentPrefix(path, prefix))
         {
-            return drive_root + path.substr(device_len);
+            return drive_root + path.substr(prefix.size());
         }
     }
     return path;
@@ -182,7 +182,7 @@ std::wstring NormalizeHiveFilePath(const std::wstring& raw_path)
     {
         path.erase(0, wcslen(L"\\DosDevices\\"));
     }
-    if (util::StartsWithInsensitive(path, L"\\SystemRoot") && (path.size() == 11 || path[11] == L'\\'))
+    if (registry_path::HasComponentPrefix(path, L"\\SystemRoot"))
     {
         wchar_t windows_dir[MAX_PATH] = {};
         UINT len = GetWindowsDirectoryW(windows_dir, _countof(windows_dir));

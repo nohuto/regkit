@@ -123,7 +123,7 @@ std::wstring ValueNamePrefix(std::wstring_view name)
     return name.empty() ? L"@=" : L"\"" + Escape(name) + L"\"=";
 }
 
-constexpr std::wstring_view kRegFileHeader = L"Windows Registry Editor Version 5.00\r\n\r\n";
+constexpr std::wstring_view kRegFileHeader = L"Windows Registry Editor Version 5.00\r\n";
 
 }
 
@@ -158,11 +158,7 @@ Writer::Writer()
 
 void Writer::AppendKeyHeader(std::wstring_view prefix, std::wstring_view path)
 {
-    if (output_.size() > kRegFileHeader.size())
-    {
-        output_ += L"\r\n";
-    }
-    output_.append(prefix).append(path).append(L"]\r\n");
+    output_.append(L"\r\n").append(prefix).append(path).append(L"]\r\n");
 }
 
 void Writer::AppendRemovedKey(std::wstring_view path)
@@ -175,25 +171,14 @@ void Writer::AppendRemovedValue(std::wstring_view name)
     output_.append(ValueNamePrefix(name)).append(L"-\r\n");
 }
 
-void Writer::AppendKey(std::wstring_view path, std::vector<const Value*> values)
+void Writer::AppendKey(std::wstring_view path)
 {
     AppendKeyHeader(L"[", path);
-    std::sort(values.begin(), values.end(), [](const Value* left, const Value* right) {
-        return left->name.empty() != right->name.empty() ? left->name.empty()
-                                                         : util::CompareInsensitive(left->name, right->name) < 0;
-    });
-    for (const Value* value : values)
-    {
-        AppendValue(*value);
-    }
 }
 
 std::wstring Writer::Finish() &&
 {
-    if (output_.size() > kRegFileHeader.size())
-    {
-        output_ += L"\r\n";
-    }
+    output_ += L"\r\n";
     return std::move(output_);
 }
 
@@ -214,7 +199,6 @@ LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring
         bool volatile_parent = false;
     };
     std::vector<Pending> pending{{subkey, display_path}};
-    LONG top_status = ERROR_SUCCESS;
     for (bool top = true; !pending.empty(); top = false)
     {
         const Pending current = std::move(pending.back());
@@ -222,13 +206,13 @@ LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring
         registry_backend::KeyContents contents;
         bool is_volatile = current.volatile_parent;
         const LONG status = registry_backend::ReadKeyContents(root, current.subkey, view, true, &contents, lost_volatility && !is_volatile ? &is_volatile : nullptr);
-        if (top)
-        {
-            top_status = status;
-        }
         if (status != ERROR_SUCCESS)
         {
-            if (!top && skipped)
+            if (top)
+            {
+                return status;
+            }
+            if (skipped)
             {
                 skipped->push_back(Describe({Operation::Kind::kKey, current.display}, win32ui::FormatWin32Error(static_cast<DWORD>(status))));
             }
@@ -239,13 +223,16 @@ LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring
             lost_volatility->push_back(Describe({Operation::Kind::kKey, current.display}, util::Tr(L"only the volatile flag of it and its subkeys")));
         }
         SkipNullNames(current.display, &contents.values, &contents.subkeys, skipped);
-        visit(current.display, contents);
+        if (const LONG error = visit(current.display, contents))
+        {
+            return error;
+        }
         for (auto child = contents.subkeys.rbegin(); recurse && child != contents.subkeys.rend(); ++child)
         {
             pending.push_back({registry_path::JoinSubkey(current.subkey, *child), current.display + L"\\" + *child, is_volatile});
         }
     }
-    return top_status;
+    return ERROR_SUCCESS;
 }
 
 }
@@ -279,15 +266,36 @@ void SkipNullNames(std::wstring_view display_path, std::vector<Value>* values, s
     }
 }
 
-LONG AppendRegistryTree(Writer* writer, HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, bool recurse, std::vector<std::wstring>* skipped, std::vector<std::wstring>* lost_volatility)
+LONG Writer::WriteRegistryTree(HANDLE file, HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, std::vector<std::wstring>* skipped)
 {
-    return VisitRegistryTree(root, subkey, display_path, view, recurse, skipped, lost_volatility, [&](const std::wstring& display, const registry_backend::KeyContents& contents) {
-        writer->AppendKey(display);
+    output_.insert(0, 1, L'\uFEFF');
+    auto flush = [&]() -> LONG {
+        const DWORD bytes = static_cast<DWORD>(output_.size() * sizeof(wchar_t));
+        DWORD written = 0;
+        if (!WriteFile(file, output_.data(), bytes, &written, nullptr))
+        {
+            return static_cast<LONG>(GetLastError());
+        }
+        output_.clear();
+        return written == bytes ? ERROR_SUCCESS : ERROR_WRITE_FAULT;
+    };
+    const LONG status = VisitRegistryTree(root, subkey, display_path, view, true, skipped, nullptr, [&](const std::wstring& display, const registry_backend::KeyContents& contents) -> LONG {
+        AppendKey(display);
         for (const Value& value : contents.values)
         {
-            writer->AppendValue(value);
+            AppendValue(value);
+            if (output_.size() >= 65536)
+            {
+                if (const LONG error = flush())
+                {
+                    return error;
+                }
+            }
         }
+        return output_.size() >= 65536 ? flush() : ERROR_SUCCESS;
     });
+    output_ += L"\r\n";
+    return status == ERROR_SUCCESS ? flush() : status;
 }
 
 LONG ReadRegistryOperations(HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, bool recurse, std::vector<Operation>* output, std::vector<std::wstring>* skipped, std::vector<std::wstring>* lost_volatility)
@@ -298,6 +306,7 @@ LONG ReadRegistryOperations(HKEY root, const std::wstring& subkey, const std::ws
         {
             output->push_back({Operation::Kind::kValue, display, std::move(value)});
         }
+        return ERROR_SUCCESS;
     });
 }
 
@@ -416,30 +425,19 @@ std::wstring LineError(size_t line, std::wstring_view message)
     return std::wstring(util::Tr(L"Line")).append(L" ").append(std::to_wstring(line)).append(L": ").append(message);
 }
 
-bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, const std::atomic_bool* cancel, bool* cancelled, std::wstring* error)
+bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, const std::atomic_bool* cancel, std::wstring* error)
 {
     if (!output)
     {
         return false;
     }
     output->clear();
-    if (cancelled)
-    {
-        *cancelled = false;
-    }
-    auto stopped = [&] {
-        const bool value = cancel && cancel->load();
-        if (value && cancelled)
-        {
-            *cancelled = true;
-        }
-        return value;
-    };
     size_t number = 0;
     size_t entry = 0;
     auto fail = [&](std::wstring_view line) {
         if (error)
         {
+            line = win32ui::TrimView(line);
             std::wstring detail = LineError(entry, line.substr(0, 80));
             if (line.size() > 80)
             {
@@ -453,8 +451,9 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
     bool ansi = false;
     bool in_key = false;
     std::wstring current_path;
-    auto handle = [&](const std::wstring& raw) {
-        const std::wstring line = util::TrimWhitespace(raw);
+    std::wstring logical;
+    auto handle = [&](std::wstring_view raw) {
+        const std::wstring_view line = win32ui::TrimView(raw);
         if (line.empty() || line.front() == L';' || util::StartsWithInsensitive(line, L"Windows Registry Editor") || util::StartsWithInsensitive(line, L"REGEDIT4"))
         {
             return true;
@@ -463,7 +462,7 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
         if (line.front() == L'[' && close != std::wstring::npos)
         {
             // a closing bracket or trailing space can be part of a key name
-            std::wstring path = line.substr(1, close - 1);
+            std::wstring path(line.substr(1, close - 1));
             const bool removed = path.starts_with(L'-');
             if (removed)
             {
@@ -487,39 +486,34 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
         }
         if (!in_key)
         {
-            return fail(line);
+            return fail(logical);
         }
         Operation operation{Operation::Kind::kValue, current_path};
         const size_t end = line.front() == L'@' ? 1 : ParseQuoted(line, &operation.value.name);
         const size_t equals = line.find_first_not_of(L" \t", end);
         if (equals == std::wstring::npos || line[equals] != L'=')
         {
-            return fail(line);
+            return fail(logical);
         }
-        const std::wstring_view data_text = win32ui::TrimView(std::wstring_view(line).substr(equals + 1));
-        if (data_text.empty())
-        {
-            return fail(line);
-        }
+        const std::wstring_view data_text = win32ui::TrimView(line.substr(equals + 1));
         if (data_text == L"-")
         {
             operation.kind = Operation::Kind::kRemoveValue;
         }
-        else if (!ParseValueData(data_text, ansi, &operation.value))
+        else if (data_text.empty() || !ParseValueData(data_text, ansi, &operation.value))
         {
-            return fail(line);
+            return fail(logical);
         }
         output->push_back(std::move(operation));
         return true;
     };
 
-    std::wstring logical;
     bool continuing = false;
     bool quoted = false;
     bool escaped = false;
     for (size_t start = 0; start < content.size();)
     {
-        if (stopped())
+        if (cancel && cancel->load())
         {
             return false;
         }
@@ -562,6 +556,7 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
         }
         const size_t scanned = logical.size();
         logical.append(physical);
+        size_t length = logical.size();
         const size_t first = logical.find_first_not_of(L" \t");
         if (quoted || (first != std::wstring::npos && logical[first] != L'[' && logical[first] != L';'))
         {
@@ -577,7 +572,7 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
                 }
                 else if (!quoted && logical[index] == L';')
                 {
-                    logical.resize(index);
+                    length = index;
                     break;
                 }
                 else if (logical[index] == L'"')
@@ -601,17 +596,17 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
             continuing = false;
             continue;
         }
-        while (!logical.empty() && (logical.back() == L' ' || logical.back() == L'\t'))
+        while (length && (logical[length - 1] == L' ' || logical[length - 1] == L'\t'))
         {
-            logical.pop_back();
+            --length;
         }
-        continuing = !quoted && !logical.empty() && logical.back() == L'\\' && logical[first] != L';' && logical[first] != L'[';
+        continuing = !quoted && length && logical[length - 1] == L'\\' && logical[first] != L';' && logical[first] != L'[';
         if (continuing)
         {
-            logical.pop_back();
+            logical.resize(length - 1);
             continue;
         }
-        if (!handle(logical))
+        if (!handle(std::wstring_view(logical).substr(0, length)))
         {
             return false;
         }
@@ -622,7 +617,7 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
     return logical.empty() || handle(logical);
 }
 
-bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* cancel, bool* cancelled, std::wstring* error)
+bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* cancel, std::wstring* error)
 {
     if (!output)
     {
@@ -631,7 +626,7 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
     output->keys.clear();
     output->key_order.clear();
     std::vector<Operation> operations;
-    if (!ParseOperations(content, &operations, cancel, cancelled, error))
+    if (!ParseOperations(content, &operations, cancel, error))
     {
         return false;
     }
@@ -700,10 +695,10 @@ bool ReadText(const std::wstring& path, std::wstring* content, std::wstring* err
     return false;
 }
 
-bool Load(const std::wstring& path, Document* output, std::wstring* error, const std::atomic_bool* cancel, bool* cancelled)
+bool Load(const std::wstring& path, Document* output, std::wstring* error, const std::atomic_bool* cancel)
 {
     std::wstring content;
-    return ReadText(path, &content, error) && Parse(content, output, cancel, cancelled, error);
+    return ReadText(path, &content, error) && Parse(content, output, cancel, error);
 }
 
 std::wstring RenderReg(const std::vector<Operation>& operations)
@@ -735,11 +730,11 @@ std::wstring RenderReg(const std::vector<Operation>& operations)
     return std::move(writer).Finish();
 }
 
-bool LoadVirtualRoots(const std::wstring& path, std::vector<VirtualRoot>* roots, std::wstring* error, const std::atomic_bool* cancel, bool* cancelled)
+bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<VirtualRegistryData>>* roots, std::wstring* error, const std::atomic_bool* cancel)
 {
     roots->clear();
     Document document;
-    if (!Load(path, &document, error, cancel, cancelled))
+    if (!Load(path, &document, error, cancel))
     {
         return false;
     }
@@ -748,10 +743,6 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<VirtualRoot>* roots,
     {
         if (cancel && cancel->load())
         {
-            if (cancelled)
-            {
-                *cancelled = true;
-            }
             return false;
         }
         const std::wstring normalized = registry_path::Normalize(source_path);
@@ -766,11 +757,9 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<VirtualRoot>* roots,
         VirtualRegistryData*& data = by_root[util::ToLower(root_name)];
         if (!data)
         {
-            VirtualRoot& root = roots->emplace_back(VirtualRoot{root_name, std::make_shared<VirtualRegistryData>()});
-            root.data->root_name = root_name;
-            root.data->root = std::make_unique<VirtualRegistryKey>();
-            root.data->root->name = root_name;
-            data = root.data.get();
+            data = roots->emplace_back(std::make_shared<VirtualRegistryData>()).get();
+            data->root = std::make_unique<VirtualRegistryKey>();
+            data->root->name = root_name;
         }
         // normalization trims trailing spaces from key names
         const size_t source_slash = source_path.find(L'\\');

@@ -290,7 +290,6 @@ std::vector<HKEY> g_roots;
 
 bool DeleteSubtree(const OfflineKey& parent, const std::wstring& name)
 {
-    // close child handle before deleting its key
     {
         const OfflineKey child(&parent.api(), parent.get(), name);
         if (!child)
@@ -408,14 +407,21 @@ bool QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target)
 bool IsLink(const RegistryNode& node)
 {
     const OfflineKey key(node);
-    if (!key || !key.api().query_info_ex)
+    if (!key)
     {
         return false;
     }
     constexpr DWORD kKeyFlagsInformation = 5;
     DWORD flags[3] = {};
     DWORD size = sizeof(flags);
-    return key.api().query_info_ex(key.get(), kKeyFlagsInformation, flags, &size) == ERROR_SUCCESS && (flags[1] & util::kKeyFlagLink);
+    if (key.api().query_info_ex && key.api().query_info_ex(key.get(), kKeyFlagsInformation, flags, &size) == ERROR_SUCCESS)
+    {
+        return flags[1] & util::kKeyFlagLink;
+    }
+    // the x86 provider lacks the key flags query
+    DWORD type = 0;
+    const LONG status = key.GetValue(L"SymbolicLinkValue", &type, nullptr, &size);
+    return (status == ERROR_SUCCESS || status == ERROR_MORE_DATA) && type == REG_LINK;
 }
 
 std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
@@ -424,7 +430,7 @@ std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
     return key ? SubKeyNames(key, sorted) : std::vector<std::wstring>();
 }
 
-bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool)
+bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch)
 {
     const OfflineKey key(node);
     if (!key)

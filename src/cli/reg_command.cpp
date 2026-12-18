@@ -21,6 +21,7 @@
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/console.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/process_launch.h>
 #include <win32ui/system/strings.h>
 
@@ -56,16 +57,21 @@ bool PrintError(const std::wstring& text)
     return win32ui::WriteConsoleText(win32ui::ConsoleStream::kError, (prefixed ? text : L"ERROR: " + text) + L"\r\n") == ERROR_SUCCESS;
 }
 
-void PrintSuccess()
-{
-    Print(L"The operation completed successfully.");
-    Print(L"");
-}
-
 int Fail(LONG status)
 {
     PrintError(status == ERROR_FILE_NOT_FOUND ? L"The system was unable to find the specified registry key or value." : win32ui::FormatWin32Error(static_cast<DWORD>(status)));
     return kFailed;
+}
+
+int CommandResult(LONG status = ERROR_SUCCESS)
+{
+    if (status != ERROR_SUCCESS)
+    {
+        return Fail(status);
+    }
+    Print(L"The operation completed successfully.");
+    Print(L"");
+    return kOk;
 }
 
 struct KeyRef
@@ -94,10 +100,7 @@ bool ParseKey(const std::wstring& text, KeyRef* key, bool local_only = false)
         machine = std::wstring(view.substr(0, end));
         view = end == std::wstring_view::npos ? std::wstring_view() : view.substr(end + 1);
     }
-    while (!view.empty() && view.front() == L'\\')
-    {
-        view.remove_prefix(1);
-    }
+    view.remove_prefix(std::min(view.size(), view.find_first_not_of(L'\\')));
     const size_t split = view.find(L'\\');
     const std::wstring_view root_name = split == std::wstring_view::npos ? view : view.substr(0, split);
     const HKEY root = registry_path::RootFromName(root_name);
@@ -140,17 +143,13 @@ using reg_exe::Options;
 // reg query displays unknown types as none
 std::wstring TypeName(DWORD type)
 {
-    return type > REG_QWORD || type == REG_RESOURCE_REQUIREMENTS_LIST ? L"REG_NONE" : reg_exe::TypeName(type);
+    return type > REG_QWORD || type == REG_RESOURCE_REQUIREMENTS_LIST ? L"REG_NONE" : value_format::TypeName(type);
 }
 
 bool ParseOptions(const std::vector<std::wstring>& args, size_t first, Options* options, std::vector<std::wstring>* positional, std::initializer_list<std::wstring_view> allowed, reg_exe::Verb verb = reg_exe::Verb::kOther)
 {
     std::wstring error;
-    if (!reg_exe::ParseOptions(args, first, options, positional, verb, &error))
-    {
-        PrintError(error);
-        return false;
-    }
+    const bool parsed = reg_exe::ParseOptions(args, first, options, positional, verb, &error);
     for (const std::wstring& name : options->switches)
     {
         const wchar_t* usage = nullptr;
@@ -158,22 +157,28 @@ bool ParseOptions(const std::vector<std::wstring>& args, size_t first, Options* 
         {
             usage = name == L"se" ? util::Tr(L"Type \"REG QUERY /?\" for usage.") : util::Tr(L"Type \"REG ADD /?\" for usage.");
         }
-        else if ((name == L"reg:32" || name == L"reg:64") && util::EqualsInsensitive(args.front(), L"load"))
+        else if ((name == L"reg:32" || name == L"reg:64") && win32ui::EqualsInsensitive(args.front(), L"load"))
         {
             usage = util::Tr(L"Type \"REG LOAD /?\" for usage.");
         }
         if (usage)
         {
-            PrintError(std::wstring(util::Tr(L"Invalid syntax.")) + L"\r\n" + usage);
+            std::wstring message = util::TrDetail(L"Invalid syntax.", usage);
+            message.insert(message.find(L'\n'), 1, L'\r');
+            PrintError(message);
             return false;
         }
-        if (std::find(allowed.begin(), allowed.end(), name) == allowed.end())
+        if (parsed && std::find(allowed.begin(), allowed.end(), name) == allowed.end())
         {
             PrintError(L"Invalid option: /" + name);
             return false;
         }
     }
-    return true;
+    if (!parsed)
+    {
+        PrintError(error);
+    }
+    return parsed;
 }
 
 std::wstring FormatData(DWORD type, const BYTE* data, DWORD size, const std::wstring& separator = L"\\0")
@@ -199,12 +204,8 @@ std::wstring FormatData(DWORD type, const BYTE* data, DWORD size, const std::wst
     case REG_DWORD:
     case REG_DWORD_BIG_ENDIAN:
     case REG_QWORD:
-        {
-            wchar_t buffer[32] = {};
-            // reg query displays big endian dwords as little endian
-            swprintf_s(buffer, L"0x%llx", value_format::ReadUnsigned({data, size}, type == REG_QWORD ? 8 : 4));
-            return buffer;
-        }
+        // reg query displays big endian dwords as little endian
+        return win32ui::ToLower(win32ui::FormatHex(value_format::ReadUnsigned({data, size}, type == REG_QWORD ? 8 : 4)));
     default:
         return win32ui::HexBytes({data, size}, L'\0', true);
     }
@@ -306,7 +307,6 @@ struct Query
         {
             return true;
         }
-        // reg query searches numbers in decimal
         if ((value.type == REG_DWORD || value.type == REG_QWORD) && value.data.size() >= (value.type == REG_DWORD ? 4u : 8u))
         {
             unsigned long long number = 0;
@@ -403,7 +403,6 @@ LONG QueryKey(const KeyRef& key, Query& query, bool name_matched)
         contents.values.push_back({L"", REG_SZ});
     }
     const bool listing = !query.search && !options.has_value;
-    // reg query lists the starting key only when it has values
     const bool key_hit = name_matched && query.types.empty();
     if ((listing && !root) || key_hit || !contents.values.empty())
     {
@@ -552,10 +551,19 @@ LONG Confirm(const wchar_t* question, std::wstring_view detail)
     prompt.append(L"\r\n").append(util::Tr(question)).append(L" ");
     for (;;)
     {
-        DWORD written = 0;
-        if (!WriteConsoleW(console.get(), prompt.data(), static_cast<DWORD>(prompt.size()), &written, nullptr) || written != prompt.size())
+        std::wstring_view remaining = prompt;
+        while (!remaining.empty())
         {
-            return ERROR_WRITE_FAULT;
+            DWORD written = 0;
+            if (!WriteConsoleW(console.get(), remaining.data(), static_cast<DWORD>(remaining.size()), &written, nullptr))
+            {
+                return static_cast<LONG>(GetLastError());
+            }
+            if (!written)
+            {
+                return ERROR_WRITE_FAULT;
+            }
+            remaining.remove_prefix(written);
         }
         wchar_t answer[32] = {};
         DWORD count = 0;
@@ -655,13 +663,7 @@ int CmdAdd(const std::vector<std::wstring>& args)
             return CancelCommand(status);
         }
     }
-    status = target.SetValue(options.value_name, value_type, value_data.data(), static_cast<DWORD>(value_data.size()));
-    if (status != ERROR_SUCCESS)
-    {
-        return Fail(status);
-    }
-    PrintSuccess();
-    return kOk;
+    return CommandResult(target.SetValue(options.value_name, value_type, value_data.data(), static_cast<DWORD>(value_data.size())));
 }
 
 int CmdDelete(const std::vector<std::wstring>& args)
@@ -724,12 +726,7 @@ int CmdDelete(const std::vector<std::wstring>& args)
         {
             status = target.DeleteValue(contents.values[index].name);
         }
-        if (status != ERROR_SUCCESS)
-        {
-            return Fail(status);
-        }
-        PrintSuccess();
-        return kOk;
+        return CommandResult(status);
     }
 
     if (key.subkey.empty())
@@ -749,12 +746,7 @@ int CmdDelete(const std::vector<std::wstring>& args)
     {
         status = util::DeleteRegistryTree(target.get(), options.view);
     }
-    if (status != ERROR_SUCCESS)
-    {
-        return Fail(status);
-    }
-    PrintSuccess();
-    return kOk;
+    return CommandResult(status);
 }
 
 LONG CopyTree(const KeyRef& from, HKEY to_parent, const std::wstring& to_name, const Options& options)
@@ -811,48 +803,48 @@ int CmdCopy(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    // recursive copies into their own subtree would copy newly written keys forever
     if (from.hive == to.hive && util::EqualsInsensitive(from.machine, to.machine) && (util::EqualsInsensitive(from.subkey, to.subkey) || (options.recurse && (from.subkey.empty() || registry_path::HasComponentPrefix(to.subkey, from.subkey)))))
     {
         PrintError(L"The registry entry cannot be copied onto itself or into its own subkey.");
         return kFailed;
     }
-    const LONG status = CopyTree(from, to.root, to.subkey, options);
-    if (status != ERROR_SUCCESS)
-    {
-        return Fail(status);
-    }
-    PrintSuccess();
-    return kOk;
+    return CommandResult(CopyTree(from, to.root, to.subkey, options));
 }
 
 LONG WriteOutput(const std::wstring& path, bool overwrite, const auto& write)
 {
-    if (overwrite)
+    const std::wstring target = win32ui::ExtendedPath(path.c_str());
+    const std::wstring staged = win32ui::JoinPath(win32ui::ParentDirectory(target), win32ui::RandomFileSuffix(L".part"));
+    win32ui::UniqueFile file(CreateFileW(staged.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (!file)
     {
-        return write(path);
+        return static_cast<LONG>(GetLastError());
     }
+    LONG status = write(staged, std::move(file));
     // only the final move can rule out a file created after the prompt check
-    const std::wstring staged = path + util::RandomFileSuffix(L".part");
-    const LONG status = write(staged);
+    if (status == ERROR_SUCCESS && !MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0)))
+    {
+        status = static_cast<LONG>(GetLastError());
+    }
     if (status != ERROR_SUCCESS)
     {
-        return status;
+        DeleteFileW(staged.c_str());
     }
-    if (MoveFileExW(staged.c_str(), path.c_str(), 0))
-    {
-        return ERROR_SUCCESS;
-    }
-    const LONG error = static_cast<LONG>(GetLastError());
-    DeleteFileW(staged.c_str());
-    return error;
+    return status;
 }
 
 int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view, bool overwrite)
 {
-    regfile::Writer writer;
     std::vector<std::wstring> skipped;
-    const LONG status = regfile::AppendRegistryTree(&writer, key.root, key.subkey, key.display, view, true, &skipped);
+    LONG status = ERROR_SUCCESS;
+    const LONG written = WriteOutput(path, overwrite, [&](const std::wstring&, win32ui::UniqueFile file) {
+        status = regfile::Writer().WriteRegistryTree(file.get(), key.root, key.subkey, key.display, view, &skipped);
+        if (status == ERROR_SUCCESS && !FlushFileBuffers(file.get()))
+        {
+            return static_cast<LONG>(GetLastError());
+        }
+        return status;
+    });
     for (const std::wstring& entry : skipped)
     {
         PrintError(L"Skipped " + entry);
@@ -862,9 +854,6 @@ int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view, bo
         PrintError(status == ERROR_FILE_NOT_FOUND ? L"The key doesn't exist: " + key.display : win32ui::FormatWin32Error(static_cast<DWORD>(status)));
         return kFailed;
     }
-    const LONG written = WriteOutput(path, overwrite, [&](const std::wstring& output) {
-        return static_cast<LONG>(win32ui::WriteTextFileAtomic(output.c_str(), std::move(writer).Finish(), win32ui::TextEncoding::kUtf16));
-    });
     if (written != ERROR_SUCCESS)
     {
         PrintError(L"Failed to write " + path);
@@ -901,11 +890,7 @@ int CmdExport(const std::vector<std::wstring>& args)
         options.force = true;
     }
     const int result = ExportKeyToFile(key, positional[1], options.view, options.force);
-    if (result == kOk)
-    {
-        PrintSuccess();
-    }
-    return result;
+    return result == kOk ? CommandResult() : result;
 }
 
 int CmdImport(const std::vector<std::wstring>& args)
@@ -927,8 +912,7 @@ int CmdImport(const std::vector<std::wstring>& args)
         PrintError(error.empty() ? L"Import failed." : error);
         return kFailed;
     }
-    PrintSuccess();
-    return kOk;
+    return CommandResult();
 }
 
 int CmdSave(const std::vector<std::wstring>& args)
@@ -958,15 +942,11 @@ int CmdSave(const std::vector<std::wstring>& args)
         }
         options.force = true;
     }
-    const LONG status = WriteOutput(positional[1], options.force, [&](const std::wstring& output) {
+    const LONG status = WriteOutput(positional[1], options.force, [&](const std::wstring& output, win32ui::UniqueFile file) {
+        file.reset();
         return SaveKeyToHive(key.root, key.subkey, options.view, output);
     });
-    if (status != ERROR_SUCCESS)
-    {
-        return Fail(status);
-    }
-    PrintSuccess();
-    return kOk;
+    return CommandResult(status);
 }
 
 int CmdRestore(const std::vector<std::wstring>& args)
@@ -987,16 +967,10 @@ int CmdRestore(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    const LONG status = RestoreKeyFromHive(key.root, key.subkey, options.view, positional[1]);
-    if (status != ERROR_SUCCESS)
-    {
-        return Fail(status);
-    }
-    PrintSuccess();
-    return kOk;
+    return CommandResult(RestoreKeyFromHive(key.root, key.subkey, options.view, positional[1]));
 }
 
-int CmdLoad(const std::vector<std::wstring>& args)
+int CmdHive(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
@@ -1004,9 +978,12 @@ int CmdLoad(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    if (positional.size() != 2)
+    const bool load = win32ui::EqualsInsensitive(args.front(), L"load");
+    const size_t count = load ? 2 : 1;
+    if (positional.size() != count)
     {
-        PrintError(positional.size() < 2 ? L"reg load requires a key name and a file name." : L"Invalid syntax.");
+        const wchar_t* missing = load ? L"reg load requires a key name and a file name." : L"reg unload requires a key name.";
+        PrintError(positional.size() < count ? missing : L"Invalid syntax.");
         return kFailed;
     }
     KeyRef key;
@@ -1015,41 +992,7 @@ int CmdLoad(const std::vector<std::wstring>& args)
         return kFailed;
     }
     const util::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
-    const LONG status = RegLoadKeyW(key.root, key.subkey.c_str(), positional[1].c_str());
-    if (status != ERROR_SUCCESS)
-    {
-        return Fail(status);
-    }
-    PrintSuccess();
-    return kOk;
-}
-
-int CmdUnload(const std::vector<std::wstring>& args)
-{
-    Options options;
-    std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {}))
-    {
-        return kFailed;
-    }
-    if (positional.size() != 1)
-    {
-        PrintError(positional.empty() ? L"reg unload requires a key name." : L"Invalid syntax.");
-        return kFailed;
-    }
-    KeyRef key;
-    if (!ParseKey(positional[0], &key, true))
-    {
-        return kFailed;
-    }
-    const util::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
-    const LONG status = RegUnLoadKeyW(key.root, key.subkey.c_str());
-    if (status != ERROR_SUCCESS)
-    {
-        return Fail(status);
-    }
-    PrintSuccess();
-    return kOk;
+    return CommandResult(load ? RegLoadKeyW(key.root, key.subkey.c_str(), positional[1].c_str()) : RegUnLoadKeyW(key.root, key.subkey.c_str()));
 }
 
 struct Compare
@@ -1223,7 +1166,7 @@ int CmdCompare(const std::vector<std::wstring>& args)
     }
     Print(L"");
     Print(compare.differs ? L"Result Compared:  Different" : L"Result Compared:  Identical");
-    PrintSuccess();
+    CommandResult();
     return compare.differs ? 2 : kOk;
 }
 
@@ -1327,7 +1270,7 @@ int CmdFlags(const std::vector<std::wstring>& args)
     {
         Print(L"");
     }
-    PrintSuccess();
+    CommandResult();
     return !set && g_output_error != ERROR_SUCCESS ? kFailed : kOk;
 }
 
@@ -1363,8 +1306,9 @@ int CmdConvert(const std::vector<std::wstring>& args)
     {
         PrintError(L"Skipped " + entry);
     }
-    const LONG status = WriteOutput(positional[1], options.force, [&](const std::wstring& output) {
-        return regfile::SaveRendered(output, format, text) ? ERROR_SUCCESS : static_cast<LONG>(GetLastError());
+    const LONG status = WriteOutput(positional[1], options.force, [&](const std::wstring& output, win32ui::UniqueFile file) {
+        file.reset();
+        return static_cast<LONG>(regfile::SaveRendered(output, format, text));
     });
     if (status != ERROR_SUCCESS)
     {
@@ -1375,8 +1319,7 @@ int CmdConvert(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    PrintSuccess();
-    return kOk;
+    return CommandResult();
 }
 
 void PrintUsage()
@@ -1396,9 +1339,9 @@ void PrintUsage()
           L"  query <key> [/v [name] | /ve] [/s] [/f data [/k] [/d] [/c] [/e]]\n"
           L"        [/t type[,type]] [/z] [/se separator]\n"
           L"  copy <src> <dst> [/s] [/f]\n"
-          L"  export <key> <file.reg> [/y]\n"
+          L"  export <key> <file.reg> [/f | /y]\n"
           L"  import <file.reg>\n"
-          L"  save <key> <file.hiv> [/y]      restore <key> <file.hiv>\n"
+          L"  save <key> <file.hiv> [/f | /y] restore <key> <file.hiv>\n"
           L"  load <key> <file.hiv>           unload <key>\n"
           L"  compare <key1> <key2> [/v name | /ve] [/oa | /od | /os | /on] [/s]\n"
           L"  flags <HKLM\\Software\\key> [QUERY | SET [DONT_VIRTUALIZE]\n"
@@ -1453,20 +1396,14 @@ VerbHandler FindVerb(const std::wstring& verb)
         {L"import", CmdImport},
         {L"save", CmdSave},
         {L"restore", CmdRestore},
-        {L"load", CmdLoad},
-        {L"unload", CmdUnload},
+        {L"load", CmdHive},
+        {L"unload", CmdHive},
         {L"compare", CmdCompare},
         {L"flags", CmdFlags},
         {L"convert", CmdConvert},
     };
-    for (const Verb& entry : kVerbs)
-    {
-        if (util::EqualsInsensitive(verb, entry.name))
-        {
-            return entry.run;
-        }
-    }
-    return nullptr;
+    const auto found = std::ranges::find_if(kVerbs, [&](const Verb& entry) { return win32ui::EqualsInsensitive(verb, entry.name); });
+    return found == std::end(kVerbs) ? nullptr : found->run;
 }
 
 bool HasBackupRestorePrivileges()

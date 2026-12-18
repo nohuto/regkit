@@ -4,10 +4,10 @@
 #include "trace/trace_data.h"
 
 #include "registry/registry_path.h"
-#include "win32/text_transform.h"
+
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
-#include <cwctype>
 #include <mutex>
 #include <utility>
 
@@ -42,7 +42,7 @@ void Selection::Prepare()
     selected.clear();
     for (const auto& path : key_paths)
     {
-        selected.emplace(util::ToLower(path), true);
+        selected.emplace(win32ui::ToLower(path), true);
     }
     for (const auto& pair : values_by_key)
     {
@@ -78,7 +78,7 @@ void NormalizeSelection(const Data& data, Selection* selection)
         return;
     }
     auto resolve_key = [&](const std::wstring& key) {
-        const auto display = data.display_to_key.find(util::ToLower(key));
+        const auto display = data.display_to_key.find(win32ui::ToLower(key));
         return display == data.display_to_key.end() ? key : display->second;
     };
 
@@ -86,7 +86,7 @@ void NormalizeSelection(const Data& data, Selection* selection)
     keys.reserve(data.key_paths.size());
     for (const auto& path : data.key_paths)
     {
-        keys.emplace(util::ToLower(path), path);
+        keys.emplace(win32ui::ToLower(path), path);
     }
 
     std::vector<std::wstring> normalized_keys;
@@ -95,18 +95,18 @@ void NormalizeSelection(const Data& data, Selection* selection)
     for (const auto& selected : selection->key_paths)
     {
         const std::wstring resolved = resolve_key(selected);
-        const std::wstring lower = util::ToLower(resolved);
+        const std::wstring lower = win32ui::ToLower(resolved);
         const auto key = keys.find(lower);
-        if (key != keys.end() && seen.insert(lower).second)
+        if ((key != keys.end() || (selection->recursive && data.children_by_key.contains(lower))) && seen.insert(lower).second)
         {
-            normalized_keys.push_back(key->second);
+            normalized_keys.push_back(key != keys.end() ? key->second : resolved);
         }
     }
 
     std::unordered_map<std::wstring, std::unordered_set<std::wstring>> normalized_values;
     for (const auto& pair : selection->values_by_key)
     {
-        const std::wstring key = util::ToLower(resolve_key(pair.first));
+        const std::wstring key = win32ui::ToLower(resolve_key(pair.first));
         if (!key.empty())
         {
             normalized_values[key].insert(pair.second.begin(), pair.second.end());
@@ -124,7 +124,7 @@ void AddEntry(Data* data, const Entry& entry, std::unordered_set<std::wstring>* 
     {
         return;
     }
-    const std::wstring key_lower = util::ToLower(entry.key_path);
+    const std::wstring key_lower = win32ui::ToLower(entry.key_path);
     if (affected_keys)
     {
         affected_keys->insert(key_lower);
@@ -137,8 +137,8 @@ void AddEntry(Data* data, const Entry& entry, std::unordered_set<std::wstring>* 
         std::wstring parent = parts.empty() ? std::wstring() : parts.front();
         for (size_t index = 1; index < parts.size(); ++index)
         {
-            std::wstring parent_lower = util::ToLower(parent);
-            if (data->children_by_key[parent_lower].try_emplace(util::ToLower(parts[index]), parts[index]).second &&
+            std::wstring parent_lower = win32ui::ToLower(parent);
+            if (data->children_by_key[parent_lower].try_emplace(win32ui::ToLower(parts[index]), parts[index]).second &&
                 affected_keys)
             {
                 affected_keys->insert(std::move(parent_lower));
@@ -146,12 +146,11 @@ void AddEntry(Data* data, const Entry& entry, std::unordered_set<std::wstring>* 
             parent += L"\\" + parts[index];
         }
     }
-    if (!entry.display_path.empty() &&
-        data->display_to_key.try_emplace(util::ToLower(entry.display_path), entry.key_path).second)
+    if (!entry.display_path.empty())
     {
-        data->display_key_paths.push_back(entry.display_path);
+        data->display_to_key.try_emplace(win32ui::ToLower(entry.display_path), entry.key_path);
     }
-    if (entry.has_value && key->second.values_lower.insert(util::ToLower(entry.value_name)).second)
+    if (entry.has_value && key->second.values_lower.insert(win32ui::ToLower(entry.value_name)).second)
     {
         key->second.values_display.push_back(entry.value_name);
     }
@@ -177,10 +176,9 @@ void Sort(Data* data)
         return;
     }
     auto less = [](const std::wstring& left, const std::wstring& right) {
-        return util::CompareInsensitive(left, right) < 0;
+        return win32ui::CompareInsensitive(left, right) < 0;
     };
     std::unique_lock<std::shared_mutex> lock(*data->mutex);
     std::sort(data->key_paths.begin(), data->key_paths.end(), less);
-    std::sort(data->display_key_paths.begin(), data->display_key_paths.end(), less);
 }
 }

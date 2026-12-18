@@ -48,7 +48,12 @@ void Merge(Data* data, std::span<Entry> entries, AliasPath alias, std::unordered
         value = {entry.type, std::move(entry.data), std::move(entry.raw)};
         if (!aliases[index].empty())
         {
-            data->values_by_key[aliases[index]].values.try_emplace(name, value);
+            auto [mapped, inserted] = data->values_by_key[aliases[index]].values.try_emplace(name);
+            if (inserted || mapped->second.alias)
+            {
+                mapped->second = value;
+                mapped->second.alias = true;
+            }
             if (affected_keys)
             {
                 affected_keys->insert(aliases[index]);

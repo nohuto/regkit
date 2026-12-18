@@ -12,8 +12,8 @@
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/message_dialog.h>
 #include <win32ui/system/error_text.h>
-#include <win32ui/system/process_launch.h>
 #include <win32ui/system/shell_open.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <cwchar>
@@ -36,19 +36,12 @@ int ShowChoiceDialog(HWND owner, const std::wstring& title, const std::wstring& 
     spec.wrap_details = true;
     spec.icon = icon_id;
     spec.copy_text = util::Tr(L"Copy");
-    const std::pair<const std::wstring*, int> labels[] = {
-        {&yes_label, IDYES},
-        {&no_label, IDNO},
-        {&cancel_label, IDCANCEL}
+    spec.buttons = {
+        {IDYES, yes_label, button_widths.yes},
+        {IDNO, no_label, button_widths.no},
+        {IDCANCEL, cancel_label, button_widths.cancel}
     };
-    const int min_widths[] = {button_widths.yes, button_widths.no, button_widths.cancel};
-    for (size_t index = 0; index < std::size(labels); ++index)
-    {
-        if (!labels[index].first->empty())
-        {
-            spec.buttons.push_back({labels[index].second, *labels[index].first, min_widths[index]});
-        }
-    }
+    std::erase_if(spec.buttons, [](const auto& button) { return button.text.empty(); });
     spec.default_id = spec.buttons.empty() ? IDCANCEL : spec.buttons.front().id;
     spec.outer_width_dip = width;
     return static_cast<int>(win32ui::ShowMessage(owner, spec));
@@ -194,11 +187,7 @@ bool ConfirmOverwrite(HWND owner, const std::wstring& path, const std::wstring& 
 
 bool ConfirmConversionSkips(HWND owner, const std::vector<std::wstring>& skipped, const wchar_t* action)
 {
-    std::wstring detail;
-    for (const std::wstring& entry : skipped)
-    {
-        detail.append(detail.empty() ? L"" : L"\r\n").append(entry);
-    }
+    const std::wstring detail = win32ui::JoinLines(skipped);
     const std::wstring message = util::Tr(L"These entries can't be written in this format and will be left out.");
     return ShowChoiceDialog(owner, kAppTitle, message, action ? action : util::Tr(L"Convert"), L"", util::Tr(L"Cancel"), IDI_WARNING, 800, {}, detail) == IDYES;
 }
@@ -262,8 +251,4 @@ bool ReportUnlessCancelled(HWND owner, DWORD error)
     return error == ERROR_SUCCESS;
 }
 
-DWORD LaunchNewInstance(HWND owner, const std::wstring& arguments)
-{
-    return win32ui::LaunchProcess(owner, util::ModulePath().c_str(), arguments.c_str());
-}
 }

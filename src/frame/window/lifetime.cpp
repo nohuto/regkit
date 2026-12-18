@@ -1,12 +1,17 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window_impl.h"
+
+#include "frame/window/message_dispatch.h"
 #include "frame/window/shortcut_bindings.h"
 #include "frame/window_detail.h"
-#include "frame/window_impl.h"
+#include "ui/autocomplete.h"
 #include "ui/dialog_layout.h"
 #include "win32/translation.h"
+#include "workspace/state_file.h"
 
+#include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/edit.h>
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/tooltip.h>
@@ -96,13 +101,12 @@ bool MainWindow::Impl::OnCreate()
     win32ui::SelectAllOnFocus(browse_.address());
     AttachMainList(browse_.values().hwnd());
     // hidden RegEdit tree supports tools navigating through tree messages
-    regedit_compat_tree_.Create(hwnd_, instance_, kRegEditCompatTreeId, false, false);
+    regedit_compat_tree_.Create(hwnd_, instance_, kRegEditCompatTreeId, false);
     if (!regedit_compat_tree_.hwnd())
     {
         return false;
     }
-    regedit_compat_tree_.SetRegEditLayout(true);
-    regedit_compat_tree_.SetRootLabel(L"Computer");
+    regedit_compat_tree_.EnableRegEditLayout();
     regedit_compat_tree_.PopulateRoots(RegistryStore::DefaultRoots(false));
     if (!SetWindowSubclass(regedit_compat_tree_.hwnd(), TreeViewProc, kTreeViewSubclassId, reinterpret_cast<DWORD_PTR>(this)))
     {
@@ -222,7 +226,6 @@ bool MainWindow::Impl::OnCreate()
     UpdateToolbarStates();
 
     browse_.roots() = LocalRoots(0);
-    browse_.tree().SetRegEditLayout(false);
     browse_.tree().SetRootLabel(TreeRootLabel(), TreeRootIcon());
     browse_.tree().PopulateRoots(browse_.roots());
 
@@ -275,7 +278,7 @@ void MainWindow::Impl::ConfigureTree(RegistryTree& tree)
     }
 }
 
-void MainWindow::Impl::RunDeferredStartup()
+void MainWindow::Impl::RunDeferredStartup(int show_cmd)
 {
     if (deferred_startup_complete_)
     {
@@ -286,13 +289,14 @@ void MainWindow::Impl::RunDeferredStartup()
     // external jumps and saved tabs override global tree state
     startup_tree_restore_pending_ = !has_external_jump && settings_.save_tree_state;
 
-    EnableAddressAutoComplete();
+    appearance::SetKeySuggest([this](const std::wstring& text) { return BuildAddressSuggestions(text); });
+    win32ui::AttachAutoComplete(browse_.address(), appearance::SuggestKeys);
     ReloadThemeIcons();
     FlushTreeRedraw();
     // cloak until all children paint to avoid a first frame with white panes
     BOOL cloak = TRUE;
     DwmSetWindowAttribute(hwnd_, DWMWA_CLOAK, &cloak, sizeof(cloak));
-    ShowWindow(hwnd_, pending_show_cmd_);
+    ShowWindow(hwnd_, show_cmd);
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
     cloak = FALSE;
     DwmSetWindowAttribute(hwnd_, DWMWA_CLOAK, &cloak, sizeof(cloak));
@@ -358,9 +362,9 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
         std::wstring history_error;
         if (!history_path.empty() && util::ReadStateFile(history_path, &history_content, &history_error, util::kMaxHistoryFileBytes))
         {
-            changes::HistoryDocument document = changes::ParseHistory(history_content, &history_error);
+            auto entries = changes::ParseHistory(history_content, &history_error);
             changes::ChangeHistory history;
-            history.Replace(std::move(document.entries), static_cast<size_t>(history_max_rows));
+            history.Replace(std::move(entries), static_cast<size_t>(history_max_rows));
             history.Sort(history_sort_column, history_sort_ascending);
             payload->history_entries = std::move(history.entries());
         }
@@ -381,7 +385,6 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
             {
                 payload->file_errors.emplace_back(TreeStatePath(), std::move(tree_error));
             }
-            payload->tree_state_loaded = true;
         }
 
         if (cancel.load())
@@ -417,11 +420,9 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
     default_comments_.Merge(owned->default_comments);
     changes::ValueComments loaded;
     loaded.Merge(owned->user_comments);
-    // comments added during startup override older disk copies
     loaded.Merge(value_comments_.rules());
     value_comments_ = std::move(loaded);
     comments_unreadable_ = owned->comments_unreadable;
-    comments_loaded_ = true;
     if (comments_unreadable_)
     {
         ReportFileError(CommentsPath(), owned->comments_error, util::Tr(L"The comments file couldn't be read, so comment changes won't be saved until it is fixed or removed."));
@@ -431,30 +432,27 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
 
     for (const auto& [path, reason] : owned->file_errors)
     {
-        ReportFileError(path, reason);
+        if (!history_loaded_ || path != HistoryCachePath())
+        {
+            ReportFileError(path, reason);
+        }
     }
-    history_unreadable_ = history_unreadable_ || owned->history_unreadable;
-    std::vector<HistoryEntry> pending_session_entries;
-    if (!history_loaded_ && !change_history_.entries().empty())
+    if (!history_loaded_)
     {
-        pending_session_entries = change_history_.entries();
+        history_unreadable_ = owned->history_unreadable;
+        auto& pending = change_history_.entries();
+        owned->history_entries.insert(owned->history_entries.end(), pending.begin(), pending.end());
+        auto session_entries = std::move(pending);
+        change_history_.Replace(std::move(owned->history_entries), static_cast<size_t>(history_max_rows_));
+        change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
+        history_loaded_ = true;
+        AppendHistoryCache(session_entries);
+        RebuildHistoryList();
     }
-    if (!change_history_.entries().empty())
-    {
-        owned->history_entries.insert(owned->history_entries.end(), change_history_.entries().begin(), change_history_.entries().end());
-    }
-    change_history_.Replace(std::move(owned->history_entries), static_cast<size_t>(history_max_rows_));
-    change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
-    history_loaded_ = true;
-    AppendHistoryCache(pending_session_entries);
-    RebuildHistoryList();
 
-    if (owned->tree_state_loaded && startup_tree_restore_pending_)
+    if (std::exchange(startup_tree_restore_pending_, false))
     {
-        applying_startup_tree_restore_ = true;
         RestoreTreeState(std::move(owned->tree_state));
-        applying_startup_tree_restore_ = false;
-        startup_tree_restore_pending_ = false;
     }
 }
 
@@ -473,7 +471,8 @@ void MainWindow::Impl::OnClose()
         updates_.DropSetup();
         return;
     }
-    bool close = true;
+    bool close;
+    bool settings_attempted = false;
     if (reset_settings_on_close_)
     {
         reset_settings_on_close_ = RestartAfterSettingsReset();
@@ -492,24 +491,31 @@ void MainWindow::Impl::OnClose()
         restart_on_close_ = RestartCurrentInstance();
         close = restart_on_close_;
     }
-    else if (updates_.SetupPending())
-    {
-        close = false;
-    }
     else
     {
-        for (size_t i = 0; i < tabs_.size(); ++i)
+        for (size_t i = 0; i < tabs_.size() && !updates_.SetupPending(); ++i)
         {
             if (const auto session = tabs_[i].session)
             {
                 OfferRemoteServiceRestore(*session, false);
             }
         }
-        close = !updates_.SetupPending();
-        if (close)
+        while (!pending_remote_services_.empty() && !updates_.SetupPending())
+        {
+            RegistrySession session;
+            session.mode = RegistryMode::kRemote;
+            session.remote_machine = std::move(pending_remote_services_.back().first);
+            session.remote_service_start_type = pending_remote_services_.back().second;
+            session.remote_service_started = true;
+            pending_remote_services_.pop_back();
+            OfferRemoteServiceRestore(session, false);
+        }
+        if (!updates_.SetupPending())
         {
             SaveSettings();
+            settings_attempted = true;
         }
+        close = !updates_.SetupPending();
     }
 
     if (close)
@@ -518,8 +524,9 @@ void MainWindow::Impl::OnClose()
     }
     else if (updates_.SetupPending())
     {
-        // setup can finish downloading during a restart error dialog
-        if (PrepareSessionHandover() && updates_.StartSetup())
+        // setup can finish downloading during a save or restart error dialog
+        const bool ready = settings_attempted ? SaveSessionForRestart() : PrepareSessionHandover();
+        if (ready && updates_.StartSetup())
         {
             EnableWindow(hwnd_, FALSE);
         }
@@ -535,10 +542,6 @@ void MainWindow::Impl::OnDestroy()
     }
     key_handles_window_ = nullptr;
     win32ui::SetListGridChanged(nullptr, nullptr);
-    if (hwnd_)
-    {
-        RemovePropW(hwnd_, kRegKitWindowProperty);
-    }
     EndJumpUiBatch();
     for (auto& tab : search_tabs_)
     {
@@ -568,7 +571,7 @@ void MainWindow::Impl::OnDestroy()
     // a failed startup must not clear saved tabs or history
     if (deferred_startup_complete_ && !restart_on_close_ && !reset_settings_on_close_)
     {
-        if (settings_.clear_tabs_on_exit)
+        if (settings_.clear_tabs_on_exit && workspace_owner_)
         {
             ClearTabsCache();
         }
@@ -585,15 +588,20 @@ void MainWindow::Impl::OnDestroy()
             ReleaseRegFileRoots(&entry);
         }
     }
-    ClearHistoryItems(false);
     if (deferred_startup_complete_ && settings_.clear_history_on_exit)
     {
         std::wstring history_path = HistoryCachePath();
-        if (!history_path.empty())
+        const workspace::StateLock lock(util::GetCacheFolder());
+        if (lock.owned() && !history_path.empty())
         {
             DeleteFileW(history_path.c_str());
         }
     }
+    else if (!pending_history_.empty())
+    {
+        AppendHistoryCache({});
+    }
+    ClearHistoryItems(false);
     for (TabEntry& tab : tabs_)
     {
         tab.session.reset();
@@ -617,8 +625,7 @@ void MainWindow::Impl::DiscardWorkerMessages()
         return;
     }
     MSG message = {};
-    const UINT payload_messages[] = {frame::message_id::kTraceLoadReady, frame::message_id::kDefaultLoadReady, frame::message_id::kStartupCacheReady, frame::message_id::kRegFileLoadReady, frame::message_id::kTraceParseBatch, frame::message_id::kDefaultParseBatch, frame::message_id::kValueListReady, frame::message_id::kReplaceReady, frame::message_id::kCompareReady, frame::message_id::kValuePreviewReady, frame::message_id::kSearchPreviewReady, frame::message_id::kSearchSortReady, frame::message_id::kSearchTabLoadReady, frame::message_id::kUpdateCheckReady, frame::message_id::kExternalHandoff};
-    for (const UINT id : payload_messages)
+    for (const UINT id : frame::message_id::kPayloadMessages)
     {
         while (PeekMessageW(&message, hwnd_, id, id, PM_REMOVE))
         {

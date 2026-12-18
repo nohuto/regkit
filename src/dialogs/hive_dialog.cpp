@@ -26,24 +26,19 @@ namespace regkit
 namespace
 {
 
-struct State
-{
-    HKEY root;
-};
-
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
 {
-    auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
+    auto* root = reinterpret_cast<HKEY*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<State*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
-        const bool users = state->root == HKEY_USERS;
+        root = reinterpret_cast<HKEY*>(lparam);
+        SetWindowLongPtrW(dialog, DWLP_USER, lparam);
+        const bool users = *root == HKEY_USERS;
         CheckDlgButton(dialog, IDC_LOAD_HIVE_HKLM, users ? BST_UNCHECKED : BST_CHECKED);
         CheckDlgButton(dialog, IDC_LOAD_HIVE_HKU, users ? BST_CHECKED : BST_UNCHECKED);
         return TRUE;
     }
-    if (message != WM_COMMAND || !state)
+    if (message != WM_COMMAND || !root)
     {
         return FALSE;
     }
@@ -80,14 +75,14 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             ui::ShowError(dialog, util::Tr(L"The key name can't contain a backslash."));
             return TRUE;
         }
-        state->root = IsDlgButtonChecked(dialog, IDC_LOAD_HIVE_HKU) == BST_CHECKED ? HKEY_USERS : HKEY_LOCAL_MACHINE;
+        *root = IsDlgButtonChecked(dialog, IDC_LOAD_HIVE_HKU) == BST_CHECKED ? HKEY_USERS : HKEY_LOCAL_MACHINE;
         const util::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
         if (!privileges.held())
         {
             ui::ShowError(dialog, util::Tr(L"Loading a hive needs the backup and restore privileges. Run RegKit elevated."));
             return TRUE;
         }
-        const LONG result = RegLoadKeyW(state->root, key_name.c_str(), file.c_str());
+        const LONG result = RegLoadKeyW(*root, key_name.c_str(), file.c_str());
         if (result != ERROR_SUCCESS)
         {
             ui::ShowError(dialog, win32ui::FormatWin32Error(result));
@@ -106,14 +101,14 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 
 }
 
-bool LoadHive(HWND owner, HKEY* root, std::wstring*)
+bool LoadHive(HWND owner, HKEY* root)
 {
-    State state{*root};
-    if (win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_LOAD_HIVE), DialogProc, reinterpret_cast<LPARAM>(&state)) != IDOK)
+    HKEY selected = *root;
+    if (win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_LOAD_HIVE), DialogProc, reinterpret_cast<LPARAM>(&selected)) != IDOK)
     {
         return false;
     }
-    *root = state.root;
+    *root = selected;
     return true;
 }
 

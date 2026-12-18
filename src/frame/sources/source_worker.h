@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include "trace/trace_data.h"
-
 #include <win32ui/system/worker.h>
 
 #include <memory>
@@ -13,15 +11,12 @@
 namespace regkit::window_detail
 {
 
-using DefaultSelections = std::unordered_map<std::wstring, trace::Selection>;
-bool ReadDefaultSelections(const std::wstring& path, std::vector<std::wstring>* entries, DefaultSelections* selections, std::wstring* error);
-
 template <typename Task>
-uint64_t StartSourceWorker(win32ui::Session& work, const wchar_t* name, HWND hwnd, UINT message, Task task)
+bool StartSourceWorker(win32ui::Session& work, const wchar_t* name, HWND hwnd, UINT message, Task task)
 {
     std::vector<std::unique_ptr<win32ui::PostedPayload>> pending;
     const DWORD caller = GetCurrentThreadId();
-    const uint64_t generation = work.StartOrRun(name, [=, &pending, task = std::move(task)](uint64_t id, const std::atomic_bool& cancel) mutable {
+    const uint64_t generation = work.StartOrRun(name, [=, &pending, task = std::make_shared<Task>(std::move(task))](uint64_t id, const std::atomic_bool& cancel) {
         auto publish = [&](auto& payload) {
             payload->generation = id;
             // only the inline task can touch pending, its handler can destroy the session
@@ -35,7 +30,7 @@ uint64_t StartSourceWorker(win32ui::Session& work, const wchar_t* name, HWND hwn
                 Sleep(50);
             }
         };
-        task(cancel, publish);
+        (*task)(cancel, publish);
     });
     for (auto& payload : pending)
     {
@@ -48,7 +43,7 @@ uint64_t StartSourceWorker(win32ui::Session& work, const wchar_t* name, HWND hwn
             SendMessageW(hwnd, message, static_cast<WPARAM>(generation), reinterpret_cast<LPARAM>(payload.release()));
         }
     }
-    return generation;
+    return generation != 0;
 }
 
 }

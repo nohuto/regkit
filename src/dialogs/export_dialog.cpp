@@ -24,7 +24,6 @@ namespace regkit::editors
 namespace
 {
 
-// format combo order, the hive file follows when allowed
 constexpr regfile::Format kTextFormats[] = {regfile::Format::kReg, regfile::Format::kBatch, regfile::Format::kPowerShell};
 
 bool HiveSelected(HWND dialog)
@@ -48,7 +47,6 @@ void ApplyFormat(HWND dialog)
     {
         CheckRadioButton(dialog, IDC_EXPORT_RANGE_BRANCH, IDC_EXPORT_RANGE_KEY, IDC_EXPORT_RANGE_BRANCH);
     }
-    // scripts have no RegKit view
     const HWND open_after = GetDlgItem(dialog, IDC_EXPORT_OPEN_AFTER);
     const LRESULT choice = SendMessageW(open_after, CB_GETCURSEL, 0, 0);
     std::vector<std::wstring> choices = {util::Tr(L"Don't open"), util::Tr(L"In text editor")};
@@ -70,29 +68,22 @@ void ApplyFormat(HWND dialog)
     }
 }
 
-struct State
-{
-    ExportResult value;
-    std::wstring confirmed_path;
-    bool accepted = false;
-};
-
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
 {
-    auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
+    auto* value = reinterpret_cast<ExportRequest*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<State*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
-        SetDlgItemTextW(dialog, IDC_EXPORT_PATH, state->value.path.c_str());
-        CheckDlgButton(dialog, IDC_EXPORT_RANGE_BRANCH, state->value.include_subkeys ? BST_CHECKED : BST_UNCHECKED);
-        CheckDlgButton(dialog, IDC_EXPORT_RANGE_KEY, state->value.include_subkeys ? BST_UNCHECKED : BST_CHECKED);
+        value = reinterpret_cast<ExportRequest*>(lparam);
+        SetWindowLongPtrW(dialog, DWLP_USER, lparam);
+        SetDlgItemTextW(dialog, IDC_EXPORT_PATH, value->path.c_str());
+        CheckDlgButton(dialog, IDC_EXPORT_RANGE_BRANCH, value->include_subkeys ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(dialog, IDC_EXPORT_RANGE_KEY, value->include_subkeys ? BST_UNCHECKED : BST_CHECKED);
         const HWND open_after = GetDlgItem(dialog, IDC_EXPORT_OPEN_AFTER);
         win32ui::SetComboItems(open_after, {util::Tr(L"Don't open"), util::Tr(L"In text editor"), util::Tr(L"In RegKit")});
-        win32ui::SetComboIndex(open_after, static_cast<int>(state->value.open_after));
+        win32ui::SetComboIndex(open_after, static_cast<int>(value->open_after));
         const HWND format = GetDlgItem(dialog, IDC_EXPORT_FORMAT);
         std::vector<std::wstring> formats = {util::Tr(L"Registry File (.reg)"), util::Tr(L"Batch File"), util::Tr(L"PowerShell Script")};
-        if (state->value.allow_hive)
+        if (value->allow_hive)
         {
             formats.push_back(util::Tr(L"Registry Hive File"));
         }
@@ -100,16 +91,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         win32ui::SetComboIndex(format, 0);
         return TRUE;
     }
-    if (message != WM_COMMAND || !state)
+    if (message != WM_COMMAND || !value)
     {
         return FALSE;
     }
     const int id = LOWORD(wparam);
-    if (id == IDC_EXPORT_PATH && HIWORD(wparam) == EN_CHANGE)
-    {
-        state->confirmed_path.clear();
-        return TRUE;
-    }
     if (id == IDC_EXPORT_FORMAT && HIWORD(wparam) == CBN_SELCHANGE)
     {
         ApplyFormat(dialog);
@@ -123,36 +109,31 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         if (ui::ReportUnlessCancelled(dialog, chosen))
         {
             SetDlgItemTextW(dialog, IDC_EXPORT_PATH, path.c_str());
-            if (!util::IsMissing(path.c_str()))
-            {
-                state->confirmed_path = path;
-            }
         }
         return TRUE;
     }
     if (id == IDOK)
     {
-        state->value.hive = HiveSelected(dialog);
-        state->value.format = TextFormat(dialog);
-        state->value.path = win32ui::DialogItemText(dialog, IDC_EXPORT_PATH);
+        value->hive = HiveSelected(dialog);
+        value->format = TextFormat(dialog);
+        value->path = win32ui::DialogItemText(dialog, IDC_EXPORT_PATH);
         regfile::Format typed = regfile::Format::kReg;
-        if (!state->value.hive && !(regfile::FormatFromPath(state->value.path, &typed) && typed == state->value.format))
+        if (!value->hive && !(regfile::FormatFromPath(value->path, &typed) && typed == value->format))
         {
-            state->value.path = util::EnsureFileExtension(state->value.path, regfile::FormatExtension(state->value.format));
+            value->path = util::EnsureFileExtension(value->path, regfile::FormatExtension(value->format));
         }
-        if (state->value.path.empty())
+        if (value->path.empty())
         {
             ui::ShowError(dialog, util::Tr(L"Select a destination file."));
             return TRUE;
         }
-        state->value.overwrite = !util::IsMissing(state->value.path.c_str());
-        if (state->value.overwrite && !ui::ConfirmOverwrite(dialog, state->value.path, state->confirmed_path))
+        value->overwrite = !util::IsMissing(value->path.c_str());
+        if (value->overwrite && !ConfirmExportOverwrite(dialog, value->path))
         {
             return TRUE;
         }
-        state->value.include_subkeys = IsDlgButtonChecked(dialog, IDC_EXPORT_RANGE_BRANCH) == BST_CHECKED;
-        state->value.open_after = static_cast<win32::OpenAfter>(std::max<LRESULT>(0, SendDlgItemMessageW(dialog, IDC_EXPORT_OPEN_AFTER, CB_GETCURSEL, 0, 0)));
-        state->accepted = true;
+        value->include_subkeys = IsDlgButtonChecked(dialog, IDC_EXPORT_RANGE_BRANCH) == BST_CHECKED;
+        value->open_after = static_cast<win32::OpenAfter>(std::max<LRESULT>(0, SendDlgItemMessageW(dialog, IDC_EXPORT_OPEN_AFTER, CB_GETCURSEL, 0, 0)));
         win32ui::EndDialogWindow(dialog, IDOK);
         return TRUE;
     }
@@ -166,20 +147,23 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 
 }
 
-bool ChooseExport(HWND owner, const ExportRequest& request, ExportResult* result)
+bool ConfirmExportOverwrite(HWND owner, const std::wstring& path)
+{
+    return ui::PromptKeyChoice(owner, util::Tr(L"The file already exists. Replace it?"), path, L"RegKit", util::Tr(L"Replace"), L"", util::Tr(L"Cancel")) == IDYES;
+}
+
+bool ChooseExport(HWND owner, const ExportRequest& request, ExportRequest* result)
 {
     if (!result)
     {
         return false;
     }
-    State state;
-    state.value = request;
-    const INT_PTR dialog_result = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_EXPORT_OPTIONS), DialogProc, reinterpret_cast<LPARAM>(&state));
-    if (dialog_result != IDOK || !state.accepted)
+    ExportRequest value = request;
+    if (win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_EXPORT_OPTIONS), DialogProc, reinterpret_cast<LPARAM>(&value)) != IDOK)
     {
         return false;
     }
-    *result = std::move(state.value);
+    *result = std::move(value);
     return true;
 }
 

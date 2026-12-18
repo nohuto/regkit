@@ -267,14 +267,19 @@ std::vector<BYTE> StringData(std::wstring_view text)
     return data;
 }
 
+std::wstring_view StringView(std::span<const BYTE> data)
+{
+    if (data.size() < sizeof(wchar_t))
+    {
+        return {};
+    }
+    const std::wstring_view text(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
+    return text.substr(0, text.find_last_not_of(L'\0') + 1);
+}
+
 std::wstring StringText(std::span<const BYTE> data)
 {
-    std::wstring text(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
-    while (!text.empty() && text.back() == L'\0')
-    {
-        text.pop_back();
-    }
-    return text;
+    return std::wstring(StringView(data));
 }
 
 bool DecodeString(std::span<const BYTE> data, std::wstring* output)
@@ -283,11 +288,7 @@ bool DecodeString(std::span<const BYTE> data, std::wstring* output)
     {
         return false;
     }
-    output->assign(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
-    while (!output->empty() && output->back() == L'\0')
-    {
-        output->pop_back();
-    }
+    output->assign(StringView(data));
     return output->find(L'\0') == std::wstring::npos;
 }
 
@@ -339,15 +340,9 @@ std::wstring MultiStringText(const std::vector<BYTE>& data)
 
 std::vector<BYTE> MultiStringData(std::wstring_view lines)
 {
-    std::vector<std::wstring> items;
-    for (const std::wstring_view line : win32ui::LineViews(lines))
-    {
-        if (!line.empty())
-        {
-            items.emplace_back(line);
-        }
-    }
-    return MultiStringData(items);
+    auto items = win32ui::LineViews(lines);
+    std::erase(items, std::wstring_view{});
+    return MultiStringData(std::vector<std::wstring>(items.begin(), items.end()));
 }
 
 bool HasTypedForm(DWORD type, std::span<const BYTE> data)

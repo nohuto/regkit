@@ -29,6 +29,8 @@
 #include "workspace/settings.h"
 #include "workspace/tab_state.h"
 
+#include <win32ui/system/paths.h>
+
 #include <commdlg.h>
 #include <pathcch.h>
 #include <richedit.h>
@@ -94,16 +96,8 @@ std::wstring AssetsIconsRoot()
 
 std::wstring NormalizeMachineName(const std::wstring& text)
 {
-    std::wstring trimmed = TrimWhitespace(text);
-    while (!trimmed.empty() && (trimmed.back() == L'\\' || trimmed.back() == L'/'))
-    {
-        trimmed.pop_back();
-    }
-    if (trimmed.empty())
-    {
-        return trimmed;
-    }
-    if (trimmed.starts_with(L"\\\\"))
+    std::wstring trimmed = win32ui::TrimTrailingSeparators(TrimWhitespace(text));
+    if (trimmed.empty() || trimmed.starts_with(L"\\\\"))
     {
         return trimmed;
     }
@@ -126,15 +120,8 @@ bool ReadActiveEntries(const std::wstring& path, std::vector<std::wstring>* entr
     {
         return false;
     }
-    for (const std::wstring_view raw : win32ui::LineViews(content))
-    {
-        std::wstring line = util::TrimWhitespace(raw);
-        if (line.empty() || line.front() == L'#')
-        {
-            continue;
-        }
-        entries->push_back(std::move(line));
-    }
+    *entries = win32ui::SplitLines(content);
+    std::erase_if(*entries, [](const std::wstring& line) { return line.starts_with(L'#'); });
     return true;
 }
 

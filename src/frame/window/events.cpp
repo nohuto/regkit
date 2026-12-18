@@ -1,8 +1,9 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/window_detail.h"
 #include "win32/text_transform.h"
 
 #include <win32ui/dialog/edit.h>
@@ -53,7 +54,6 @@ bool MainWindow::Impl::Create(HINSTANCE instance)
     hwnd_ = CreateWindowExW(0, kMainWindowClassName, title.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, nullptr, nullptr, instance, this);
     if (hwnd_)
     {
-        SetPropW(hwnd_, kRegKitWindowProperty, reinterpret_cast<HANDLE>(static_cast<INT_PTR>(1)));
         if (!InstanceName().empty())
         {
             SetPropW(hwnd_, InstanceName().c_str(), reinterpret_cast<HANDLE>(static_cast<INT_PTR>(1)));
@@ -66,13 +66,13 @@ bool MainWindow::Impl::Create(HINSTANCE instance)
 void MainWindow::Impl::Show(int cmd_show)
 {
     int show_cmd = cmd_show;
-    if (window_placement_loaded_ && settings_.window_width > 0 && settings_.window_height > 0)
-    {
-        show_cmd = settings_.window_maximized ? SW_MAXIMIZE : SW_SHOWNORMAL;
-    }
-    else if (window_placement_loaded_ && settings_.window_maximized)
+    if (settings_.window_maximized)
     {
         show_cmd = SW_MAXIMIZE;
+    }
+    else if (settings_.window_width > 0 && settings_.window_height > 0)
+    {
+        show_cmd = SW_SHOWNORMAL;
     }
     if (show_cmd != SW_MAXIMIZE)
     {
@@ -87,11 +87,10 @@ void MainWindow::Impl::Show(int cmd_show)
             }
         }
     }
-    pending_show_cmd_ = show_cmd;
     // a refused post runs its step here, the window is not visible before the deferred startup
-    if (!PostMessageW(hwnd_, frame::message_id::kDeferredStartup, 0, 0))
+    if (!PostMessageW(hwnd_, frame::message_id::kDeferredStartup, static_cast<WPARAM>(show_cmd), 0))
     {
-        RunDeferredStartup();
+        RunDeferredStartup(show_cmd);
     }
     if (!PostMessageW(hwnd_, frame::message_id::kLoadTraces, 0, 0))
     {
@@ -168,12 +167,6 @@ void MainWindow::Impl::FocusAddressBarForExternalJump(bool defer_if_needed)
     }
 }
 
-void MainWindow::Impl::CyclePaneFocus(bool forward)
-{
-    const HWND panes[] = {toolbar_, browse_.address(), tab_, browse_.filter(), browse_.tree().hwnd(), tree_splitter_, browse_.values().hwnd(), search_results_list_, history_splitter_, history_list_};
-    FocusPane(win32ui::CyclePane(hwnd_, panes, forward));
-}
-
 void MainWindow::Impl::FocusPane(HWND pane)
 {
     if (!pane)
@@ -241,7 +234,7 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
 
         if (ctrl && !alt && shift && msg.wParam == 'G')
         {
-            if (OpenSelectedSearchResult(true))
+            if (OpenSelectedSearchResult())
             {
                 return true;
             }
@@ -267,7 +260,8 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
             }
             if (msg.wParam == VK_F6)
             {
-                CyclePaneFocus(!shift);
+                const HWND panes[] = {toolbar_, browse_.address(), tab_, browse_.filter(), browse_.tree().hwnd(), tree_splitter_, browse_.values().hwnd(), search_results_list_, history_splitter_, history_list_};
+                FocusPane(win32ui::CyclePane(hwnd_, panes, !shift));
                 return true;
             }
             // backspace stays with text boxes and an active type search

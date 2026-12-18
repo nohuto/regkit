@@ -9,8 +9,10 @@
 #include "win32/text_transform.h"
 
 #include <win32ui/handle_owner.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,11 +27,6 @@ inline constexpr size_t kMaxValueNameLength = 16383;
 inline constexpr DWORD kValueDataProbe = 64 * 1024;
 inline constexpr SECURITY_INFORMATION kKeySecurityInformation =
     OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
-
-inline const wchar_t* ValueNameArg(const std::wstring& name)
-{
-    return name.empty() ? nullptr : name.c_str();
-}
 
 inline bool HasNull(std::wstring_view name)
 {
@@ -69,16 +66,16 @@ class RegistryKeyHandle
     LONG GetValue(const std::wstring& name, DWORD* type, BYTE* data, DWORD* size) const
     {
         return HasNull(name) ? util::QueryValueCounted(key_.get(), name, type, data, size)
-                             : RegQueryValueExW(key_.get(), ValueNameArg(name), nullptr, type, data, size);
+                             : RegQueryValueExW(key_.get(), name.c_str(), nullptr, type, data, size);
     }
     LONG SetValue(const std::wstring& name, DWORD type, const BYTE* data, DWORD size) const
     {
         return HasNull(name) ? util::SetValueCounted(key_.get(), name, type, data, size)
-                             : RegSetValueExW(key_.get(), ValueNameArg(name), 0, type, data, size);
+                             : RegSetValueExW(key_.get(), name.c_str(), 0, type, data, size);
     }
     LONG DeleteValue(const std::wstring& name) const
     {
-        return HasNull(name) ? util::DeleteValueCounted(key_.get(), name) : RegDeleteValueW(key_.get(), ValueNameArg(name));
+        return HasNull(name) ? util::DeleteValueCounted(key_.get(), name) : RegDeleteValueW(key_.get(), name.c_str());
     }
     LONG GetSecurity(SECURITY_INFORMATION information, PSECURITY_DESCRIPTOR descriptor, DWORD* size) const
     {
@@ -99,13 +96,6 @@ inline bool SplitNode(const RegistryNode& node, RegistryNode* parent, std::wstri
     *parent = node;
     parent->subkey = registry_path::Parent(node.subkey);
     return !name->empty();
-}
-
-inline void SortNames(std::vector<std::wstring>* names)
-{
-    std::sort(names->begin(), names->end(), [](const std::wstring& left, const std::wstring& right) {
-        return util::CompareInsensitive(left, right) < 0;
-    });
 }
 
 template <typename Key>
@@ -182,7 +172,7 @@ std::vector<std::wstring> SubKeyNames(const Key& key, bool sorted)
     }
     if (sorted)
     {
-        SortNames(&names);
+        registry_path::SortNames(&names);
     }
     return names;
 }
@@ -389,6 +379,21 @@ bool QueryValue(const Key& key, const std::wstring& value_name, RegistryValue* o
     return true;
 }
 
+inline bool DecodeLinkTarget(const std::vector<BYTE>& data, std::wstring* target)
+{
+    if (data.empty() || data.size() % sizeof(wchar_t) || data.size() > std::numeric_limits<USHORT>::max())
+    {
+        return false;
+    }
+    const std::wstring_view path(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
+    if (!win32ui::StartsWithInsensitive(path, L"\\Registry\\") || path.ends_with(L'\\') || path.find(L'\0') != std::wstring_view::npos)
+    {
+        return false;
+    }
+    target->assign(path);
+    return true;
+}
+
 template <typename Key>
 bool ReadLinkTarget(const Key& key, std::wstring* target)
 {
@@ -399,12 +404,7 @@ bool ReadLinkTarget(const Key& key, std::wstring* target)
     {
         return false;
     }
-    target->assign(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
-    while (!target->empty() && target->back() == L'\0')
-    {
-        target->pop_back();
-    }
-    return true;
+    return DecodeLinkTarget(data, target);
 }
 
 template <typename Key>

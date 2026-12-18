@@ -50,14 +50,10 @@ void SetChildState(HWND tree, HTREEITEM item, RegistryNode* node, bool has_child
 }
 }
 
-void RegistryTree::Create(HWND parent, HINSTANCE instance, int control_id, bool show_border, bool allow_label_edit)
+void RegistryTree::Create(HWND parent, HINSTANCE instance, int control_id, bool allow_label_edit)
 {
     // hide until positioned to avoid a white flash at 0,0
     DWORD style = WS_CHILD | WS_CLIPSIBLINGS | TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_SHOWSELALWAYS;
-    if (show_border)
-    {
-        style |= WS_BORDER;
-    }
     if (allow_label_edit)
     {
         style |= TVS_EDITLABELS;
@@ -116,9 +112,9 @@ void RegistryTree::SetRootLabel(std::wstring_view label, int icon)
     root_label_ = label;
 }
 
-void RegistryTree::SetRegEditLayout(bool enabled)
+void RegistryTree::EnableRegEditLayout()
 {
-    regedit_layout_ = enabled;
+    regedit_layout_ = true;
 }
 
 void RegistryTree::SuspendRedraw()

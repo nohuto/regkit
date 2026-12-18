@@ -76,9 +76,8 @@ namespace
 struct State
 {
     const BinaryRequest* request = nullptr;
-    BinaryResult value;
+    std::vector<BYTE> data;
     BinaryGroupState binary{IDC_EDIT, IDC_BINARY_PREVIEW, IDC_FORMAT_BYTE, IDC_FORMAT_QWORD, IDC_TEXT_ANSI, IDC_TEXT_UNICODE, IDC_VALUE_BYTES};
-    bool accepted = false;
     win32ui::UniqueFont mono_font;
 };
 
@@ -211,8 +210,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
                 SetFocus(GetDlgItem(dialog, IDC_EDIT));
                 return TRUE;
             }
-            state->value.data = std::move(parsed);
-            state->accepted = true;
+            state->data = std::move(parsed);
             win32ui::EndDialogWindow(dialog, IDOK);
             return TRUE;
         }
@@ -226,7 +224,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 
 }
 
-bool EditBinary(HWND owner, const BinaryRequest& request, BinaryResult* result)
+bool EditBinary(HWND owner, const BinaryRequest& request, std::vector<BYTE>* result)
 {
     if (!result)
     {
@@ -235,11 +233,11 @@ bool EditBinary(HWND owner, const BinaryRequest& request, BinaryResult* result)
     State state;
     state.request = &request;
     const INT_PTR dialog_result = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_BINARY), DialogProc, reinterpret_cast<LPARAM>(&state));
-    if (dialog_result != IDOK || !state.accepted)
+    if (dialog_result != IDOK)
     {
         return false;
     }
-    *result = std::move(state.value);
+    *result = std::move(state.data);
     return true;
 }
 

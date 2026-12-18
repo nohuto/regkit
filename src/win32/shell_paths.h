@@ -6,12 +6,13 @@
 #include <win32ui/system/paths.h>
 
 #include <string>
+#include <string_view>
 
 namespace regkit::util
 {
 
-std::wstring GetAppDataFolder();
-std::wstring GetCacheFolder();
+std::wstring GetAppDataFolder(std::wstring_view leaf = {});
+std::wstring GetCacheFolder(std::wstring_view leaf = {});
 
 using win32ui::EnsureFileExtension;
 using win32ui::FileBaseName;

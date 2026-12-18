@@ -41,18 +41,18 @@ void MainWindow::Impl::CreateValueColumns()
         {.title = util::Tr(L"Details"), .width_dip = 160},
         {.title = util::Tr(L"Comment"), .width_dip = 220},
     });
-    if (browse_.columns().saved)
+    const auto widths = std::move(settings_.value_column_widths);
+    const auto visible = std::move(settings_.value_column_visible);
+    auto& columns = browse_.columns().items;
+    for (size_t i = 0; i < columns.size(); ++i)
     {
-        for (size_t i = 0; i < browse_.columns().items.size(); ++i)
+        if (i < widths.size() && widths[i] > 0)
         {
-            if (i < browse_.columns().saved_widths.size() && browse_.columns().saved_widths[i] > 0)
-            {
-                browse_.columns().items[i].width_dip = browse_.columns().saved_widths[i];
-            }
-            if (i < browse_.columns().saved_visible.size())
-            {
-                browse_.columns().items[i].visible = browse_.columns().saved_visible[i];
-            }
+            columns[i].width_dip = widths[i];
+        }
+        if (i < visible.size())
+        {
+            columns[i].visible = visible[i];
         }
     }
     ApplyValueColumns();
@@ -186,27 +186,27 @@ void MainWindow::Impl::WatchCurrentKey()
     {
         key_watcher_.Stop();
     }
-    if (key_watcher_.generation() != watched)
+    if (key_watcher_.generation() != watched && auto_refresh_timer_)
     {
-        KillTimer(hwnd_, kAutoRefreshTimerId);
+        KillTimer(hwnd_, auto_refresh_timer_);
+        auto_refresh_timer_ = 0;
+        auto_refresh_pending_ = false;
     }
 }
 
 void MainWindow::Impl::ApplyAutoRefresh()
 {
-    KillTimer(hwnd_, kAutoRefreshTimerId);
+    KillTimer(hwnd_, auto_refresh_timer_);
     RegistryNode* node = browse_.current_node();
-    if (!node)
+    HWND tree = browse_.tree().hwnd();
+    auto_refresh_pending_ = node && (TreeView_GetEditControl(tree) || ListView_GetEditControl(browse_.values().hwnd()) || !pending_value_list_name_.empty());
+    if (auto_refresh_pending_)
     {
         return;
     }
-    HWND tree = browse_.tree().hwnd();
-    if (TreeView_GetEditControl(tree) || ListView_GetEditControl(browse_.values().hwnd()) || !pending_value_list_name_.empty())
+    auto_refresh_timer_ = 0;
+    if (!node)
     {
-        if (!SetTimer(hwnd_, kAutoRefreshTimerId, 250, nullptr))
-        {
-            key_watcher_.Rearm();
-        }
         return;
     }
     key_watcher_.Rearm();
@@ -224,9 +224,8 @@ void MainWindow::Impl::ApplyAutoRefresh()
             }
         }
         std::vector<std::wstring> current = RegistryStore::EnumSubKeyNames(*node, false);
-        const auto order = [](const std::wstring& left, const std::wstring& right) { return util::CompareInsensitive(left, right) < 0; };
-        std::sort(shown.begin(), shown.end(), order);
-        std::sort(current.begin(), current.end(), order);
+        registry_path::SortNames(&shown);
+        registry_path::SortNames(&current);
         if (shown != current)
         {
             RefreshTreeSelection();
@@ -248,6 +247,7 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     updating_value_list_ = true;
     appended_value_name_.clear();
     retained_value_name_.clear();
+    retained_value_link_ = false;
     retained_value_key_path_.clear();
     retained_value_index_ = -1;
     if (browse_.current_node())
@@ -262,6 +262,7 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
                 if (row->kind == rowkind::kValue)
                 {
                     retained_value_name_ = row->extra;
+                    retained_value_link_ = row->simulated;
                 }
             }
         }
@@ -368,8 +369,11 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     task->default_data_list = std::move(default_data_list);
     task->hive_roots = show_keys_in_list ? hive_roots_ : nullptr;
     bool accepted = false;
-    value_loader_.Submit(std::move(task), &accepted);
-    // worker couldnt start, shown as unreadable instead of empty, the next selection or F5 tries again
+    task->payload.reset(new (std::nothrow) ValueListPayload);
+    if (task->payload)
+    {
+        value_loader_.Submit(std::move(task), &accepted);
+    }
     if (!accepted)
     {
         value_list_loading_ = false;
@@ -396,6 +400,10 @@ void MainWindow::Impl::StartPendingValueListRename()
     if (pending_value_list_name_.empty() || !browse_.values().hwnd())
     {
         return;
+    }
+    if (auto_refresh_pending_)
+    {
+        PostMessageW(hwnd_, WM_TIMER, auto_refresh_timer_, 0);
     }
     if (pending_value_list_kind_ == rowkind::kKey && !settings_.show_keys_in_list)
     {
@@ -447,50 +455,6 @@ void MainWindow::Impl::FocusFirstValue()
     }
     SetFocus(list);
     SelectListRowAtIndex(list, 0);
-}
-
-void MainWindow::Impl::EnsureValueRowData(ListRow* row)
-{
-    if (!row || row->kind != rowkind::kValue || row->data_ready)
-    {
-        return;
-    }
-    if (row->value_data_size == 0)
-    {
-        row->data.clear();
-        row->data_ready = true;
-        browse_.values().InvalidateFilterCache(row);
-        return;
-    }
-    if (!browse_.current_node())
-    {
-        return;
-    }
-
-    RegistryValue entry;
-    if (!RegistryStore::QueryValue(*browse_.current_node(), row->extra, &entry))
-    {
-        row->data.clear();
-        row->data_ready = true;
-        browse_.values().InvalidateFilterCache(row);
-        return;
-    }
-
-    row->value_type = entry.type;
-    row->value_data_size = static_cast<DWORD>(entry.data.size());
-    row->data = value_format::DisplayData(entry.type, entry.data.data(), static_cast<DWORD>(entry.data.size()));
-    row->data_ready = true;
-    if (row->type.empty())
-    {
-        row->type = value_format::TypeName(entry.type);
-    }
-    row->size_value = row->value_data_size;
-    row->has_size = true;
-    if (row->size.empty() && row->value_data_size > 0)
-    {
-        row->size = std::to_wstring(row->value_data_size);
-    }
-    browse_.values().InvalidateFilterCache(row);
 }
 
 void MainWindow::Impl::UpdateAddressBar(RegistryNode* node)

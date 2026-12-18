@@ -1,14 +1,17 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/tools/launch_bridge.h"
 #include "frame/window_detail.h"
 #include "frame/window_impl.h"
 #include "registry/value_format.h"
 #include "win32/translation.h"
+#include "workspace/state_file.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/process_launch.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/window_placement.h>
 
@@ -51,42 +54,6 @@ bool DeleteCacheFiles(const std::wstring& folder, const wchar_t* pattern_name)
     });
     return deleted && (error == ERROR_SUCCESS || error == ERROR_PATH_NOT_FOUND);
 }
-
-// instances sharing a cache folder write and clean up the same manifest and result files
-class CacheFolderLock
-{
-  public:
-    explicit CacheFolderLock(const std::wstring& folder)
-    {
-        // fnv-1a 64, std::hash differs between the x86 and x64 builds that share a folder
-        uint64_t hash = 14695981039346656037ull;
-        for (const wchar_t character : win32ui::ToLower(folder))
-        {
-            hash = (hash ^ character) * 1099511628211ull;
-        }
-        mutex_.reset(CreateMutexW(nullptr, FALSE, (L"Local\\RegKit.Cache." + std::to_wstring(hash)).c_str()));
-        // a hung instance must not freeze this one, its save fails instead
-        const DWORD wait = mutex_ ? WaitForSingleObject(mutex_.get(), 10000) : WAIT_FAILED;
-        owned_ = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
-    }
-    ~CacheFolderLock()
-    {
-        if (owned_)
-        {
-            ReleaseMutex(mutex_.get());
-        }
-    }
-    CacheFolderLock(const CacheFolderLock&) = delete;
-    CacheFolderLock& operator=(const CacheFolderLock&) = delete;
-    bool owned() const noexcept
-    {
-        return owned_;
-    }
-
-  private:
-    win32ui::UniqueHandle mutex_;
-    bool owned_ = false;
-};
 
 }
 using namespace window_detail;
@@ -150,6 +117,10 @@ void MainWindow::Impl::AppendHistoryEntries(std::vector<HistoryEntry> entries, c
     }
     for (HistoryEntry& entry : entries)
     {
+        if (StartsWithInsensitive(entry.action, L"Rename value "))
+        {
+            entry.revert_value.name = entry.old_data;
+        }
         entry.action = registry_path::DisplayName(entry.action);
         entry.old_data = registry_path::DisplayName(entry.old_data);
         entry.new_data = registry_path::DisplayName(entry.new_data);
@@ -184,10 +155,11 @@ bool MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry, HistoryEn
         RegistryNode node;
         return ResolvePathToNode(path, &node) && RegistryStore::QueryValue(node, name, value);
     };
-    if (!changes::PrepareRevert(entry, prepared))
+    if (entry.key_path.empty() || entry.revert_kind == HistoryEntry::RevertKind::kNone)
     {
         return false;
     }
+    *prepared = entry;
 
     // rows without a source may have changed this tree too
     std::vector<const HistoryEntry*> later_entries;
@@ -210,7 +182,8 @@ bool MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry, HistoryEn
     {
         if (StartsWithInsensitive(candidate->action, L"Rename value "))
         {
-            if (EqualsInsensitive(candidate->old_data, prepared->value_name))
+            const auto& original = candidate->revert_value.name.empty() ? candidate->old_data : candidate->revert_value.name;
+            if (EqualsInsensitive(original, prepared->value_name))
             {
                 if (deleted)
                 {
@@ -248,20 +221,37 @@ bool MainWindow::Impl::OpenHistoryTarget(const HistoryEntry& entry)
     {
         return false;
     }
-    // rows without a source open in the local registry
     search::Source source;
     if (entry.source_kind >= 0)
     {
         source = {ToSourceKind(entry.source_kind), entry.source_name, entry.source_view};
     }
-    // the open activates the source tab, a cached tree item can outlive its deleted key, a parsing .reg tab selects later
+    // a cached tree item can outlive its key
     RegistryNode node;
-    if (OpenSourceEntry(source, entry.key_path, entry.value_name, false) && (!pending_compare_key_path_.empty() || KeyPathExists(entry.key_path, &node)))
+    if (OpenSourceEntry(source, entry.key_path, entry.value_name, false) && KeyPathExists(entry.key_path, &node))
     {
         return true;
     }
+    const int index = FindSourceTab(source);
+    if (index < 0 || !tab_ || index != TabCtrl_GetCurSel(tab_))
+    {
+        return false;
+    }
+    if (source.kind == search::Source::Kind::kRegFile)
+    {
+        const auto pending = reg_file_parse_sessions_.find(tabs_[static_cast<size_t>(index)].reg_file_session_key);
+        if (pending != reg_file_parse_sessions_.end())
+        {
+            if (pending->second->selected_path != entry.key_path)
+            {
+                return false;
+            }
+            tabs_[static_cast<size_t>(index)].pending_history_target = true;
+            return true;
+        }
+    }
     std::wstring nearest;
-    return FindSourceTab(source) >= 0 && FindNearestExistingPath(entry.key_path, &nearest) && !nearest.empty() && OpenSourceEntry(source, nearest, L"", false);
+    return FindNearestExistingPath(entry.key_path, &nearest) && OpenSourceEntry(source, nearest, L"", false);
 }
 
 bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
@@ -338,18 +328,22 @@ bool MainWindow::Impl::HistoryStaysInMemory()
 
 bool MainWindow::Impl::AppendHistoryCache(const std::vector<HistoryEntry>& entries)
 {
-    if (HistoryStaysInMemory() || history_unreadable_ || entries.empty())
+    if (HistoryStaysInMemory() || history_unreadable_ || (entries.empty() && pending_history_.empty()))
     {
         return true;
     }
-    if (changes::AppendHistoryFile(HistoryCachePath(), entries))
+    const bool retrying = !pending_history_.empty();
+    pending_history_.insert(pending_history_.end(), entries.begin(), entries.end());
     {
-        history_cache_failed_ = false;
-        return true;
+        const workspace::StateLock lock(util::GetCacheFolder());
+        if (lock.owned() && changes::UpdateHistoryFile(HistoryCachePath(), pending_history_) == ERROR_SUCCESS)
+        {
+            pending_history_.clear();
+            return true;
+        }
     }
-    if (!history_cache_failed_)
+    if (!retrying)
     {
-        history_cache_failed_ = true;
         ui::ShowError(hwnd_, util::Tr(L"The history couldn't be written to disk. It is "
                                       L"kept for this session only."));
     }
@@ -358,32 +352,17 @@ bool MainWindow::Impl::AppendHistoryCache(const std::vector<HistoryEntry>& entri
 
 std::wstring MainWindow::Impl::HistoryCachePath()
 {
-    std::wstring folder = util::GetCacheFolder();
-    if (folder.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(folder, L"history.tsv");
+    return util::GetCacheFolder(L"history.tsv");
 }
 
 std::wstring MainWindow::Impl::TabsCachePath()
 {
-    std::wstring folder = util::GetCacheFolder();
-    if (folder.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(folder, L"tabs.ini");
+    return util::GetCacheFolder(L"tabs.ini");
 }
 
 std::wstring MainWindow::Impl::SessionCachePath()
 {
-    std::wstring folder = util::GetCacheFolder();
-    if (folder.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(folder, L"session.ini");
+    return util::GetCacheFolder(L"session.ini");
 }
 
 std::wstring MainWindow::Impl::SearchTabCachePath(const std::wstring& file)
@@ -411,14 +390,18 @@ bool MainWindow::Impl::EnsureSearchTabResultsLoaded(int search_index)
     {
         return true;
     }
-    tab.last_ui_count = 0;
     if (tab.is_compare)
     {
         if (!tab.compare_cache_file.empty())
         {
             std::wstring error;
             const std::wstring path = SearchTabCachePath(tab.compare_cache_file);
-            // an unread file stays as saved, an empty list would replace it on exit
+            const workspace::StateLock lock(util::GetCacheFolder());
+            if (!lock.owned())
+            {
+                ReportFileError(path, win32ui::FormatWin32Error(ERROR_LOCK_VIOLATION));
+                return true;
+            }
             if (!search::compare::LoadRows(path, &tab.compare_rows, &error) && !error.empty())
             {
                 ReportFileError(path, error);
@@ -531,7 +514,7 @@ bool MainWindow::Impl::ClearTabsCache()
     {
         return false;
     }
-    const CacheFolderLock lock(folder);
+    const workspace::StateLock lock(folder);
     if (!lock.owned())
     {
         return false;
@@ -541,7 +524,7 @@ bool MainWindow::Impl::ClearTabsCache()
     {
         cleared = DeleteCacheFile(path) && cleared;
     }
-    for (const wchar_t* pattern_name : {L"search_*.tsv", L"compare_*.tsv"})
+    for (const wchar_t* pattern_name : {L"search_*.tsv", L"compare_*.tsv", L"session_*.tsv", L"session_*.ini"})
     {
         cleared = DeleteCacheFiles(folder, pattern_name) && cleared;
     }
@@ -557,18 +540,26 @@ bool MainWindow::Impl::ClearCache(CacheKind kind)
     {
         return false;
     }
+    if (all || kind == CacheKind::kTreeState)
+    {
+        KillTimer(hwnd_, kTreeStateTimerId);
+        tree_state_saver_.Stop();
+    }
+    const workspace::StateLock lock(folder);
+    if (!lock.owned())
+    {
+        return false;
+    }
     if (all || kind == CacheKind::kTabs)
     {
         cleared = ClearTabsCache() && cleared;
     }
     if (all || kind == CacheKind::kHistory)
     {
-        // rows cleared while the file keeps them would come back on the next start
         const bool deleted = DeleteCacheFile(HistoryCachePath());
         if (deleted)
         {
             ClearHistoryItems(false);
-            history_cache_failed_ = false;
             history_unreadable_ = false;
         }
         cleared = deleted && cleared;
@@ -583,8 +574,6 @@ bool MainWindow::Impl::ClearCache(CacheKind kind)
     }
     if (all || kind == CacheKind::kTreeState)
     {
-        KillTimer(hwnd_, kTreeStateTimerId);
-        tree_state_saver_.Stop();
         cleared = DeleteCacheFile(TreeStatePath()) && cleared;
     }
     if (all || kind == CacheKind::kTemporary)
@@ -593,8 +582,7 @@ bool MainWindow::Impl::ClearCache(CacheKind kind)
     }
     if (all)
     {
-        const CacheFolderLock lock(folder);
-        cleared = lock.owned() && DeleteCacheFiles(folder, L"*") && cleared;
+        cleared = DeleteCacheFiles(folder, L"*") && cleared;
     }
     return cleared;
 }
@@ -605,6 +593,16 @@ void MainWindow::Impl::LoadTabs()
     {
         return;
     }
+    const workspace::StateLock lock(util::GetCacheFolder());
+    const auto& instance = MainWindow::InstanceName();
+    if (lock.owned() && !instance.empty())
+    {
+        workspace_owner_.reset(CreateMutexW(nullptr, FALSE, (instance + L".Workspace").c_str()));
+        if (GetLastError() == ERROR_ALREADY_EXISTS)
+        {
+            workspace_owner_.reset();
+        }
+    }
     tabs_.clear();
     search_tabs_.clear();
     active_search_tab_index_ = -1;
@@ -613,12 +611,18 @@ void MainWindow::Impl::LoadTabs()
     int active_index = 0;
     bool loaded = false;
     const bool restore_session = win32::RestoreSessionRequested();
-    const std::wstring session_path = SessionCachePath();
+    const auto parent = win32::RestartParentOf(win32ui::CommandLineArgs());
+    const std::wstring session_path = parent.pid ? RestartSessionPath(parent) : SessionCachePath();
     workspace::TabState state;
     bool keep_tree_state = settings_.save_tree_state;
     std::wstring error;
-    if (restore_session && workspace::LoadTabs(session_path, &state, &error))
+    if (!lock.owned())
     {
+        ReportFileError(TabsCachePath(), win32ui::FormatWin32Error(ERROR_LOCK_VIOLATION));
+    }
+    else if (restore_session && workspace::LoadTabs(session_path, &state, &error))
+    {
+        pending_remote_services_ = std::move(state.remote_services);
         loaded = true;
         keep_tree_state = true;
         DeleteFileW(session_path.c_str());
@@ -651,10 +655,14 @@ void MainWindow::Impl::LoadTabs()
     };
     if (loaded)
     {
-        active_index = state.active_index;
         std::unordered_set<std::wstring> restored_files;
+        int saved_index = 0;
         for (workspace::PersistedTab& saved : state.tabs)
         {
+            if (saved_index++ <= state.active_index)
+            {
+                active_index = static_cast<int>(tabs_.size());
+            }
             std::wstring label = std::move(saved.label);
             if (saved.kind == workspace::PersistedTab::Kind::kSearch)
             {
@@ -662,24 +670,12 @@ void MainWindow::Impl::LoadTabs()
                 // preview and sort results find their tab by generation, row ids repeat across tabs
                 search_tab.generation = ++search_generation_;
                 search_tab.label = label.empty() ? util::Tr(L"Find") : std::move(label);
-                search_tab.cache_file = std::move(saved.search_cache_file);
-                search_tab.compare_cache_file = std::move(saved.compare_cache_file);
-                // only names the cleanup owns, one tab per file
-                for (const auto& [name, prefix] : {std::pair{&search_tab.cache_file, L"search_"}, std::pair{&search_tab.compare_cache_file, L"compare_"}})
-                {
-                    if (!name->empty() && (!name->starts_with(prefix) || !name->ends_with(L".tsv") || !restored_files.insert(ToLower(*name)).second))
-                    {
-                        name->clear();
-                    }
-                }
                 search_tab.is_compare = saved.is_compare;
                 if (saved.compare_filter >= 0 &&
                     saved.compare_filter <= static_cast<int>(search::compare::RowFilter::kAll))
                 {
                     search_tab.compare_filter = static_cast<search::compare::RowFilter>(saved.compare_filter);
                 }
-                search_tab.results_loaded =
-                    search_tab.is_compare ? search_tab.compare_cache_file.empty() : search_tab.cache_file.empty();
                 const size_t sources = saved.source_kinds.size();
                 for (size_t s = 0; sources == saved.source_names.size() && sources == saved.source_views.size() && s < sources; ++s)
                 {
@@ -699,6 +695,15 @@ void MainWindow::Impl::LoadTabs()
                 {
                     continue;
                 }
+                auto& file = search_tab.is_compare ? search_tab.compare_cache_file : search_tab.cache_file;
+                file = std::move(saved.is_compare ? saved.compare_cache_file : saved.search_cache_file);
+                const std::wstring prefix = saved.is_compare ? L"compare_" : L"search_";
+                if ((!file.starts_with(prefix) && !file.starts_with(L"session_" + prefix)) || !file.ends_with(L".tsv") ||
+                    file.find_first_of(L"\\/:") != std::wstring::npos || !restored_files.insert(ToLower(file)).second)
+                {
+                    file.clear();
+                }
+                search_tab.results_loaded = file.empty();
                 search_tabs_.push_back(std::move(search_tab));
                 const int search_index = static_cast<int>(search_tabs_.size() - 1);
                 tabs_.push_back({TabEntry::Kind::kSearch, search_index});
@@ -764,9 +769,9 @@ void MainWindow::Impl::LoadTabs()
     int count = TabCtrl_GetItemCount(tab_);
     if (count > 0)
     {
-        int sel = ClampValue(active_index, 0, count - 1);
+        const int sel = std::clamp(active_index, 0, count - 1);
         TabCtrl_SetCurSel(tab_, sel);
-        if (IsSearchTabIndex(sel))
+        if (IsTabKind(sel, TabEntry::Kind::kSearch))
         {
             active_search_tab_index_ = sel;
         }
@@ -776,12 +781,7 @@ void MainWindow::Impl::LoadTabs()
 
 bool MainWindow::Impl::SaveTabs()
 {
-    return SaveTabState(TabsCachePath(), settings_.save_tab_kinds);
-}
-
-bool MainWindow::Impl::SaveSessionTabs()
-{
-    return SaveTabState(SessionCachePath(), workspace::kSaveTabsAll);
+    return !workspace_owner_ || SaveTabState(TabsCachePath(), settings_.save_tab_kinds);
 }
 
 int MainWindow::Impl::TabSaveKind(const TabEntry& entry) const
@@ -817,31 +817,47 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
     {
         return false;
     }
-    const CacheFolderLock lock(folder);
-    if (!lock.owned())
+    const workspace::StateLock lock(folder);
+    if (!lock.owned() || workspace::StateWriteError(path) != ERROR_SUCCESS)
     {
         return false;
     }
 
-    std::unordered_set<std::wstring> reserved_files;
-    for (const auto& search_tab : search_tabs_)
+    const bool session = path != TabsCachePath();
+    workspace::TabState previous;
+    std::wstring error;
+    if (!workspace::LoadTabs(path, &previous, &error) && !error.empty())
     {
-        for (const std::wstring* name : {&search_tab.cache_file, &search_tab.compare_cache_file})
+        return false;
+    }
+    std::unordered_set<std::wstring> reserved_files;
+    for (const SearchTab& tab : search_tabs_)
+    {
+        if (!tab.results_loaded)
         {
-            if (!name->empty())
-            {
-                reserved_files.insert(*name);
-            }
+            reserved_files.insert(ToLower(tab.is_compare ? tab.compare_cache_file : tab.cache_file));
         }
     }
     workspace::TabState state;
+    if (session)
+    {
+        state.remote_services = pending_remote_services_;
+        for (const auto& tab : tabs_)
+        {
+            if (!tab.session || !tab.session->remote_service_started)
+            {
+                continue;
+            }
+            const auto& machine = tab.session->remote_machine;
+            if (std::ranges::none_of(state.remote_services, [&](const auto& service) { return util::EqualsInsensitive(service.first, machine); }))
+            {
+                state.remote_services.emplace_back(machine, tab.session->remote_service_start_type);
+            }
+        }
+    }
     bool saved_all = true;
     int active_index = TabCtrl_GetCurSel(tab_);
-    int saved_active_index = -1;
-
-    int search_file_index = 0;
     int tab_count = TabCtrl_GetItemCount(tab_);
-    int saved_index = 0;
     for (int i = 0; i < tab_count; ++i)
     {
         if (static_cast<size_t>(i) >= tabs_.size())
@@ -854,19 +870,15 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
         {
             continue;
         }
-        if (i == active_index)
-        {
-            saved_active_index = saved_index;
-        }
         wchar_t text[256] = {};
         TCITEMW item = {};
         item.mask = TCIF_TEXT;
         item.pszText = text;
         item.cchTextMax = static_cast<int>(_countof(text));
-        std::wstring label;
-        if (TabCtrl_GetItem(tab_, i, &item))
+        workspace::PersistedTab saved;
+        if (TabCtrl_GetItem(tab_, i, &item) && item.pszText)
         {
-            label = text;
+            saved.label = item.pszText;
         }
         if (entry.kind == TabEntry::Kind::kSearch)
         {
@@ -875,38 +887,45 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
             {
                 continue;
             }
-            SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
-            std::wstring& stored_name = search_tab.is_compare ? search_tab.compare_cache_file : search_tab.cache_file;
-            std::wstring file_name = stored_name;
-            if (file_name.empty())
+            const SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
+            const auto& original = search_tab.is_compare ? search_tab.compare_cache_file : search_tab.cache_file;
+            std::wstring& file = search_tab.is_compare ? saved.compare_cache_file : saved.search_cache_file;
+            if (!search_tab.results_loaded && original.starts_with(L"session_") == session)
             {
-                const wchar_t* prefix = search_tab.is_compare ? L"compare_" : L"search_";
-                do
-                {
-                    file_name = prefix + std::to_wstring(search_file_index++) + L".tsv";
-                } while (reserved_files.contains(file_name));
-                stored_name = file_name;
-                reserved_files.insert(file_name);
+                file = original;
             }
-            if (search_tab.results_loaded)
+            else
             {
-                const bool written =
-                    search_tab.is_compare
-                        ? search::compare::SaveRows(SearchTabCachePath(file_name), search_tab.compare_rows)
-                        : search::SaveResults(SearchTabCachePath(file_name), search_tab.results);
+                file = session ? L"session_" : L"";
+                file += search_tab.is_compare ? L"compare_" : L"search_";
+                file += win32ui::RandomFileSuffix(L".tsv");
+                const std::wstring destination = SearchTabCachePath(file);
+                if (GetFileAttributesW(destination.c_str()) != INVALID_FILE_ATTRIBUTES || GetLastError() != ERROR_FILE_NOT_FOUND)
+                {
+                    return false;
+                }
+                bool written;
+                if (!search_tab.results_loaded)
+                {
+                    written = CopyFileW(SearchTabCachePath(original).c_str(), destination.c_str(), TRUE) != FALSE;
+                }
+                else
+                {
+                    written = search_tab.is_compare ? search::compare::SaveRows(destination, search_tab.compare_rows)
+                                                    : search::SaveResults(destination, search_tab.results);
+                }
                 if (!written)
                 {
                     saved_all = false;
                     continue;
                 }
             }
-            if (label.empty())
+            reserved_files.insert(ToLower(file));
+            if (saved.label.empty())
             {
-                label = search_tab.label;
+                saved.label = search_tab.label;
             }
-            workspace::PersistedTab saved;
             saved.kind = workspace::PersistedTab::Kind::kSearch;
-            saved.label = std::move(label);
             saved.is_compare = search_tab.is_compare;
             saved.compare_filter = static_cast<int>(search_tab.compare_filter);
             for (const search::Source& source : search_tab.sources)
@@ -915,106 +934,106 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
                 saved.source_names.push_back(source.name);
                 saved.source_views.push_back(static_cast<int>(source.view));
             }
-            if (search_tab.is_compare)
-            {
-                saved.compare_cache_file = std::move(file_name);
-            }
-            else
-            {
-                saved.search_cache_file = std::move(file_name);
-            }
-            state.tabs.push_back(std::move(saved));
         }
-        else if (entry.kind == TabEntry::Kind::kRegFile)
+        else
         {
-            if (entry.reg_file_path.empty())
-            {
-                continue;
-            }
-            workspace::PersistedTab saved;
-            saved.kind = workspace::PersistedTab::Kind::kRegFile;
-            saved.label = label.empty() ? entry.reg_file_label : std::move(label);
-            saved.source_path = entry.reg_file_path;
             saved.selected_path = entry.selected_path;
             saved.selected_values = entry.selected_values;
             saved.value_top_index = entry.value_top_index;
             saved.expanded_paths = entry.expanded_paths;
-            state.tabs.push_back(std::move(saved));
+            if (entry.kind == TabEntry::Kind::kRegFile)
+            {
+                if (entry.reg_file_path.empty())
+                {
+                    continue;
+                }
+                saved.kind = workspace::PersistedTab::Kind::kRegFile;
+                saved.source_path = entry.reg_file_path;
+                if (saved.label.empty())
+                {
+                    saved.label = entry.reg_file_label;
+                }
+            }
+            else
+            {
+                if (saved.label.empty())
+                {
+                    saved.label = entry.registry_mode == RegistryMode::kLocal ? LocalRegistryTabLabel(i) : util::Tr(L"Local Registry");
+                }
+                saved.registry_mode = static_cast<int>(entry.registry_mode);
+                saved.registry_view = static_cast<int>(entry.registry_view);
+                saved.source_path = entry.offline_path;
+                saved.remote_machine = entry.remote_machine;
+                // paths relative to the hive survive a changed mount name
+                if (entry.registry_mode == RegistryMode::kOffline && entry.session && !entry.session->offline_roots.empty())
+                {
+                    const std::wstring prefix = OfflineTreePrefix(*entry.session);
+                    auto relative = [&prefix](std::wstring& path) {
+                        if (EqualsInsensitive(path, prefix) || StartsWithInsensitive(path, prefix + L"\\"))
+                        {
+                            path = path.size() == prefix.size() ? L"\\" : path.substr(prefix.size());
+                        }
+                    };
+                    relative(saved.selected_path);
+                    std::for_each(saved.expanded_paths.begin(), saved.expanded_paths.end(), relative);
+                }
+            }
         }
-        else
+        if (i == active_index)
         {
-            const TabEntry& registry_entry = tabs_[static_cast<size_t>(i)];
-            if (label.empty())
-            {
-                if (registry_entry.registry_mode == RegistryMode::kLocal)
-                {
-                    label = LocalRegistryTabLabel(i);
-                }
-                else
-                {
-                    label = util::Tr(L"Local Registry");
-                }
-            }
-            workspace::PersistedTab saved;
-            saved.kind = workspace::PersistedTab::Kind::kRegistry;
-            saved.label = std::move(label);
-            saved.selected_path = registry_entry.selected_path;
-            saved.selected_values = registry_entry.selected_values;
-            saved.value_top_index = registry_entry.value_top_index;
-            saved.expanded_paths = registry_entry.expanded_paths;
-            // stored below the hive so a renamed file or another root name keeps them, restore rebases them
-            if (registry_entry.registry_mode == RegistryMode::kOffline && registry_entry.session && !registry_entry.session->offline_roots.empty())
-            {
-                const std::wstring prefix = OfflineTreePrefix(*registry_entry.session);
-                auto relative = [&prefix](std::wstring& path) {
-                    if (EqualsInsensitive(path, prefix) || StartsWithInsensitive(path, prefix + L"\\"))
-                    {
-                        path = path.size() == prefix.size() ? L"\\" : path.substr(prefix.size());
-                    }
-                };
-                relative(saved.selected_path);
-                std::for_each(saved.expanded_paths.begin(), saved.expanded_paths.end(), relative);
-            }
-            saved.registry_mode = static_cast<int>(registry_entry.registry_mode);
-            saved.registry_view = static_cast<int>(registry_entry.registry_view);
-            saved.source_path = registry_entry.offline_path;
-            saved.remote_machine = registry_entry.remote_machine;
-            state.tabs.push_back(std::move(saved));
+            state.active_index = static_cast<int>(state.tabs.size());
         }
-        ++saved_index;
+        state.tabs.push_back(std::move(saved));
     }
-    if (saved_active_index < 0)
-    {
-        saved_active_index = 0;
-    }
-    state.active_index = saved_active_index;
-    // failed metadata replacement leaves references to old caches
     if (!workspace::SaveTabs(path, state))
     {
         return false;
     }
 
-    for (const wchar_t* pattern_name : {L"search_*.tsv", L"compare_*.tsv"})
-    {
-        util::ForEachFile(util::JoinPath(folder, pattern_name).c_str(), [&](const WIN32_FIND_DATAW& data) {
-            if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 && !reserved_files.contains(data.cFileName))
-            {
-                DeleteFileW(util::JoinPath(folder, data.cFileName).c_str());
-            }
+    bool readable = true;
+    const DWORD listed = util::ForEachFile(util::JoinPath(folder, L"*.ini").c_str(), [&](const WIN32_FIND_DATAW& data) {
+        const auto name = ToLower(data.cFileName);
+        if (name != L"tabs.ini" && !name.starts_with(L"session"))
+        {
             return true;
-        });
+        }
+        const auto manifest = util::JoinPath(folder, data.cFileName);
+        if (EqualsInsensitive(manifest, path))
+        {
+            return true;
+        }
+        workspace::TabState other;
+        if (!workspace::LoadTabs(manifest, &other, &error) && !error.empty())
+        {
+            readable = false;
+            return false;
+        }
+        for (const auto& tab : other.tabs)
+        {
+            reserved_files.insert(ToLower(tab.search_cache_file));
+            reserved_files.insert(ToLower(tab.compare_cache_file));
+        }
+        return true;
+    });
+    if (readable && listed == ERROR_SUCCESS)
+    {
+        for (const wchar_t* pattern : {L"search_*.tsv", L"compare_*.tsv", L"session_*.tsv"})
+        {
+            util::ForEachFile(util::JoinPath(folder, pattern).c_str(), [&](const WIN32_FIND_DATAW& data) {
+                if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !reserved_files.contains(ToLower(data.cFileName)))
+                {
+                    DeleteFileW(util::JoinPath(folder, data.cFileName).c_str());
+                }
+                return true;
+            });
+        }
     }
     return saved_all;
 }
 
 std::wstring MainWindow::Impl::CommentsPath()
 {
-    std::wstring folder = util::GetAppDataFolder();
-    if (folder.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(folder, L"comments.jsonc");
+    return util::GetAppDataFolder(L"comments.jsonc");
 }
 
 std::wstring MainWindow::Impl::CommentKeyPath(const RegistryNode& node) const
@@ -1025,21 +1044,22 @@ std::wstring MainWindow::Impl::CommentKeyPath(const RegistryNode& node) const
                : path;
 }
 
-bool MainWindow::Impl::SaveComments() const
+bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous)
 {
-    if (comments_loaded_)
-    {
-        return !comments_unreadable_ && value_comments_.Save(CommentsPath());
-    }
-    // startup has not merged the file yet, append instead of replacing it
+    const workspace::StateLock lock(util::GetAppDataFolder(), L"Comments");
     const std::wstring path = CommentsPath();
     changes::ValueComments merged;
-    if (!merged.Load(path) && !util::IsMissing(path.c_str()))
+    if (!lock.owned() || comments_unreadable_ || !merged.Load(path))
     {
         return false;
     }
-    merged.Merge(value_comments_.rules());
-    return merged.Save(path);
+    merged.ApplyChanges(previous, value_comments_);
+    if (!merged.Save(path))
+    {
+        return false;
+    }
+    value_comments_ = std::move(merged);
+    return true;
 }
 
 bool MainWindow::Impl::ImportCommentsFromFile(const std::wstring& path, size_t* imported, std::wstring* error)
@@ -1059,18 +1079,14 @@ bool MainWindow::Impl::ImportCommentsFromFile(const std::wstring& path, size_t* 
         return false;
     }
     *imported = rules.size();
+    const auto previous = value_comments_;
     value_comments_.Merge(rules);
-    if (!SaveComments())
+    if (!SaveComments(previous))
     {
         ui::ShowError(hwnd_, util::Tr(L"Comments were imported but couldn't be saved."));
     }
     RefreshValueListComments();
     return true;
-}
-
-bool MainWindow::Impl::ExportCommentsToFile(const std::wstring& path) const
-{
-    return value_comments_.Save(path);
 }
 
 void MainWindow::Impl::RefreshValueListComments()
@@ -1107,13 +1123,13 @@ bool MainWindow::Impl::ApplyValueComments(std::vector<ListRow>* rows) const
         {
             display =
                 FormatCommentDisplay(changes::ResolveComment(value_comments_, default_comments_, {path, row.extra, row.value_type, row.value_data_size})
-                                         .text);
+                                         .rule.text);
         }
         else if (row.kind == rowkind::kKey && !row.extra.empty() && key_rules)
         {
             display = FormatCommentDisplay(
                 changes::ResolveComment(value_comments_, default_comments_, {registry_path::JoinSubkey(path, row.extra), {}, 0, 0, true})
-                    .text
+                    .rule.text
             );
         }
         if (row.comment != display)
@@ -1136,7 +1152,6 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
     {
         return false;
     }
-    const changes::ValueComments none;
     const changes::CommentTarget& first = targets.front();
     const changes::ResolvedComment shown = changes::ResolveComment(value_comments_, default_comments_, first);
     bool same_text = true;
@@ -1146,21 +1161,20 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
     for (const changes::CommentTarget& target : targets)
     {
         const changes::ResolvedComment resolved = changes::ResolveComment(value_comments_, default_comments_, target);
-        same_text = same_text && resolved.text == shown.text;
+        same_text = same_text && resolved.rule.text == shown.rule.text;
         same_type = same_type && target.type == first.type;
         same_size = same_size && target.data_size == first.data_size;
-        can_restore =
-            can_restore || (resolved.source == changes::CommentSource::kUser && default_comments_.Match(target));
+        can_restore = can_restore || (resolved.user && default_comments_.Match(target));
     }
 
-    const bool edits_rule = same_text && shown.source == changes::CommentSource::kUser;
+    const bool edits_rule = same_text && shown.user;
     const changes::CommentRule value_rule = changes::ValueRule(first);
     const bool broad =
         edits_rule && (shown.rule.key_scope != value_rule.key_scope || shown.rule.type != value_rule.type ||
                        shown.rule.data_size || !util::EqualsInsensitive(shown.rule.key_path, value_rule.key_path));
     editors::CommentRequest request;
     request.key = first.key;
-    request.text = same_text ? shown.text : std::wstring();
+    request.text = same_text ? shown.rule.text : std::wstring();
     request.scope.key_path = first.path;
     if (broad)
     {
@@ -1189,10 +1203,9 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
         {
             if (result.restore_default)
             {
-                const changes::ResolvedComment user = changes::ResolveComment(value_comments_, none, target);
-                if (user.source == changes::CommentSource::kUser)
+                if (const auto* rule = value_comments_.Match(target))
                 {
-                    value_comments_.Erase(user.rule);
+                    value_comments_.Erase(*rule);
                 }
                 continue;
             }
@@ -1221,7 +1234,7 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
                 value_comments_.Set(std::move(rule));
             }
         }
-        if (SaveComments())
+        if (SaveComments(saved))
         {
             RefreshValueListComments();
             return true;
@@ -1284,9 +1297,9 @@ void MainWindow::Impl::LoadSettings()
         }
         return;
     }
+    saved_settings_ = settings_;
     util::SetCurrentUserFollowsShell(settings_.hkcu_follows_shell_user);
     win32ui::SetAutoCompleteEnabled(settings_.autocomplete);
-    window_placement_loaded_ = settings_.window_placement_present;
     theme_mode_ = win32ui::ThemeMode::kSystem;
     win32ui::ParseThemeMode(settings_.theme_mode, &theme_mode_);
     if (!IsKnownIconSetName(settings_.icon_set))
@@ -1305,9 +1318,6 @@ void MainWindow::Impl::LoadSettings()
     custom_font_.lfItalic = settings_.font_italic ? TRUE : FALSE;
     recent_trace_paths_.Assign(std::move(settings_.recent_traces));
     recent_default_paths_.Assign(std::move(settings_.recent_defaults));
-    browse_.columns().saved_widths = std::move(settings_.value_column_widths);
-    browse_.columns().saved_visible = std::move(settings_.value_column_visible);
-    browse_.columns().saved = !browse_.columns().saved_widths.empty() || !browse_.columns().saved_visible.empty();
 }
 
 workspace::Settings MainWindow::Impl::CurrentSettings() const
@@ -1342,34 +1352,24 @@ workspace::Settings MainWindow::Impl::CurrentSettings() const
     return settings;
 }
 
-void MainWindow::Impl::SaveSettings() const
+void MainWindow::Impl::SaveSettings()
 {
     const std::wstring path = SettingsPath();
-    ui::ReportSaveFailure(hwnd_, path, workspace::SaveSettings(path, CurrentSettings()));
+    ui::ReportSaveFailure(hwnd_, path, workspace::SaveSettings(path, CurrentSettings(), &saved_settings_));
 }
 std::wstring MainWindow::Impl::SettingsPath()
 {
-    std::wstring folder = util::GetAppDataFolder();
-    if (folder.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(folder, L"settings.ini");
+    return util::GetAppDataFolder(L"settings.ini");
 }
 
 std::wstring MainWindow::Impl::TreeStatePath()
 {
-    std::wstring folder = util::GetCacheFolder();
-    if (folder.empty())
-    {
-        return L"";
-    }
-    return util::JoinPath(folder, L"tree_state.ini");
+    return util::GetCacheFolder(L"tree_state.ini");
 }
 
 void MainWindow::Impl::StartTreeStateWorker()
 {
-    if (!settings_.save_tree_state || tree_state_saver_.running())
+    if (!workspace_owner_ || !settings_.save_tree_state || tree_state_saver_.running())
     {
         return;
     }
@@ -1382,7 +1382,7 @@ void MainWindow::Impl::StopTreeStateWorker()
 {
     tree_state_saver_.Stop();
     workspace::TreeState state;
-    if (CaptureLocalTreeState(&state, false))
+    if (workspace_owner_ && CaptureLocalTreeState(&state, false))
     {
         workspace::SaveTreeState(TreeStatePath(), state);
     }

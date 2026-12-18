@@ -18,7 +18,7 @@ using namespace window_detail;
 
 bool MainWindow::Impl::SaveRegFileTab(int tab_index)
 {
-    if (!IsRegFileTabIndex(tab_index))
+    if (!IsTabKind(tab_index, TabEntry::Kind::kRegFile))
     {
         return false;
     }
@@ -48,7 +48,7 @@ bool MainWindow::Impl::SaveRegFileTab(int tab_index)
 
 bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32::OpenAfter* open_after)
 {
-    if (!IsRegFileTabIndex(tab_index))
+    if (!IsTabKind(tab_index, TabEntry::Kind::kRegFile))
     {
         return false;
     }
@@ -89,15 +89,16 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
     {
         return false;
     }
-    if (!regfile::SaveRendered(*path, format, text))
+    const DWORD status = regfile::SaveRendered(*path, format, text);
+    if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrDetail(L"Failed to write the exported registry file.", *path));
+        ui::ShowError(hwnd_, util::TrError(L"Failed to write the exported registry file.", status) + L"\n" + *path);
         return false;
     }
     return true;
 }
 
-std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry) const
+std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry)
 {
     regfile::Writer writer;
     std::function<void(const VirtualRegistryKey&, const std::wstring&)> append_key;
@@ -114,7 +115,15 @@ std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry) const
             {
                 values.push_back(&source.second);
             }
-            writer.AppendKey(full_path, std::move(values));
+            writer.AppendKey(full_path);
+            std::sort(values.begin(), values.end(), [](const RegistryValue* left, const RegistryValue* right) {
+                return left->name.empty() != right->name.empty() ? left->name.empty()
+                                                                 : win32ui::CompareInsensitive(left->name, right->name) < 0;
+            });
+            for (const RegistryValue* value : values)
+            {
+                writer.AppendValue(*value);
+            }
             for (const std::wstring& name : key.removed_values)
             {
                 if (!key.values.contains(ToLower(name)))
@@ -147,16 +156,7 @@ std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry) const
         {
             continue;
         }
-        std::wstring root_name = root.name;
-        if (root_name.empty())
-        {
-            root_name = root.data->root_name;
-        }
-        if (root_name.empty())
-        {
-            continue;
-        }
-        append_key(*root.data->root, root_name);
+        append_key(*root.data->root, root.data->root->name);
     }
     return std::move(writer).Finish();
 }
@@ -193,27 +193,16 @@ void MainWindow::Impl::StartRegFileParse(const std::wstring& path, const std::ws
         return;
     }
     auto session = std::make_unique<RegFileParseSession>();
-    session->source_path = path;
-    session->source_lower = session_key;
-    RegFileParseSession* session_ptr = session.get();
+    auto& work = session->work;
     reg_file_parse_sessions_.emplace(session_key, std::move(session));
-    StartSourceWorker(session_ptr->work, L"RegFileParseThread", hwnd_, frame::message_id::kRegFileLoadReady, [session_ptr](const std::atomic_bool& cancel, auto publish) {
+    StartSourceWorker(work, L"RegFileParseThread", hwnd_, frame::message_id::kRegFileLoadReady, [file = path, key = session_key](const std::atomic_bool& cancel, auto publish) mutable {
         auto payload = std::make_unique<RegFileParsePayload>();
-        payload->source_path = session_ptr->source_path;
-        payload->source_lower = session_ptr->source_lower;
-        std::wstring parse_error;
-        std::vector<regfile::VirtualRoot> parsed_roots;
-        bool cancelled = false;
-        if (!regfile::LoadVirtualRoots(payload->source_path, &parsed_roots, &parse_error, &cancel, &cancelled))
+        payload->source_path = std::move(file);
+        payload->source_lower = std::move(key);
+        if (!regfile::LoadVirtualRoots(payload->source_path, &payload->roots, &payload->error, &cancel) && payload->error.empty())
         {
-            if (!cancelled && parse_error.empty())
-            {
-                parse_error = util::Tr(L"Failed to read registry file.");
-            }
+            payload->error = util::Tr(L"Failed to read registry file.");
         }
-        payload->roots = std::move(parsed_roots);
-        payload->error = std::move(parse_error);
-        payload->cancelled = cancelled;
         publish(payload);
     });
 }
@@ -262,7 +251,6 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
         {
             entry.reg_file_path = path;
             entry.reg_file_label = label;
-            entry.reg_file_loading = true;
             if (entry.reg_file_session_key.empty())
             {
                 entry.reg_file_session_key = ToLower(path) + L"|" + std::to_wstring(++reg_file_session_serial_);
@@ -271,11 +259,16 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
             item.mask = TCIF_TEXT;
             item.pszText = const_cast<wchar_t*>(label.c_str());
             TabCtrl_SetItem(tab_, static_cast<int>(i), &item);
+            const std::wstring session_key = entry.reg_file_session_key;
             SelectTabIndex(static_cast<int>(i));
-            SyncRegFileTabSelection();
+            if (!SyncRegFileTabSelection(true))
+            {
+                ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
+                return false;
+            }
             ApplyViewVisibility();
             UpdateStatus();
-            StartRegFileParse(path, entry.reg_file_session_key);
+            StartRegFileParse(path, session_key);
             AppendHistoryEntry(L"Open .reg file " + util::FileName(path), L"", path);
             return true;
         }
@@ -296,12 +289,18 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
     entry.reg_file_label = label;
     entry.reg_file_session_key = ToLower(path) + L"|" + std::to_wstring(++reg_file_session_serial_);
     entry.reg_file_dirty = false;
-    entry.reg_file_loading = true;
     const std::wstring session_key = entry.reg_file_session_key;
     tabs_.push_back(std::move(entry));
     UpdateTabWidth();
     SelectTabIndex(index);
-    SyncRegFileTabSelection();
+    if (!SyncRegFileTabSelection(true))
+    {
+        tabs_.pop_back();
+        TabCtrl_DeleteItem(tab_, index);
+        UpdateTabWidth();
+        ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
+        return false;
+    }
     ApplyViewVisibility();
     UpdateStatus();
     StartRegFileParse(path, session_key);

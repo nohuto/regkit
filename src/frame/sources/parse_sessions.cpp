@@ -18,17 +18,12 @@ constexpr size_t kBatchSize = 256;
 constexpr DWORD kBatchMs = 50;
 
 template <typename Session, typename Parse>
-void StartParse(HWND hwnd, Session* session, const wchar_t* name, UINT message, Parse parse)
+bool StartParse(HWND hwnd, Session* session, const wchar_t* name, UINT message, Parse parse)
 {
-    if (!session || session->work.running())
-    {
-        return;
-    }
-    StartSourceWorker(session->work, name, hwnd, message, [session, parse](const std::atomic_bool& cancel, auto publish) {
-        auto done = std::make_unique<ParseBatch>();
-        done->source_lower = session->source_lower;
-        done->done = true;
-        done->error = util::Tr(L"The file couldn't be read.");
+    auto done = std::make_unique<ParseBatch>();
+    done->source_lower = session->source_lower;
+    done->error = util::Tr(L"The file couldn't be read.");
+    return StartSourceWorker(session->work, name, hwnd, message, [session, parse, done = std::move(done)](const std::atomic_bool& cancel, auto publish) mutable {
         try
         {
             std::wstring error;
@@ -55,19 +50,22 @@ void StartParse(HWND hwnd, Session* session, const wchar_t* name, UINT message, 
 
 }
 
-void MainWindow::Impl::StartTraceParseThread(TraceParseSession* session)
+bool MainWindow::Impl::StartTraceParseThread(TraceParseSession* session)
 {
-    StartParse(hwnd_, session, L"TraceParseThread", frame::message_id::kTraceParseBatch, [session](const std::atomic_bool& cancel, auto send, std::wstring* error) {
+    return StartParse(hwnd_, session, L"TraceParseThread", frame::message_id::kTraceParseBatch, [session, picker = session->dialog != nullptr](const std::atomic_bool& cancel, auto send, std::wstring* error) {
         std::vector<trace::Entry> entries;
         entries.reserve(kBatchSize);
         uint64_t last_post = GetTickCount64();
         auto flush = [&] {
             auto batch = std::make_unique<ParseBatch>();
             trace::Merge(session->data.get(), entries, &batch->affected_keys);
-            batch->entries.reserve(entries.size());
-            for (auto& entry : entries)
+            if (picker)
             {
-                batch->entries.push_back({std::move(entry.key_path), std::move(entry.display_path), entry.has_value, std::move(entry.value_name)});
+                batch->entries.reserve(entries.size());
+                for (auto& entry : entries)
+                {
+                    batch->entries.push_back({std::move(entry.key_path), std::move(entry.display_path), entry.has_value, std::move(entry.value_name)});
+                }
             }
             send(std::move(batch));
             entries.clear();
@@ -100,29 +98,11 @@ void MainWindow::Impl::StartTraceParseThread(TraceParseSession* session)
     });
 }
 
-void MainWindow::Impl::StartDefaultParseThread(DefaultParseSession* session)
+bool MainWindow::Impl::StartDefaultParseThread(DefaultParseSession* session)
 {
-    if (session && !session->dialog && !session->show_errors)
-    {
-        DefaultSelections selections;
-        std::wstring error;
-        const auto path = ActiveDefaultsPath();
-        if (!ReadDefaultSelections(path, nullptr, &selections, &error))
-        {
-            ReportFileError(path, error);
-            StartParse(hwnd_, session, L"DefaultParseThread", frame::message_id::kDefaultParseBatch, [](const std::atomic_bool&, auto, std::wstring*) {
-                return false;
-            });
-            return;
-        }
-        else if (const auto found = selections.find(session->source_lower); found != selections.end())
-        {
-            session->selection = std::move(found->second);
-        }
-    }
-    StartParse(hwnd_, session, L"DefaultParseThread", frame::message_id::kDefaultParseBatch, [session](const std::atomic_bool& cancel, auto send, std::wstring* error) {
+    return StartParse(hwnd_, session, L"DefaultParseThread", frame::message_id::kDefaultParseBatch, [session, picker = session->dialog != nullptr](const std::atomic_bool& cancel, auto send, std::wstring* error) {
         std::vector<defaults::Entry> entries;
-        if (!defaults::Load(session->source_path, trace::NormalizeKeyPathBasic, nullptr, &entries, error, &cancel))
+        if (!defaults::Load(session->source_path, trace::NormalizeKeyPathBasic, &entries, error, &cancel))
         {
             return false;
         }
@@ -130,22 +110,26 @@ void MainWindow::Impl::StartDefaultParseThread(DefaultParseSession* session)
         while (!remaining.empty() && !cancel.load())
         {
             auto batch = std::make_unique<ParseBatch>();
-            batch->entries.reserve(kBatchSize);
-            const uint64_t start = GetTickCount64();
-            for (auto& entry : remaining)
+            size_t count = std::min(kBatchSize, remaining.size());
+            if (picker)
             {
-                std::wstring display = trace::NormalizeSelectionPath(entry.source_path);
-                if (display.empty())
+                batch->entries.reserve(count);
+                const uint64_t start = GetTickCount64();
+                for (const auto& entry : remaining.first(count))
                 {
-                    display = entry.key_path;
+                    std::wstring display = trace::NormalizeSelectionPath(entry.source_path);
+                    if (display.empty())
+                    {
+                        display = entry.key_path;
+                    }
+                    batch->entries.push_back({entry.key_path, std::move(display), entry.has_value, entry.value_name});
+                    if (GetTickCount64() - start >= kBatchMs)
+                    {
+                        break;
+                    }
                 }
-                batch->entries.push_back({entry.key_path, std::move(display), entry.has_value, entry.value_name});
-                if (batch->entries.size() >= kBatchSize || GetTickCount64() - start >= kBatchMs)
-                {
-                    break;
-                }
+                count = batch->entries.size();
             }
-            const size_t count = batch->entries.size();
             defaults::Merge(session->data.get(), remaining.first(count), trace::MapControlSetToCurrent, &batch->affected_keys);
             send(std::move(batch));
             remaining = remaining.subspan(count);

@@ -21,6 +21,7 @@ struct Value
     DWORD type = REG_NONE;
     std::wstring data;
     std::vector<BYTE> raw;
+    bool alias = false;
 };
 
 struct Key

@@ -229,18 +229,16 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
     bool opened = false;
     if (source.kind != search::Source::Kind::kLocal || source.view)
     {
-        opened = OpenSourceEntry(source, path, L"", new_tab || FindSourceTab(source) < 0);
+        opened = OpenSourceEntry(source, path, L"", new_tab || (source.instance.empty() && FindSourceTab(source) < 0));
         const int selected = TabCtrl_GetCurSel(tab_);
-        if (!opened && source.kind == search::Source::Kind::kRegFile && IsRegFileTabIndex(selected) && pending_compare_key_path_ == path)
+        if (!opened && source.kind == search::Source::Kind::kRegFile && IsTabKind(selected, TabEntry::Kind::kRegFile))
         {
-            TabEntry& entry = tabs_[static_cast<size_t>(selected)];
-            if (entry.reg_file_loading && EqualsInsensitive(entry.reg_file_path, source.name))
+            const auto pending = reg_file_parse_sessions_.find(tabs_[static_cast<size_t>(selected)].reg_file_session_key);
+            if (pending != reg_file_parse_sessions_.end() && pending->second->selected_path == path)
             {
-                entry.selected_path = std::exchange(pending_compare_key_path_, {});
-                entry.selected_values.clear();
                 if (value_row)
                 {
-                    entry.selected_values.push_back(value_name);
+                    pending->second->selected_values.push_back(value_name);
                 }
                 return true;
             }
@@ -250,7 +248,10 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
     {
         if (new_tab)
         {
-            OpenLocalRegistryTab();
+            if (!OpenLocalRegistryTab())
+            {
+                return true;
+            }
         }
         else if (!ActivateLocalRegistryTab())
         {
@@ -258,7 +259,8 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
         }
         ApplyViewVisibility();
         UpdateStatus();
-        opened = SelectTreePath(path);
+        RegistryNode node;
+        opened = KeyPathExists(path, &node) && SelectTreePath(path);
     }
     if (!opened)
     {
@@ -282,13 +284,13 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
     return true;
 }
 
-bool MainWindow::Impl::OpenSelectedSearchResult(bool new_tab)
+bool MainWindow::Impl::OpenSelectedSearchResult()
 {
     if (!search_results_list_ || GetFocus() != search_results_list_ || IsCompareTabSelected())
     {
         return false;
     }
-    return OpenSearchResultRow(ListView_GetNextItem(search_results_list_, -1, LVNI_SELECTED), new_tab);
+    return OpenSearchResultRow(ListView_GetNextItem(search_results_list_, -1, LVNI_SELECTED), true);
 }
 
 LRESULT MainWindow::Impl::HandleTabNotification(NMHDR* header)
@@ -310,43 +312,36 @@ LRESULT MainWindow::Impl::HandleTabNotification(NMHDR* header)
 
 LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
 {
-    if (header->hwndFrom == regedit_compat_tree_.hwnd())
+    const bool compat = header->hwndFrom == regedit_compat_tree_.hwnd();
+    auto& tree = compat ? regedit_compat_tree_ : browse_.tree();
+    if (header->code == TVN_ITEMEXPANDINGW)
     {
-        if (header->code == TVN_ITEMEXPANDINGW)
+        if (!compat)
         {
-            regedit_compat_tree_.OnItemExpanding(reinterpret_cast<NMTREEVIEWW*>(lparam));
-            return 0;
+            // suppress the explorer theme animation below expanding keys
+            SuspendTreeRedraw();
         }
-        if (header->code == TVN_GETDISPINFOW)
-        {
-            regedit_compat_tree_.OnGetDispInfo(reinterpret_cast<NMTVDISPINFOW*>(lparam));
-            return 0;
-        }
+        tree.OnItemExpanding(reinterpret_cast<NMTREEVIEWW*>(lparam));
+        return 0;
+    }
+    if (header->code == TVN_GETDISPINFOW)
+    {
+        tree.OnGetDispInfo(reinterpret_cast<NMTVDISPINFOW*>(lparam));
+        return 0;
+    }
+    if (compat)
+    {
         if (header->code == TVN_SELCHANGEDW)
         {
-            RegistryNode* node = regedit_compat_tree_.OnSelectionChanged(reinterpret_cast<NMTREEVIEWW*>(lparam));
+            RegistryNode* node = tree.OnSelectionChanged(reinterpret_cast<NMTREEVIEWW*>(lparam));
             if (node)
             {
                 QueueCompatJump(*node);
             }
-            return 0;
         }
-        return 0;
     }
-    if (header->hwndFrom == browse_.tree().hwnd())
+    else
     {
-        if (header->code == TVN_ITEMEXPANDINGW)
-        {
-            // suppress the explorer theme animation below expanding keys
-            SuspendTreeRedraw();
-            browse_.tree().OnItemExpanding(reinterpret_cast<NMTREEVIEWW*>(lparam));
-            return 0;
-        }
-        if (header->code == TVN_GETDISPINFOW)
-        {
-            browse_.tree().OnGetDispInfo(reinterpret_cast<NMTVDISPINFOW*>(lparam));
-            return 0;
-        }
         if (header->code == TVN_ITEMEXPANDEDW)
         {
             if (!jump_ui_batch_active_)
@@ -438,10 +433,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             auto* info = reinterpret_cast<NMTREEVIEWW*>(lparam);
             RegistryNode* previous_node = browse_.current_node();
             RegistryNode* node = browse_.tree().OnSelectionChanged(info);
-            if (startup_tree_restore_pending_ && !applying_startup_tree_restore_)
-            {
-                startup_tree_restore_pending_ = false;
-            }
+            startup_tree_restore_pending_ = false;
             browse_.set_current_node(node);
             if (previous_node && node && SameNode(*previous_node, *node))
             {
@@ -570,70 +562,62 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         {
             return FALSE;
         }
-        const bool case_only = EqualsInsensitive(new_name, old_name);
-        if (row->kind == rowkind::kKey)
+        const bool key = row->kind == rowkind::kKey;
+        if (key && new_name.find(L'\\') != std::wstring::npos)
         {
-            if (new_name.find(L'\\') != std::wstring::npos)
-            {
-                return FALSE;
-            }
-            RegistryNode child = ChildNode(*browse_.current_node(), old_name);
-            if (!case_only && KeyNameExists(*browse_.current_node(), new_name))
-            {
-                ReportNameTaken(hwnd_, util::Tr(L"A key with this name already exists:"), util::Tr(L"Rename Key"), new_name);
-                ScheduleValueListRename(rowkind::kKey, old_name);
-                RetryRename(browse_.values().hwnd(), disp->item.pszText);
-                return FALSE;
-            }
-            if (!RegistryStore::RenameKey(child, new_name))
+            return FALSE;
+        }
+        if (!EqualsInsensitive(new_name, old_name) &&
+            (key ? KeyNameExists(*browse_.current_node(), new_name) : ValueNameExists(*browse_.current_node(), new_name)))
+        {
+            const wchar_t* message = key ? util::Tr(L"A key with this name already exists:") : util::Tr(L"A value with this name already exists:");
+            ReportNameTaken(hwnd_, message, key ? util::Tr(L"Rename Key") : util::Tr(L"Rename Value"), new_name);
+            ScheduleValueListRename(key ? rowkind::kKey : rowkind::kValue, old_name);
+            RetryRename(browse_.values().hwnd(), disp->item.pszText);
+            return FALSE;
+        }
+        if (key)
+        {
+            if (!RegistryStore::RenameKey(ChildNode(*browse_.current_node(), old_name), new_name))
             {
                 ui::ShowError(hwnd_, util::Tr(L"Failed to rename key."));
                 return FALSE;
             }
             AppendHistoryEntry(L"Rename key " + registry_path::DisplayName(old_name), registry_path::DisplayName(old_name), registry_path::DisplayName(new_name));
-            MarkOfflineDirty();
-            changes::UndoOperation op;
-            op.type = changes::UndoOperation::Type::kRenameKey;
-            op.node = *browse_.current_node();
-            op.name = old_name;
-            op.new_name = new_name;
-            PushUndo(std::move(op));
-            RefreshTreeSelection();
-            UpdateValueListForNode(browse_.current_node());
-            return TRUE;
         }
-        if (!case_only && ValueNameExists(*browse_.current_node(), new_name))
+        else
         {
-            ReportNameTaken(hwnd_, util::Tr(L"A value with this name already exists:"), util::Tr(L"Rename Value"), new_name);
-            ScheduleValueListRename(rowkind::kValue, old_name);
-            RetryRename(browse_.values().hwnd(), disp->item.pszText);
-            return FALSE;
-        }
-        bool both_names_left = false;
-        if (!RegistryStore::RenameValue(*browse_.current_node(), old_name, new_name, &both_names_left))
-        {
-            if (both_names_left)
+            bool both_names_left = false;
+            if (!RegistryStore::RenameValue(*browse_.current_node(), old_name, new_name, &both_names_left))
             {
-                // value rename copies then deletes, either step can fail
-                MarkOfflineDirty();
-                UpdateValueListForNode(browse_.current_node());
-                ui::ShowError(hwnd_, util::Tr(L"The value was copied to the new name but the old name "
-                                              L"couldn't be removed. Both names now exist."));
+                if (both_names_left)
+                {
+                    MarkOfflineDirty();
+                    UpdateValueListForNode(browse_.current_node());
+                    ui::ShowError(hwnd_, util::Tr(L"The value was copied to the new name but the old name "
+                                                  L"couldn't be removed. Both names now exist."));
+                }
+                else
+                {
+                    ui::ShowError(hwnd_, util::Tr(L"Failed to rename value."));
+                }
+                return FALSE;
             }
-            else
-            {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to rename value."));
-            }
-            return FALSE;
+            AppendValueHistoryEntry(L"Rename value " + old_name, old_name, new_name, *browse_.current_node(), new_name, HistoryEntry::RevertKind::kNone);
         }
-        AppendValueHistoryEntry(L"Rename value " + old_name, old_name, new_name, *browse_.current_node(), new_name, HistoryEntry::RevertKind::kNone);
         MarkOfflineDirty();
         changes::UndoOperation op;
-        op.type = changes::UndoOperation::Type::kRenameValue;
+        op.type = key ? changes::UndoOperation::Type::kRenameKey : changes::UndoOperation::Type::kRenameValue;
         op.node = *browse_.current_node();
         op.name = old_name;
         op.new_name = new_name;
         PushUndo(std::move(op));
+        if (key)
+        {
+            RefreshTreeSelection();
+            UpdateValueListForNode(browse_.current_node());
+            return TRUE;
+        }
         if (EqualsInsensitive(old_name, appended_value_name_))
         {
             ListRow* updated = browse_.values().MutableRowAt(disp->item.iItem);
@@ -651,6 +635,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         }
         UpdateValueListForNode(browse_.current_node());
         retained_value_name_ = new_name;
+        retained_value_link_ = false;
         retained_value_key_path_ = registry_path::Build(*browse_.current_node());
         return TRUE;
     }
@@ -671,7 +656,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
         if (info)
         {
-            SortValueList(info->iSubItem, true);
+            SortValueList(info->iSubItem);
         }
         return 0;
     }
@@ -915,7 +900,7 @@ LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
         if (info)
         {
-            SortHistoryList(info->iSubItem, true);
+            SortHistoryList(info->iSubItem);
         }
         return 0;
     }
@@ -1114,7 +1099,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
         if (info)
         {
-            SortSearchResults(info->iSubItem, true);
+            SortSearchResults(info->iSubItem);
         }
         return 0;
     }

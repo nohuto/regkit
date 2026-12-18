@@ -33,6 +33,7 @@ enum class Style
 
 inline constexpr wchar_t kNullSymbol = 0x2400;
 
+void SortNames(std::vector<std::wstring>* names);
 std::wstring DisplayName(std::wstring_view name);
 std::wstring RawName(std::wstring_view text);
 HKEY RootFromName(std::wstring_view name);

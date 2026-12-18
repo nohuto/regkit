@@ -43,6 +43,5 @@ constexpr UINT kDpiChangedAfterParent = 0x02E3;
 constexpr ULONG_PTR kExternalJumpCopyDataId = 0x52474A54;
 constexpr ULONG_PTR kEditRegFileCopyDataId = 0x5247464F;
 constexpr DWORD kExternalMessageMaxBytes = 64u * 1024u;
-constexpr wchar_t kRegKitWindowProperty[] = L"RegKitMainWindow";
 
 }

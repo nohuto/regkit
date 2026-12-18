@@ -143,19 +143,9 @@ HTREEITEM EnsureKeyNode(TraceDialogState* state, const std::wstring& key_path, c
         return nullptr;
     }
     std::vector<std::wstring> key_parts = registry_path::Split(key_path);
-    size_t match_suffix = 0;
-    while (match_suffix < tree_parts.size() && match_suffix < key_parts.size())
-    {
-        size_t tree_index = tree_parts.size() - 1 - match_suffix;
-        size_t key_index = key_parts.size() - 1 - match_suffix;
-        if (!util::EqualsInsensitive(tree_parts[tree_index], key_parts[key_index]))
-        {
-            break;
-        }
-        ++match_suffix;
-    }
-    size_t align_start_tree = tree_parts.size() - match_suffix;
-    size_t align_start_key = key_parts.size() - match_suffix;
+    const auto [tree_end, key_end] = std::mismatch(tree_parts.rbegin(), tree_parts.rend(), key_parts.rbegin(), key_parts.rend(), win32ui::EqualsInsensitive);
+    const size_t align_start_tree = static_cast<size_t>(tree_end.base() - tree_parts.begin());
+    const size_t align_start_key = static_cast<size_t>(key_end.base() - key_parts.begin());
     auto key_prefix_for_index = [&](size_t index) -> std::wstring {
         if (key_parts.empty())
         {
@@ -414,10 +404,7 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
         SetWindowLongPtrW(state->tree, GWL_STYLE, GetWindowLongPtrW(state->tree, GWL_STYLE) | TVS_CHECKBOXES);
         SendMessageW(state->tree, TVM_SETEXTENDEDSTYLE, TVS_EX_DOUBLEBUFFER, TVS_EX_DOUBLEBUFFER);
         CheckDlgButton(hwnd, IDC_TRACE_RECURSIVE, BST_CHECKED);
-        if (!state->title.empty())
-        {
-            SetWindowTextW(hwnd, state->title.c_str());
-        }
+        SetWindowTextW(hwnd, state->title.c_str());
         UpdateStatus(state);
         SetFocus(state->tree);
         state->on_ready(hwnd, state->on_ready_context);
@@ -513,7 +500,7 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
 
 }
 
-bool ShowTraceDialog(HWND owner, const TraceDialogOptions& options, trace::Selection* selection, TraceDialogReadyCallback on_ready, void* context)
+INT_PTR ShowTraceDialog(HWND owner, const TraceDialogOptions& options, trace::Selection* selection, TraceDialogReadyCallback on_ready, void* context)
 {
     TraceDialogState state;
     state.out = selection;
@@ -523,14 +510,9 @@ bool ShowTraceDialog(HWND owner, const TraceDialogOptions& options, trace::Selec
     state.on_ready_context = context;
     if (!selection)
     {
-        return false;
+        return IDCANCEL;
     }
-    const INT_PTR result = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_TRACE_SELECT), TraceDialogProc, reinterpret_cast<LPARAM>(&state));
-    if (result == IDABORT)
-    {
-        ui::ShowError(owner, util::Tr(L"RegKit couldn't load the selection tree."));
-    }
-    return result == IDOK;
+    return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_TRACE_SELECT), TraceDialogProc, reinterpret_cast<LPARAM>(&state));
 }
 
 void TraceDialogPostEntries(HWND dialog, std::vector<KeyValueDialogEntry> entries)

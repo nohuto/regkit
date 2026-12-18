@@ -66,7 +66,7 @@ struct SessionState
     pcre2_match_data_16* data = nullptr;
     pcre2_match_context_16* context = nullptr;
     const std::atomic_bool* cancel = nullptr;
-    uint32_t backtracks = 0;
+    uint32_t callouts = 0;
 
     ~SessionState()
     {
@@ -147,13 +147,13 @@ Session::Session(PatternRef pattern, const std::atomic_bool* cancel)
     {
         state->cancel = cancel;
         // the engine resets its match limit at every unanchored start
-        auto check = [](pcre2_callout_block_16* block, void* context) {
+        auto check = [](pcre2_callout_block_16*, void* context) {
             auto& current = *static_cast<SessionState*>(context);
             if (current.cancel->load())
             {
                 return PCRE2_ERROR_MATCHLIMIT;
             }
-            if ((block->callout_flags & PCRE2_CALLOUT_BACKTRACK) && ++current.backtracks > kMatchLimit)
+            if (++current.callouts > kMatchLimit)
             {
                 return PCRE2_ERROR_MATCHLIMIT;
             }
@@ -181,7 +181,7 @@ Found Session::Find(std::wstring_view subject) const
         found.status = Status::kFailed;
         return found;
     }
-    state_->backtracks = 0;
+    state_->callouts = 0;
     const int rc =
         pcre2_match_16(pattern_->code.get(), Units(subject.data()), subject.size(), 0, 0, state_->data, state_->context);
     if (rc < 0)

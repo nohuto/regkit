@@ -6,9 +6,9 @@
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
 #include "win32/process_rights.h"
-#include "win32/text_transform.h"
 
 #include <win32ui/system/process_token.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <cstring>
@@ -22,8 +22,6 @@ namespace regkit::trace
 
 namespace
 {
-
-using util::EqualsInsensitive;
 
 const std::wstring& CurrentControlSet()
 {
@@ -48,7 +46,7 @@ const std::wstring& CurrentControlSet()
 bool IsNumberedControlSet(const std::wstring& text)
 {
     constexpr std::wstring_view kPrefix = L"ControlSet";
-    return text.size() > kPrefix.size() && util::StartsWithInsensitive(text, kPrefix) &&
+    return text.size() > kPrefix.size() && win32ui::StartsWithInsensitive(text, kPrefix) &&
            std::all_of(text.begin() + kPrefix.size(), text.end(), [](wchar_t ch) { return iswdigit(ch) != 0; });
 }
 
@@ -57,18 +55,18 @@ std::wstring WithCurrentControlSet(const std::wstring& path, bool numbered)
     const std::wstring& current = CurrentControlSet();
     std::vector<std::wstring> parts = registry_path::Split(path);
     if (current.empty() || parts.size() < 3 ||
-        !(EqualsInsensitive(parts[0], L"HKEY_LOCAL_MACHINE") || EqualsInsensitive(parts[0], L"HKLM") ||
-          (EqualsInsensitive(parts[0], L"REGISTRY") && EqualsInsensitive(parts[1], L"MACHINE"))))
+        !(win32ui::EqualsInsensitive(parts[0], L"HKEY_LOCAL_MACHINE") || win32ui::EqualsInsensitive(parts[0], L"HKLM") ||
+          (win32ui::EqualsInsensitive(parts[0], L"REGISTRY") && win32ui::EqualsInsensitive(parts[1], L"MACHINE"))))
     {
         return {};
     }
-    const size_t system = EqualsInsensitive(parts[0], L"REGISTRY") ? 2 : 1;
-    if (parts.size() < system + 2 || !EqualsInsensitive(parts[system], L"SYSTEM"))
+    const size_t system = win32ui::EqualsInsensitive(parts[0], L"REGISTRY") ? 2 : 1;
+    if (parts.size() < system + 2 || !win32ui::EqualsInsensitive(parts[system], L"SYSTEM"))
     {
         return {};
     }
     std::wstring& segment = parts[system + 1];
-    if (!(numbered ? IsNumberedControlSet(segment) : EqualsInsensitive(segment, L"CurrentControlSet")) || EqualsInsensitive(segment, current))
+    if (!(numbered ? IsNumberedControlSet(segment) : win32ui::EqualsInsensitive(segment, L"CurrentControlSet")) || win32ui::EqualsInsensitive(segment, current))
     {
         return {};
     }
@@ -89,7 +87,7 @@ std::wstring CleanKeyText(const std::wstring& text, const std::wstring& sid)
     }
     path = !path.empty() && iswspace(path.back()) ? registry_path::Clean(L"[" + path + L"]") : registry_path::Clean(path);
     if (const std::wstring& machine = win32ui::ComputerName();
-        !machine.empty() && path.size() > machine.size() && path[machine.size()] == L'\\' && util::StartsWithInsensitive(path, machine))
+        !machine.empty() && path.size() > machine.size() && registry_path::HasComponentPrefix(path, machine))
     {
         path.erase(0, machine.size() + 1);
     }
@@ -100,10 +98,10 @@ std::wstring ResolveLinks(const std::wstring& path, std::unordered_map<std::wstr
 {
     std::wstring current = path;
     std::unordered_set<std::wstring> visited;
-    for (int depth = 0; depth < 8 && visited.insert(util::ToLower(current)).second; ++depth)
+    for (int depth = 0; depth < 8 && visited.insert(win32ui::ToLower(current)).second; ++depth)
     {
         RegistryNode root_node;
-        if (!registry_path::ParseRoot(current, &root_node))
+        if (!registry_path::ParseRoot(L"[" + current + L"]", &root_node))
         {
             break;
         }
@@ -114,11 +112,17 @@ std::wstring ResolveLinks(const std::wstring& path, std::unordered_map<std::wstr
         for (size_t i = 0; i < parts.size() && !resolved; ++i)
         {
             node.subkey = registry_path::JoinSubkey(node.subkey, parts[i]);
-            auto [entry, inserted] = targets->try_emplace(util::ToLower(root_node.root_name + L"\\" + node.subkey));
+            auto [entry, inserted] = targets->try_emplace(win32ui::ToLower(root_node.root_name + L"\\" + node.subkey));
             if (inserted)
             {
                 std::wstring target;
-                if (RegistryStore::QuerySymbolicLinkTarget(node, &target))
+                const LinkStatus status = RegistryStore::QuerySymbolicLinkTarget(node, &target);
+                if (status == LinkStatus::kUnknown)
+                {
+                    targets->erase(entry);
+                    continue;
+                }
+                if (status == LinkStatus::kLink && !target.empty())
                 {
                     entry->second = NormalizeKeyPathBasic(target);
                 }
@@ -183,7 +187,7 @@ std::wstring NormalizeKeyPath(const std::wstring& text)
 std::wstring NormalizeSelectionPath(const std::wstring& text)
 {
     const std::wstring path = CleanKeyText(text, util::GetCurrentUserSidString());
-    if (!util::StartsWithInsensitive(path, L"REGISTRY"))
+    if (!win32ui::StartsWithInsensitive(path, L"REGISTRY"))
     {
         return path;
     }

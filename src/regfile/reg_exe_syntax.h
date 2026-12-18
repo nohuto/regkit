@@ -50,7 +50,6 @@ struct Options
 bool IsSwitch(std::wstring_view text, std::wstring_view name);
 bool ParseOptions(const std::vector<std::wstring>& args, size_t first, Options* options, std::vector<std::wstring>* positional, Verb verb, std::wstring* error);
 bool ParseType(std::wstring_view text, DWORD* type);
-std::wstring TypeName(DWORD type);
 bool BuildData(DWORD type, std::wstring_view text, std::wstring_view separator, std::vector<BYTE>* data, std::wstring* error);
 
 }

@@ -49,17 +49,17 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             {
                 RefreshFavoritesCache();
             }
-            std::wstring content = JoinLines(favorites_cache_);
+            const auto original = favorites_cache_;
+            std::wstring content = JoinLines(original);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Favorites"), .label = util::Tr(L"Each line should include one key."), .multiline = true}, &content) == 0)
             {
                 std::vector<std::wstring> updated = SplitLines(content);
-                if (!FavoritesStore::Save(updated))
+                if (!FavoritesStore::Save(original, updated))
                 {
                     ui::ShowError(hwnd_, util::Tr(L"Failed to save favorites."));
                     return true;
                 }
-                favorites_cache_ = std::move(updated);
-                favorites_loaded_ = true;
+                RefreshFavoritesCache();
             }
             return true;
         }
@@ -126,12 +126,6 @@ RegistryNode MainWindow::Impl::SelectedKeyNode() const
 {
     const ListRow* row = SelectedValueRow(browse_.values());
     return row && row->kind == rowkind::kKey && !row->extra.empty() ? ChildNode(*browse_.current_node(), row->extra) : *browse_.current_node();
-}
-
-bool MainWindow::Impl::HandleNavigateClipboardCommand(int command_id)
-{
-    return HandleClipboardCommand(command_id) || HandleEditToolsCommand(command_id) ||
-           HandleChangeHistoryCommand(command_id) || HandleRegistryNavigationCommand(command_id);
 }
 
 void MainWindow::Impl::CaptureKeyForPaste(const RegistryNode& node)
@@ -247,7 +241,6 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
                         return false;
                     }
                     clipboard_.kind = ClipboardItem::Kind::kValue;
-                    clipboard_.name = clipboard_.value.name;
                 }
                 else if (row && row->kind == rowkind::kKey)
                 {
@@ -377,9 +370,10 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id)
             sources.extra_hives = settings_.show_extra_hives;
             if (ShowSearchDialog(hwnd_, &options, sources))
             {
+                const auto before = state;
                 workspace::DialogFields store(&state, true);
                 SearchDialogFields(store, &options);
-                ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
+                ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
                 StartSearch(options);
             }
             return true;
@@ -406,7 +400,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             if (clipboard_.kind == ClipboardItem::Kind::kValue)
             {
                 bool same_parent = SameNode(*browse_.current_node(), clipboard_.source_parent);
-                std::wstring base_name = clipboard_.name;
+                std::wstring base_name = clipboard_.value.name;
                 if (same_parent)
                 {
                     if (base_name.empty())
@@ -434,8 +428,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                     changes::UndoOperation op;
                     op.type = changes::UndoOperation::Type::kCreateValue;
                     op.node = *browse_.current_node();
-                    op.name = unique;
-                    op.new_value = new_value;
+                    op.new_value = std::move(new_value);
                     PushUndo(std::move(op));
                     UpdateValueListForNode(browse_.current_node());
                 }
@@ -464,7 +457,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 }
                 changes::KeySnapshot snapshot = *clipboard_.key_snapshot;
                 snapshot.name = *unique;
-                if (!changes::RestoreKey(*browse_.current_node(), snapshot))
+                if (!changes::RestoreKey(*browse_.current_node(), snapshot, nullptr, nullptr, true))
                 {
                     RefreshTreeSelection();
                     UpdateValueListForNode(browse_.current_node());
@@ -493,7 +486,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             {
                 return true;
             }
-            ReplaceDialogResult options;
+            search::ReplaceOptions options;
             workspace::DialogState state = LoadDialogState();
             workspace::DialogFields last(&state, false);
             ReplaceDialogFields(last, &options);
@@ -513,9 +506,10 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             {
                 return true;
             }
+            const auto before = state;
             workspace::DialogFields store(&state, true);
             ReplaceDialogFields(store, &options);
-            ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
+            ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
             if (EnsureSameTarget(session, tree, scope))
             {
                 StartReplace(options);
@@ -532,7 +526,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             const bool redo = command_id == cmd::kEditRedo;
             // the stack transition comes before the error dialog, its modal loop can switch tabs or push newer operations
             const std::shared_ptr<RegistrySession> session = session_;
-            auto operation = redo ? session->undo.TakeRedo() : session->undo.TakeUndo();
+            auto operation = session->undo.Take(redo);
             if (!operation)
             {
                 return true;
@@ -543,7 +537,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             const auto type = operation->type;
             // a hive restore missing some volatile keys still replaced the key, a delete that couldnt roll back is tried again
             const bool moved = result == ReplayResult::kSuccess || (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kReplaceKey);
-            if (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kGroup)
+            if (type == changes::UndoOperation::Type::kGroup && (result == ReplayResult::kPartial || (result == ReplayResult::kCancelled && replayed)))
             {
                 session->undo.CompletePartial(std::move(*operation), replayed, redo, left_both_names);
             }
@@ -566,7 +560,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
                 ui::ShowError(hwnd_, util::Tr(L"The value was copied to the new name but the old name "
                                               L"couldn't be removed. Both names now exist."));
             }
-            else if (result != ReplayResult::kSuccess)
+            else if (result != ReplayResult::kSuccess && result != ReplayResult::kCancelled)
             {
                 ui::ShowError(hwnd_, redo ? util::Tr(L"The change couldn't be redone.") : util::Tr(L"The change couldn't be undone."));
             }

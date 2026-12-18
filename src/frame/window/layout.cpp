@@ -66,7 +66,7 @@ void MainWindow::Impl::LayoutContent(bool dragging)
     if (show_history)
     {
         const int minimum = MinimumHistoryHeight(dpi);
-        const int history_height = ClampValue(win32ui::Scale(settings_.history_height, dpi), minimum, std::max(minimum, bottom - top - win32ui::Scale(kHistoryMaxPadding, dpi)));
+        const int history_height = std::clamp(win32ui::Scale(settings_.history_height, dpi), minimum, std::max(minimum, bottom - top - win32ui::Scale(kHistoryMaxPadding, dpi)));
         const int history_top = bottom - history_height;
         const int bar_height = win32ui::Scale(kHistorySplitterHeight, dpi);
         place(history_label_, left, history_top, width, header_height);
@@ -84,7 +84,7 @@ void MainWindow::Impl::LayoutContent(bool dragging)
     {
         const int minimum = win32ui::Scale(kMinTreeWidth, dpi);
         const int bar_width = win32ui::Scale(kSplitterWidth, dpi);
-        const int tree_width = ClampValue(win32ui::Scale(settings_.tree_width, dpi), minimum, std::max(minimum, width - win32ui::Scale(kMinValueListWidth, dpi) - bar_width));
+        const int tree_width = std::clamp(win32ui::Scale(settings_.tree_width, dpi), minimum, std::max(minimum, width - win32ui::Scale(kMinValueListWidth, dpi) - bar_width));
         place(tree_header_, left, top, tree_width, header_height);
         place(tree_close_btn_, left + tree_width - close_inset - close_size, top + (header_height - close_size) / 2, close_size, close_size);
         place(browse_.tree().hwnd(), left, top + header_height - kPanelBorderOverlap, tree_width, std::max(0, content_height - header_height) + kPanelBorderOverlap);
@@ -145,13 +145,13 @@ void MainWindow::Impl::ResizePane(HWND splitter, int size, bool done)
     {
         const int minimum = win32ui::Scale(kMinTreeWidth, dpi);
         const int maximum = content_rect_.right - content_rect_.left - win32ui::Scale(kMinValueListWidth, dpi) - win32ui::Scale(kSplitterWidth, dpi);
-        settings_.tree_width = win32ui::Unscale(ClampValue(size, minimum, std::max(minimum, maximum)), dpi);
+        settings_.tree_width = win32ui::Unscale(std::clamp(size, minimum, std::max(minimum, maximum)), dpi);
     }
     else if (moved)
     {
         const int minimum = MinimumHistoryHeight(dpi);
         const int maximum = content_rect_.bottom - content_rect_.top - win32ui::Scale(kHistoryMaxPadding, dpi);
-        settings_.history_height = win32ui::Unscale(ClampValue(size, minimum, std::max(minimum, maximum)), dpi);
+        settings_.history_height = win32ui::Unscale(std::clamp(size, minimum, std::max(minimum, maximum)), dpi);
     }
     splitter_dragging_ = !done;
     if (!done)

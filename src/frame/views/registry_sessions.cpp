@@ -102,7 +102,6 @@ void MainWindow::Impl::ApplyRegistryRoots(const std::vector<RegistryRootEntry>& 
     browse_.values().Clear();
     current_key_count_ = 0;
     current_value_count_ = 0;
-    browse_.tree().SetRegEditLayout(false);
     browse_.tree().SetRootLabel(TreeRootLabel(), TreeRootIcon());
     browse_.tree().PopulateRoots(browse_.roots());
     ResetNavigationState();
@@ -244,6 +243,7 @@ void MainWindow::Impl::CaptureRegistryTabState(int index, bool tree_state)
         return;
     }
     entry.selected_values.clear();
+    entry.selected_link = false;
     entry.value_top_index = 0;
     HWND list = browse_.values().hwnd();
     if (!list)
@@ -257,6 +257,7 @@ void MainWindow::Impl::CaptureRegistryTabState(int index, bool tree_state)
         if (row && row->kind == rowkind::kValue)
         {
             entry.selected_values.push_back(row->extra);
+            entry.selected_link |= row->simulated;
         }
     }
 }
@@ -351,6 +352,18 @@ void MainWindow::Impl::RestoreRegistryTabState(int index)
         return;
     }
     ExpandTreePaths(entry.expanded_paths);
+    if (entry.pending_history_target && !entry.reg_file_roots.empty())
+    {
+        entry.pending_history_target = false;
+        std::wstring nearest;
+        FindNearestExistingPath(entry.selected_path, &nearest);
+        if (nearest != entry.selected_path)
+        {
+            entry.selected_path = std::move(nearest);
+            entry.selected_values.clear();
+            entry.selected_link = false;
+        }
+    }
     if (!entry.selected_path.empty() && SelectTreePath(entry.selected_path))
     {
         RestoreValueSelection(entry);
@@ -362,6 +375,7 @@ void MainWindow::Impl::RestoreRegistryTabState(int index)
 void MainWindow::Impl::RestoreValueSelection(const TabEntry& entry)
 {
     pending_value_selection_ = entry.selected_values;
+    pending_link_selection_ = entry.selected_link;
     pending_value_top_index_ = entry.value_top_index;
     pending_value_selection_key_ =
         pending_value_selection_.empty() && pending_value_top_index_ == 0 ? std::wstring() : entry.selected_path;
@@ -574,13 +588,20 @@ void MainWindow::Impl::GoToOtherView()
     });
     if (found == tabs_.end())
     {
-        OpenLocalRegistryTab(view);
+        if (!OpenLocalRegistryTab(view))
+        {
+            return;
+        }
     }
     else
     {
         const int index = static_cast<int>(found - tabs_.begin());
         SelectTabIndex(index);
         ApplyTabSelection(index);
+        if (TabCtrl_GetCurSel(tab_) != index)
+        {
+            return;
+        }
     }
     BeginJumpUiBatch();
     if (SelectTreePath(path))
@@ -696,6 +717,15 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     {
         OfferRemoteServiceRestore(*session);
         return false;
+    }
+    const auto pending = std::ranges::find_if(pending_remote_services_, [&](const auto& service) {
+        return util::EqualsInsensitive(service.first, machine);
+    });
+    if (pending != pending_remote_services_.end())
+    {
+        session->remote_service_started = true;
+        session->remote_service_start_type = pending->second;
+        pending_remote_services_.erase(pending);
     }
     UpdateRegistryTabEntry(RegistryMode::kRemote, L"", machine);
     UpdateTabText(util::Tr(L"Remote Registry") + std::wstring(L" (") + StripMachinePrefix(machine) + L")");
@@ -1065,12 +1095,19 @@ bool MainWindow::Impl::ActivateLocalRegistryTab()
         const int local_tab = FindLocalRegistryTabIndex();
         if (local_tab < 0)
         {
-            OpenLocalRegistryTab();
+            if (!OpenLocalRegistryTab())
+            {
+                return false;
+            }
         }
         else
         {
             SelectTabIndex(local_tab);
             ApplyTabSelection(local_tab);
+            if (TabCtrl_GetCurSel(tab_) != local_tab)
+            {
+                return false;
+            }
         }
     }
     return session_ == local_session_ || SwitchToLocalRegistry();

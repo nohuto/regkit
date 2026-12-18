@@ -79,9 +79,7 @@ void ValueList::SetRows(std::vector<ListRow> rows)
 {
     rows_ = std::move(rows);
     filter_cache_.clear();
-    filter_cache_valid_.clear();
     filter_cache_.resize(rows_.size());
-    filter_cache_valid_.resize(rows_.size(), false);
     visible_indices_.clear();
     RebuildFilter();
 }
@@ -130,7 +128,7 @@ bool ValueList::MergeRows(std::vector<ListRow> rows)
         if (!(rows[i] == rows_[i]))
         {
             rows_[i] = std::move(rows[i]);
-            filter_cache_valid_[i] = false;
+            filter_cache_[i].clear();
             ListView_RedrawItems(hwnd_, static_cast<int>(i), static_cast<int>(i));
         }
     }
@@ -142,7 +140,6 @@ void ValueList::AppendRow(ListRow row)
     const int row_index = static_cast<int>(rows_.size());
     rows_.emplace_back(std::move(row));
     filter_cache_.emplace_back();
-    filter_cache_valid_.push_back(false);
     visible_indices_.push_back(row_index);
     const int visible_index = static_cast<int>(visible_indices_.size() - 1);
     if (hwnd_)
@@ -162,7 +159,6 @@ void ValueList::Clear()
     rows_.clear();
     visible_indices_.clear();
     filter_cache_.clear();
-    filter_cache_valid_.clear();
     ListView_SetItemCountEx(hwnd_, 0, LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
 }
@@ -179,7 +175,6 @@ void ValueList::SetFilter(std::wstring_view text)
 
 void ValueList::RebuildFilter()
 {
-    // selection follows rows, call native selection APIs only when positions change
     const std::vector<int> previous = std::move(visible_indices_);
     const int count = static_cast<int>(previous.size());
     win32ui::ListSelection selection = win32ui::CaptureListSelection(hwnd_);
@@ -203,15 +198,13 @@ void ValueList::RebuildFilter()
         if (filter_cache_.size() != rows_.size())
         {
             filter_cache_.assign(rows_.size(), std::wstring());
-            filter_cache_valid_.assign(rows_.size(), false);
         }
         std::wstring filter = win32ui::ToLowerText(filter_text_);
         for (size_t i = 0; i < rows_.size(); ++i)
         {
-            if (!filter_cache_valid_[i])
+            if (filter_cache_[i].empty())
             {
                 filter_cache_[i] = BuildSearchText(rows_[i]);
-                filter_cache_valid_[i] = true;
             }
             if (filter_cache_[i].find(filter) != std::wstring::npos)
             {
@@ -255,7 +248,7 @@ void ValueList::RefreshFilter()
 
 void ValueList::InvalidateFilterCache()
 {
-    std::fill(filter_cache_valid_.begin(), filter_cache_valid_.end(), false);
+    std::ranges::fill(filter_cache_, std::wstring());
 }
 
 void ValueList::InvalidateFilterCache(const ListRow* row)
@@ -271,9 +264,9 @@ void ValueList::InvalidateFilterCache(const ListRow* row)
         return;
     }
     size_t index = static_cast<size_t>(row - first);
-    if (index < filter_cache_valid_.size())
+    if (index < filter_cache_.size())
     {
-        filter_cache_valid_[index] = false;
+        filter_cache_[index].clear();
     }
 }
 

@@ -22,6 +22,7 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 #include "workspace/settings.h"
+#include "workspace/state_file.h"
 
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/handle_owner.h>
@@ -225,10 +226,10 @@ LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args)
 workspace::Settings LoadStartupSettings()
 {
     workspace::Settings settings;
-    const std::wstring folder = util::GetAppDataFolder();
-    if (!folder.empty())
+    const std::wstring path = util::GetAppDataFolder(L"settings.ini");
+    if (!path.empty())
     {
-        workspace::LoadSettings(util::JoinPath(folder, L"settings.ini"), &settings);
+        workspace::LoadSettings(path, &settings);
     }
     return settings;
 }
@@ -354,6 +355,11 @@ std::optional<int> RunSettingCommand(const std::vector<std::wstring>& args)
         return 1;
     }
     const std::wstring path = util::JoinPath(folder, L"settings.ini");
+    const workspace::StateLock lock(folder, L"Settings");
+    if (!lock.owned())
+    {
+        return 1;
+    }
     workspace::Settings settings;
     std::wstring error;
     if (!workspace::LoadSettings(path, &settings, &error) && !error.empty())
@@ -529,7 +535,7 @@ int Run(HINSTANCE instance, int cmd_show)
     {
         instance_mutex.reset(CreateMutexW(nullptr, TRUE, MainWindow::InstanceName().c_str()));
         const DWORD mutex_error = GetLastError();
-        // first instance started at the same time holds the mutex before its window exists
+        // mutex creation can precede window registration in a concurrent launch
         if ((mutex_error == ERROR_ALREADY_EXISTS || mutex_error == ERROR_ACCESS_DENIED) && !HasCommandLineArg(args, win32::kRestartSessionArg) &&
             HandOffToRunningInstance(&launch.jump_target, &edit_files, restart_parent, restart_parent.pid == 0 ? 3000 : 0))
         {

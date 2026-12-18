@@ -87,15 +87,6 @@ constexpr UINT_PTR kTreeStateTimerId = 42;
 constexpr UINT_PTR kCompatJumpTimerId = 43;
 constexpr UINT_PTR kAutoRefreshTimerId = 44;
 constexpr UINT kCompatJumpDelayMs = 40;
-using win32::kRestartAdminArg;
-using win32::kRestartSystemArg;
-using win32::kRestartTiArg;
-using win32::kRestartUserArg;
-template <typename T>
-inline T ClampValue(T value, T low, T high)
-{
-    return value < low ? low : (high < value ? high : value);
-}
 
 constexpr DWORD kSearchResultsMaxMs = 15;
 constexpr DWORD kSearchResultsRefreshMs = 1000;
@@ -110,7 +101,6 @@ constexpr UINT_PTR kTreeViewSubclassId = 5;
 constexpr UINT_PTR kFilterSubclassId = 8;
 constexpr UINT_PTR kCloseButtonSubclassId = 9;
 constexpr wchar_t kMainWindowClassName[] = L"RegEdit_RegEdit";
-using frame::message_id::kRegKitWindowProperty;
 using util::ToLower;
 using util::TrimWhitespace;
 using win32ui::FormatWin32Error;
@@ -152,7 +142,6 @@ struct ParseBatch : win32ui::PostedPayload
     std::vector<KeyValueDialogEntry> entries;
     std::unordered_set<std::wstring> affected_keys;
     std::wstring error;
-    bool done = false;
 };
 
 struct ValueListPayload : win32ui::PostedPayload

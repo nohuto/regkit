@@ -11,17 +11,9 @@
 
 namespace regkit::workspace
 {
-namespace
-{
-
-constexpr std::wstring_view kHeader = L"#regkit-dialog-state-2";
-
-}
-
 std::wstring DialogStatePath()
 {
-    const std::wstring folder = util::GetCacheFolder();
-    return folder.empty() ? std::wstring() : util::JoinPath(folder, L"dialog_state.ini");
+    return util::GetCacheFolder(L"dialog_state.ini");
 }
 
 DialogState LoadDialogState(std::wstring* error)
@@ -35,9 +27,7 @@ DialogState LoadDialogState(std::wstring* error)
         return state;
     }
     const std::vector<std::wstring_view> lines = win32ui::LineViews(content);
-    // files without the header hold plain values
-    const bool escaped = !lines.empty() && lines.front() == kHeader;
-    for (size_t index = escaped ? 1 : 0; index < lines.size(); ++index)
+    for (size_t index = 0; index < lines.size(); ++index)
     {
         const std::wstring_view line = lines[index];
         const size_t separator = line.find(L'=');
@@ -53,20 +43,41 @@ DialogState LoadDialogState(std::wstring* error)
         if (separator != std::wstring_view::npos)
         {
             const std::wstring_view value = line.substr(separator + 1);
-            state.insert_or_assign(util::ToLower(util::TrimWhitespace(line.substr(0, separator))), escaped ? record_fields::Unescape(value) : std::wstring(value));
+            state.insert_or_assign(util::ToLower(util::TrimWhitespace(line.substr(0, separator))), std::wstring(value));
         }
     }
     NoteStateRead(path, false);
     return state;
 }
 
-DWORD SaveDialogState(const DialogState& state)
+DWORD SaveDialogState(const DialogState& state, const DialogState& before)
 {
-    std::wstring content(kHeader);
-    content.push_back(L'\n');
+    const StateLock lock(util::GetCacheFolder());
+    if (!lock.owned())
+    {
+        return ERROR_LOCK_VIOLATION;
+    }
+    DialogState current = LoadDialogState();
     for (const auto& [key, value] : state)
     {
-        content.append(key).append(L"=").append(record_fields::Escape(value)).append(L"\n");
+        const auto previous = before.find(key);
+        if (previous != before.end() && previous->second == value)
+        {
+            continue;
+        }
+        if (value.find_first_of(L"\r\n") == std::wstring::npos)
+        {
+            current[key] = value;
+        }
+        else
+        {
+            current.erase(key);
+        }
+    }
+    std::wstring content;
+    for (const auto& [key, value] : current)
+    {
+        content.append(key).append(L"=").append(value).push_back(L'\n');
     }
     return WriteStateFile(DialogStatePath(), content);
 }

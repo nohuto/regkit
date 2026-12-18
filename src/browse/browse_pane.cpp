@@ -65,11 +65,10 @@ const RegistryTree& Pane::tree() const noexcept
     return *tree_;
 }
 
-// each tab keeps its tree, switching only swaps windows
 RegistryTree* Pane::AddTree()
 {
     auto tree = std::make_unique<RegistryTree>();
-    tree->Create(tree_request_.parent, tree_request_.instance, tree_request_.tree_id, false, true);
+    tree->Create(tree_request_.parent, tree_request_.instance, tree_request_.tree_id, true);
     if (!tree->hwnd() || (tree_request_.tree_proc &&
                           !SetWindowSubclass(tree->hwnd(), tree_request_.tree_proc, tree_request_.tree_subclass_id, tree_request_.callback_context)))
     {
@@ -220,7 +219,7 @@ void Pane::ResetNavigation()
     programmatic_navigation_ = false;
 }
 
-bool Pane::SelectValue(std::wstring_view name)
+bool Pane::SelectValue(std::wstring_view name, bool link)
 {
     if (!values_.hwnd())
     {
@@ -230,7 +229,7 @@ bool Pane::SelectValue(std::wstring_view name)
     for (size_t index = 0; index < values_.RowCount(); ++index)
     {
         const ListRow* row = values_.RowAt(static_cast<int>(index));
-        if (!row || row->kind != rowkind::kValue || !util::EqualsInsensitive(row->extra, name))
+        if (!row || row->kind != rowkind::kValue || (link && !row->simulated) || !util::EqualsInsensitive(row->extra, name))
         {
             continue;
         }

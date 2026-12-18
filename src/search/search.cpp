@@ -357,19 +357,12 @@ std::vector<BYTE> ParseHexQuery(std::wstring_view query)
     {
         query.remove_prefix(2);
     }
-    std::wstring digits;
-    digits.reserve(query.size());
-    for (wchar_t character : query)
+    if (query.find_first_not_of(L"0123456789abcdefABCDEF \t,;-:") != std::wstring_view::npos)
     {
-        if (win32ui::HexDigitValue(character) >= 0)
-        {
-            digits.push_back(character);
-        }
-        else if (std::wstring_view(L" \t,;-:").find(character) == std::wstring_view::npos)
-        {
-            return {};
-        }
+        return {};
     }
+    std::wstring digits(query);
+    std::erase_if(digits, [](wchar_t ch) { return win32ui::HexDigitValue(ch) < 0; });
     if ((digits.size() % 2) != 0)
     {
         digits.insert(digits.begin(), L'0');
@@ -377,17 +370,6 @@ std::vector<BYTE> ParseHexQuery(std::wstring_view query)
     std::vector<BYTE> bytes;
     win32ui::ParseHexBytes(digits, &bytes);
     return bytes;
-}
-
-std::wstring_view BuildStringView(const BYTE* data, DWORD size)
-{
-    if (!data || size < sizeof(wchar_t))
-    {
-        return {};
-    }
-    const std::wstring_view view(reinterpret_cast<const wchar_t*>(data), size / sizeof(wchar_t));
-    const size_t last = view.find_last_not_of(L'\0');
-    return view.substr(0, last == std::wstring_view::npos ? 0 : last + 1);
 }
 
 bool IsBinaryType(DWORD base_type)
@@ -439,7 +421,7 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
     }
     if (base_type == REG_SZ || base_type == REG_EXPAND_SZ || base_type == REG_LINK)
     {
-        const std::wstring_view view = BuildStringView(data, size);
+        const std::wstring_view view = value_format::StringView({data, size});
         Match match = matcher.Find(view);
         if (!match.matched)
         {
@@ -683,7 +665,23 @@ constexpr uint64_t kProgressTickInterval = 200;
 
 }
 
-bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool* cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status)
+void KeepRankedResult(ResultBatch* rows, Result&& result, uint64_t limit)
+{
+    const auto less = [](const Result& left, const Result& right) { return CompareLocation(left, right) < 0; };
+    if (rows->size() == limit)
+    {
+        if (!less(result, rows->front()))
+        {
+            return;
+        }
+        std::pop_heap(rows->begin(), rows->end(), less);
+        rows->pop_back();
+    }
+    rows->push_back(std::move(result));
+    std::push_heap(rows->begin(), rows->end(), less);
+}
+
+bool Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomic_bool& cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status, ResultBatch* ranked, bool* incomplete)
 {
     if ((criteria.query.empty() && !criteria.anomalies) || criteria.start_nodes.empty())
     {
@@ -717,9 +715,10 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool
     std::atomic<uint64_t> last_reported_tick(0);
     int active = 0;
     std::atomic_bool stop(false);
+    std::atomic_bool partial(false);
     std::mutex publish_mutex;
 
-    auto should_stop = [&]() -> bool { return stop.load() || (cancel_flag && cancel_flag->load()); };
+    auto should_stop = [&]() { return stop.load() || cancel_flag.load(); };
 
     auto request_stop = [&]() {
         std::lock_guard lock(mutex);
@@ -728,10 +727,6 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool
     };
 
     auto report_progress = [&](bool force) {
-        if (!progress)
-        {
-            return;
-        }
         uint64_t searched = searched_keys.load();
         const uint64_t total = total_keys.load();
         uint64_t last = last_reported.load();
@@ -750,8 +745,6 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool
     };
 
     const uint64_t max_results = criteria.max_results;
-    const auto rank_less = [](const Result& left, const Result& right) { return CompareLocation(left, right) < 0; };
-    std::vector<Result> ranked;
     std::mutex cutoff_mutex;
     std::atomic<uint64_t> cutoff_version{0};
     std::wstring cutoff_path;
@@ -766,34 +759,20 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool
             std::lock_guard<std::mutex> lock(publish_mutex);
             if (max_results > 0)
             {
-                std::erase_if(batch, [&](const Result& result) {
-                    if (ranked.size() == max_results)
-                    {
-                        if (!rank_less(result, ranked.front()))
-                        {
-                            return true;
-                        }
-                        std::pop_heap(ranked.begin(), ranked.end(), rank_less);
-                        ranked.pop_back();
-                    }
-                    Result rank;
-                    rank.key_path = result.key_path;
-                    rank.value_name = result.value_name;
-                    rank.kind = result.kind;
-                    ranked.push_back(std::move(rank));
-                    std::push_heap(ranked.begin(), ranked.end(), rank_less);
-                    return false;
-                });
-                if (ranked.size() == max_results && cutoff_path != ranked.front().key_path)
+                for (auto& result : batch)
+                {
+                    KeepRankedResult(ranked, std::move(result), max_results);
+                }
+                if (ranked->size() == max_results && cutoff_path != ranked->front().key_path)
                 {
                     std::lock_guard<std::mutex> cutoff_lock(cutoff_mutex);
-                    cutoff_path = ranked.front().key_path;
+                    cutoff_path = ranked->front().key_path;
                     cutoff_version.fetch_add(1);
                 }
             }
-            if (!batch.empty())
+            else
             {
-                accepted = !publish || publish(std::move(batch));
+                accepted = publish(std::move(batch));
             }
         }
         batch.clear();
@@ -806,7 +785,7 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool
     };
 
     auto worker = [&]() {
-        const Matcher matcher(base_matcher, cancel_flag);
+        const Matcher matcher(base_matcher, &cancel_flag);
         auto record_status = [&](regex::Status found) {
             if (found != regex::Status::kMatch && found != regex::Status::kNoMatch)
             {
@@ -1000,38 +979,23 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool
                     {
                         result.modified = enum_result.info.last_write;
                     }
-                    if (data_match.matched)
-                    {
-                        result.data_text = std::move(data_match.data_text);
-                        result.data_state = DataState::kLoaded;
-                        result.match_field = MatchField::kData;
-                        if (data_match.match.matched)
-                        {
-                            result.match_start = static_cast<uint32_t>(data_match.match.start);
-                            result.match_length = static_cast<uint32_t>(data_match.match.length);
-                        }
-                    }
-                    else
-                    {
-                        result.data_state = DataState::kNotLoaded;
-                        result.match_field = extra_field;
-                    }
+                    const bool anomalous = !anomaly.empty();
+                    result.data_state = anomalous || data_match.matched ? DataState::kLoaded : DataState::kNotLoaded;
+                    result.data_text = anomalous ? std::move(anomaly) : std::move(data_match.data_text);
                     if (name_match.matched)
                     {
                         result.match_field = MatchField::kName;
                         result.match_start = static_cast<uint32_t>(name_match.start);
                         result.match_length = static_cast<uint32_t>(name_match.length);
                     }
-                    else if (!anomaly.empty())
+                    else
                     {
-                        result.match_field = MatchField::kData;
-                        result.match_start = 0;
-                        result.match_length = 0;
-                    }
-                    if (!anomaly.empty())
-                    {
-                        result.data_text = std::move(anomaly);
-                        result.data_state = DataState::kLoaded;
+                        result.match_field = anomalous || data_match.matched ? MatchField::kData : extra_field;
+                        if (!anomalous && data_match.match.matched)
+                        {
+                            result.match_start = static_cast<uint32_t>(data_match.match.start);
+                            result.match_length = static_cast<uint32_t>(data_match.match.length);
+                        }
                     }
 
                     batch.push_back(std::move(result));
@@ -1065,6 +1029,10 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool
                     false,
                     criteria.skip_links
                 );
+                if (!enumerated || enum_result.error != ERROR_SUCCESS)
+                {
+                    partial.store(true);
+                }
 
                 const std::wstring_view subkey = node.subkey;
                 const std::wstring_view name = subkey.empty() ? std::wstring_view(path_text()) : subkey.substr(subkey.rfind(L'\\') + 1);
@@ -1190,10 +1158,8 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, std::atomic_bool
     }
 
     report_progress(true);
-    if (status)
-    {
-        *status = static_cast<regex::Status>(worst_status.load());
-    }
+    *status = static_cast<regex::Status>(worst_status.load());
+    *incomplete = partial.load();
     return true;
 }
 

@@ -58,7 +58,7 @@ std::vector<std::wstring> ChildNames(const VirtualRegistryKey& key, bool sorted)
     }
     if (sorted)
     {
-        registry_backend::SortNames(&names);
+        registry_path::SortNames(&names);
     }
     return names;
 }
@@ -150,7 +150,7 @@ std::vector<std::wstring> EnumSubKeyNames(const VirtualRegistryData& data, const
     return ChildNames(*key, sorted);
 }
 
-bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch*, bool ordered)
+bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, bool ordered)
 {
     // callbacks run unlocked, a full search queue waits for the ui thread, which locks exclusively to edit
     std::vector<std::pair<RegistryValue, DWORD>> values;

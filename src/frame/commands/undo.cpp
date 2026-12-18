@@ -56,7 +56,7 @@ bool TouchesKeys(const changes::UndoOperation& operation)
            std::any_of(operation.steps.begin(), operation.steps.end(), TouchesKeys);
 }
 
-// an earlier failed attempt can have removed subtrees that this capture no longer sees
+// a failed delete can leave subtrees missing from the next capture
 void KeepEarlier(changes::KeySnapshot* current, const changes::KeySnapshot& earlier)
 {
     for (const changes::KeySnapshot& child : earlier.children)
@@ -111,7 +111,7 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
         return RegistryStore::RenameKey(ChildNode(operation.node, redo ? operation.name : operation.new_name), redo ? operation.new_name : operation.name);
     case Type::kCreateValue:
         return redo ? RegistryStore::SetValue(operation.node, operation.new_value.name, operation.new_value.type, operation.new_value.data)
-                    : RegistryStore::DeleteValue(operation.node, operation.name);
+                    : RegistryStore::DeleteValue(operation.node, operation.new_value.name);
     case Type::kDeleteValue:
         return redo ? RegistryStore::DeleteValue(operation.node, operation.old_value.name)
                     : RegistryStore::SetValue(operation.node, operation.old_value.name, operation.old_value.type, operation.old_value.data);
@@ -148,6 +148,7 @@ bool ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
             size_t index = replayed ? *replayed : 0;
             while (index < count && ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names, changed, dropped))
             {
+                *dropped = 0;
                 ++index;
             }
             if (replayed)
@@ -182,7 +183,8 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         return done;
     };
     bool ok = replay();
-    if (dropped)
+    bool cancelled = false;
+    while (!ok && dropped)
     {
         std::wstring names;
         for (const auto& [part, name] : {std::pair{OWNER_SECURITY_INFORMATION, util::Tr(L"Owner")}, {GROUP_SECURITY_INFORMATION, util::Tr(L"Group")}, {LABEL_SECURITY_INFORMATION, util::Tr(L"Integrity level")}, {SACL_SECURITY_INFORMATION, L"SACL"}})
@@ -192,12 +194,13 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
                 names.append(names.empty() ? L"" : L"\r\n").append(name);
             }
         }
-        // exact replay stays the default, the user can let go of what this token cannot write
-        if (ui::PromptKeyChoice(hwnd_, util::Tr(L"These security settings can't be restored with the current rights. Restore the key and its values without them?"), names, redo ? util::Tr(L"Redo") : util::Tr(L"Undo"), util::Tr(L"Restore"), L"", util::Tr(L"Cancel")) == IDYES &&
-            EnsureSameTarget(session, tree, nullptr))
+        if (ui::PromptKeyChoice(hwnd_, util::Tr(L"These security settings can't be restored with the current rights. Restore the key and its values without them?"), names, redo ? util::Tr(L"Redo") : util::Tr(L"Undo"), util::Tr(L"Restore"), L"", util::Tr(L"Cancel")) != IDYES ||
+            !EnsureSameTarget(session, tree, nullptr))
         {
-            ok = replay();
+            cancelled = true;
+            break;
         }
+        ok = replay();
     }
     *replayed = steps;
 
@@ -259,6 +262,10 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         {
             SelectValueAfterRefresh(*restored_value);
         }
+    }
+    if (cancelled)
+    {
+        return ReplayResult::kCancelled;
     }
     if (rename_left_both_names || (changed_some && !ok))
     {

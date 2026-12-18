@@ -21,6 +21,7 @@
 #include <win32ui/window.h>
 
 #include <algorithm>
+#include <iterator>
 #include <span>
 #include <utility>
 
@@ -58,10 +59,7 @@ void FillCombo(HWND dialog, int control, const std::vector<Entry>& entries, int 
 {
     std::vector<std::wstring> names;
     names.reserve(entries.size());
-    for (const Entry& entry : entries)
-    {
-        names.emplace_back(entry.name);
-    }
+    std::ranges::transform(entries, std::back_inserter(names), &Entry::name);
     const HWND combo = GetDlgItem(dialog, control);
     win32ui::SetComboItems(combo, names);
     win32ui::SetComboIndex(combo, selected);
@@ -92,7 +90,6 @@ void ShowOutput(HWND dialog, State* state, std::wstring text, const std::vector<
             rows.push_back({(*fields)[i].name, (*fields)[i].value});
         }
         win32ui::SetListRows(list, rows);
-        // keep user hidden columns hidden
         if (ListView_GetColumnWidth(list, 0) > 0)
         {
             win32ui::FitListColumn(list, 0);
@@ -247,7 +244,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     switch (id)
     {
     case IDOK:
-        // keep decoder open after copying so other interpretations can be tried
         ui::CopyText(dialog, state->output);
         return TRUE;
     case IDCANCEL:

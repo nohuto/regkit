@@ -1,9 +1,11 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/window_detail.h"
 #include "win32/translation.h"
+#include "workspace/state_file.h"
 
 #include <algorithm>
 #include <ranges>
@@ -43,11 +45,6 @@ std::wstring ValueRowIdentity(const ListRow& row)
     return key;
 }
 
-std::wstring SearchResultIdentity(const search::Result& result)
-{
-    return std::to_wstring(result.row_id);
-}
-
 std::wstring CompareRowIdentity(const search::compare::Row& row)
 {
     std::wstring key = row.is_key ? L"1" : L"0";
@@ -68,7 +65,7 @@ std::wstring SearchRowIdentity(const SearchTab& tab, int row)
     {
         return static_cast<size_t>(row) < tab.compare_rows.size() ? CompareRowIdentity(tab.compare_rows[static_cast<size_t>(row)]) : std::wstring();
     }
-    return static_cast<size_t>(row) < tab.results.size() ? SearchResultIdentity(tab.results[static_cast<size_t>(row)]) : std::wstring();
+    return static_cast<size_t>(row) < tab.results.size() ? std::to_wstring(tab.results[static_cast<size_t>(row)].row_id) : std::wstring();
 }
 
 std::wstring HistoryEntryIdentity(const HistoryEntry& entry)
@@ -142,13 +139,13 @@ void RestoreKeyedSelection(HWND list, const StableListSelection& state, KeyAt ke
 
 }
 
-void MainWindow::Impl::SortValueList(int column, bool toggle)
+void MainWindow::Impl::SortValueList(int column)
 {
     if (column < 0 || static_cast<size_t>(column) >= browse_.columns().items.size())
     {
         return;
     }
-    win32ui::UpdateListSortState(column, toggle, &browse_.columns().sort_column, &browse_.columns().sort_ascending, &browse_.columns().sort_earlier);
+    win32ui::UpdateListSortState(column, true, &browse_.columns().sort_column, &browse_.columns().sort_ascending, &browse_.columns().sort_earlier);
     auto& earlier = browse_.columns().sort_earlier;
     const auto name = std::find_if(earlier.begin(), earlier.end(), [](const auto& key) { return key.first == kValueColName; });
     earlier.erase(name == earlier.end() ? name : name + 1, earlier.end());
@@ -176,12 +173,17 @@ void MainWindow::Impl::SortValueList(int column, bool toggle)
         }
         for (auto& row : rows)
         {
-            EnsureValueRowData(&row);
+            if (row.kind == rowkind::kValue && !row.data_ready && row.value_data_size == 0)
+            {
+                row.data.clear();
+                row.data_ready = true;
+            }
         }
     }
     const bool was_updating = updating_value_list_;
     updating_value_list_ = true;
     SortValueRows(&rows, browse_.columns().sort_column, browse_.columns().sort_ascending, {});
+    browse_.values().InvalidateFilterCache();
     browse_.values().RebuildFilter();
     RestoreKeyedSelection(browse_.values().hwnd(), selection, [this](int index) {
         const ListRow* row = browse_.values().RowAt(index);
@@ -196,13 +198,13 @@ void MainWindow::Impl::SortValueList(int column, bool toggle)
     win32ui::UpdateListViewSort(browse_.values().hwnd(), browse_.columns().sort_column, browse_.columns().sort_ascending);
 }
 
-void MainWindow::Impl::SortHistoryList(int column, bool toggle)
+void MainWindow::Impl::SortHistoryList(int column)
 {
     if (!history_list_ || column < 0)
     {
         return;
     }
-    win32ui::UpdateListSortState(column, toggle, &history_sort_column_, &history_sort_ascending_, &history_sort_earlier_);
+    win32ui::UpdateListSortState(column, true, &history_sort_column_, &history_sort_ascending_, &history_sort_earlier_);
 
     auto history_key_at = [this](int index) {
         const auto& entries = change_history_.entries();
@@ -236,19 +238,16 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
     const auto key_at = [tab](int row) { return SearchRowIdentity(*tab, row); };
     // a selected row can move past the visible range during sorting
     const auto show_all_rows = [this, tab] {
-        const size_t count = tab->is_compare ? tab->compare_rows.size() : tab->results.size();
-        if (static_cast<size_t>(ListView_GetItemCount(search_results_list_)) != count)
-        {
-            ListView_SetItemCountEx(search_results_list_, static_cast<int>(count), LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
-        }
-        tab->last_ui_count = count;
+        const int count = static_cast<int>(std::min<size_t>(tab->is_compare ? tab->compare_rows.size() : tab->results.size(), 100000000));
+        return ListView_GetItemCount(search_results_list_) == count ||
+               ListView_SetItemCountEx(search_results_list_, count, LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
     };
-    if (shown)
+    if (shown && !show_all_rows())
     {
-        show_all_rows();
+        search_results_view_tab_index_ = -1;
+        return;
     }
     const StableListSelection selection = shown ? CaptureKeyedSelection(search_results_list_, key_at) : StableListSelection();
-    // sort clicks preserve shown order for ties, loaded rows use earlier columns
     const util::SortKeys earlier = keep_order ? util::SortKeys() : tab->sort_earlier;
     if (!tab->is_compare && tab->max_results > 0 && tab->results.size() > tab->max_results)
     {
@@ -274,7 +273,11 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
     }
     if (shown)
     {
-        show_all_rows();
+        if (!show_all_rows())
+        {
+            search_results_view_tab_index_ = -1;
+            return;
+        }
         RestoreKeyedSelection(search_results_list_, selection, key_at);
         RedrawWindow(search_results_list_, nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
     }
@@ -293,7 +296,7 @@ void MainWindow::Impl::ApplySortedSearchRows(SearchTab* tab, std::vector<search:
     }
 }
 
-void MainWindow::Impl::SortSearchResults(int column, bool toggle)
+void MainWindow::Impl::SortSearchResults(int column)
 {
     if (!search_results_list_ || column < 0)
     {
@@ -307,7 +310,7 @@ void MainWindow::Impl::SortSearchResults(int column, bool toggle)
     }
     EnsureSearchTabResultsLoaded(index);
     auto& tab = search_tabs_[static_cast<size_t>(index)];
-    win32ui::UpdateListSortState(column, toggle, &tab.sort_column, &tab.sort_ascending, &tab.sort_earlier);
+    win32ui::UpdateListSortState(column, true, &tab.sort_column, &tab.sort_ascending, &tab.sort_earlier);
     ++tab.sort_revision;
     SortSearchTabResults(&tab, true);
     win32ui::UpdateListViewSort(search_results_list_, tab.sort_column, tab.sort_ascending);
@@ -322,8 +325,14 @@ void MainWindow::Impl::ClearHistoryItems(bool delete_cache)
     if (delete_cache)
     {
         const std::wstring path = HistoryCachePath();
-        const DWORD error = path.empty() || DeleteFileW(path.c_str()) ? ERROR_SUCCESS : GetLastError();
-        // rows cleared while the file keeps them would come back on Refresh or the next start
+        DWORD error = ERROR_LOCK_VIOLATION;
+        {
+            const workspace::StateLock lock(util::GetCacheFolder());
+            if (lock.owned())
+            {
+                error = path.empty() || DeleteFileW(path.c_str()) ? ERROR_SUCCESS : GetLastError();
+            }
+        }
         if (error != ERROR_SUCCESS && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
         {
             ui::ShowError(hwnd_, util::TrDetail(L"RegKit couldn't save this file.", path + L"\n" + win32ui::FormatWin32Error(error)));
@@ -331,6 +340,8 @@ void MainWindow::Impl::ClearHistoryItems(bool delete_cache)
         }
         history_unreadable_ = history_unreadable_ && path.empty();
     }
+    history_loaded_ = true;
+    pending_history_.clear();
     change_history_.entries().clear();
     ListView_DeleteAllItems(history_list_);
 }
@@ -348,17 +359,39 @@ void MainWindow::Impl::RemoveSelectedHistoryItems()
     {
         return;
     }
-    for (const int index : std::views::reverse(selected))
+    if (!HistoryStaysInMemory() && !history_unreadable_ && history_loaded_)
     {
-        remaining.erase(remaining.begin() + index);
+        std::vector<HistoryEntry> removed;
+        for (const int index : selected)
+        {
+            removed.push_back(std::move(remaining[index]));
+        }
+        const std::wstring path = HistoryCachePath();
+        DWORD error = ERROR_LOCK_VIOLATION;
+        {
+            const workspace::StateLock lock(util::GetCacheFolder());
+            if (lock.owned())
+            {
+                error = changes::UpdateHistoryFile(path, pending_history_, removed, &remaining);
+            }
+        }
+        if (error != ERROR_SUCCESS)
+        {
+            ui::ShowError(hwnd_, util::TrDetail(L"RegKit couldn't save this file.", path + L"\n" + win32ui::FormatWin32Error(error)));
+            return;
+        }
+        pending_history_.clear();
+        change_history_.Replace(std::move(remaining), static_cast<size_t>(history_max_rows_));
+        change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
     }
-    // before the cache loaded the file holds rows this list lacks
-    if (!HistoryStaysInMemory() && !history_unreadable_ && history_loaded_ && !changes::WriteHistoryFile(HistoryCachePath(), remaining))
+    else
     {
-        ui::ShowError(hwnd_, util::TrDetail(L"RegKit couldn't save this file.", HistoryCachePath()));
-        return;
+        for (const int index : std::views::reverse(selected))
+        {
+            remaining.erase(remaining.begin() + index);
+        }
+        change_history_.entries() = std::move(remaining);
     }
-    change_history_.entries() = std::move(remaining);
     ListView_SetItemState(history_list_, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
     RebuildHistoryList();
 }
@@ -380,13 +413,13 @@ void MainWindow::Impl::RefreshHistory()
     const std::wstring path = HistoryCachePath();
     std::wstring content;
     std::wstring error;
-    if (history_loaded_ && !history_cache_failed_ && !history_unreadable_ && !HistoryStaysInMemory() && !path.empty() &&
+    if (history_loaded_ && pending_history_.empty() && !history_unreadable_ && !HistoryStaysInMemory() && !path.empty() &&
         util::ReadStateFile(path, &content, &error, util::kMaxHistoryFileBytes))
     {
-        changes::HistoryDocument document = changes::ParseHistory(content, &error);
+        auto entries = changes::ParseHistory(content, &error);
         if (error.empty())
         {
-            change_history_.Replace(std::move(document.entries), static_cast<size_t>(history_max_rows_));
+            change_history_.Replace(std::move(entries), static_cast<size_t>(history_max_rows_));
             change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
             ListView_SetItemState(history_list_, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
         }
@@ -412,7 +445,7 @@ void MainWindow::Impl::UpdateTabText(const std::wstring& text)
         return;
     }
     int index = TabCtrl_GetCurSel(tab_);
-    if (IsSearchTabIndex(index) || IsRegFileTabIndex(index))
+    if (IsTabKind(index, TabEntry::Kind::kSearch) || IsTabKind(index, TabEntry::Kind::kRegFile))
     {
         index = FindFirstRegistryTabIndex();
     }
@@ -522,7 +555,7 @@ bool MainWindow::Impl::CanCloseTab(int tab_index) const
     {
         return false;
     }
-    if (IsSearchTabIndex(tab_index) || static_cast<size_t>(tab_index) >= tabs_.size() ||
+    if (IsTabKind(tab_index, TabEntry::Kind::kSearch) || static_cast<size_t>(tab_index) >= tabs_.size() ||
         tabs_[static_cast<size_t>(tab_index)].kind != TabEntry::Kind::kRegistry)
     {
         return true;
@@ -536,7 +569,7 @@ void MainWindow::Impl::CloseTab(int tab_index)
     {
         return;
     }
-    if (IsSearchTabIndex(tab_index))
+    if (IsTabKind(tab_index, TabEntry::Kind::kSearch))
     {
         CloseSearchTab(tab_index);
         return;
@@ -560,7 +593,7 @@ void MainWindow::Impl::CloseTab(int tab_index)
         return;
     }
 
-    if (IsRegFileTabIndex(tab_index))
+    if (IsTabKind(tab_index, TabEntry::Kind::kRegFile))
     {
         TabEntry& entry = tabs_[static_cast<size_t>(tab_index)];
         if (entry.reg_file_loading && !entry.reg_file_session_key.empty())
@@ -576,17 +609,6 @@ void MainWindow::Impl::CloseTab(int tab_index)
     const int previous_index = TabCtrl_GetCurSel(tab_);
     TabEntry closed = std::move(tabs_[static_cast<size_t>(tab_index)]);
     tabs_.erase(tabs_.begin() + tab_index);
-    TabCtrl_DeleteItem(tab_, tab_index);
-
-    if (active_search_tab_index_ == tab_index)
-    {
-        active_search_tab_index_ = -1;
-    }
-    else if (active_search_tab_index_ > tab_index)
-    {
-        --active_search_tab_index_;
-    }
-
     SelectTabAfterClose(tab_index, previous_index);
     if (closed.tree && std::none_of(tabs_.begin(), tabs_.end(), [&](const TabEntry& tab) { return tab.tree == closed.tree; }))
     {
@@ -621,6 +643,15 @@ void MainWindow::Impl::CloseTab(int tab_index)
 
 void MainWindow::Impl::SelectTabAfterClose(int closed_index, int previous_index)
 {
+    TabCtrl_DeleteItem(tab_, closed_index);
+    if (active_search_tab_index_ == closed_index)
+    {
+        active_search_tab_index_ = -1;
+    }
+    else if (active_search_tab_index_ > closed_index)
+    {
+        --active_search_tab_index_;
+    }
     const int count = tab_ ? TabCtrl_GetItemCount(tab_) : 0;
     if (count <= 0)
     {
@@ -683,16 +714,16 @@ int MainWindow::Impl::AddRegistryTab(RegistryMode mode, const wchar_t* label)
     return index;
 }
 
-void MainWindow::Impl::OpenLocalRegistryTab(REGSAM view)
+bool MainWindow::Impl::OpenLocalRegistryTab(REGSAM view)
 {
     if (!tab_)
     {
-        return;
+        return false;
     }
     const int index = AddRegistryTab(RegistryMode::kLocal, util::Tr(L"Local Registry"));
     if (index < 0)
     {
-        return;
+        return false;
     }
     tabs_[static_cast<size_t>(index)].registry_view = view;
     RefreshRegistryTabLabels();
@@ -708,6 +739,7 @@ void MainWindow::Impl::OpenLocalRegistryTab(REGSAM view)
     ApplyViewVisibility();
     UpdateSearchResultsView();
     UpdateStatus();
+    return TabCtrl_GetCurSel(tab_) == index;
 }
 
 int MainWindow::Impl::CurrentRegistryTabIndex() const
@@ -721,7 +753,7 @@ int MainWindow::Impl::CurrentRegistryTabIndex() const
     {
         return -1;
     }
-    if (!IsSearchTabIndex(index) && !IsRegFileTabIndex(index))
+    if (!IsTabKind(index, TabEntry::Kind::kSearch) && !IsTabKind(index, TabEntry::Kind::kRegFile))
     {
         return index;
     }
@@ -769,17 +801,22 @@ void MainWindow::Impl::UpdateTabWidth()
     }
 }
 
-void MainWindow::Impl::ActivateTabIndex(int index)
+bool MainWindow::Impl::ActivateTabIndex(int index)
 {
-    if (!tab_ || index < 0 || index >= TabCtrl_GetItemCount(tab_) || index == TabCtrl_GetCurSel(tab_))
+    if (!tab_ || index < 0 || index >= TabCtrl_GetItemCount(tab_))
     {
-        return;
+        return false;
+    }
+    if (index == TabCtrl_GetCurSel(tab_))
+    {
+        return true;
     }
     SelectTabIndex(index);
     ApplyTabSelection(index);
     ApplyViewVisibility();
     UpdateSearchResultsView();
     UpdateStatus();
+    return TabCtrl_GetCurSel(tab_) == index;
 }
 
 bool MainWindow::Impl::HandleTabCommand(int command_id)

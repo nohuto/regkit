@@ -521,7 +521,6 @@ void MainWindow::Impl::ApplySimpleMode(HMENU menu) const
 struct MainWindow::Impl::CommandState
 {
     Impl* window = nullptr;
-    // one lookup per popup, shared by all items
     std::optional<CacheAvailability> cache;
     bool reset_enabled = false;
     bool row_known = false;
@@ -1001,7 +1000,9 @@ bool MainWindow::Impl::HandleMenuCommand(int command_id)
     }
     return HandleDynamicCommand(command_id) || HandleFileCommand(command_id) || HandleViewCommand(command_id) ||
            HandleTraceDefaultCommand(command_id) || HandleWorkspaceAppearanceCommand(command_id) ||
-           HandleNavigateClipboardCommand(command_id) || HandleMutationCommand(command_id) || HandleToolsCommand(command_id);
+           HandleClipboardCommand(command_id) || HandleEditToolsCommand(command_id) ||
+           HandleChangeHistoryCommand(command_id) || HandleRegistryNavigationCommand(command_id) ||
+           HandleMutationCommand(command_id) || HandleToolsCommand(command_id);
 }
 
 HMENU MainWindow::Impl::BuildResetDefaultMenu(const std::vector<DefaultValueChoice>& choices)

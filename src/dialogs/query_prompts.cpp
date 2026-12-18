@@ -103,7 +103,7 @@ class BrowseKeyDialog final : public win32ui::DialogWindow
         SetWindowPos(hwnd(), nullptr, 0, 0, Px(420), Px(420), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         ok_button_ = GetDlgItem(hwnd(), IDOK);
         cancel_button_ = GetDlgItem(hwnd(), IDCANCEL);
-        tree_.Create(hwnd(), GetModuleHandleW(nullptr), IDC_BROWSE_KEY_TREE);
+        tree_.Create(hwnd(), GetModuleHandleW(nullptr), IDC_BROWSE_KEY_TREE, false);
         tree_.PopulateRoots(RegistryStore::DefaultRoots());
         // tree precedes template buttons in tab order
         SetWindowLongPtrW(tree_.hwnd(), GWL_STYLE, GetWindowLongPtrW(tree_.hwnd(), GWL_STYLE) | WS_TABSTOP);

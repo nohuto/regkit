@@ -59,7 +59,6 @@ inline constexpr COMDLG_FILTERSPEC kImportFileFilter[] = {
     {util::TrNoop(L"Registry Hive Files"), L"*.dat;*.hiv;*.hive;*.sav"},
     {util::TrNoop(L"All Files (*.*)"), L"*.*"},
 };
-DWORD LaunchNewInstance(HWND owner, const std::wstring& arguments = std::wstring());
 
 }
 }

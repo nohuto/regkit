@@ -51,8 +51,7 @@ class UndoStack
     void Push(UndoOperation operation);
     void Push(std::vector<UndoOperation> steps);
     void CompletePartial(UndoOperation group, size_t replayed, bool redo, bool drop_failed);
-    std::optional<UndoOperation> TakeUndo();
-    std::optional<UndoOperation> TakeRedo();
+    std::optional<UndoOperation> Take(bool redo);
     void CompleteUndo(UndoOperation operation);
     void CompleteRedo(UndoOperation operation);
 

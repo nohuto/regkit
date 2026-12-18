@@ -1,10 +1,12 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/window_detail.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
+#include "workspace/state_file.h"
 
 #include <win32ui/system/date_time.h>
 #include <win32ui/system/error_text.h>
@@ -20,16 +22,11 @@ std::wstring ValuePreview(const RegistryValue& value)
 {
     DWORD type = value.type;
     const DWORD size = static_cast<DWORD>(value.data.size());
-    if (size > kValuePreviewBytes && !value_format::HasTypedForm(type, value.data))
+    if (size > kValuePreviewBytes && !value_format::HasTypedForm(value_format::NormalizeType(type), value.data))
     {
         type = REG_BINARY;
     }
-    std::wstring text = value_format::DisplayData(type, value.data.data(), std::min(size, kValuePreviewBytes));
-    if (text.size() > kValuePreviewLimit)
-    {
-        text.resize(kValuePreviewLimit);
-    }
-    return text;
+    return FormatValuePreview(type, value.data.data(), size);
 }
 
 }
@@ -40,9 +37,8 @@ void MainWindow::Impl::StartValueListWorker()
     {
         return;
     }
-    auto build = [this](ValueListTask* task, const std::atomic_bool& stopping) -> std::unique_ptr<ValueListPayload> {
-        auto payload = std::make_unique<ValueListPayload>();
-        payload->generation = task->generation;
+    auto build = [this](ValueListTask* task, const std::atomic_bool& stopping) {
+        auto& payload = task->payload;
         const std::wstring parent_native = ToLower(registry_path::BuildNative(task->snapshot));
         const bool children_may_be_hives = task->hive_roots && !parent_native.empty() &&
                                            std::any_of(task->hive_roots->begin(), task->hive_roots->end(), [&](const std::wstring& root) {
@@ -234,13 +230,11 @@ void MainWindow::Impl::StartValueListWorker()
                 {
                     row.date = FormatFileTime(info.last_write);
                     row.date_value = win32ui::FileTimeTicks(info.last_write);
-                    row.has_date = (row.date_value != 0);
                 }
                 if (inspection.info_valid && task->include_details)
                 {
                     row.detail_key_count = info.subkey_count;
                     row.detail_value_count = info.value_count;
-                    row.has_details = true;
                     row.details = util::TrLabel(L"Keys", std::to_wstring(info.subkey_count)) + L", " + util::TrLabel(L"Values", std::to_wstring(info.value_count));
                     if (inspection.class_source != ClassSource::kNone)
                     {
@@ -316,11 +310,7 @@ void MainWindow::Impl::StartValueListWorker()
             }
             ListRow row = MakeValueListRow(value.name, value.type, data, data_size, !task->include_all_value_data);
             row.default_data = resolve_default_data(value.name);
-            if (!have_traces)
-            {
-                row.read_on_boot.clear();
-            }
-            else
+            if (have_traces)
             {
                 std::wstring lower = ToLower(value.name);
                 row.read_on_boot = format_read_on_boot(gather_labels(lower));
@@ -337,7 +327,9 @@ void MainWindow::Impl::StartValueListWorker()
 
         // the enumeration follows the link, its own target is read through the link itself
         std::wstring link_target;
-        if (RegistryStore::QuerySymbolicLinkTarget(task->snapshot, &link_target))
+        const LinkStatus link = RegistryStore::QuerySymbolicLinkTarget(task->snapshot, &link_target);
+        const auto marker = [](const ListRow& row) { return win32ui::EqualsInsensitive(row.extra, L"SymbolicLinkValue"); };
+        if (!link_target.empty() && (link == LinkStatus::kLink || std::ranges::none_of(payload->rows, marker)))
         {
             ListRow row;
             row.name = L"SymbolicLinkValue";
@@ -350,9 +342,7 @@ void MainWindow::Impl::StartValueListWorker()
             row.default_data = resolve_default_data(row.extra);
             const DWORD link_bytes = static_cast<DWORD>(link_target.size() * sizeof(wchar_t));
             row.size = std::to_wstring(link_bytes);
-            row.size_value = link_bytes;
             row.value_data_size = link_bytes;
-            row.has_size = true;
             row.value_type = REG_LINK;
             row.read_on_boot = have_traces ? util::Tr(L"No") : L"";
             row.simulated = true;
@@ -372,15 +362,9 @@ void MainWindow::Impl::StartValueListWorker()
             row.extra = L"";
             row.default_data = resolve_default_data(row.extra);
             row.size = L"0";
-            row.size_value = 0;
-            row.has_size = true;
             row.value_type = REG_SZ;
             row.missing = true;
-            if (!have_traces)
-            {
-                row.read_on_boot.clear();
-            }
-            else
+            if (have_traces)
             {
                 row.read_on_boot = format_read_on_boot(gather_labels(L""));
                 existing_values.insert(L"");
@@ -429,25 +413,23 @@ void MainWindow::Impl::StartValueListWorker()
         {
             SortValueRows(&payload->rows, task->sort_column, task->sort_ascending, task->sort_earlier);
         }
-        return payload;
     };
     value_loader_.Start(L"ValueListThread", [this, build](std::unique_ptr<ValueListTask> task, const std::atomic_bool& stopping) {
         if (stopping.load() || task->generation != value_list_generation_.load())
         {
             return;
         }
-        std::unique_ptr<ValueListPayload> payload;
+        auto& payload = task->payload;
         try
         {
-            payload = build(task.get(), stopping);
+            build(task.get(), stopping);
         }
         catch (const std::bad_alloc&)
         {
-            // the list would otherwise stay loading, the worker swallows the exception
-            payload = std::make_unique<ValueListPayload>();
-            payload->generation = task->generation;
+            *payload = {};
             payload->error = ERROR_NOT_ENOUGH_MEMORY;
         }
+        payload->generation = task->generation;
         // a full queue can refuse the completion
         while (!stopping.load() && task->generation == value_list_generation_.load() &&
                !win32ui::PostPayload(task->hwnd, frame::message_id::kValueListReady, static_cast<WPARAM>(task->generation), payload))
@@ -631,7 +613,8 @@ std::vector<std::vector<RegistryRootEntry>> MainWindow::Impl::SearchSourceRoots(
             {
                 if (root.root)
                 {
-                    roots[i].push_back({hold->Hold(root.root), root.name, root.name});
+                    const std::wstring& name = root.data->root->name;
+                    roots[i].push_back({hold->Hold(root.root), name, name});
                 }
             }
         }
@@ -658,8 +641,7 @@ void MainWindow::Impl::QueueSearchPreviews(int first, int last)
     }
     auto task = std::make_unique<SearchPreviewTask>();
     const size_t count = tab.results.size();
-    task->hold = std::make_shared<SourceHold>();
-    const auto source_roots = SearchSourceRoots(tab, task->hold.get());
+    const auto source_roots = SearchSourceRoots(tab, &task->hold);
     for (int i = first; i <= last && static_cast<size_t>(i) < count; ++i)
     {
         search::Result& row = tab.results[static_cast<size_t>(i)];
@@ -743,8 +725,7 @@ void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const util::SortKeys& ear
     auto task = std::make_unique<SearchSortTask>();
     task->rows = tab->results;
     task->nodes.resize(task->rows.size());
-    task->hold = std::make_shared<SourceHold>();
-    const auto source_roots = SearchSourceRoots(*tab, task->hold.get());
+    const auto source_roots = SearchSourceRoots(*tab, &task->hold);
     for (size_t i = 0; i < task->rows.size(); ++i)
     {
         if (task->rows[i].data_state == search::DataState::kNotLoaded)
@@ -783,7 +764,19 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
         const uint64_t generation = payload->generation;
         try
         {
-            if (search::LoadResults(payload->path, &payload->rows, &payload->error) && task->sort_column >= 0)
+            bool loaded = false;
+            {
+                const workspace::StateLock lock(util::GetCacheFolder());
+                if (lock.owned())
+                {
+                    loaded = search::LoadResults(payload->path, &payload->rows, &payload->error);
+                }
+                else
+                {
+                    payload->error_code = ERROR_LOCK_VIOLATION;
+                }
+            }
+            if (loaded && task->sort_column >= 0)
             {
                 search::SortResults(&payload->rows, task->sort_column, task->sort_ascending, task->sort_earlier, task->sources);
             }

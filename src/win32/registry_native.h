@@ -32,10 +32,20 @@ inline bool IsLocalRoot(HKEY root) noexcept
 win32ui::UniqueHKey OpenNativeRegistryKey(const std::wstring& path, REGSAM access, bool open_link = false, LONG* error = nullptr);
 LONG OpenRegistryPath(HKEY root, const std::wstring& subkey, REGSAM access, bool open_link, win32ui::UniqueHKey* key);
 void SetBackupRestoreMode(bool enable);
+
+class RegistryRollback
+{
+  public:
+    RegistryRollback();
+    ~RegistryRollback();
+    RegistryRollback(const RegistryRollback&) = delete;
+    RegistryRollback& operator=(const RegistryRollback&) = delete;
+};
+
 LONG CreateRegistryKey(HKEY parent, const std::wstring& name, REGSAM access, DWORD options, win32ui::UniqueHKey* key, DWORD* disposition, const std::wstring& class_name = {});
 LONG RenameRegistryKey(HKEY parent, const std::wstring& old_name, const std::wstring& new_name, REGSAM view);
 LONG SaveKeyToFile(HKEY key, HANDLE file);
-LONG RestoreKeyFromFile(HKEY key, HANDLE file, DWORD flags);
+LONG RestoreKeyFromFile(HKEY key, HANDLE file);
 LONG DeleteRegistryTree(HKEY key, REGSAM view);
 bool DeleteNativeRegistryKey(HKEY key);
 std::optional<ULONG> QueryKeyFlags(HKEY key);

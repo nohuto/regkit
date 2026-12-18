@@ -61,7 +61,7 @@ bool MainWindow::Impl::HandleToolsCommand(int command_id)
             ConvertDialogFields(store, &settings);
             if (state != before)
             {
-                ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
+                ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
             }
         }
         return true;

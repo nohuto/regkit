@@ -1,24 +1,13 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
-#include "ui/autocomplete.h"
 
-#include <win32ui/dialog/autocomplete.h>
+#include "frame/window_detail.h"
 
 namespace regkit
 {
 using namespace window_detail;
-
-void MainWindow::Impl::EnableAddressAutoComplete()
-{
-    if (!address_autocomplete_)
-    {
-        appearance::SetKeySuggest([this](const std::wstring& text) { return BuildAddressSuggestions(text); });
-        address_autocomplete_ = win32ui::AttachAutoComplete(browse_.address(), appearance::SuggestKeys);
-    }
-}
 
 std::vector<std::wstring> MainWindow::Impl::BuildAddressSuggestions(std::wstring_view text) const
 {

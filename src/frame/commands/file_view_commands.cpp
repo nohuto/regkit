@@ -11,6 +11,8 @@
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/system/shell_open.h>
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace regkit
@@ -122,7 +124,7 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
             {
                 return true;
             }
-            LoadDefaultFromFile(entry.label, entry.path);
+            AddDefaultFromFile(entry.label, entry.path, true);
             return true;
         }
     }
@@ -143,12 +145,12 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
             {
                 return true;
             }
-            if (recent_default && LoadDefaultFromFile(label, path))
+            if (recent_default && AddDefaultFromFile(label, path, true))
             {
                 AddRecentDefaultPath(path);
                 SaveSettings();
             }
-            else if (!recent_default && LoadTraceFromFile(label, path))
+            else if (!recent_default && AddTraceFromFile(label, path, true))
             {
                 AddRecentTracePath(path);
                 SaveSettings();
@@ -278,6 +280,25 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
             {
                 return true;
             }
+            const RegistryNode node = *browse_.current_node();
+            const std::wstring path = registry_path::Build(node);
+            std::wstring error;
+            std::wstring saved_path;
+            win32::OpenAfter open_after = win32::OpenAfter::kNone;
+            HistoryEntry entry;
+            const auto finish_export = [&] {
+                if (!entry.action.empty())
+                {
+                    entry.key_path = path;
+                    AppendHistoryEntry(std::move(entry));
+                    OpenSavedFile(saved_path, open_after);
+                }
+                else if (!error.empty())
+                {
+                    ui::ShowError(hwnd_, error);
+                }
+                return true;
+            };
             if (browse_.values().hwnd() && GetFocus() == browse_.values().hwnd())
             {
                 std::vector<std::wstring> selected_values;
@@ -301,46 +322,23 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                     };
                     dedupe(selected_values);
                     dedupe(selected_keys);
-                    std::wstring error;
-                    std::wstring path = registry_path::Build(*browse_.current_node());
-                    std::wstring saved_path;
-                    win32::OpenAfter open_after = win32::OpenAfter::kNone;
-                    if (ExportRegFileSelection(hwnd_, path, ViewOf(*browse_.current_node()), selected_values, selected_keys, &error, &saved_path, &open_after))
+                    size_t key_count = 0;
+                    size_t value_count = 0;
+                    if (ExportRegFileSelection(hwnd_, node, selected_values, selected_keys, &key_count, &value_count, &error, &saved_path, &open_after))
                     {
-                        HistoryEntry entry;
                         entry.action = L"Export registry selection";
-                        entry.old_data = std::to_wstring(selected_keys.size()) + L" keys, " +
-                                         std::to_wstring(selected_values.size()) + L" values";
-                        entry.key_path = path;
-                        AppendHistoryEntry(std::move(entry));
-                        OpenSavedFile(saved_path, open_after);
+                        entry.old_data = std::to_wstring(key_count) + L" keys, " + std::to_wstring(value_count) + L" values";
                     }
-                    else if (!error.empty())
-                    {
-                        ui::ShowError(hwnd_, error);
-                    }
-                    return true;
+                    return finish_export();
                 }
             }
-            std::wstring error;
-            std::wstring path = registry_path::Build(*browse_.current_node());
-            std::wstring saved_path;
-            win32::OpenAfter open_after = win32::OpenAfter::kNone;
-            const bool allow_hive = session_->mode == RegistryMode::kLocal && browse_.current_node()->root != HKEY_CLASSES_ROOT;
-            if (ExportRegFile(hwnd_, path, ViewOf(*browse_.current_node()), allow_hive, &error, &saved_path, &open_after))
+            const bool allow_hive = session_->mode == RegistryMode::kLocal && node.root != HKEY_CLASSES_ROOT;
+            if (ExportRegFile(hwnd_, node, allow_hive, &error, &saved_path, &open_after))
             {
-                HistoryEntry entry;
                 entry.action = L"Export registry key";
-                entry.key_path = path;
                 entry.new_data = path;
-                AppendHistoryEntry(std::move(entry));
-                OpenSavedFile(saved_path, open_after);
             }
-            else if (!error.empty())
-            {
-                ui::ShowError(hwnd_, error);
-            }
-            return true;
+            return finish_export();
         }
     case cmd::kFileImportComments:
         {
@@ -372,7 +370,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
             {
                 return true;
             }
-            if (ExportCommentsToFile(path))
+            if (value_comments_.Save(path))
             {
                 AppendHistoryEntry(L"Export comments " + util::FileName(path), L"", path);
                 OpenSavedFile(path, open_after);
@@ -394,9 +392,8 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 ui::ShowError(hwnd_, util::Tr(L"Loading hives isn't supported for remote registries."));
                 return true;
             }
-            std::wstring error;
             HKEY root = HKEY_LOCAL_MACHINE;
-            if (LoadHive(hwnd_, &root, &error))
+            if (LoadHive(hwnd_, &root))
             {
                 ResetHiveListCache();
                 const std::wstring root_name = registry_path::RootName(root);
@@ -404,10 +401,6 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 SelectTreePath(root_name);
                 RefreshTreeSelection();
                 UpdateValueListForNode(browse_.current_node());
-            }
-            else if (!error.empty())
-            {
-                ui::ShowError(hwnd_, error);
             }
             return true;
         }
@@ -430,7 +423,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 root = browse_.current_node()->root;
                 subkey = browse_.current_node()->subkey;
             }
-            if (subkey.empty() || subkey.find(L'\\') != std::wstring::npos)
+            if (subkey.empty() || subkey.find_first_of(L"\\\0", 0, 2) != std::wstring::npos)
             {
                 ui::ShowError(hwnd_, util::Tr(L"Select a hive you loaded under HKEY_LOCAL_MACHINE or HKEY_USERS first."));
                 return true;
@@ -444,8 +437,10 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 return true;
             }
             std::wstring error;
-            if (!UnloadHive(hwnd_, root, subkey, &error))
+            key_watcher_.Close();
+            if (!UnloadHive(root, subkey, &error))
             {
+                WatchCurrentKey();
                 if (!error.empty())
                 {
                     ui::ShowError(hwnd_, error);
@@ -739,10 +734,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
         {
             std::vector<std::wstring> active;
             active.reserve(active_defaults_.size());
-            for (const auto& defaults : active_defaults_)
-            {
-                active.push_back(defaults.source_path);
-            }
+            std::ranges::transform(active_defaults_, std::back_inserter(active), &ActiveDefault::source_path);
             std::wstring content = JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Defaults"), .label = util::Tr(L"One default path per line."), .multiline = true}, &content) == 0)
             {
@@ -753,7 +745,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
                 active_defaults_.clear();
                 for (const auto& line : lines)
                 {
-                    AddDefaultFromFile(L"", line, false, false, false);
+                    AddDefaultFromFile(L"", line, false);
                 }
                 SaveActiveDefaults();
                 UpdateValueListForNode(browse_.current_node());
@@ -765,10 +757,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
         {
             std::vector<std::wstring> active;
             active.reserve(active_traces_.size());
-            for (const auto& trace : active_traces_)
-            {
-                active.push_back(trace.source_path);
-            }
+            std::ranges::transform(active_traces_, std::back_inserter(active), &ActiveTrace::source_path);
             std::wstring content = JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Traces"), .label = util::Tr(L"One trace path per line."), .multiline = true}, &content) == 0)
             {
@@ -779,7 +768,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
                 active_traces_.clear();
                 for (const auto& line : lines)
                 {
-                    AddTraceFromFile(L"", line, nullptr, false, false);
+                    AddTraceFromFile(L"", line, false);
                 }
                 SaveActiveTraces();
                 SaveTraceSettings();

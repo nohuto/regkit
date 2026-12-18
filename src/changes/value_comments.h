@@ -21,13 +21,6 @@ enum class CommentKeyScope
     kRecursive,
 };
 
-enum class CommentSource
-{
-    kNone,
-    kUser,
-    kDefault,
-};
-
 struct CommentRule
 {
     std::wstring name;
@@ -50,8 +43,7 @@ struct CommentTarget
 
 struct ResolvedComment
 {
-    std::wstring text;
-    CommentSource source = CommentSource::kNone;
+    bool user = false;
     CommentRule rule;
 };
 
@@ -62,6 +54,7 @@ class ValueComments
     bool Save(const std::wstring& path) const;
     void Clear();
     void Merge(const std::vector<CommentRule>& rules);
+    void ApplyChanges(const ValueComments& before, const ValueComments& after);
     const CommentRule* Match(const CommentTarget& target) const;
     void Set(CommentRule rule);
     void Erase(const CommentRule& rule);

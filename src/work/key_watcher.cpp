@@ -14,10 +14,16 @@ namespace regkit::work
 
 KeyWatcher::~KeyWatcher()
 {
+    Close();
+}
+
+void KeyWatcher::Close()
+{
     if (thread_.joinable())
     {
         SetEvent(stop_.get());
         thread_.join();
+        generation_.fetch_add(1);
     }
 }
 
@@ -78,7 +84,7 @@ void KeyWatcher::Stop()
 
 void KeyWatcher::Run()
 {
-    // registrations belong to this thread, keep it alive as long as the window
+    // notification registrations end when the registering thread exits
     win32ui::UniqueHandle change(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     win32ui::UniqueHKey key;
     HWND window = nullptr;
@@ -115,7 +121,6 @@ void KeyWatcher::Run()
             const bool posted = PostMessageW(window, message, static_cast<WPARAM>(generation), 0) != FALSE;
             if (!posted && GetLastError() == ERROR_NOT_ENOUGH_QUOTA)
             {
-                // keep the change signaled until the queue drains or the watch moves
                 WaitForSingleObject(stop_.get(), 50);
                 continue;
             }

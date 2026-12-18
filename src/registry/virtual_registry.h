@@ -29,7 +29,6 @@ struct VirtualRegistryKey
 
 struct VirtualRegistryData
 {
-    std::wstring root_name;
     std::unique_ptr<VirtualRegistryKey> root;
     mutable std::shared_mutex mutex;
 };

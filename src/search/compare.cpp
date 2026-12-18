@@ -5,6 +5,7 @@
 
 #include "records/escaped_fields.h"
 #include "regfile/reg_file.h"
+#include "registry/key_algorithms.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "win32/file_text.h"
@@ -27,14 +28,9 @@ namespace
 
 constexpr uint64_t kMaxCompareFileBytes = 64ull * 1024 * 1024;
 
-bool Cancelled(const std::atomic_bool* cancel)
-{
-    return cancel && cancel->load();
-}
-
 bool IsWithin(const std::wstring& path, const std::wstring& base, bool recursive)
 {
-    return util::EqualsInsensitive(path, base) || (recursive && registry_path::HasComponentPrefix(path, base));
+    return recursive ? registry_path::HasComponentPrefix(path, base) : win32ui::EqualsInsensitive(path, base);
 }
 
 std::wstring Combine(const std::wstring& base, const std::wstring& relative)
@@ -75,7 +71,7 @@ void IdentifyLink(Key* key, const RegistryNode* node)
     {
         return;
     }
-    if (node && !RegistryStore::IsOfflineRoot(node->root) && !RegistryStore::IsVirtualRoot(node->root) && !RegistryStore::ReadKeyLink(*node, nullptr))
+    if (node && !RegistryStore::IsVirtualRoot(node->root) && !RegistryStore::ReadKeyLink(*node, nullptr))
     {
         return;
     }
@@ -84,19 +80,20 @@ void IdentifyLink(Key* key, const RegistryNode* node)
     if (!key->broken && node && util::IsLocalRoot(node->root))
     {
         std::wstring target;
-        key->broken = RegistryStore::IsBrokenLink(*node, &target);
+        if (!registry_backend::DecodeLinkTarget(value.data, &target))
+        {
+            key->broken = true;
+            return;
+        }
+        LONG error = ERROR_SUCCESS;
+        util::OpenNativeRegistryKey(target, KEY_QUERY_VALUE, false, &error);
+        key->broken = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
     }
 }
 
 bool DecodeLinkTarget(const Key& key, std::wstring* target)
 {
-    if (!key.link || key.broken)
-    {
-        return false;
-    }
-    const auto& data = key.values.begin()->second.data;
-    return value_format::DecodeString(data, target) && target->size() * sizeof(wchar_t) == data.size() &&
-           util::StartsWithInsensitive(*target, L"\\Registry\\") && !target->ends_with(L'\\');
+    return key.link && !key.broken && registry_backend::DecodeLinkTarget(key.values.begin()->second.data, target);
 }
 
 template <typename Map>
@@ -113,22 +110,19 @@ void AppendKeys(const Map& source, std::unordered_set<std::wstring>* seen, std::
 
 }
 
-bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_node, bool recursive, Snapshot* snapshot, std::wstring* error, std::atomic_bool* cancel)
+bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_node, bool recursive, Snapshot* snapshot, std::wstring* error, const std::atomic_bool& cancel)
 {
-    if (!snapshot)
-    {
-        return false;
-    }
     snapshot->label = base_path;
     snapshot->base_path = base_path;
     snapshot->keys.clear();
     snapshot->unreadable.clear();
+    snapshot->first_error = ERROR_SUCCESS;
 
     std::vector<std::pair<RegistryNode, std::wstring>> stack;
     stack.emplace_back(base_node, L"");
     while (!stack.empty())
     {
-        if (Cancelled(cancel))
+        if (cancel.load())
         {
             return false;
         }
@@ -148,7 +142,7 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
             recursive,
             &enumeration,
             [&](const ValueInfo& value, const BYTE* data, DWORD size) {
-                if (Cancelled(cancel))
+                if (cancel.load())
                 {
                     return false;
                 }
@@ -180,7 +174,7 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
             true,
             true
         );
-        if (Cancelled(cancel))
+        if (cancel.load())
         {
             return false;
         }
@@ -188,13 +182,14 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
         {
             if (!relative.empty())
             {
+                if (snapshot->unreadable.empty())
+                {
+                    snapshot->first_error = enumeration.error;
+                }
                 snapshot->unreadable.push_back(std::move(relative));
                 continue;
             }
-            if (error)
-            {
-                *error = util::TrDetail(L"Couldn't read the registry key.", base_path);
-            }
+            *error = util::TrDetail(L"Couldn't read the registry key.", base_path);
             return false;
         }
         if (enumeration.info.subkey_count == 0)
@@ -211,21 +206,8 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
     return true;
 }
 
-bool LoadRegFile(const std::wstring& file_path, const regfile::Document& document, const std::wstring& base_path, bool recursive, const NormalizePath& normalize, Snapshot* snapshot, std::wstring* error, std::atomic_bool* cancel)
+bool LoadRegFile(const std::wstring& file_path, const regfile::Document& document, const std::wstring& base_path, bool recursive, const NormalizePath& normalize, Snapshot* snapshot, std::wstring* error, const std::atomic_bool& cancel)
 {
-    if (!snapshot || !normalize)
-    {
-        return false;
-    }
-    if (document.keys.empty())
-    {
-        if (error)
-        {
-            *error = util::Tr(L"No registry keys were found in the .reg file.");
-        }
-        return false;
-    }
-
     snapshot->base_path = base_path;
     snapshot->label = util::FileName(file_path);
     if (!base_path.empty())
@@ -238,7 +220,7 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
     std::unordered_set<std::wstring> parents;
     for (const auto& original_path : document.key_order)
     {
-        if (Cancelled(cancel))
+        if (cancel.load())
         {
             return false;
         }
@@ -284,7 +266,7 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
     }
     for (auto& [name, key] : snapshot->keys)
     {
-        if (Cancelled(cancel))
+        if (cancel.load())
         {
             return false;
         }
@@ -296,10 +278,7 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
 
     if (!matched)
     {
-        if (error)
-        {
-            *error = util::Tr(L"No matching keys were found for the selected path.");
-        }
+        *error = util::Tr(L"No matching keys were found for the selected path.");
         return false;
     }
     return true;
@@ -331,7 +310,7 @@ void SortRows(std::vector<Row>* rows, int column, bool ascending, const util::So
     });
 }
 
-std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFilter filter, std::atomic_bool* cancel)
+std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFilter filter, const std::atomic_bool& cancel)
 {
     const bool include_differences = filter != RowFilter::kMatches;
     const bool include_matches = filter != RowFilter::kDifferences;
@@ -393,7 +372,7 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
     for (const auto& [name, display] : keys)
     {
         const std::wstring& key_name = *name;
-        if (Cancelled(cancel))
+        if (cancel.load())
         {
             break;
         }
@@ -416,7 +395,7 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
         {
             std::wstring left;
             std::wstring right;
-            keys_match = DecodeLinkTarget(*first_key, &left) && DecodeLinkTarget(*second_key, &right) && util::EqualsInsensitive(left, right);
+            keys_match = DecodeLinkTarget(*first_key, &left) && DecodeLinkTarget(*second_key, &right) && win32ui::EqualsInsensitive(left, right);
         }
         if (keys_match ? include_matches : include_differences)
         {
@@ -442,13 +421,11 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
         seen_values.reserve(values.capacity());
         AppendKeys(first_key->values, &seen_values, &values);
         AppendKeys(second_key->values, &seen_values, &values);
-        std::sort(values.begin(), values.end(), [](const std::wstring& left, const std::wstring& right) {
-            return util::CompareInsensitive(left, right) < 0;
-        });
+        registry_path::SortNames(&values);
 
         for (const auto& value_name : values)
         {
-            if (Cancelled(cancel))
+            if (cancel.load())
             {
                 return results;
             }

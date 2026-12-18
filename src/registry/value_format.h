@@ -30,6 +30,7 @@ std::wstring DisplayData(DWORD type, const BYTE* data, DWORD size, bool resolve_
 uint64_t ReadUnsigned(std::span<const BYTE> data, size_t width, bool big_endian = false);
 std::vector<BYTE> UnsignedBytes(uint64_t value, size_t width, bool big_endian = false);
 std::vector<BYTE> StringData(std::wstring_view text);
+std::wstring_view StringView(std::span<const BYTE> data);
 std::wstring StringText(std::span<const BYTE> data);
 bool DecodeString(std::span<const BYTE> data, std::wstring* output);
 bool HasTypedForm(DWORD type, std::span<const BYTE> data);

@@ -171,7 +171,7 @@ bool BatchData(const Value& value, std::wstring* type, std::wstring* text, std::
     default:
         return false;
     }
-    *type = reg_exe::TypeName(value.type);
+    *type = value_format::TypeName(value.type);
     std::vector<BYTE> check;
     return !HasLineBreak(*text) && reg_exe::BuildData(value.type, *text, *separator, &check, nullptr) && check == value.data;
 }
@@ -572,7 +572,7 @@ std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_ch
             }
             else
             {
-                reason = util::TrLabel(L"reg.exe can't write this data type", reg_exe::TypeName(operation.value.type));
+                reason = util::TrLabel(L"reg.exe can't write this data type", value_format::TypeName(operation.value.type));
             }
         }
         if (reason.empty() && line.size() > kMaxCommandLine)
