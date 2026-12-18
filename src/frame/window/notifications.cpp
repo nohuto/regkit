@@ -35,11 +35,6 @@ void ReportNameTaken(HWND owner, const wchar_t* message, const wchar_t* title, c
     ui::PromptKeyChoice(owner, message, registry_path::DisplayName(name), title, L"", L"", util::Tr(L"OK"));
 }
 
-void FormatCellFileTime(const FILETIME& filetime, wchar_t* buffer, int capacity)
-{
-    lstrcpynW(buffer, FormatFileTime(filetime).c_str(), capacity);
-}
-
 std::wstring HistoryActionText(const HistoryEntry& entry)
 {
     return entry.backup_mode ? entry.action + L" (" + util::Tr(L"Backup/restore mode") + L")" : entry.action;
@@ -624,7 +619,6 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         if (activate && activate->iItem >= 0 && browse_.current_node())
         {
             const ListRow* row = browse_.values().RowAt(activate->iItem);
-            bool fast_activate = false;
             if (header->code == LVN_ITEMACTIVATE)
             {
                 if (!value_activate_from_key_)
@@ -632,37 +626,20 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
                     return 0;
                 }
                 value_activate_from_key_ = false;
-                fast_activate = true;
-            }
-            if (header->code == NM_DBLCLK)
-            {
-                fast_activate = true;
             }
             if (row && row->kind == rowkind::kKey)
             {
-                if (fast_activate)
+                std::wstring path = registry_path::Build(*browse_.current_node());
+                if (!row->extra.empty())
                 {
-                    std::wstring path = registry_path::Build(*browse_.current_node());
-                    if (!row->extra.empty())
-                    {
-                        path.append(L"\\");
-                        path.append(row->extra);
-                    }
-                    SelectTreePath(path);
+                    path.append(L"\\");
+                    path.append(row->extra);
                 }
-                return 0;
+                SelectTreePath(path);
             }
-            if (row && row->kind == rowkind::kValue)
+            else if (row && row->kind == rowkind::kValue)
             {
-                if (activate->iSubItem == kValueColComment)
-                {
-                    HandleMenuCommand(cmd::kEditModifyComment);
-                }
-                else
-                {
-                    HandleMenuCommand(cmd::kEditModify);
-                }
-                return 0;
+                HandleMenuCommand(activate->iSubItem == kValueColComment ? cmd::kEditModifyComment : cmd::kEditModify);
             }
         }
         return 0;
@@ -1097,7 +1074,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
             case 5:
                 if (buffer && capacity > 0)
                 {
-                    FormatCellFileTime(result.modified, buffer, capacity);
+                    lstrcpynW(buffer, FormatFileTime(result.modified).c_str(), capacity);
                 }
                 break;
             case 6:

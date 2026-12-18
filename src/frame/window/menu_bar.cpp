@@ -517,8 +517,6 @@ struct MainWindow::Impl::CommandState
     Impl* window = nullptr;
     // one lookup per popup, shared by all items
     std::optional<CacheAvailability> cache;
-    std::optional<bool> settings_changed;
-    std::optional<bool> comment_targets;
     std::optional<std::vector<DefaultValueChoice>> reset_choices;
     bool row_known = false;
     const ListRow* row = nullptr;
@@ -558,11 +556,7 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kEditKeyInfo:
         return node != nullptr;
     case cmd::kEditModifyComment:
-        if (!state->comment_targets)
-        {
-            state->comment_targets = !CommentTargets().empty();
-        }
-        return *state->comment_targets;
+        return !CommentTargets().empty();
     case cmd::kEditModify:
     case cmd::kEditModifyBinary:
     case cmd::kEditCopyValueName:
@@ -660,12 +654,10 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kFileClearCacheTemporary:
         return cache().temporary;
     case cmd::kOptionsResetSettings:
-        if (!state->settings_changed)
         {
             const workspace::Settings settings = CurrentSettings();
-            state->settings_changed = workspace::SerializeSettings(settings) != workspace::SerializeSettings(workspace::DefaultOptions(settings));
+            return workspace::SerializeSettings(settings) != workspace::SerializeSettings(workspace::DefaultOptions(settings));
         }
-        return *state->settings_changed;
     case cmd::kOptionsBackupRestore:
         return util::IsProcessPrivileged();
     case cmd::kOptionsRestartUser:

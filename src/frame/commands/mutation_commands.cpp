@@ -9,6 +9,8 @@
 
 #include <win32ui/system/error_text.h>
 
+#include <algorithm>
+
 namespace regkit
 {
 using namespace command_detail;
@@ -147,7 +149,7 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id)
             }
             RegistryNode target;
             bool has_target = false;
-            const ListRow* row = SelectedValueRow(browse_.values(), nullptr);
+            const ListRow* row = SelectedValueRow(browse_.values());
             if (row && row->kind == rowkind::kKey && row->simulated && browse_.current_node())
             {
                 target = ChildNode(*browse_.current_node(), row->extra);
@@ -273,13 +275,28 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id)
             }
             return true;
         }
-    case cmd::kNewString:
-    case cmd::kNewExpandString:
-    case cmd::kNewBinary:
-    case cmd::kNewDword:
-    case cmd::kNewQword:
-    case cmd::kNewMultiString:
+    default:
         {
+            struct NewValue
+            {
+                int command;
+                DWORD type;
+                std::wstring_view base_name;
+                size_t bytes;
+            };
+            static constexpr NewValue kValues[] = {
+                {cmd::kNewString, REG_SZ, L"New Value", sizeof(wchar_t)},
+                {cmd::kNewExpandString, REG_EXPAND_SZ, L"New Expandable String Value", sizeof(wchar_t)},
+                {cmd::kNewBinary, REG_BINARY, L"New Binary Value", 0},
+                {cmd::kNewDword, REG_DWORD, L"New DWORD Value", sizeof(DWORD)},
+                {cmd::kNewQword, REG_QWORD, L"New QWORD Value", sizeof(ULONGLONG)},
+                {cmd::kNewMultiString, REG_MULTI_SZ, L"New Multi-String Value", 2 * sizeof(wchar_t)},
+            };
+            const auto value = std::ranges::find(kValues, command_id, &NewValue::command);
+            if (value == std::end(kValues))
+            {
+                return false;
+            }
             if (!EnsureWritable())
             {
                 return true;
@@ -288,58 +305,15 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id)
             {
                 return true;
             }
-            DWORD type = REG_SZ;
-            std::wstring base_name = L"New Value";
-            switch (command_id)
-            {
-            case cmd::kNewExpandString:
-                type = REG_EXPAND_SZ;
-                base_name = L"New Expandable String Value";
-                break;
-            case cmd::kNewBinary:
-                type = REG_BINARY;
-                base_name = L"New Binary Value";
-                break;
-            case cmd::kNewDword:
-                type = REG_DWORD;
-                base_name = L"New DWORD Value";
-                break;
-            case cmd::kNewQword:
-                type = REG_QWORD;
-                base_name = L"New QWORD Value";
-                break;
-            case cmd::kNewMultiString:
-                type = REG_MULTI_SZ;
-                base_name = L"New Multi-String Value";
-                break;
-            default:
-                type = REG_SZ;
-                break;
-            }
-            const std::optional<std::wstring> free_name = MakeUniqueValueName(*browse_.current_node(), base_name);
+            const auto free_name = MakeUniqueValueName(*browse_.current_node(), value->base_name);
             if (!free_name)
             {
                 ui::ShowError(hwnd_, util::Tr(L"Failed to set value."));
                 return true;
             }
             const std::wstring& value_name = *free_name;
-            std::vector<BYTE> data;
-            if (type == REG_SZ || type == REG_EXPAND_SZ)
-            {
-                data.resize(sizeof(wchar_t), 0);
-            }
-            else if (type == REG_MULTI_SZ)
-            {
-                data.resize(sizeof(wchar_t) * 2, 0);
-            }
-            else if (type == REG_DWORD)
-            {
-                data.resize(sizeof(DWORD), 0);
-            }
-            else if (type == REG_QWORD)
-            {
-                data.resize(sizeof(unsigned long long), 0);
-            }
+            const DWORD type = value->type;
+            const std::vector<BYTE> data(value->bytes);
             if (!RegistryStore::SetValue(*browse_.current_node(), value_name, type, data))
             {
                 ui::ShowError(hwnd_, util::Tr(L"Failed to set value."));
@@ -379,8 +353,6 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id)
             }
             return true;
         }
-    default:
-        return false;
     }
 }
 
@@ -712,8 +684,7 @@ bool MainWindow::Impl::HandleRenameCommand(int command_id)
                 {
                     return true;
                 }
-                int index = -1;
-                SelectedValueRow(browse_.values(), &index);
+                const int index = ListView_GetNextItem(browse_.values().hwnd(), -1, LVNI_SELECTED);
                 if (focus == browse_.values().hwnd() && index >= 0)
                 {
                     SetFocus(browse_.values().hwnd());
@@ -747,8 +718,7 @@ bool MainWindow::Impl::HandleRenameCommand(int command_id)
                 {
                     return true;
                 }
-                int index = -1;
-                SelectedValueRow(browse_.values(), &index);
+                const int index = ListView_GetNextItem(browse_.values().hwnd(), -1, LVNI_SELECTED);
                 if (index >= 0)
                 {
                     SetFocus(browse_.values().hwnd());

@@ -278,32 +278,25 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     HistoryEntry revert_entry;
     RegistryValue current;
     is_replaying_ = true;
-    switch (prepared.revert_kind)
+    const bool set = prepared.revert_kind == HistoryEntry::RevertKind::kSetValue;
+    RegistryNode node;
+    if ((set || prepared.revert_kind == HistoryEntry::RevertKind::kDeleteValue) && ResolvePathToNode(prepared.key_path, &node))
     {
-    case HistoryEntry::RevertKind::kSetValue:
+        const auto& name = set ? prepared.revert_value.name : prepared.value_name;
+        // a value that can be set but not read logs empty old data like a missing one
+        if (RegistryStore::QueryValue(node, name, &current))
         {
-            RegistryNode node;
-            if (ResolvePathToNode(prepared.key_path, &node))
-            {
-                // a value that can be set but not read logs empty old data like a missing one
-                revert_entry.old_data = RegistryStore::QueryValue(node, prepared.revert_value.name, &current) ? data_text(current) : std::wstring();
-                ok = RegistryStore::SetValue(node, prepared.revert_value.name, prepared.revert_value.type, prepared.revert_value.data);
-                revert_entry.new_data = data_text(prepared.revert_value);
-            }
-            break;
+            revert_entry.old_data = data_text(current);
         }
-    case HistoryEntry::RevertKind::kDeleteValue:
+        if (set)
         {
-            RegistryNode node;
-            if (ResolvePathToNode(prepared.key_path, &node))
-            {
-                revert_entry.old_data = RegistryStore::QueryValue(node, prepared.value_name, &current) ? data_text(current) : std::wstring();
-                ok = RegistryStore::DeleteValue(node, prepared.value_name);
-            }
-            break;
+            ok = RegistryStore::SetValue(node, name, prepared.revert_value.type, prepared.revert_value.data);
+            revert_entry.new_data = data_text(prepared.revert_value);
         }
-    default:
-        break;
+        else
+        {
+            ok = RegistryStore::DeleteValue(node, name);
+        }
     }
     is_replaying_ = false;
 
@@ -695,34 +688,15 @@ void MainWindow::Impl::LoadTabs()
                 }
                 continue;
             }
-            if (saved.kind == workspace::PersistedTab::Kind::kRegFile)
-            {
-                if (label.empty())
-                {
-                    label = util::FileName(saved.source_path);
-                }
-                TCITEMW item = {};
-                item.mask = TCIF_TEXT;
-                item.pszText = label.data();
-                if (TabCtrl_InsertItem(tab_, TabCtrl_GetItemCount(tab_), &item) < 0)
-                {
-                    continue;
-                }
-                TabEntry entry;
-                entry.kind = TabEntry::Kind::kRegFile;
-                entry.reg_file_path = std::move(saved.source_path);
-                entry.reg_file_label = label;
-                restore_tree_state(&entry, &saved);
-                tabs_.push_back(std::move(entry));
-                continue;
-            }
-            if (saved.registry_mode < static_cast<int>(RegistryMode::kLocal) || saved.registry_mode > static_cast<int>(RegistryMode::kOffline))
+            const bool reg_file = saved.kind == workspace::PersistedTab::Kind::kRegFile;
+            if (!reg_file && (saved.registry_mode < static_cast<int>(RegistryMode::kLocal) ||
+                              saved.registry_mode > static_cast<int>(RegistryMode::kOffline)))
             {
                 continue;
             }
             if (label.empty())
             {
-                label = util::Tr(L"Local Registry");
+                label = reg_file ? util::FileName(saved.source_path) : util::Tr(L"Local Registry");
             }
             TCITEMW item = {};
             item.mask = TCIF_TEXT;
@@ -732,12 +706,23 @@ void MainWindow::Impl::LoadTabs()
                 continue;
             }
             TabEntry entry;
-            entry.kind = TabEntry::Kind::kRegistry;
-            entry.registry_mode = static_cast<RegistryMode>(saved.registry_mode);
-            entry.registry_view = entry.registry_mode == RegistryMode::kLocal && win32::HasAlternateView() ? static_cast<REGSAM>(saved.registry_view) & win32::kAlternateRegistryView : 0;
-            entry.offline_path =
-                entry.registry_mode == RegistryMode::kOffline ? std::move(saved.source_path) : std::wstring();
-            entry.remote_machine = std::move(saved.remote_machine);
+            if (reg_file)
+            {
+                entry.kind = TabEntry::Kind::kRegFile;
+                entry.reg_file_path = std::move(saved.source_path);
+                entry.reg_file_label = std::move(label);
+            }
+            else
+            {
+                entry.kind = TabEntry::Kind::kRegistry;
+                entry.registry_mode = static_cast<RegistryMode>(saved.registry_mode);
+                entry.registry_view = entry.registry_mode == RegistryMode::kLocal && win32::HasAlternateView() ? static_cast<REGSAM>(saved.registry_view) & win32::kAlternateRegistryView : 0;
+                if (entry.registry_mode == RegistryMode::kOffline)
+                {
+                    entry.offline_path = std::move(saved.source_path);
+                }
+                entry.remote_machine = std::move(saved.remote_machine);
+            }
             restore_tree_state(&entry, &saved);
             tabs_.push_back(std::move(entry));
         }
@@ -814,7 +799,6 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
     }
     const CacheFolderLock lock(folder);
 
-    std::unordered_set<std::wstring> referenced_files;
     std::unordered_set<std::wstring> reserved_files;
     for (const auto& search_tab : search_tabs_)
     {
@@ -876,8 +860,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
                 do
                 {
                     file_name = prefix + std::to_wstring(search_file_index++) + L".tsv";
-                } while (referenced_files.find(file_name) != referenced_files.end() ||
-                         reserved_files.find(file_name) != reserved_files.end());
+                } while (reserved_files.contains(file_name));
                 stored_name = file_name;
                 reserved_files.insert(file_name);
             }
@@ -893,7 +876,6 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
                     continue;
                 }
             }
-            referenced_files.insert(file_name);
             if (label.empty())
             {
                 label = search_tab.label;
@@ -988,21 +970,10 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
         return false;
     }
 
-    for (const auto& search_tab : search_tabs_)
-    {
-        if (!search_tab.cache_file.empty())
-        {
-            referenced_files.insert(search_tab.cache_file);
-        }
-        if (!search_tab.compare_cache_file.empty())
-        {
-            referenced_files.insert(search_tab.compare_cache_file);
-        }
-    }
     for (const wchar_t* pattern_name : {L"search_*.tsv", L"compare_*.tsv"})
     {
         util::ForEachFile(util::JoinPath(folder, pattern_name).c_str(), [&](const WIN32_FIND_DATAW& data) {
-            if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 && referenced_files.find(data.cFileName) == referenced_files.end())
+            if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 && !reserved_files.contains(data.cFileName))
             {
                 DeleteFileW(util::JoinPath(folder, data.cFileName).c_str());
             }

@@ -198,18 +198,8 @@ void RegistryTree::PopulateRoots(const std::vector<RegistryRootEntry>& roots)
         }
 
         TVINSERTSTRUCTW root_item = {};
-        if (regedit_layout_)
-        {
-            root_item.hParent = root_item_;
-        }
-        else if (root_entry.group == RegistryRootGroup::kReal)
-        {
-            root_item.hParent = real_group_item_ ? real_group_item_ : root_item_;
-        }
-        else
-        {
-            root_item.hParent = standard_group_item_ ? standard_group_item_ : root_item_;
-        }
+        const HTREEITEM group = root_entry.group == RegistryRootGroup::kReal ? real_group_item_ : standard_group_item_;
+        root_item.hParent = group ? group : root_item_;
         root_item.hInsertAfter = TVI_LAST;
         root_item.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_CHILDREN;
         root_item.item.pszText = const_cast<wchar_t*>(root_entry.display_name.c_str());

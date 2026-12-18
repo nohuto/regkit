@@ -131,22 +131,13 @@ inline HMENU BuildNewMenu()
 using util::JoinLines;
 using util::SplitLines;
 
-inline const ListRow* SelectedValueRow(const ValueList& list, int* out_index)
+inline const ListRow* SelectedValueRow(const ValueList& list)
 {
     if (!list.hwnd())
     {
         return nullptr;
     }
-    int index = ListView_GetNextItem(list.hwnd(), -1, LVNI_SELECTED);
-    if (index < 0)
-    {
-        return nullptr;
-    }
-    if (out_index)
-    {
-        *out_index = index;
-    }
-    return list.RowAt(index);
+    return list.RowAt(ListView_GetNextItem(list.hwnd(), -1, LVNI_SELECTED));
 }
 
 // valid until the list rows change, a modal loop can reload them

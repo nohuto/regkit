@@ -84,11 +84,6 @@ void MainWindow::Impl::StartTraceLoadWorker()
     });
 }
 
-void MainWindow::Impl::StopTraceLoadWorker()
-{
-    trace_load_session_.CancelAndJoin();
-}
-
 void MainWindow::Impl::StopTraceParseSessions()
 {
     for (auto& entry : trace_parse_sessions_)

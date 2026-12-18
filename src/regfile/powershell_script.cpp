@@ -6,10 +6,13 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/strings.h>
+
 #include <algorithm>
 #include <climits>
 #include <cwctype>
 #include <initializer_list>
+#include <span>
 #include <unordered_map>
 
 namespace regkit::regfile
@@ -387,7 +390,7 @@ std::vector<Token> Tokenize(std::wstring_view text)
             }
             const unsigned long long value = parsed.value_or(0);
             Token& token = push(Kind::kNumber, std::wstring(text.substr(start, index - start)));
-            // a decimal takes its type from sign and magnitude, a hex literal is a bit pattern
+            // a hex literal is a bit pattern, 0xFFFFFFFF is the Int32 -1
             token.wide = suffix || (hex ? value > 0xFFFFFFFFull : value > (negative ? 0x80000000ull : 0x7FFFFFFFull));
             token.number = hex && !token.wide ? static_cast<int>(static_cast<unsigned int>(value)) : static_cast<long long>(value);
             // decimals past the Int64 range are no Int64 in PowerShell, negating a hex INT64_MIN overflows
@@ -466,9 +469,9 @@ Item KeyItem(std::wstring path)
     return item;
 }
 
-std::vector<Item> Elements(const Item& item)
+std::span<const Item> Elements(const Item& item)
 {
-    return item.type == Item::Type::kList ? item.items : std::vector<Item>{item};
+    return item.type == Item::Type::kList ? std::span<const Item>(item.items) : std::span<const Item>(&item, 1);
 }
 
 std::wstring PropertyName(std::wstring name)
@@ -564,6 +567,11 @@ class Interpreter
         if (At(Kind::kVariable) && At(Kind::kPunct, L"=", 1))
         {
             const std::wstring name = util::ToLower(Take().text);
+            // the block may not run, a variable it sets would apply to later lines unconditionally
+            if (condition_ != Condition::kNone && name != L"null")
+            {
+                Fail(util::Tr(L"Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."));
+            }
             Take();
             Item value = At(Kind::kWord) ? Command() : Expression(false);
             if (name != L"null")
@@ -595,7 +603,7 @@ class Interpreter
         {
             Take();
         }
-        // the null check RenderPowerShell writes after OpenSubKey
+        // OpenSubKey returns null for a missing key, so the block runs like after Test-Path
         if (!negate && At(Kind::kVariable) && At(Kind::kPunct, L")", 1))
         {
             const Item key = Primary(false);
@@ -790,7 +798,9 @@ class Interpreter
                 const std::wstring name = util::ToLower(token.text);
                 if (name == L"true" || name == L"false")
                 {
-                    return NumberItem(name == L"true", false);
+                    Item item = NumberItem(name == L"true", false);
+                    item.cast = L"bool";
+                    return item;
                 }
                 if (name == L"null")
                 {
@@ -922,7 +932,7 @@ class Interpreter
             const std::vector<Item> arguments = CallArguments();
             for (const RootProperty& root : kRoots)
             {
-                if (!arguments.empty() && util::EqualsInsensitive(arguments[0].text, root.property) && (arguments.size() == 1 || util::EqualsInsensitive(arguments[1].text, L"Default")))
+                if (arguments.size() == 2 && util::EqualsInsensitive(arguments[0].text, root.property) && util::EqualsInsensitive(arguments[1].text, L"Default"))
                 {
                     return KeyItem(root.root);
                 }
@@ -943,8 +953,7 @@ class Interpreter
             operation.value.name = Text(arguments[1]);
             operation.value.type = static_cast<DWORD>(arguments[2].number);
             operation.value.data = Bytes(arguments[3]);
-            Retain(operation.value);
-            output_->push_back(std::move(operation));
+            Emit(std::move(operation));
             return {};
         }
         Fail(util::TrLabel(L"Unsupported member", L"[" + type + L"]::" + member));
@@ -961,11 +970,12 @@ class Interpreter
             }
             const std::vector<Item> arguments = CallArguments();
             const bool closes = member == L"close" || member == L"dispose" || member == L"flush";
-            // every other RegistryKey method takes the subkey or value name first, PowerShell binds no overload with more arguments than these
-            const size_t most = closes ? 0 : member == L"createsubkey"                      ? 4
-                                         : member == L"opensubkey" || member == L"setvalue" ? 3
-                                                                                            : 2;
-            if (arguments.empty() != closes || arguments.size() > most)
+            // past the name only a bool or a permission check converts, options, security and rights have no .reg form
+            static constexpr std::wstring_view kChecks[] = {L"default", L"readsubtree", L"readwritesubtree"};
+            const bool checked = (member == L"createsubkey" || member == L"opensubkey") && arguments.size() == 2 && arguments[1].type == Item::Type::kString &&
+                                 std::find(std::begin(kChecks), std::end(kChecks), util::ToLower(arguments[1].text)) != std::end(kChecks);
+            if (arguments.empty() != closes || arguments.size() > (member == L"setvalue" ? size_t{3} : size_t{2}) ||
+                (arguments.size() == 2 && member != L"setvalue" && arguments[1].cast != L"bool" && !checked))
             {
                 Fail(util::TrLabel(L"Unsupported member", L"." + member));
             }
@@ -982,32 +992,55 @@ class Interpreter
             {
                 if (member == L"createsubkey")
                 {
-                    output_->push_back({Operation::Kind::kKey, path});
+                    Emit({Operation::Kind::kKey, path});
                 }
                 item = KeyItem(path);
             }
-            else if (member == L"setvalue" && (arguments.size() == 2 || arguments.size() == 3))
+            else if (member == L"setvalue" && arguments.size() >= 2)
             {
-                // a DWord goes through Int32 in RegistryKey.SetValue, through UInt32 in the provider cmdlets
-                if (arguments.size() == 3 && util::EqualsInsensitive(Text(arguments[2]), L"DWord") && arguments[1].type == Item::Type::kNumber &&
-                    (arguments[1].number < INT_MIN || arguments[1].number > INT_MAX))
+                // RegistryKey.SetValue converts a DWord through Int32 and a QWord through Int64, without a kind only an Int32 stays a number
+                const std::wstring kind = arguments.size() == 3 ? util::ToLower(Text(arguments[2])) : std::wstring();
+                const bool inferred = kind.empty() || kind == L"unknown";
+                const Item& given = arguments[1];
+                Item coerced;
+                if (given.type == Item::Type::kString && (kind == L"dword" || kind == L"qword"))
+                {
+                    const std::wstring_view text = win32ui::TrimView(given.text);
+                    const bool negative = text.starts_with(L'-');
+                    const std::optional<uint64_t> magnitude = win32ui::ParseUnsigned(text.substr(negative || text.starts_with(L'+')));
+                    if (!magnitude || *magnitude > 0x7FFFFFFFFFFFFFFFull + negative)
+                    {
+                        Fail(util::TrLabel(L"Invalid number", given.text));
+                    }
+                    coerced = NumberItem(static_cast<long long>(negative ? 0ull - *magnitude : *magnitude), true);
+                }
+                else if (inferred && given.cast == L"bool")
+                {
+                    coerced = StringItem(given.number ? L"True" : L"False");
+                }
+                else if (inferred && given.wide)
+                {
+                    coerced = StringItem(std::to_wstring(given.number));
+                }
+                const Item& data = coerced.type == Item::Type::kNull ? given : coerced;
+                if (kind == L"dword" && data.type == Item::Type::kNumber && (data.number < INT_MIN || data.number > INT_MAX))
                 {
                     Fail(util::Tr(L"The number doesn't fit a DWORD."));
                 }
-                Set(item.text, sub, arguments[1], arguments.size() == 3 ? Text(arguments[2]) : std::wstring());
+                Set(item.text, sub, data, kind);
                 item = {};
             }
             else if (member == L"deletevalue")
             {
                 Operation operation{Operation::Kind::kRemoveValue, item.text};
                 operation.value.name = sub;
-                output_->push_back(std::move(operation));
+                Emit(std::move(operation));
                 item = {};
             }
             // a removed key here takes its subkeys along, DeleteSubKey refuses a key with subkeys
             else if (member == L"deletesubkeytree")
             {
-                output_->push_back({Operation::Kind::kRemoveKey, path});
+                Emit({Operation::Kind::kRemoveKey, path});
                 item = {};
             }
             else if (closes)
@@ -1035,16 +1068,22 @@ class Interpreter
         return item.text;
     }
 
+    BYTE Byte(const Item& element) const
+    {
+        if (element.type != Item::Type::kNumber || element.number < 0 || element.number > 0xFF)
+        {
+            Fail(util::Tr(L"Byte values must be numbers from 0 to 255."));
+        }
+        return static_cast<BYTE>(element.number);
+    }
+
     std::vector<BYTE> Bytes(const Item& item) const
     {
         std::vector<BYTE> bytes;
+        bytes.reserve(Elements(item).size());
         for (const Item& element : Elements(item))
         {
-            if (element.type != Item::Type::kNumber || element.number < 0 || element.number > 0xFF)
-            {
-                Fail(util::Tr(L"Byte values must be numbers from 0 to 255."));
-            }
-            bytes.push_back(static_cast<BYTE>(element.number));
+            bytes.push_back(Byte(element));
         }
         return bytes;
     }
@@ -1065,19 +1104,11 @@ class Interpreter
             Item list;
             list.type = Item::Type::kList;
             list.cast = type;
+            const bool strings = type == L"string[]";
+            list.items.reserve(Elements(value).size());
             for (const Item& element : Elements(value))
             {
-                if (type == L"string[]")
-                {
-                    list.items.push_back(StringItem(Text(element)));
-                    continue;
-                }
-                const std::vector<BYTE> bytes = Bytes(element);
-                if (bytes.size() != 1)
-                {
-                    Fail(util::Tr(L"Byte values must be numbers from 0 to 255."));
-                }
-                list.items.push_back(NumberItem(bytes[0], false));
+                list.items.push_back(strings ? StringItem(Text(element)) : NumberItem(Byte(element), false));
             }
             return list;
         }
@@ -1107,7 +1138,6 @@ class Interpreter
     void Set(const std::wstring& path, const std::wstring& name, const Item& data, std::wstring kind)
     {
         kind = util::ToLower(kind);
-        // the kind Unknown infers from the value, like no kind at all
         if (kind.empty() || kind == L"unknown")
         {
             kind = data.type == Item::Type::kString   ? L"string"
@@ -1167,17 +1197,18 @@ class Interpreter
         {
             Fail(kind.empty() ? std::wstring(util::Tr(L"The value type can't be inferred, add -Type.")) : util::TrLabel(L"Unsupported value type", kind));
         }
-        Retain(operation.value);
-        output_->push_back(std::move(operation));
+        Emit(std::move(operation));
     }
 
-    void Retain(const Value& value)
+    void Emit(Operation operation)
     {
-        retained_ += value.data.size();
-        if (retained_ > kMaxRetained)
+        const size_t bytes = (operation.path.size() + operation.value.name.size()) * sizeof(wchar_t) + operation.value.data.size();
+        if (bytes > kMaxRetained - retained_)
         {
             Fail(util::Tr(L"Input is too large to decode."));
         }
+        retained_ += bytes;
+        output_->push_back(std::move(operation));
     }
 
     std::vector<std::wstring> Paths(const Item& item, bool literal, bool wildcards_literal) const
@@ -1302,9 +1333,9 @@ class Interpreter
             {
                 if (force && condition_ == Condition::kNone)
                 {
-                    output_->push_back({Operation::Kind::kRemoveKey, full});
+                    Emit({Operation::Kind::kRemoveKey, full});
                 }
-                output_->push_back({Operation::Kind::kKey, full});
+                Emit({Operation::Kind::kKey, full});
                 if (default_value)
                 {
                     Set(full, std::wstring(), *default_value, L"string");
@@ -1336,12 +1367,12 @@ class Interpreter
                     {
                         Fail(util::Tr(L"Wildcard value names can't be converted."));
                     }
-                    output_->push_back(std::move(operation));
+                    Emit(std::move(operation));
                 }
             }
             else
             {
-                output_->push_back({Operation::Kind::kRemoveKey, key});
+                Emit({Operation::Kind::kRemoveKey, key});
             }
         }
     }
@@ -1421,12 +1452,17 @@ std::wstring ByteArray(const std::vector<BYTE>& data)
     {
         return L"[byte[]]@()";
     }
+    constexpr wchar_t kDigits[] = L"0123456789abcdef";
     std::wstring text = L"[byte[]](";
-    for (size_t index = 0; index < data.size(); ++index)
+    text.reserve(text.size() + data.size() * 5);
+    for (const BYTE byte : data)
     {
-        text.append(index == 0 ? L"" : L",").append(Hex(data[index], 2));
+        text.append(L"0x").push_back(kDigits[byte >> 4]);
+        text.push_back(kDigits[byte & 0xF]);
+        text.push_back(L',');
     }
-    return text + L")";
+    text.back() = L')';
+    return text;
 }
 
 bool DotNetValue(const Value& value, std::wstring* expression, std::wstring* kind)

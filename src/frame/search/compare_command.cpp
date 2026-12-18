@@ -53,24 +53,10 @@ bool ResolveRemoteNode(const std::wstring& machine, HKEY hklm, HKEY hku, const s
 
 void MainWindow::Impl::StartCompareRegistries()
 {
+    const std::wstring path = browse_.current_node() ? registry_path::Build(*browse_.current_node()) : L"HKEY_LOCAL_MACHINE";
     CompareDialogDefaults defaults;
-    CompareDialogSelection left;
-    CompareDialogSelection right;
-    left.type = CompareSourceType::kRegistry;
-    right.type = CompareSourceType::kRegistry;
-    left.recursive = true;
-    right.recursive = true;
-    if (browse_.current_node())
-    {
-        left.key_path = registry_path::Build(*browse_.current_node());
-    }
-    else
-    {
-        left.key_path = L"HKEY_LOCAL_MACHINE";
-    }
-    right.key_path = left.key_path;
-    defaults.left = left;
-    defaults.right = right;
+    defaults.left.key_path = path;
+    defaults.right.key_path = path;
     workspace::DialogState state = LoadDialogState();
     workspace::DialogFields last(&state, false);
     CompareDialogFields(last, &defaults);
@@ -78,7 +64,7 @@ void MainWindow::Impl::StartCompareRegistries()
     {
         if (side->type == CompareSourceType::kRegistry)
         {
-            side->key_path = left.key_path;
+            side->key_path = path;
         }
     }
 
@@ -437,9 +423,8 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
         return false;
     }
     bool selected = false;
-    switch (source.kind)
+    if (source.kind == search::Source::Kind::kRegFile)
     {
-    case search::Source::Kind::kRegFile:
         pending_compare_key_path_ = path;
         pending_compare_value_name_ = value_name;
         if (new_tab)
@@ -461,29 +446,19 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
         }
         // a tab still parsing selects the key once its roots exist
         selected = pending_compare_key_path_.empty() && SelectTreePath(path);
-        break;
-    case search::Source::Kind::kOffline:
-        {
-            if (new_tab)
-            {
-                OpenLocalRegistryTab();
-                if (!LoadOfflineRegistryFromPath(source.name, false))
-                {
-                    return false;
-                }
-            }
-            else
-            {
-                ActivateTabIndex(existing);
-            }
-            selected = SelectTreePath(OfflineSourcePath(*session_, path, source.name));
-            break;
-        }
-    case search::Source::Kind::kRemote:
+    }
+    else
+    {
+        const bool offline = source.kind == search::Source::Kind::kOffline;
+        const bool remote = source.kind == search::Source::Kind::kRemote;
         if (new_tab)
         {
-            OpenLocalRegistryTab();
-            if (!ConnectRemoteRegistry(source.name))
+            OpenLocalRegistryTab(offline || remote ? 0 : source.view);
+            if (offline && !LoadOfflineRegistryFromPath(source.name, false))
+            {
+                return false;
+            }
+            if (remote && !ConnectRemoteRegistry(source.name))
             {
                 return false;
             }
@@ -492,20 +467,7 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
         {
             ActivateTabIndex(existing);
         }
-        selected = SelectTreePath(path);
-        break;
-    case search::Source::Kind::kLocal:
-    default:
-        if (new_tab)
-        {
-            OpenLocalRegistryTab(source.view);
-        }
-        else
-        {
-            ActivateTabIndex(existing);
-        }
-        selected = SelectTreePath(path);
-        break;
+        selected = offline ? SelectTreePath(OfflineSourcePath(*session_, path, source.name)) : SelectTreePath(path);
     }
     ApplyViewVisibility();
     UpdateStatus();

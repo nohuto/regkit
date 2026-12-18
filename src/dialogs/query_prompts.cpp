@@ -25,6 +25,9 @@
 namespace regkit::query_prompts
 {
 
+namespace
+{
+
 bool RequireOneType(void*, HWND dialog, const std::vector<size_t>& checked)
 {
     if (checked.empty())
@@ -35,23 +38,25 @@ bool RequireOneType(void*, HWND dialog, const std::vector<size_t>& checked)
     return true;
 }
 
+}
+
 bool ShowDataTypes(HWND owner, std::vector<DWORD>* types)
 {
     if (!types)
     {
         return false;
     }
-    constexpr DWORD flags[] = {0, 0x20000, 0x40000};
+    constexpr DWORD kFlags[] = {0, 0x20000, 0x40000};
     const auto base_types = value_format::TypeLabels();
     std::vector<DWORD> items;
     std::vector<std::wstring> labels;
     std::vector<size_t> checked;
-    for (const DWORD flag : flags)
+    for (const DWORD flag : kFlags)
     {
         for (const auto& entry : base_types)
         {
             const DWORD type = flag | entry.type;
-            if (types->empty() || std::ranges::find(*types, type) != types->end())
+            if (std::ranges::find(*types, type) != types->end())
             {
                 checked.push_back(items.size());
             }
@@ -59,17 +64,29 @@ bool ShowDataTypes(HWND owner, std::vector<DWORD>* types)
             labels.push_back(value_format::TypeName(type));
         }
     }
+    if (types->empty())
+    {
+        checked.push_back(items.size());
+    }
+    labels.emplace_back(util::Tr(L"Any type (including unlisted types)"));
     if (!ui::ReportUnlessCancelled(owner, win32ui::PickChecks(owner, {.title = util::Tr(L"Data Types"), .labels = labels, .accept = RequireOneType}, &checked)))
     {
         return false;
     }
     types->clear();
+    if (std::ranges::find(checked, items.size()) != checked.end())
+    {
+        return true;
+    }
     for (const size_t index : checked)
     {
         types->push_back(items[index]);
     }
     return true;
 }
+
+namespace
+{
 
 class BrowseKeyDialog final : public win32ui::DialogWindow
 {
@@ -130,7 +147,6 @@ class BrowseKeyDialog final : public win32ui::DialogWindow
         case TVN_SELCHANGEDW:
             *handled = true;
             {
-                // a group node has no key, OK then asks for one
                 const RegistryNode* node = tree_.OnSelectionChanged(reinterpret_cast<NMTREEVIEWW*>(header));
                 selected_path_ = node ? registry_path::Build(*node) : std::wstring();
             }
@@ -161,6 +177,8 @@ class BrowseKeyDialog final : public win32ui::DialogWindow
     RegistryTree tree_;
     std::wstring selected_path_;
 };
+
+}
 
 bool ShowRegistryKey(HWND owner, std::wstring* selected_path)
 {

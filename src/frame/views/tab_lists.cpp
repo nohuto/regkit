@@ -5,6 +5,7 @@
 #include "frame/window_impl.h"
 #include "win32/translation.h"
 
+#include <algorithm>
 #include <ranges>
 #include <unordered_set>
 
@@ -163,15 +164,9 @@ void MainWindow::Impl::SortValueList(int column, bool toggle)
     auto& rows = browse_.values().rows();
     if (browse_.columns().sort_column == kValueColData)
     {
-        bool needs_data = false;
-        for (const auto& row : rows)
-        {
-            if (row.kind == rowkind::kValue && (!row.data_ready || row.data_preview))
-            {
-                needs_data = true;
-                break;
-            }
-        }
+        const bool needs_data = std::ranges::any_of(rows, [](const ListRow& row) {
+            return row.kind == rowkind::kValue && (!row.data_ready || row.data_preview);
+        });
         if (needs_data && browse_.current_node())
         {
             UpdateValueListForNode(browse_.current_node());

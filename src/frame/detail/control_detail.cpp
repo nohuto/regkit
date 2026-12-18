@@ -180,16 +180,6 @@ static int CompareValueRow(const ListRow& left, const ListRow& right, int column
 {
     switch (column)
     {
-    case kValueColName:
-        return util::CompareListText(left.name, right.name);
-    case kValueColType:
-        return util::CompareListText(left.type, right.type);
-    case kValueColData:
-        return util::CompareListText(left.data, right.data);
-    case kValueColDefault:
-        return util::CompareListText(left.default_data, right.default_data);
-    case kValueColReadOnBoot:
-        return util::CompareListText(left.read_on_boot, right.read_on_boot);
     case kValueColSize:
         if (left.has_size != right.has_size)
         {
@@ -212,10 +202,12 @@ static int CompareValueRow(const ListRow& left, const ListRow& right, int column
             return CompareUint64(left.detail_key_count, right.detail_key_count);
         }
         return CompareUint64(left.detail_value_count, right.detail_value_count);
-    case kValueColComment:
-        return util::CompareListText(left.comment, right.comment);
     default:
-        return util::CompareListText(left.name, right.name);
+        if (column < kValueColName || column > kValueColComment)
+        {
+            column = kValueColName;
+        }
+        return util::CompareListText(ValueRowFieldText(left, column), ValueRowFieldText(right, column));
     }
 }
 
@@ -232,11 +224,6 @@ void SortValueRows(std::vector<ListRow>* rows, int column, bool ascending, const
         }
         return util::CompareSorted(column, ascending, earlier, [&](int key) { return CompareValueRow(left, right, key); }) < 0;
     });
-}
-
-HFONT CreateUIFont()
-{
-    return static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
 }
 
 void ApplyFont(HWND hwnd, HFONT font)

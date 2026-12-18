@@ -17,7 +17,7 @@ using namespace window_detail;
 
 bool MainWindow::Impl::SaveRegFileTab(int tab_index)
 {
-    if (!IsRegFileTabIndex(tab_index) || static_cast<size_t>(tab_index) >= tabs_.size())
+    if (!IsRegFileTabIndex(tab_index))
     {
         return false;
     }
@@ -26,11 +26,7 @@ bool MainWindow::Impl::SaveRegFileTab(int tab_index)
     {
         return false;
     }
-    std::wstring content;
-    if (!BuildRegFileContent(entry, &content))
-    {
-        return false;
-    }
+    const std::wstring content = BuildRegFileContent(entry);
     if (win32ui::WriteTextFileAtomic(entry.reg_file_path.c_str(), content, win32ui::TextEncoding::kUtf16) != ERROR_SUCCESS)
     {
         ui::ShowError(hwnd_, util::Tr(L"Failed to save registry file."));
@@ -46,7 +42,7 @@ bool MainWindow::Impl::SaveRegFileTab(int tab_index)
 
 bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32::OpenAfter* open_after)
 {
-    if (!IsRegFileTabIndex(tab_index) || static_cast<size_t>(tab_index) >= tabs_.size())
+    if (!IsRegFileTabIndex(tab_index))
     {
         return false;
     }
@@ -54,11 +50,7 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
     {
         return false;
     }
-    std::wstring content;
-    if (!BuildRegFileContent(tabs_[static_cast<size_t>(tab_index)], &content))
-    {
-        return false;
-    }
+    const std::wstring content = BuildRegFileContent(tabs_[static_cast<size_t>(tab_index)]);
     regfile::Format format = regfile::Format::kReg;
     if (!regfile::FormatFromPath(*path, &format))
     {
@@ -99,18 +91,8 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
     return true;
 }
 
-bool MainWindow::Impl::BuildRegFileContent(const TabEntry& entry, std::wstring* out) const
+std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry) const
 {
-    if (!out)
-    {
-        return false;
-    }
-    out->clear();
-    if (entry.kind != TabEntry::Kind::kRegFile)
-    {
-        return false;
-    }
-
     regfile::Writer writer;
     std::function<void(const VirtualRegistryKey&, const std::wstring&)> append_key;
     append_key = [&](const VirtualRegistryKey& key, const std::wstring& full_path) {
@@ -145,18 +127,10 @@ bool MainWindow::Impl::BuildRegFileContent(const TabEntry& entry, std::wstring* 
             }
         }
         std::sort(children.begin(), children.end(), [](const VirtualRegistryKey* left, const VirtualRegistryKey* right) {
-            if (!left || !right)
-            {
-                return left != nullptr;
-            }
             return util::CompareInsensitive(left->name, right->name) < 0;
         });
         for (const auto* child : children)
         {
-            if (!child)
-            {
-                continue;
-            }
             append_key(*child, full_path + L"\\" + child->name);
         }
     };
@@ -178,8 +152,7 @@ bool MainWindow::Impl::BuildRegFileContent(const TabEntry& entry, std::wstring* 
         }
         append_key(*root.data->root, root_name);
     }
-    *out = std::move(writer).Finish();
-    return true;
+    return std::move(writer).Finish();
 }
 
 void MainWindow::Impl::ReleaseRegFileRoots(TabEntry* entry)

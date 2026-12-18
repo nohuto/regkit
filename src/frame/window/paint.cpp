@@ -127,7 +127,7 @@ void MainWindow::Impl::UpdateUIFont()
     bool next_owned = next_font != nullptr;
     if (!next_font)
     {
-        next_font = CreateUIFont();
+        next_font = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
         next_owned = false;
     }
     const HFONT old_font = ui_font_owned_ ? ui_font_ : nullptr;

@@ -124,54 +124,14 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
 
 RegistryNode MainWindow::Impl::SelectedKeyNode() const
 {
-    int index = -1;
-    const ListRow* row = SelectedValueRow(browse_.values(), &index);
+    const ListRow* row = SelectedValueRow(browse_.values());
     return row && row->kind == rowkind::kKey && !row->extra.empty() ? ChildNode(*browse_.current_node(), row->extra) : *browse_.current_node();
 }
 
 bool MainWindow::Impl::HandleNavigateClipboardCommand(int command_id)
 {
-    switch (command_id)
-    {
-    case cmd::kEditCopyKey:
-    case cmd::kEditCopyValueName:
-    case cmd::kEditCopyValueData:
-    case cmd::kEditCopyKeyPath:
-    case cmd::kEditCopyKeyPathAbbrev:
-    case cmd::kEditCopyKeyPathRegEdit:
-    case cmd::kEditCopyKeyPathRegFile:
-    case cmd::kEditCopyKeyPathPowerShell:
-    case cmd::kEditCopyKeyPathPowerShellProvider:
-    case cmd::kEditCopyKeyPathEscaped:
-    case cmd::kEditCopyKeyPathNative:
-    case cmd::kEditCopyKeyPathNativeResolved:
-    case cmd::kEditCopy:
-        return HandleClipboardCommand(command_id);
-    case cmd::kEditGoTo:
-    case cmd::kEditPermissions:
-    case cmd::kEditKeyInfo:
-    case cmd::kEditOpenSourceHive:
-    case cmd::kEditFind:
-        return HandleEditToolsCommand(command_id);
-    case cmd::kEditPaste:
-    case cmd::kEditReplace:
-    case cmd::kEditUndo:
-    case cmd::kEditRedo:
-        return HandleChangeHistoryCommand(command_id);
-    case cmd::kRegistryLocal:
-    case cmd::kRegistryLocal32:
-    case cmd::kRegistryOtherView:
-    case cmd::kEditGoToVirtualStore:
-    case cmd::kEditGoToGlobalKey:
-    case cmd::kRegistryNetwork:
-    case cmd::kRegistryOffline:
-    case cmd::kNavBack:
-    case cmd::kNavForward:
-    case cmd::kNavUp:
-        return HandleRegistryNavigationCommand(command_id);
-    default:
-        return false;
-    }
+    return HandleClipboardCommand(command_id) || HandleEditToolsCommand(command_id) ||
+           HandleChangeHistoryCommand(command_id) || HandleRegistryNavigationCommand(command_id);
 }
 
 void MainWindow::Impl::CaptureKeyForPaste(const RegistryNode& node)
@@ -196,8 +156,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
     case cmd::kEditCopyKey:
         {
             std::wstring name;
-            int index = -1;
-            const ListRow* row = SelectedValueRow(browse_.values(), &index);
+            const ListRow* row = SelectedValueRow(browse_.values());
             if (row && row->kind == rowkind::kKey)
             {
                 name = row->name;
@@ -229,7 +188,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
             {
                 return true;
             }
-            const ListRow* row = SelectedValueRow(browse_.values(), nullptr);
+            const ListRow* row = SelectedValueRow(browse_.values());
             if (!row || row->kind != rowkind::kValue)
             {
                 return true;
@@ -264,7 +223,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
                 return true;
             }
             std::wstring path = registry_path::Build(*browse_.current_node());
-            const ListRow* row = SelectedValueRow(browse_.values(), nullptr);
+            const ListRow* row = SelectedValueRow(browse_.values());
             if (row && row->kind == rowkind::kKey && !row->extra.empty())
             {
                 path += L"\\" + row->name;
@@ -333,7 +292,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
                         clear_clipboard();
                         if (selected == 1 && browse_.current_node())
                         {
-                            capture_row(SelectedValueRow(browse_.values(), nullptr));
+                            capture_row(SelectedValueRow(browse_.values()));
                         }
                     }
                     return true;
@@ -343,7 +302,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
             {
                 return true;
             }
-            const ListRow* row = SelectedValueRow(browse_.values(), nullptr);
+            const ListRow* row = SelectedValueRow(browse_.values());
             if (!capture_row(row))
             {
                 ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));

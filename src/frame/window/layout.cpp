@@ -627,77 +627,55 @@ void MainWindow::Impl::LayoutControls(int width, int height)
         y += address_height + gap;
     }
 
-    int tabs_width = width - padding * 2;
-    bool show_tabs = settings_.show_tab_control && tab_;
-    bool show_filter = show_value && settings_.show_filter_bar && browse_.filter();
-    bool show_tab_row = show_tabs || show_filter;
+    const int available = width - padding * 2;
+    const bool show_tabs = settings_.show_tab_control && tab_;
+    const bool show_filter = show_value && settings_.show_filter_bar && browse_.filter() &&
+                             (!show_tabs || available >= tab_min_width + filter_min_width + filter_gap);
+    int tabs_width = available;
+    int filter_width = 0;
+    if (show_filter)
+    {
+        filter_width = std::clamp(show_tabs ? available / 4 : available, filter_min_width, filter_max_width);
+        if (show_tabs)
+        {
+            filter_width = std::min(filter_width, available - tab_min_width - filter_gap);
+            tabs_width -= filter_width + filter_gap;
+        }
+    }
+
     // tabs wrap beside the filter up to a quarter of the window, then scroll in one row
     int rows_height = tabs_height;
-    const int max_tabs_height = std::max(tabs_height, height / 4);
-    if (show_tab_row)
+    if (show_tabs)
     {
-        if (show_tabs && show_filter)
-        {
-            int available = std::max(0, tabs_width);
-            int min_needed = tab_min_width + filter_min_width + filter_gap;
-            if (available >= min_needed)
-            {
-                int target_width = ClampValue(available / 4, filter_min_width, filter_max_width);
-                int filter_width =
-                    std::min(target_width, std::max(filter_min_width, available - tab_min_width - filter_gap));
-                tabs_width = std::max(tab_min_width, available - filter_width - filter_gap);
-                int filter_y = y + std::max(0, (tabs_height - filter_height) / 2);
-                int edit_width = std::max(filter_min_width / 2, filter_width - address_btn_width);
-                rows_height = win32ui::FitTabStrip(tab_, tabs_width, max_tabs_height);
-                place(tab_, padding, y, tabs_width, rows_height);
-                place(browse_.filter(), padding + tabs_width + filter_gap, filter_y, edit_width, filter_height);
-                place(filter_clear_btn_, padding + tabs_width + filter_gap + edit_width, filter_y, address_btn_width, filter_height);
-                win32ui::SetEditPadding(browse_.filter(), 6, 2);
-                ShowWindow(browse_.filter(), SW_SHOW);
-                ShowWindow(filter_clear_btn_, SW_SHOW);
-            }
-            else
-            {
-                // keep tabs usable when there isnt space for both controls
-                show_filter = false;
-            }
-        }
-        if (show_tabs && !show_filter)
-        {
-            rows_height = win32ui::FitTabStrip(tab_, tabs_width, max_tabs_height);
-            place(tab_, padding, y, tabs_width, rows_height);
-            if (browse_.filter())
-            {
-                ShowWindow(browse_.filter(), SW_HIDE);
-            }
-            ShowWindow(filter_clear_btn_, SW_HIDE);
-        }
-        else if (!show_tabs && show_filter)
-        {
-            int available = std::max(0, tabs_width);
-            int filter_width = ClampValue(available, filter_min_width, filter_max_width);
-            int filter_y = y + std::max(0, (tabs_height - filter_height) / 2);
-            int filter_x = padding + std::max(0, tabs_width - filter_width);
-            int edit_width = std::max(filter_min_width / 2, filter_width - address_btn_width);
-            place(browse_.filter(), filter_x, filter_y, edit_width, filter_height);
-            place(filter_clear_btn_, filter_x + edit_width, filter_y, address_btn_width, filter_height);
-            win32ui::SetEditPadding(browse_.filter(), 6, 2);
-            ShowWindow(browse_.filter(), SW_SHOW);
-            ShowWindow(filter_clear_btn_, SW_SHOW);
-        }
-        y += rows_height + gap;
+        rows_height = win32ui::FitTabStrip(tab_, tabs_width, std::max(tabs_height, height / 4));
+        place(tab_, padding, y, tabs_width, rows_height);
+    }
+    else if (!show_filter && tab_)
+    {
+        ShowWindow(tab_, SW_HIDE);
+    }
+    if (show_filter)
+    {
+        const int filter_x = padding + std::max(0, available - filter_width);
+        const int filter_y = y + std::max(0, (tabs_height - filter_height) / 2);
+        const int edit_width = std::max(filter_min_width / 2, filter_width - address_btn_width);
+        place(browse_.filter(), filter_x, filter_y, edit_width, filter_height);
+        place(filter_clear_btn_, filter_x + edit_width, filter_y, address_btn_width, filter_height);
+        win32ui::SetEditPadding(browse_.filter(), 6, 2);
+        ShowWindow(browse_.filter(), SW_SHOW);
+        ShowWindow(filter_clear_btn_, SW_SHOW);
     }
     else
     {
-        if (tab_)
-        {
-            ShowWindow(tab_, SW_HIDE);
-        }
         if (browse_.filter())
         {
             ShowWindow(browse_.filter(), SW_HIDE);
         }
         ShowWindow(filter_clear_btn_, SW_HIDE);
+    }
+    if (show_tabs || show_filter)
+    {
+        y += rows_height + gap;
     }
 
     const int status_top = height - status_height;

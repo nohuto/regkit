@@ -151,7 +151,7 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
     {
         return false;
     }
-    // map HKCU to the displayed user hive, reg.exe would use its own token
+    // map HKEY_CURRENT_USER to the displayed user hive, reg.exe would use its own token, it skips the HKCU spelling
     std::wstring text;
     std::wstring mapped;
     if (!current_user_sid.empty())
@@ -169,7 +169,7 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
             if (text[line] == L'[' && end != std::wstring::npos)
             {
                 const std::wstring_view name = std::wstring_view(text).substr(root, end - root);
-                if (util::EqualsInsensitive(name, L"HKEY_CURRENT_USER") || util::EqualsInsensitive(name, L"HKCU"))
+                if (util::EqualsInsensitive(name, L"HKEY_CURRENT_USER"))
                 {
                     text.replace(root, end - root, L"HKEY_USERS\\" + current_user_sid);
                     changed = true;

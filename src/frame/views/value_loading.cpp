@@ -63,33 +63,12 @@ void MainWindow::Impl::StartValueListWorker()
             existing_keys.insert(ToLower(name));
         }
         std::vector<std::wstring> simulated_subkeys;
-        auto append_trace_children = [&](const RegistryNode& node,
-                                         const std::unordered_set<std::wstring>& existing_lower,
-                                         std::vector<std::wstring>* out) {
-            if (!out)
-            {
-                return;
-            }
-            out->clear();
-            if (!task->show_simulated_keys)
-            {
-                return;
-            }
-            if (!subkeys_readable && !node.simulated)
-            {
-                return;
-            }
-            if (task->trace_data_list.empty())
-            {
-                return;
-            }
-            if (!node.root_name.empty() && EqualsInsensitive(node.root_name, L"REGISTRY"))
-            {
-                return;
-            }
-            CollectTraceChildren(task->trace_data_list, TracePathLowerForNode(node), existing_lower, out);
-        };
-        append_trace_children(task->snapshot, existing_keys, &simulated_subkeys);
+        const auto& node = task->snapshot;
+        if (task->show_simulated_keys && (subkeys_readable || node.simulated) &&
+            !task->trace_data_list.empty() && !EqualsInsensitive(node.root_name, L"REGISTRY"))
+        {
+            CollectTraceChildren(task->trace_data_list, TracePathLowerForNode(node), existing_keys, &simulated_subkeys);
+        }
         payload->key_count = static_cast<int>(subkeys.size() + simulated_subkeys.size());
         payload->rows.reserve((task->show_keys_in_list ? subkeys.size() + simulated_subkeys.size() : 0) + 16);
 
@@ -251,10 +230,6 @@ void MainWindow::Impl::StartValueListWorker()
             }
             for (const auto& name : simulated_subkeys)
             {
-                if (name.empty())
-                {
-                    continue;
-                }
                 ListRow row;
                 row.name = registry_path::DisplayName(name);
                 row.image_index = kFolderSimIconIndex;
@@ -285,18 +260,11 @@ void MainWindow::Impl::StartValueListWorker()
             {
                 return labels;
             }
-            std::vector<std::wstring> unique;
-            unique.reserve(labels.size());
             std::unordered_set<std::wstring> seen;
-            for (const auto& label : labels)
-            {
-                std::wstring key = win32ui::ToLowerText(label);
-                if (seen.insert(key).second)
-                {
-                    unique.push_back(label);
-                }
-            }
-            return unique;
+            std::erase_if(labels, [&](const std::wstring& label) {
+                return !seen.insert(win32ui::ToLowerText(label)).second;
+            });
+            return labels;
         };
         auto format_read_on_boot = [&](const std::vector<std::wstring>& labels) -> std::wstring {
             if (labels.empty())
@@ -443,7 +411,7 @@ void MainWindow::Impl::StartValueListWorker()
         return payload;
     };
     value_loader_.Start(L"ValueListThread", [this, build](std::unique_ptr<ValueListTask> task, const std::atomic_bool& stopping) {
-        if (!task || stopping.load() || task->generation != value_list_generation_.load())
+        if (stopping.load() || task->generation != value_list_generation_.load())
         {
             return;
         }
@@ -475,7 +443,7 @@ void MainWindow::Impl::StartValuePreviewWorker()
         return;
     }
     value_preview_loader_.Start(L"ValuePreviewThread", [this](std::unique_ptr<ValuePreviewTask> task, const std::atomic_bool& stopping) {
-        if (!task || task->generation != value_list_generation_.load())
+        if (task->generation != value_list_generation_.load())
         {
             return;
         }
@@ -563,10 +531,6 @@ void MainWindow::Impl::StartSearchPreviewWorker()
         return;
     }
     search_preview_loader_.Start(L"SearchPreviewThread", [](std::unique_ptr<SearchPreviewTask> task, const std::atomic_bool& stopping) {
-        if (!task)
-        {
-            return;
-        }
         auto payload = std::make_unique<SearchPreviewPayload>();
         payload->generation = task->generation;
         payload->items.reserve(task->requests.size());
@@ -719,10 +683,6 @@ void MainWindow::Impl::StartSearchSortWorker()
         return;
     }
     search_sort_loader_.Start(L"SearchSortThread", [](std::unique_ptr<SearchSortTask> task, const std::atomic_bool& stopping) {
-        if (!task)
-        {
-            return;
-        }
         for (size_t i = 0; i < task->rows.size(); ++i)
         {
             if (stopping.load())
@@ -811,10 +771,6 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
         return;
     }
     search_tab_loader_.Start(L"SearchTabLoadThread", [](std::unique_ptr<SearchTabLoadTask> task, const std::atomic_bool& superseded) {
-        if (!task)
-        {
-            return;
-        }
         std::unique_ptr<SearchTabLoadPayload> payload = std::move(task->payload);
         const uint64_t generation = payload->generation;
         try

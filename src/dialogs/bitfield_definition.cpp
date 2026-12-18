@@ -43,7 +43,7 @@ enum Member : unsigned
 };
 
 template <typename Read>
-bool ReadMembers(win32ui::JsonReader& reader, unsigned* seen, Read&& read)
+bool ReadMembers(win32ui::JsonReader& reader, unsigned* seen, const Read& read)
 {
     *seen = 0;
     return reader.Object([&](const std::wstring& name) {
@@ -470,9 +470,8 @@ bool Validate(Definition* definition, std::wstring* error)
         {
             return fail(util::Tr(L"A field lists more than 256 states."));
         }
-        for (size_t j = 0; j < field.states.size(); ++j)
+        for (const State& state : field.states)
         {
-            const State& state = field.states[j];
             if (state.name.empty() || state.name.size() > kMaxNameLength)
             {
                 return fail(util::Tr(L"Every state needs a name of at most 256 characters."));
@@ -484,13 +483,6 @@ bool Validate(Definition* definition, std::wstring* error)
             if (state.value > limit)
             {
                 return fail(util::Tr(L"A state value doesn't fit the bits of its field."));
-            }
-            for (size_t k = 0; k < j; ++k)
-            {
-                if (field.states[k].value == state.value)
-                {
-                    return fail(util::Tr(L"Two states of one field share the same value."));
-                }
             }
         }
         for (size_t j = 0; j < i; ++j)
@@ -504,7 +496,11 @@ bool Validate(Definition* definition, std::wstring* error)
     std::stable_sort(definition->fields.begin(), definition->fields.end(), [](const Field& left, const Field& right) { return left.bits.front() < right.bits.front(); });
     for (Field& field : definition->fields)
     {
-        std::stable_sort(field.states.begin(), field.states.end(), [](const State& left, const State& right) { return left.value < right.value; });
+        std::ranges::sort(field.states, {}, &State::value);
+        if (std::ranges::adjacent_find(field.states, {}, &State::value) != field.states.end())
+        {
+            return fail(util::Tr(L"Two states of one field share the same value."));
+        }
     }
     return true;
 }

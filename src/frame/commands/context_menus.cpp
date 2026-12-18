@@ -587,16 +587,16 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     auto open_key = [&](bool new_tab) {
         return OpenSourceEntry(target_source, target_path, row_value_name, new_tab);
     };
-    auto focus_key = [&]() {
+    auto run_on_key = [&](int command) {
         if (!open_key(false))
         {
-            return false;
+            return;
         }
         if (browse_.tree().hwnd())
         {
             SetFocus(browse_.tree().hwnd());
         }
-        return true;
+        HandleMenuCommand(command);
     };
     auto run_on_value = [&](int command) {
         RegistryValue value;
@@ -618,12 +618,6 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         pending_external_value_generation_ = value_list_generation_.load();
         pending_external_value_name_ = row_value_name;
         pending_value_command_ = command;
-    };
-    auto run_on_key = [&](int command) {
-        if (focus_key())
-        {
-            HandleMenuCommand(command);
-        }
     };
     auto run_on_target = [&](int command) {
         if (is_key_row)
@@ -709,9 +703,9 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         }
         return;
     case kSearchOpenHive:
-        if (can_open_hive && focus_key())
+        if (can_open_hive)
         {
-            HandleMenuCommand(cmd::kOptionsHiveFileDir);
+            run_on_key(cmd::kOptionsHiveFileDir);
         }
         return;
     case kSearchExport:

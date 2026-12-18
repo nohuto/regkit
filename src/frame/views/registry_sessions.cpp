@@ -13,6 +13,8 @@
 #include <win32ui/system/process_token.h>
 #include <win32ui/window.h>
 
+#include <algorithm>
+
 namespace regkit
 {
 using namespace window_detail;
@@ -137,18 +139,12 @@ std::vector<std::wstring> MainWindow::Impl::BuildVisibleTreePathParts(const std:
     }
     if (session_->mode == RegistryMode::kOffline && !session_->offline_root_labels.empty() && parts.size() >= 2)
     {
-        std::wstring root_name = session_->offline_root_name;
-        auto is_offline_label = [&](const std::wstring& name) {
-            for (const auto& label : session_->offline_root_labels)
-            {
-                if (EqualsInsensitive(label, name))
-                {
-                    return true;
-                }
-            }
-            return false;
+        const auto& root_name = session_->offline_root_name;
+        const auto matches_label = [&](const std::wstring& label) {
+            return EqualsInsensitive(label, parts[1]);
         };
-        if (!root_name.empty() && EqualsInsensitive(parts[0], root_name) && is_offline_label(parts[1]))
+        if (!root_name.empty() && EqualsInsensitive(parts[0], root_name) &&
+            std::ranges::any_of(session_->offline_root_labels, matches_label))
         {
             parts.erase(parts.begin());
         }

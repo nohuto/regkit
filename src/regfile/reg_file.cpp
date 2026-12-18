@@ -12,6 +12,8 @@
 #include "win32/translation.h"
 
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/file_io.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <cstring>
@@ -66,14 +68,8 @@ bool ParseQuoted(std::wstring_view text, std::wstring* output)
         }
         else if (character == L'"')
         {
-            for (size_t rest = index + 1; rest < text.size(); ++rest)
-            {
-                if (text[rest] != L' ' && text[rest] != L'\t')
-                {
-                    return false;
-                }
-            }
-            return true;
+            const size_t rest = text.find_first_not_of(L" \t", index + 1);
+            return rest == std::wstring_view::npos || text[rest] == L';';
         }
         else
         {
@@ -346,7 +342,7 @@ std::vector<BYTE> AnsiToUtf16(const std::vector<BYTE>& data)
     return output;
 }
 
-// reg.exe reads comma separated groups of one or two hex digits up to a comment, win32ui::ParseHexBytes skips any punctuation
+// reg.exe reads comma separated groups of one or two hex digits, win32ui::ParseHexBytes skips any punctuation
 bool ParseHexList(std::wstring_view text, std::vector<BYTE>* data)
 {
     data->clear();
@@ -357,10 +353,6 @@ bool ParseHexList(std::wstring_view text, std::vector<BYTE>* data)
     for (const wchar_t character : text)
     {
         const int digit = win32ui::HexDigitValue(character);
-        if (character == L';')
-        {
-            break;
-        }
         if (digit >= 0)
         {
             if (spaced || ++digits > 2)
@@ -408,8 +400,7 @@ bool ParseValueData(const std::wstring& data_text, bool ansi, Value* value)
     // reg.exe reads only the lowercase tags with plain hex digits
     if (data_text.starts_with(L"dword:"))
     {
-        std::wstring_view digits = std::wstring_view(data_text).substr(6);
-        digits = win32ui::TrimView(digits.substr(0, digits.find(L';')));
+        const std::wstring_view digits = win32ui::TrimView(std::wstring_view(data_text).substr(6));
         if (digits.empty() || digits.size() > 8 || digits.find_first_not_of(kHexDigits) != std::wstring_view::npos)
         {
             return false;
@@ -469,41 +460,32 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
         }
         return value;
     };
+    size_t number = 0;
+    size_t entry = 0;
     auto fail = [&](const std::wstring& line) {
         if (error)
         {
             std::wstring shown = line.size() > 80 ? line.substr(0, 80) + L"..." : line;
-            *error = util::TrDetail(L"The file contains an entry RegKit can't parse.", shown);
+            *error = util::TrDetail(L"The file contains an entry RegKit can't parse.", util::Tr(L"Line") + std::wstring(L" ") + std::to_wstring(entry) + L": " + shown);
         }
         return false;
     };
 
-    bool header = false;
     bool ansi = false;
     bool in_key = false;
     std::wstring current_path;
     auto handle = [&](const std::wstring& raw) {
         const std::wstring line = util::TrimWhitespace(raw);
-        // reg.exe imports nothing unless the first line is one of the two headers
-        if (!header)
-        {
-            ansi = line == L"REGEDIT4";
-            header = ansi || line == L"Windows Registry Editor Version 5.00";
-            return header || fail(line);
-        }
-        if (line.empty() || line.front() == L';' || util::StartsWithInsensitive(line, L"Windows Registry Editor"))
+        // reg.exe ignores a header line after the first
+        if (line.empty() || line.front() == L';' || util::StartsWithInsensitive(line, L"Windows Registry Editor") || util::StartsWithInsensitive(line, L"REGEDIT4"))
         {
             return true;
         }
-        if (util::StartsWithInsensitive(line, L"REGEDIT4"))
+        const size_t close = line.rfind(L']');
+        if (line.front() == L'[' && close != std::wstring::npos)
         {
-            ansi = true;
-            return true;
-        }
-        if (line.front() == L'[' && line.back() == L']')
-        {
-            // reg.exe keeps spaces before the bracket in the key name and skips a section that starts with one
-            std::wstring path = line.substr(1, line.size() - 2);
+            // reg.exe ends the key name at the last bracket and keeps spaces before it, it skips a section that starts with a space
+            std::wstring path = line.substr(1, close - 1);
             const bool removed = path.starts_with(L'-');
             if (removed)
             {
@@ -535,13 +517,18 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
             return fail(line);
         }
         const std::wstring name_text = util::TrimWhitespace(std::wstring_view(line).substr(0, equals));
-        const std::wstring data_text = util::TrimWhitespace(std::wstring_view(line).substr(equals + 1));
+        std::wstring data_text = util::TrimWhitespace(std::wstring_view(line).substr(equals + 1));
+        // reg.exe ignores a comment after the data, ParseQuoted ends a string at its closing quote
+        if (!data_text.starts_with(L'"'))
+        {
+            data_text = util::TrimWhitespace(std::wstring_view(data_text).substr(0, data_text.find(L';')));
+        }
         if (name_text.empty() || data_text.empty())
         {
             return fail(line);
         }
         Operation operation{Operation::Kind::kValue, current_path};
-        if (name_text != L"@" && !ParseQuoted(name_text, &operation.value.name))
+        if (name_text != L"@" && (name_text.back() != L'"' || !ParseQuoted(name_text, &operation.value.name)))
         {
             return fail(line);
         }
@@ -580,6 +567,21 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
             physical.remove_suffix(1);
         }
         start = end + 1;
+        if (logical.empty())
+        {
+            entry = number + 1;
+        }
+        // reg.exe imports nothing unless the first line is one of the two headers
+        if (++number == 1)
+        {
+            const std::wstring header = util::TrimWhitespace(physical);
+            ansi = header == L"REGEDIT4";
+            if (!ansi && header != L"Windows Registry Editor Version 5.00")
+            {
+                return fail(header);
+            }
+            continue;
+        }
         if (continuing)
         {
             const size_t first = physical.find_first_not_of(L" \t");
@@ -604,6 +606,10 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
                 else if (quoted && logical[index] == L'\\')
                 {
                     escaped = true;
+                }
+                else if (!quoted && logical[index] == L';')
+                {
+                    break;
                 }
                 else if (logical[index] == L'"')
                 {
@@ -797,7 +803,7 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<VirtualRoot>* roots,
             root.data->root->name = root_name;
             data = root.data.get();
         }
-        // Normalize trims a trailing space of the last key name, Parse already refused other root spellings
+        // Normalize trims a trailing space of the last key name
         const size_t source_slash = source_path.find(L'\\');
         const std::vector<std::wstring> parts = registry_path::Split(source_slash == std::wstring::npos ? L"" : source_path.substr(source_slash + 1));
         // the registry nests 512 levels, deeper virtual trees recurse past the stack on save and destruction

@@ -45,51 +45,7 @@ bool MainWindow::Impl::HandleWorkspaceAppearanceCommand(int command_id)
         }
         return true;
     }
-    switch (command_id)
-    {
-    case cmd::kWindowNew:
-    case cmd::kWindowClose:
-    case cmd::kWindowAlwaysOnTop:
-    case cmd::kOptionsThemeSystem:
-    case cmd::kOptionsThemeLight:
-    case cmd::kOptionsThemeDark:
-    case cmd::kOptionsThemeCustom:
-    case cmd::kOptionsThemePresets:
-    case cmd::kOptionsIconSetPhosphor:
-    case cmd::kOptionsIconSetClassic:
-    case cmd::kOptionsIconSetCustom:
-        return HandleWindowAppearanceCommand(command_id);
-    case cmd::kOptionsRestartAdmin:
-    case cmd::kOptionsRestartUser:
-    case cmd::kOptionsAlwaysRunAdmin:
-    case cmd::kOptionsRestartSystem:
-    case cmd::kOptionsAlwaysRunSystem:
-    case cmd::kOptionsRestartTrustedInstaller:
-    case cmd::kOptionsAlwaysRunTrustedInstaller:
-    case cmd::kOptionsReplaceRegEdit:
-    case cmd::kOptionsEditContextMenu:
-    case cmd::kOptionsSingleInstance:
-    case cmd::kOptionsAutoComplete:
-    case cmd::kOptionsHkcuFollowsUser:
-    case cmd::kOptionsBackupRestore:
-    case cmd::kOptionsHiveFileDir:
-    case cmd::kOptionsResetSettings:
-    case cmd::kHelpAbout:
-    case cmd::kHelpContents:
-    case cmd::kHelpDiscord:
-    case cmd::kHelpCheckUpdates:
-    case cmd::kHelpAutoCheckUpdates:
-        return HandleLaunchHelpCommand(command_id);
-    case cmd::kFavoritesAdd:
-    case cmd::kFavoritesRemove:
-    case cmd::kFavoritesEdit:
-    case cmd::kFavoritesImport:
-    case cmd::kFavoritesImportRegEdit:
-    case cmd::kFavoritesExport:
-        return HandleFavoritesCommand(command_id);
-    default:
-        return false;
-    }
+    return HandleWindowAppearanceCommand(command_id) || HandleLaunchHelpCommand(command_id) || HandleFavoritesCommand(command_id);
 }
 
 bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
@@ -111,19 +67,11 @@ bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
         SaveSettings();
         return true;
     case cmd::kOptionsThemeSystem:
-        theme_mode_ = win32ui::ThemeMode::kSystem;
-        win32ui::SetThemeMode(theme_mode_);
-        ApplySystemTheme();
-        SaveSettings();
-        return true;
     case cmd::kOptionsThemeLight:
-        theme_mode_ = win32ui::ThemeMode::kLight;
-        win32ui::SetThemeMode(theme_mode_);
-        ApplySystemTheme();
-        SaveSettings();
-        return true;
     case cmd::kOptionsThemeDark:
-        theme_mode_ = win32ui::ThemeMode::kDark;
+        theme_mode_ = command_id == cmd::kOptionsThemeSystem  ? win32ui::ThemeMode::kSystem
+                      : command_id == cmd::kOptionsThemeLight ? win32ui::ThemeMode::kLight
+                                                              : win32ui::ThemeMode::kDark;
         win32ui::SetThemeMode(theme_mode_);
         ApplySystemTheme();
         SaveSettings();
@@ -135,17 +83,11 @@ bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
         ShowThemePresetsDialog();
         return true;
     case cmd::kOptionsIconSetPhosphor:
-        settings_.icon_set = kIconSetPhosphor;
-        ReloadThemeIcons();
-        SaveSettings();
-        return true;
     case cmd::kOptionsIconSetClassic:
-        settings_.icon_set = kIconSetClassic;
-        ReloadThemeIcons();
-        SaveSettings();
-        return true;
     case cmd::kOptionsIconSetCustom:
-        settings_.icon_set = kIconSetCustom;
+        settings_.icon_set = command_id == cmd::kOptionsIconSetPhosphor  ? kIconSetPhosphor
+                             : command_id == cmd::kOptionsIconSetClassic ? kIconSetClassic
+                                                                         : kIconSetCustom;
         ReloadThemeIcons();
         SaveSettings();
         return true;

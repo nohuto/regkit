@@ -4,7 +4,16 @@
 #include "dialogs/query_dialog.h"
 
 #include "dialogs/query_prompts.h"
+#include "records/escaped_fields.h"
+#include "registry/registry_store.h"
+#include "resource.h"
+#include "ui/autocomplete.h"
+#include "ui/feedback.h"
+#include "win32/file_text.h"
+#include "win32/shell_paths.h"
 #include "win32/text_transform.h"
+#include "win32/translation.h"
+#include "workspace/dialog_state.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/combo_box.h>
@@ -17,23 +26,13 @@
 #include <win32ui/system/strings.h>
 #include <win32ui/theme/theme.h>
 
+#include <commctrl.h>
+#include <windowsx.h>
+
 #include <algorithm>
 #include <cerrno>
 #include <limits>
 #include <vector>
-
-#include <commctrl.h>
-#include <windowsx.h>
-
-#include "records/escaped_fields.h"
-#include "registry/registry_store.h"
-#include "resource.h"
-#include "ui/autocomplete.h"
-#include "ui/feedback.h"
-#include "win32/file_text.h"
-#include "win32/shell_paths.h"
-#include "win32/translation.h"
-#include "workspace/dialog_state.h"
 
 namespace regkit
 {
@@ -86,7 +85,7 @@ std::vector<std::wstring> LoadSearchHistory(HWND owner)
     const std::wstring path = SearchHistoryPath();
     if (!path.empty() && !util::ReadStateFile(path, &content, &error))
     {
-        ui::ShowError(owner, std::wstring(util::Tr(L"RegKit couldn't read this file and didn't use it.")) + L"\n" + path + L"\n" + error);
+        ui::ShowError(owner, util::TrDetail(L"RegKit couldn't read this file and didn't use it.", path + L"\n" + error));
     }
     else if (!path.empty())
     {
@@ -187,7 +186,6 @@ void ShowRootSelectionMenu(HWND owner, SearchDialogState* state)
     }
 }
 
-// typed numbers, surrounding spaces and a 0x prefix allowed
 bool ParseUint64(const std::wstring& text, uint64_t* out)
 {
     const std::optional<uint64_t> value = win32ui::ParseUnsigned(text, 10, true);
@@ -220,12 +218,13 @@ void SetDateTimeValue(HWND control, const FILETIME& value)
     SendMessageW(control, DTM_SETSYSTEMTIME, GDT_VALID, reinterpret_cast<LPARAM>(&local));
 }
 
-std::vector<std::wstring> SplitExcludePaths(const std::wstring& text)
+std::vector<std::wstring> SplitExcludePaths(const std::wstring& text, size_t* last_start = nullptr)
 {
     std::vector<std::wstring> items;
     std::wstring current;
     bool quoted = false;
     bool kept = false;
+    size_t start = 0;
     auto finish = [&] {
         if (!kept)
         {
@@ -264,6 +263,7 @@ std::vector<std::wstring> SplitExcludePaths(const std::wstring& text)
         else if (ch == L'\r' || ch == L'\n' || ch == L';' || ch == L',')
         {
             finish();
+            start = i + 1;
         }
         else if (ch == L'"' && !kept && std::all_of(current.begin(), current.end(), [](wchar_t c) { return c == L' '; }))
         {
@@ -275,7 +275,15 @@ std::vector<std::wstring> SplitExcludePaths(const std::wstring& text)
             current.push_back(ch);
         }
     }
-    finish();
+    if (last_start)
+    {
+        *last_start = std::min(text.find_first_not_of(L' ', start), text.size());
+        items.push_back(kept ? std::move(current) : text.substr(*last_start));
+    }
+    else
+    {
+        finish();
+    }
     return items;
 }
 
@@ -365,10 +373,11 @@ void UpdateDialogEnableState(SearchDialogState* state)
 void LoadInitialState(SearchDialogState* state)
 {
     const SearchDialogResult& initial = *state->out;
+    const auto& prefs = initial.preferences;
     const auto& criteria = initial.criteria;
     state->history.Assign(LoadSearchHistory(state->dialog));
     win32ui::SetComboItems(Item(state, IDC_FIND_WHAT), state->history.items());
-    if (!criteria.query.empty() || criteria.anomalies)
+    if (!criteria.query.empty() || (state->sources.anomalies && prefs.anomalies))
     {
         SetWindowTextW(Item(state, IDC_FIND_WHAT), criteria.query.c_str());
     }
@@ -414,7 +423,7 @@ void LoadInitialState(SearchDialogState* state)
     SetChecked(Item(state, IDC_FIND_SKIP_LINKS), criteria.skip_links);
     for (const auto& [id, kind] : kAnomalyBoxes)
     {
-        SetChecked(Item(state, id), state->sources.anomalies && (criteria.anomalies & kind) != 0);
+        SetChecked(Item(state, id), state->sources.anomalies && (prefs.anomalies & kind) != 0);
     }
     SetChecked(Item(state, IDC_FIND_MIN_SIZE), criteria.use_min_size);
     SetChecked(Item(state, IDC_FIND_MAX_SIZE), criteria.use_max_size);
@@ -435,12 +444,12 @@ void LoadInitialState(SearchDialogState* state)
         SetDateTimeValue(Item(state, IDC_FIND_MODIFIED_TO), criteria.modified_to);
     }
     SetChecked(Item(state, IDC_FIND_ROOT_KEYS), initial.search_standard_hives);
-    SetChecked(Item(state, IDC_FIND_REGISTRY), initial.search_registry_root && state->sources.registry_root);
-    SetChecked(Item(state, IDC_FIND_TRACE), initial.search_trace_values && state->sources.traces);
-    SetChecked(Item(state, IDC_FIND_DEFAULTS), initial.search_default_data && state->sources.defaults);
-    SetChecked(Item(state, IDC_FIND_OFFLINE), initial.search_offline_hives && state->sources.offline);
-    SetChecked(Item(state, IDC_FIND_REG_FILES), initial.search_reg_files && state->sources.reg_files);
-    SetChecked(Item(state, IDC_FIND_REMOTE), initial.search_remote_registry && state->sources.remote);
+    SetChecked(Item(state, IDC_FIND_REGISTRY), prefs.registry_root && state->sources.registry_root);
+    SetChecked(Item(state, IDC_FIND_TRACE), prefs.trace_values && state->sources.traces);
+    SetChecked(Item(state, IDC_FIND_DEFAULTS), prefs.default_data && state->sources.defaults);
+    SetChecked(Item(state, IDC_FIND_OFFLINE), prefs.offline_hives && state->sources.offline);
+    SetChecked(Item(state, IDC_FIND_REG_FILES), prefs.reg_files && state->sources.reg_files);
+    SetChecked(Item(state, IDC_FIND_REMOTE), prefs.remote_registry && state->sources.remote);
     const bool scope_top = initial.scope == SearchScope::kEntireRegistry;
     SetChecked(Item(state, IDC_FIND_SCOPE_TOP), scope_top);
     SetChecked(Item(state, IDC_FIND_SCOPE_KEY), !scope_top);
@@ -459,7 +468,7 @@ void LoadInitialState(SearchDialogState* state)
     SetWindowTextW(Item(state, IDC_FIND_LIMIT_EDIT), std::to_wstring(limited ? criteria.max_results : 1000).c_str());
     SendMessageW(Item(state, IDC_FIND_LIMIT_EDIT), EM_SETSEL, 0, 0);
     EnableWindow(Item(state, IDC_FIND_LIMIT_EDIT), limited);
-    SetChecked(Item(state, IDC_FIND_RECURSIVE), criteria.recursive);
+    SetChecked(Item(state, IDC_FIND_RECURSIVE), prefs.recursive);
 }
 
 bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* out)
@@ -485,20 +494,21 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
     bool data = IsChecked(Item(state, IDC_FIND_DATA));
     bool comments = IsChecked(Item(state, IDC_FIND_COMMENTS));
     bool default_data = state->sources.defaults && IsChecked(Item(state, IDC_FIND_DEFAULTS));
-    if (!keys && !values && !data && !comments && !default_data && !anomalies)
-    {
-        ui::ShowWarning(hwnd, util::Tr(L"Select at least one search option."));
-        return false;
-    }
     bool standard_hives = IsChecked(Item(state, IDC_FIND_ROOT_KEYS));
     bool registry_root = state->sources.registry_root && IsChecked(Item(state, IDC_FIND_REGISTRY));
     bool trace_values = state->sources.traces && IsChecked(Item(state, IDC_FIND_TRACE));
     bool offline_hives = state->sources.offline && IsChecked(Item(state, IDC_FIND_OFFLINE));
     bool reg_files = state->sources.reg_files && IsChecked(Item(state, IDC_FIND_REG_FILES));
     bool remote_registry = state->sources.remote && IsChecked(Item(state, IDC_FIND_REMOTE));
-    if (!standard_hives && !registry_root && !trace_values && !offline_hives && !reg_files && !remote_registry)
+    const bool registry = standard_hives || registry_root || offline_hives || reg_files || remote_registry;
+    if (!registry && (!trace_values || anomalies))
     {
         ui::ShowWarning(hwnd, util::Tr(L"Select at least one search source."));
+        return false;
+    }
+    if (!keys && !values && !(registry && (data || comments || default_data || anomalies)))
+    {
+        ui::ShowWarning(hwnd, util::Tr(L"Select at least one search option."));
         return false;
     }
 
@@ -562,8 +572,17 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
 
     bool scope_top = IsChecked(Item(state, IDC_FIND_SCOPE_TOP));
     result.scope = scope_top ? SearchScope::kEntireRegistry : SearchScope::kCurrentKey;
-    const bool recursive = IsChecked(Item(state, IDC_FIND_RECURSIVE));
-    result.criteria.recursive = scope_top || recursive;
+    const auto& prior = state->out->preferences;
+    auto& prefs = result.preferences;
+    prefs.recursive = IsChecked(Item(state, IDC_FIND_RECURSIVE));
+    prefs.anomalies = state->sources.anomalies ? anomalies : prior.anomalies;
+    prefs.registry_root = state->sources.registry_root ? registry_root : prior.registry_root;
+    prefs.trace_values = state->sources.traces ? trace_values : prior.trace_values;
+    prefs.default_data = state->sources.defaults ? default_data : prior.default_data;
+    prefs.offline_hives = state->sources.offline ? offline_hives : prior.offline_hives;
+    prefs.reg_files = state->sources.reg_files ? reg_files : prior.reg_files;
+    prefs.remote_registry = state->sources.remote ? remote_registry : prior.remote_registry;
+    result.criteria.recursive = scope_top || prefs.recursive;
     result.result_mode = IsChecked(Item(state, IDC_FIND_RESULT_NEW)) ? SearchResultMode::kNewTab : SearchResultMode::kReuseTab;
     result.open_in_new_tab = IsChecked(Item(state, IDC_FIND_RESULT_TAB));
     if (IsChecked(Item(state, IDC_FIND_LIMIT)))
@@ -584,29 +603,37 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
     result.use_exclude = IsChecked(Item(state, IDC_FIND_EXCLUDE));
     result.criteria.exclude_paths = SplitExcludePaths(util::WindowText(Item(state, IDC_FIND_EXCLUDE_EDIT)));
 
-    result.root_paths.clear();
-    result.start_key.clear();
-    if (scope_top)
+    result.start_key = util::WindowText(Item(state, IDC_FIND_SCOPE_EDIT));
+    if (scope_top && standard_hives)
     {
-        if (standard_hives)
+        for (size_t i = 0; i < state->root_selected.size(); ++i)
         {
-            for (size_t i = 0; i < state->root_selected.size(); ++i)
+            if (state->root_selected[i])
             {
-                if (state->root_selected[i] && i < state->root_names.size())
-                {
-                    result.root_paths.push_back(state->root_names[i]);
-                }
+                result.root_paths.push_back(state->root_names[i]);
             }
-            if (result.root_paths.empty())
+        }
+        if (result.root_paths.empty())
+        {
+            ui::ShowWarning(hwnd, util::Tr(L"Select at least one top level key."));
+            return false;
+        }
+        if (!state->sources.extra_hives)
+        {
+            const auto& saved = state->out->root_paths;
+            for (const auto& root : RegistryStore::DefaultRoots(true))
             {
-                ui::ShowWarning(hwnd, util::Tr(L"Select at least one top level key."));
-                return false;
+                if (std::ranges::find(state->root_names, root.path_name) == state->root_names.end() &&
+                    std::ranges::any_of(saved, [&](const auto& path) { return util::EqualsInsensitive(path, root.path_name); }))
+                {
+                    result.root_paths.push_back(root.path_name);
+                }
             }
         }
     }
     else
     {
-        result.start_key = util::WindowText(Item(state, IDC_FIND_SCOPE_EDIT));
+        result.root_paths = state->out->root_paths;
     }
 
     return true;
@@ -628,12 +655,13 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
         }
         win32ui::AttachAutoComplete(Item(state, IDC_FIND_SCOPE_EDIT), appearance::SuggestKeys);
         win32ui::AttachAutoComplete(Item(state, IDC_FIND_EXCLUDE_EDIT), [](const std::wstring& text) {
-            const size_t split = text.find_first_not_of(L' ', std::min(text.size(), text.find_last_of(L",;") + 1));
-            const std::wstring head = text.substr(0, std::min(split, text.size()));
-            std::vector<std::wstring> items = appearance::SuggestKeys(text.substr(head.size()));
+            size_t start = 0;
+            const auto paths = SplitExcludePaths(text, &start);
+            const std::wstring head = text.substr(0, start);
+            std::vector<std::wstring> items = appearance::SuggestKeys(paths.back());
             for (auto& item : items)
             {
-                item.insert(0, head);
+                item = head + JoinExcludePaths({item});
             }
             return items;
         });
@@ -769,6 +797,7 @@ bool ShowSearchDialog(HWND owner, SearchDialogResult* result, const SearchSource
 void SearchDialogFields(workspace::DialogFields& fields, SearchDialogResult* result)
 {
     search::Criteria& criteria = result->criteria;
+    auto& prefs = result->preferences;
     fields.Field(L"find_keys", &criteria.search_keys);
     fields.Field(L"find_values", &criteria.search_values);
     fields.Field(L"find_data", &criteria.search_data);
@@ -776,25 +805,25 @@ void SearchDialogFields(workspace::DialogFields& fields, SearchDialogResult* res
     fields.Field(L"find_match_case", &criteria.match_case);
     fields.Field(L"find_match_whole", &criteria.match_whole);
     fields.Field(L"find_regex", &criteria.use_regex);
-    fields.Field(L"find_recursive", &criteria.recursive);
+    fields.Field(L"find_recursive", &prefs.recursive);
     fields.Field(L"find_skip_links", &criteria.skip_links);
     fields.Field(L"find_use_min_size", &criteria.use_min_size);
     fields.Field(L"find_use_max_size", &criteria.use_max_size);
     fields.Field(L"find_use_modified_from", &criteria.use_modified_from);
     fields.Field(L"find_use_modified_to", &criteria.use_modified_to);
     fields.Field(L"find_root_keys", &result->search_standard_hives);
-    fields.Field(L"find_registry", &result->search_registry_root);
-    fields.Field(L"find_trace_values", &result->search_trace_values);
-    fields.Field(L"find_default_data", &result->search_default_data);
-    fields.Field(L"find_offline_hives", &result->search_offline_hives);
-    fields.Field(L"find_reg_files", &result->search_reg_files);
-    fields.Field(L"find_network", &result->search_remote_registry);
+    fields.Field(L"find_registry", &prefs.registry_root);
+    fields.Field(L"find_trace_values", &prefs.trace_values);
+    fields.Field(L"find_default_data", &prefs.default_data);
+    fields.Field(L"find_offline_hives", &prefs.offline_hives);
+    fields.Field(L"find_reg_files", &prefs.reg_files);
+    fields.Field(L"find_network", &prefs.remote_registry);
     fields.Field(L"find_result_in_new_tab", &result->open_in_new_tab);
     fields.Field(L"find_use_exclude", &result->use_exclude);
     fields.Field(L"find_min_size", &criteria.min_size);
     fields.Field(L"find_max_size", &criteria.max_size);
     fields.Field(L"find_max_results", &criteria.max_results);
-    fields.Field(L"find_anomalies", &criteria.anomalies, UINT32_MAX);
+    fields.Field(L"find_anomalies", &prefs.anomalies, UINT32_MAX);
     fields.Field(L"find_scope", &result->scope, SearchScope::kCurrentKey);
     fields.Field(L"find_result_mode", &result->result_mode, SearchResultMode::kNewTab);
     fields.Field(L"find_start_key", &result->start_key);
@@ -804,7 +833,6 @@ void SearchDialogFields(workspace::DialogFields& fields, SearchDialogResult* res
         fields.Field(key, &ticks);
         *time = win32ui::FileTimeFromTicks(ticks);
     }
-    // lists are stored as one comma separated value
     std::wstring exclude = JoinExcludePaths(criteria.exclude_paths);
     std::wstring roots = JoinExcludePaths(result->root_paths);
     std::wstring types;

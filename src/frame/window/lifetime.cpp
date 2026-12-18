@@ -38,7 +38,7 @@ bool MainWindow::Impl::OnCreate()
     win32ui::SetMissingDesktopPrompt([](HWND owner, const wchar_t* path) {
         return ui::PromptKeyChoice(owner, util::Tr(L"SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"), path, util::Tr(L"Create Folder"), util::Tr(L"Create"), L"", util::Tr(L"Cancel")) == IDYES;
     });
-    ui_font_ = CreateUIFont();
+    ui_font_ = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
     custom_font_ = win32ui::MessageFontLogFont(0);
     LoadSettings();
     if (theme_mode_ == win32ui::ThemeMode::kCustom)
@@ -317,7 +317,7 @@ void MainWindow::Impl::RunDeferredStartup()
 
 void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
 {
-    StopStartupCacheLoad();
+    startup_cache_session_.CancelAndJoin();
     int history_max_rows = history_max_rows_;
     int history_sort_column = history_sort_column_;
     bool history_sort_ascending = history_sort_ascending_;
@@ -348,7 +348,6 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
         {
             payload->comments_unreadable = true;
         }
-        payload->comments_loaded = true;
         if (cancel.load())
         {
             return;
@@ -370,7 +369,6 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
             payload->history_unreadable = true;
             payload->file_errors.emplace_back(history_path, std::move(history_error));
         }
-        payload->history_loaded = true;
         if (cancel.load())
         {
             return;
@@ -399,11 +397,6 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
     });
 }
 
-void MainWindow::Impl::StopStartupCacheLoad()
-{
-    startup_cache_session_.CancelAndJoin();
-}
-
 void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayload> owned)
 {
     if (!owned)
@@ -416,47 +409,41 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
     }
     startup_cache_session_.Join();
 
-    if (owned->comments_loaded)
+    default_comments_.Clear();
+    default_comments_.Merge(owned->default_comments);
+    changes::ValueComments loaded;
+    loaded.Merge(owned->user_comments);
+    // comments added during startup override older disk copies
+    loaded.Merge(value_comments_.rules());
+    value_comments_ = std::move(loaded);
+    comments_unreadable_ = owned->comments_unreadable;
+    comments_loaded_ = true;
+    if (comments_unreadable_)
     {
-        default_comments_.Clear();
-        default_comments_.Merge(owned->default_comments);
-        changes::ValueComments loaded;
-        loaded.Merge(owned->user_comments);
-        // comments added during startup override older disk copies
-        loaded.Merge(value_comments_.rules());
-        value_comments_ = std::move(loaded);
-        comments_unreadable_ = owned->comments_unreadable;
-        comments_loaded_ = true;
-        if (comments_unreadable_)
-        {
-            ReportFileError(CommentsPath(), owned->comments_error, util::Tr(L"The comments file couldn't be read, so comment changes won't be saved until it is fixed or removed."));
-        }
-        RefreshValueListComments();
-        UpdateSearchResultsView();
+        ReportFileError(CommentsPath(), owned->comments_error, util::Tr(L"The comments file couldn't be read, so comment changes won't be saved until it is fixed or removed."));
     }
+    RefreshValueListComments();
+    UpdateSearchResultsView();
 
     for (const auto& [path, reason] : owned->file_errors)
     {
         ReportFileError(path, reason);
     }
     history_unreadable_ = history_unreadable_ || owned->history_unreadable;
-    if (owned->history_loaded)
+    std::vector<HistoryEntry> pending_session_entries;
+    if (!history_loaded_ && !change_history_.entries().empty())
     {
-        std::vector<HistoryEntry> pending_session_entries;
-        if (!history_loaded_ && !change_history_.entries().empty())
-        {
-            pending_session_entries = change_history_.entries();
-        }
-        if (!change_history_.entries().empty())
-        {
-            owned->history_entries.insert(owned->history_entries.end(), change_history_.entries().begin(), change_history_.entries().end());
-        }
-        change_history_.Replace(std::move(owned->history_entries), static_cast<size_t>(history_max_rows_));
-        change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
-        history_loaded_ = true;
-        AppendHistoryCache(pending_session_entries);
-        RebuildHistoryList();
+        pending_session_entries = change_history_.entries();
     }
+    if (!change_history_.entries().empty())
+    {
+        owned->history_entries.insert(owned->history_entries.end(), change_history_.entries().begin(), change_history_.entries().end());
+    }
+    change_history_.Replace(std::move(owned->history_entries), static_cast<size_t>(history_max_rows_));
+    change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
+    history_loaded_ = true;
+    AppendHistoryCache(pending_session_entries);
+    RebuildHistoryList();
 
     if (owned->tree_state_loaded && startup_tree_restore_pending_)
     {
@@ -544,14 +531,14 @@ void MainWindow::Impl::OnDestroy()
     {
         tab.run.reset();
     }
-    StopStartupCacheLoad();
+    startup_cache_session_.CancelAndJoin();
     StopReplace();
     compare_session_.CancelAndJoin();
     StopTraceParseSessions();
     StopDefaultParseSessions();
     StopRegFileParseSessions();
-    StopTraceLoadWorker();
-    StopDefaultLoadWorker();
+    trace_load_session_.CancelAndJoin();
+    default_load_session_.CancelAndJoin();
     StopValueListWorker();
     const bool clearing_tree_state = cache_clear_on_close_ && (*cache_clear_on_close_ == CacheKind::kAll ||
                                                                *cache_clear_on_close_ == CacheKind::kTreeState);

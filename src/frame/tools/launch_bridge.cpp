@@ -403,21 +403,16 @@ bool MainWindow::Impl::RestartAfterCacheClear(CacheKind kind)
         return false;
     }
     SaveSettings();
-    if (!ClearCache(kind))
+    const bool cleared = ClearCache(kind);
+    if (!cleared || !LaunchRestart(restore_session))
     {
-        // continue tree state saving when the restart doesnt complete
         if ((kind == CacheKind::kAll || kind == CacheKind::kTreeState) && settings_.save_tree_state)
         {
             StartTreeStateWorker();
         }
-        ui::ShowError(hwnd_, util::Tr(L"One or more cache files couldn't be removed."));
-        return false;
-    }
-    if (!LaunchRestart(restore_session))
-    {
-        if ((kind == CacheKind::kAll || kind == CacheKind::kTreeState) && settings_.save_tree_state)
+        if (!cleared)
         {
-            StartTreeStateWorker();
+            ui::ShowError(hwnd_, util::Tr(L"One or more cache files couldn't be removed."));
         }
         return false;
     }

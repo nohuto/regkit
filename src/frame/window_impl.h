@@ -150,8 +150,6 @@ class MainWindow::Impl
         std::vector<std::pair<std::wstring, std::wstring>> file_errors;
         bool history_unreadable = false;
         workspace::TreeState tree_state;
-        bool history_loaded = false;
-        bool comments_loaded = false;
         bool tree_state_loaded = false;
     };
     struct ReplacePayload : win32ui::PostedPayload
@@ -272,12 +270,10 @@ class MainWindow::Impl
     void StartValueListWorker();
     void StopValueListWorker();
     void StartTraceLoadWorker();
-    void StopTraceLoadWorker();
     void StartTraceParseThread(TraceParseSession* session);
     void MergeTraceEntries(TraceParseSession* session, const std::vector<KeyValueDialogEntry>& entries, std::unordered_set<std::wstring>* affected_keys);
     void StopTraceParseSessions();
     void StartDefaultLoadWorker();
-    void StopDefaultLoadWorker();
     void StartDefaultParseThread(DefaultParseSession* session);
     void MergeDefaultEntries(DefaultParseSession* session, const std::vector<KeyValueDialogEntry>& entries, std::unordered_set<std::wstring>* affected_keys);
     void StopDefaultParseSessions();
@@ -515,7 +511,6 @@ class MainWindow::Impl
     bool ClearCache(CacheKind kind);
     bool EnsureSearchTabResultsLoaded(int search_index);
     void StartStartupCacheLoad(bool include_tree_state);
-    void StopStartupCacheLoad();
     void ApplyStartupCachePayload(std::unique_ptr<StartupCachePayload> owned);
     bool SaveComments() const;
     bool ImportCommentsFromFile(const std::wstring& path, size_t* imported, std::wstring* error);
@@ -558,7 +553,7 @@ class MainWindow::Impl
     bool AddDefaultFromFile(const std::wstring& label, const std::wstring& path, bool show_error = true, bool prompt_for_selection = false, bool update_ui = true);
     bool SaveRegFileTab(int tab_index);
     bool ExportRegFileTab(int tab_index, std::wstring* path, win32::OpenAfter* open_after);
-    bool BuildRegFileContent(const TabEntry& entry, std::wstring* out) const;
+    std::wstring BuildRegFileContent(const TabEntry& entry) const;
     void ReleaseRegFileRoots(TabEntry* entry);
     bool RemoveDefaultByPath(const std::wstring& path);
     struct DefaultValueChoice

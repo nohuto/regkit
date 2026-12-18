@@ -52,6 +52,8 @@ RegKit adds functionality that native RegEdit doesn't support:
 - [Symbolic link](https://noverse.dev/docs/regkit/registry-internals/registry-fundamentals/#symbolic-links) detection, including the link target
 - [Loaded hive root](https://noverse.dev/docs/regkit/registry-internals/registry-fundamentals/#loaded-hives) detection and an *On-Disk Hive File* command for the backing file
 - File conversion, converts between `.reg` (Regedit 5 & ANSI `REGEDIT4`), `.bat`/`.cmd` (`reg add`/`reg delete`) & `.ps1`, or from a root key to any of them
+  - `.reg` files are read like `reg import` reads them, plus four forms it skips: `\n` `\r` `\t` `\0` escapes, strings that continue on the next line (as `reg export` writes them), strings wrapped with `\` and two spaces, and UTF-8 files with a BOM
+  - `.ps1` files convert as if each value were new: `New-ItemProperty` without `-Force` creates the value and `Set-ItemProperty` without `-Type` writes the type inferred from the data, where PowerShell would fail on an existing value or keep its type
 - [Trace presets](https://noverse.dev/docs/regkit/overview/#trace-menu) for 23H2, 24H2, 25H2, which fill the `Read on boot` column
 - Default presets from Windows installations, which fill the `Default` column (and "Reset to Default" which is disabled by default)
 - An extra root keys toggle for [predefined keys](https://noverse.dev/docs/regkit/registry-internals/registry-fundamentals/#predefined-keys) that RegEdit doesn't show

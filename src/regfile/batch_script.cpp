@@ -427,7 +427,7 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
         std::wstring expanded;
         std::wstring message;
         std::vector<Command> commands;
-        if (!ExpandPercents(text, variables, &expanded, &message) || !SplitCommands(expanded, &commands, &message))
+        if (!ExpandPercents(text, variables, &expanded, &message))
         {
             return fail(message);
         }
@@ -435,21 +435,23 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
         {
             return fail(util::Tr(L"too long for a batch line"));
         }
-        std::wstring ensured;
-        const std::vector<std::wstring> query = RegArguments(commands.front());
-        if (query.size() == 2 && util::EqualsInsensitive(query[0], L"query") && NormalizeKeyPath(query[1], &ensured) && (!delayed || text.find(L'!') == std::wstring::npos) &&
-            text == EnsureKeyLine(Quote(registry_path::Format(ensured, registry_path::Style::kAbbreviated))))
+        if (!SplitCommands(expanded, &commands, &message))
         {
+            return fail(message);
+        }
+        // conditional chains depend on results at run time, only the line RenderBatch writes converts
+        const auto chained = std::find_if(commands.begin(), commands.end(), [](const Command& command) { return command.separator.size() == 2; });
+        if (chained != commands.end())
+        {
+            std::wstring ensured;
+            const std::vector<std::wstring> query = RegArguments(commands.front());
+            if (query.size() != 2 || !util::EqualsInsensitive(query[0], L"query") || !NormalizeKeyPath(query[1], &ensured) || (delayed && text.find(L'!') != std::wstring::npos) ||
+                text != EnsureKeyLine(Quote(registry_path::Format(ensured, registry_path::Style::kAbbreviated))))
+            {
+                return fail(util::TrLabel(L"Unsupported command", chained->separator));
+            }
             output->push_back({Operation::Kind::kKey, std::move(ensured)});
             continue;
-        }
-        // conditional chains depend on results at run time, only the generated line above converts
-        for (const Command& command : commands)
-        {
-            if (command.separator.size() == 2)
-            {
-                return fail(util::TrLabel(L"Unsupported command", command.separator));
-            }
         }
         for (size_t at = 0; at < commands.size(); ++at)
         {

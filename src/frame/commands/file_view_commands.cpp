@@ -11,6 +11,8 @@
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/system/shell_open.h>
 
+#include <utility>
+
 namespace regkit
 {
 using namespace command_detail;
@@ -161,6 +163,24 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
 
 bool MainWindow::Impl::HandleFileCommand(int command_id)
 {
+    static constexpr std::pair<int, CacheKind> kClearCache[] = {
+        {cmd::kFileClearCacheAll, CacheKind::kAll},
+        {cmd::kFileClearCacheTabs, CacheKind::kTabs},
+        {cmd::kFileClearCacheHistory, CacheKind::kHistory},
+        {cmd::kFileClearCacheSearchHistory, CacheKind::kSearchHistory},
+        {cmd::kFileClearCacheDialogState, CacheKind::kDialogState},
+        {cmd::kFileClearCacheTreeState, CacheKind::kTreeState},
+        {cmd::kFileClearCacheTemporary, CacheKind::kTemporary},
+    };
+    for (const auto& [id, kind] : kClearCache)
+    {
+        if (command_id == id)
+        {
+            cache_clear_on_close_ = kind;
+            PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+            return true;
+        }
+    }
     switch (command_id)
     {
     case cmd::kFileExit:
@@ -448,42 +468,6 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
         settings_.clear_tabs_on_exit = !settings_.clear_tabs_on_exit;
         SaveSettings();
         return true;
-    case cmd::kFileClearCacheAll:
-    case cmd::kFileClearCacheTabs:
-    case cmd::kFileClearCacheHistory:
-    case cmd::kFileClearCacheSearchHistory:
-    case cmd::kFileClearCacheDialogState:
-    case cmd::kFileClearCacheTreeState:
-    case cmd::kFileClearCacheTemporary:
-        {
-            CacheKind kind = CacheKind::kAll;
-            switch (command_id)
-            {
-            case cmd::kFileClearCacheTabs:
-                kind = CacheKind::kTabs;
-                break;
-            case cmd::kFileClearCacheHistory:
-                kind = CacheKind::kHistory;
-                break;
-            case cmd::kFileClearCacheSearchHistory:
-                kind = CacheKind::kSearchHistory;
-                break;
-            case cmd::kFileClearCacheDialogState:
-                kind = CacheKind::kDialogState;
-                break;
-            case cmd::kFileClearCacheTreeState:
-                kind = CacheKind::kTreeState;
-                break;
-            case cmd::kFileClearCacheTemporary:
-                kind = CacheKind::kTemporary;
-                break;
-            default:
-                break;
-            }
-            cache_clear_on_close_ = kind;
-            PostMessageW(hwnd_, WM_CLOSE, 0, 0);
-            return true;
-        }
     case cmd::kFileRestart:
         restart_on_close_ = true;
         PostMessageW(hwnd_, WM_CLOSE, 0, 0);
@@ -731,20 +715,20 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
     case cmd::kTraceClear:
         ClearTrace();
         return true;
-    case cmd::kTraceClearRecent:
-        recent_trace_paths_.Assign({});
-        SaveSettings();
-        return true;
     case cmd::kDefaultLoadCustom:
         LoadDefaultFromPrompt();
         return true;
     case cmd::kDefaultClear:
         ClearDefaults();
         return true;
+    case cmd::kTraceClearRecent:
     case cmd::kDefaultClearRecent:
-        recent_default_paths_.Assign({});
-        SaveSettings();
-        return true;
+        {
+            auto& recent = command_id == cmd::kTraceClearRecent ? recent_trace_paths_ : recent_default_paths_;
+            recent.Assign({});
+            SaveSettings();
+            return true;
+        }
     case cmd::kDefaultResetEnable:
         settings_.default_reset_enabled = !settings_.default_reset_enabled;
         SaveSettings();
@@ -807,23 +791,16 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
         ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, L"https://noverse.dev/docs/regkit/guides/wpr-wpa/"));
         return true;
     case cmd::kDefaultEditRecent:
-        {
-            std::wstring content = JoinLines(recent_default_paths_.items());
-            if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Recent Defaults"), .label = util::Tr(L"One default path per line."), .multiline = true}, &content) == 0)
-            {
-                std::vector<std::wstring> updated = SplitLines(content);
-                recent_default_paths_.Assign(std::move(updated));
-                SaveSettings();
-            }
-            return true;
-        }
     case cmd::kTraceEditRecent:
         {
-            std::wstring content = JoinLines(recent_trace_paths_.items());
-            if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Recent Traces"), .label = util::Tr(L"One trace path per line."), .multiline = true}, &content) == 0)
+            const bool trace = command_id == cmd::kTraceEditRecent;
+            auto& recent = trace ? recent_trace_paths_ : recent_default_paths_;
+            std::wstring content = JoinLines(recent.items());
+            const auto title = trace ? util::Tr(L"Edit Recent Traces") : util::Tr(L"Edit Recent Defaults");
+            const auto label = trace ? util::Tr(L"One trace path per line.") : util::Tr(L"One default path per line.");
+            if (win32ui::PromptText(hwnd_, {.title = title, .label = label, .multiline = true}, &content) == 0)
             {
-                std::vector<std::wstring> updated = SplitLines(content);
-                recent_trace_paths_.Assign(std::move(updated));
+                recent.Assign(SplitLines(content));
                 SaveSettings();
             }
             return true;

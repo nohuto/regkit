@@ -181,7 +181,7 @@ void MainWindow::Impl::UpdateStatus()
     if (IsRegFileTabSelected())
     {
         int sel = TabCtrl_GetCurSel(tab_);
-        if (IsRegFileTabIndex(sel) && static_cast<size_t>(sel) < tabs_.size())
+        if (IsRegFileTabIndex(sel))
         {
             const TabEntry& entry = tabs_[static_cast<size_t>(sel)];
             if (entry.reg_file_loading)
@@ -365,14 +365,8 @@ int MainWindow::Impl::FindLocalRegistryTabIndex() const
 
 int MainWindow::Impl::FindFirstRegistryTabIndex() const
 {
-    for (size_t i = 0; i < tabs_.size(); ++i)
-    {
-        if (tabs_[i].kind == TabEntry::Kind::kRegistry)
-        {
-            return static_cast<int>(i);
-        }
-    }
-    return -1;
+    const auto tab = std::ranges::find(tabs_, TabEntry::Kind::kRegistry, &TabEntry::kind);
+    return tab == tabs_.end() ? -1 : static_cast<int>(tab - tabs_.begin());
 }
 
 void MainWindow::Impl::SyncRegFileTabSelection()
@@ -383,10 +377,6 @@ void MainWindow::Impl::SyncRegFileTabSelection()
     }
     int index = TabCtrl_GetCurSel(tab_);
     if (!IsRegFileTabIndex(index))
-    {
-        return;
-    }
-    if (static_cast<size_t>(index) >= tabs_.size())
     {
         return;
     }
@@ -783,8 +773,8 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     }
 
     search::Criteria criteria = options.criteria;
-    criteria.matcher = matcher;
-    criteria.start_nodes = start_nodes;
+    criteria.matcher = std::move(matcher);
+    criteria.start_nodes = std::move(start_nodes);
     auto hold = std::make_shared<SourceHold>();
     hold->sessions.push_back(session_);
     for (search::StartNode& start : criteria.start_nodes)
@@ -909,7 +899,6 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     UpdateSearchResultsView();
     UpdateStatus();
 
-    std::vector<ActiveTrace> traces = active_traces_;
     if (options.scope == SearchScope::kEntireRegistry)
     {
         criteria.provider = remote_nodes ? search::Provider::kRemote : search::Provider::kLocal;
@@ -920,13 +909,8 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                             : session_->mode == RegistryMode::kOffline ? search::Provider::kOffline
                                                                        : search::Provider::kLocal;
     }
-    std::vector<std::wstring> exclude_paths = criteria.exclude_paths;
-    std::wstring scope_lower = ToLower(scope_path);
-    bool scope_recursive = criteria.recursive;
-    bool trace_enabled = want_trace;
-    bool registry_enabled = want_registry && !criteria.start_nodes.empty();
 
-    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria, traces, exclude_paths, scope_lower, scope_recursive, trace_enabled, registry_enabled, matcher, hold](uint64_t, std::atomic_bool& cancel) mutable {
+    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), traces = active_traces_, scope_lower = ToLower(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
         auto should_stop = [&]() { return cancel.load(); };
 
         // a lost wake-up strands the queued rows, the ui posts no continuation once the producer is done or waits
@@ -961,8 +945,6 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
 
         search::ResultBatch trace_batch;
 
-        auto is_excluded = [&](const std::wstring& path) { return search::IsExcludedPath(path, exclude_paths); };
-
         auto key_in_scope = [&](const std::wstring& key_lower) {
             if (scope_lower.empty())
             {
@@ -972,7 +954,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
             {
                 return true;
             }
-            if (!scope_recursive)
+            if (!criteria.recursive)
             {
                 return false;
             }
@@ -987,7 +969,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
             return key_lower[scope_lower.size()] == L'\\';
         };
 
-        if (trace_enabled)
+        if (want_trace)
         {
             for (const auto& trace : traces)
             {
@@ -1010,7 +992,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                     {
                         continue;
                     }
-                    if (is_excluded(key_path))
+                    if (search::IsExcludedPath(key_path, criteria.exclude_paths))
                     {
                         continue;
                     }
@@ -1027,7 +1009,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
 
                     if (criteria.search_keys)
                     {
-                        const search::Match match = matcher->Find(key_name);
+                        const search::Match match = criteria.matcher->Find(key_name);
                         if (match.matched)
                         {
                             search::Result result;
@@ -1061,7 +1043,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                                 }
                                 const std::wstring display =
                                     value_name.empty() ? std::wstring(util::Tr(L"(Default)")) : value_name;
-                                const search::Match match = matcher->Find(display);
+                                const search::Match match = criteria.matcher->Find(display);
                                 if (!match.matched)
                                 {
                                     continue;
@@ -1086,7 +1068,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
             }
         }
 
-        if (!should_stop() && registry_enabled)
+        if (!should_stop() && want_registry)
         {
             std::atomic<uint64_t> last_progress_tick{0};
             auto progress_cb = [&](uint64_t searched, uint64_t total) {
@@ -1154,41 +1136,27 @@ enum class DataReplace
     kRejected
 };
 
-bool ParseHexBytesStrict(const std::wstring& text, std::vector<BYTE>* out)
+bool ParseHexBytesStrict(std::wstring_view text, std::vector<BYTE>* out)
 {
     out->clear();
-    auto separator = [](wchar_t c) { return c == L' ' || c == L'\t' || c == L','; };
-    size_t index = 0;
-    while (index < text.size())
+    constexpr std::wstring_view kSeparators = L" \t,";
+    size_t start = text.find_first_not_of(kSeparators);
+    while (start != std::wstring_view::npos)
     {
-        while (index < text.size() && separator(text[index]))
-        {
-            ++index;
-        }
-        if (index >= text.size())
-        {
-            break;
-        }
-        const size_t start = index;
-        while (index < text.size() && !separator(text[index]))
-        {
-            ++index;
-        }
-        if (index - start != 2)
+        const size_t end = text.find_first_of(kSeparators, start);
+        const std::wstring_view token = text.substr(start, end - start);
+        if (token.size() != 2)
         {
             return false;
         }
-        int value = 0;
-        for (size_t offset = 0; offset < 2; ++offset)
+        const int high = win32ui::HexDigitValue(token[0]);
+        const int low = win32ui::HexDigitValue(token[1]);
+        if (high < 0 || low < 0)
         {
-            const int digit = util::HexDigitValue(text[start + offset]);
-            if (digit < 0)
-            {
-                return false;
-            }
-            value = value * 16 + digit;
+            return false;
         }
-        out->push_back(static_cast<BYTE>(value));
+        out->push_back(static_cast<BYTE>(high * 16 + low));
+        start = text.find_first_not_of(kSeparators, end);
     }
     return true;
 }
@@ -1485,19 +1453,16 @@ void MainWindow::Impl::StartReplace(const ReplaceDialogResult& options)
 
                     RegistryValue old_value = value;
                     old_value.name = current_name;
-                    RegistryValue new_value = value;
-                    new_value.name = current_name;
-                    new_value.data = new_data;
                     ReplacePayload::Change change;
                     change.undo.type = changes::UndoOperation::Type::kModifyValue;
                     change.undo.node = node;
                     change.undo.old_value = old_value;
-                    change.undo.new_value = new_value;
                     change.history.action = L"Modify value " + current_name;
                     change.history.old_data =
                         value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size()));
                     change.history.new_data =
                         value_format::Data(value.type, new_data.data(), static_cast<DWORD>(new_data.size()));
+                    change.undo.new_value = {current_name, value.type, std::move(new_data)};
                     change.history.key_path = registry_path::Build(node);
                     change.history.value_name = current_name;
                     change.history.revert_kind = HistoryEntry::RevertKind::kSetValue;

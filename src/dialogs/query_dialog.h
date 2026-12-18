@@ -7,6 +7,7 @@
 
 #include <windows.h>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -42,8 +43,21 @@ struct SearchSources
     bool anomalies = true;
 };
 
+struct SearchPreferences
+{
+    bool recursive = true;
+    uint32_t anomalies = 0;
+    bool registry_root = false;
+    bool trace_values = true;
+    bool default_data = false;
+    bool offline_hives = false;
+    bool reg_files = false;
+    bool remote_registry = false;
+};
+
 struct SearchDialogResult
 {
+    SearchPreferences preferences;
     search::Criteria criteria;
     std::wstring start_key;
     std::vector<std::wstring> root_paths;

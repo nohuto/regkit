@@ -104,11 +104,6 @@ void MainWindow::Impl::StartDefaultLoadWorker()
     });
 }
 
-void MainWindow::Impl::StopDefaultLoadWorker()
-{
-    default_load_session_.CancelAndJoin();
-}
-
 void MainWindow::Impl::StopDefaultParseSessions()
 {
     for (auto& entry : default_parse_sessions_)
@@ -466,16 +461,9 @@ bool MainWindow::Impl::RemoveTraceByLabel(const std::wstring& label)
         }
         ++it;
     }
-    size_t removed = 0;
-    active_traces_.erase(std::remove_if(active_traces_.begin(), active_traces_.end(), [&](const ActiveTrace& trace) {
-                             if (!util::EqualsInsensitive(trace.label, label))
-                             {
-                                 return false;
-                             }
-                             ++removed;
-                             return true;
-                         }),
-                         active_traces_.end());
+    const size_t removed = std::erase_if(active_traces_, [&](const ActiveTrace& trace) {
+        return util::EqualsInsensitive(trace.label, label);
+    });
     if (removed == 0)
     {
         return false;

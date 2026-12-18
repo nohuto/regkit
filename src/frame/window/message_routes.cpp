@@ -389,13 +389,10 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
                 }
                 else
                 {
-                    for (size_t i = 0; i < tab.results.size(); ++i)
+                    const auto match = std::ranges::find(tab.results, item.row_id, &search::Result::row_id);
+                    if (match != tab.results.end())
                     {
-                        if (tab.results[i].row_id == item.row_id)
-                        {
-                            index = static_cast<int>(i);
-                            break;
-                        }
+                        index = static_cast<int>(match - tab.results.begin());
                     }
                 }
                 if (index < 0)
@@ -570,25 +567,15 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
                 return 0;
             }
 
-            int tab_index = -1;
-            for (size_t i = 0; i < tabs_.size(); ++i)
-            {
-                const TabEntry& entry = tabs_[i];
-                if (entry.kind != TabEntry::Kind::kRegFile)
-                {
-                    continue;
-                }
-                if (entry.reg_file_session_key == owned->source_lower)
-                {
-                    tab_index = static_cast<int>(i);
-                    break;
-                }
-            }
-            if (tab_index < 0 || static_cast<size_t>(tab_index) >= tabs_.size())
+            const auto tab = std::ranges::find_if(tabs_, [&](const TabEntry& entry) {
+                return entry.kind == TabEntry::Kind::kRegFile && entry.reg_file_session_key == owned->source_lower;
+            });
+            if (tab == tabs_.end())
             {
                 return 0;
             }
-            TabEntry& entry = tabs_[static_cast<size_t>(tab_index)];
+            const int tab_index = static_cast<int>(tab - tabs_.begin());
+            TabEntry& entry = *tab;
             entry.reg_file_loading = false;
             if (!owned->error.empty())
             {
@@ -1257,16 +1244,11 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
     {
     case WM_COMMAND:
         {
-            if (HIWORD(wparam) == BN_CLICKED && LOWORD(wparam) == kTreeHeaderCloseId)
+            const int id = LOWORD(wparam);
+            if (HIWORD(wparam) == BN_CLICKED && (id == kTreeHeaderCloseId || id == kHistoryHeaderCloseId))
             {
-                settings_.show_tree = false;
-                SaveSettings();
-                ApplyViewVisibility();
-                return 0;
-            }
-            if (HIWORD(wparam) == BN_CLICKED && LOWORD(wparam) == kHistoryHeaderCloseId)
-            {
-                settings_.show_history = false;
+                bool& visible = id == kTreeHeaderCloseId ? settings_.show_tree : settings_.show_history;
+                visible = false;
                 SaveSettings();
                 ApplyViewVisibility();
                 return 0;

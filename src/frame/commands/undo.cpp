@@ -174,10 +174,7 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
     is_replaying_ = true;
     const bool ok = ReplayStep(operation, redo, &rename_left_both_names, &changed, &steps);
     is_replaying_ = false;
-    if (replayed)
-    {
-        *replayed = steps;
-    }
+    *replayed = steps;
 
     const bool changed_some = changed || steps > 0;
     if (TouchesKeys(operation) && (ok || changed_some))
@@ -196,10 +193,7 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
             }
         }
     }
-    if (left_both_names)
-    {
-        *left_both_names = rename_left_both_names;
-    }
+    *left_both_names = rename_left_both_names;
     if (ok)
     {
         switch (operation.type)
