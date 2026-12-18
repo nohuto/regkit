@@ -386,7 +386,6 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD to, std::
             return false;
         }
         const uint64_t value = value_format::ReadUnsigned(data, src_size, src == REG_DWORD_BIG_ENDIAN);
-        // reject narrowing conversions that would truncate the value
         if (dst != REG_QWORD && value > std::numeric_limits<DWORD>::max())
         {
             return false;
@@ -403,7 +402,6 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD to, std::
     if (is_raw(src) && is_number(dst))
     {
         const size_t dst_size = dst == REG_QWORD ? sizeof(unsigned long long) : sizeof(DWORD);
-        // raw bytes must already match the target integer width
         if (data.size() != dst_size)
         {
             return false;
@@ -522,7 +520,6 @@ bool SerializeTraceEditor(HWND dlg, TraceValueDialogState* state, DWORD type, st
         return false;
     }
     std::vector<BYTE> data;
-    bool ok = true;
     switch (type)
     {
     case REG_SZ:
@@ -556,31 +553,16 @@ bool SerializeTraceEditor(HWND dlg, TraceValueDialogState* state, DWORD type, st
             break;
         }
     case REG_BINARY:
-        {
-            std::wstring text = util::DialogItemText(dlg, IDC_REG_BINARY_EDIT);
-            ok = win32ui::ParseHexBytes(text, &data);
-            break;
-        }
     case REG_RESOURCE_LIST:
     case REG_FULL_RESOURCE_DESCRIPTOR:
     case REG_RESOURCE_REQUIREMENTS_LIST:
-        {
-            std::wstring text = util::DialogItemText(dlg, IDC_REG_BINARY_EDIT);
-            ok = win32ui::ParseHexBytes(text, &data);
-            break;
-        }
     case REG_NONE:
+        if (!win32ui::ParseHexBytes(util::DialogItemText(dlg, TraceEditorId(type)), &data))
         {
-            std::wstring text = util::DialogItemText(dlg, IDC_REG_NONE_EDIT);
-            ok = win32ui::ParseHexBytes(text, &data);
-            break;
+            return false;
         }
-    default:
-        ok = false;
         break;
-    }
-    if (!ok)
-    {
+    default:
         return false;
     }
     *out = std::move(data);

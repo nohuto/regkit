@@ -406,7 +406,6 @@ bool BitsRowMenu(void*, HWND list, int row, POINT screen)
 {
     const HWND dialog = GetParent(list);
     const auto* state = reinterpret_cast<const FieldEditor*>(GetWindowLongPtrW(dialog, DWLP_USER));
-    // empty space menus target the selected bit
     LPARAM bit = 0;
     const bool has_bit = state && win32ui::ListViewItemData(list, row >= 0 ? row : ListView_GetNextItem(list, -1, LVNI_SELECTED), &bit);
     HMENU menu = CreatePopupMenu();

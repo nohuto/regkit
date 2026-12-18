@@ -59,7 +59,7 @@ LiveKey OpenInspected(const RegistryNode& node, const std::wstring& native, LONG
 {
     if (node.view || (native.empty() && node.root == HKEY_CLASSES_ROOT && !node.subkey.empty()))
     {
-        // the merged classes root has no native path and 32 bit views redirect, so Win32 opens
+        // merged classes and redirected views need win32 path resolution
         win32ui::UniqueHKey handle;
         *error = util::OpenRegistryPath(node.root, node.subkey, KEY_QUERY_VALUE | ViewOf(node), true, &handle);
         return LiveKey(std::move(handle));
@@ -104,7 +104,7 @@ bool QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target, boo
     {
         *denied = error == ERROR_ACCESS_DENIED;
     }
-    return key && ReadLinkTarget(key, target) && !target->empty();
+    return key && (util::QueryKeyFlags(key.get()).value_or(0) & util::kKeyFlagLink) && ReadLinkTarget(key, target) && !target->empty();
 }
 
 bool IsBrokenLink(const RegistryNode& node, std::wstring* target)
@@ -122,7 +122,7 @@ KeyInspection InspectKey(const RegistryNode& node, bool want_info, bool want_sou
 {
     KeyInspection result;
     LONG error = ERROR_SUCCESS;
-    // HARDWARE never redirects, native paths also identify volatile hives for 32 bit nodes
+    // native paths identify volatile hives even in redirected views
     const std::wstring native = registry_path::BuildNative(node);
     const LiveKey key = OpenInspected(node, native, &error);
     if (want_source && key && node.root == HKEY_CLASSES_ROOT)
@@ -171,7 +171,7 @@ bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_li
 {
     LiveKey key(node, kKeyReadAccess, open_link);
     const bool read = key && registry_backend::QueryKeyDetails(key, details) == ERROR_SUCCESS;
-    // the native name query takes a handle opened with any access, keys denying queries included
+    // a name query needs no value access
     const LiveKey named = key ? LiveKey() : LiveKey(node, MAXIMUM_ALLOWED, open_link);
     if (KernelHandle(node) && (key || named))
     {
@@ -237,7 +237,7 @@ bool CreateRegistryLink(const RegistryNode& node, const std::wstring& name, cons
     return result == ERROR_SUCCESS;
 }
 
-// opened directly, a parent denying queries cant hide the link
+// opening the source directly avoids needing query access on its parent
 bool ReadKeyLink(const RegistryNode& node, std::wstring* target)
 {
     std::wstring value;
@@ -268,7 +268,7 @@ bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std:
 
 bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, const std::vector<BYTE>& descriptor, const FILETIME* last_write)
 {
-    // security writes change last write time, restore it through the same handle
+    // security writes change the key timestamp
     const SECURITY_INFORMATION requested = parts;
     LiveKey key = OpenSecurity(node, WRITE_DAC | WRITE_OWNER | (last_write ? KEY_SET_VALUE : 0), &parts);
     if (!key && last_write)
@@ -276,7 +276,7 @@ bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, cons
         parts = requested;
         key = OpenSecurity(node, WRITE_DAC | WRITE_OWNER, &parts);
     }
-    // OpenSecurity drops a SACL it cannot open, a write applies every requested part or fails
+    // reads can omit an inaccessible sacl, writes must fail
     if (!key || parts != requested || (!descriptor.empty() && !WriteSecurity(key, parts, descriptor)))
     {
         return false;

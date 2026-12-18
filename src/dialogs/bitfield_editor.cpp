@@ -598,7 +598,6 @@ bool BitRowMenu(void*, HWND list, int row, POINT screen)
     {
         return false;
     }
-    // empty space menus target the selected bit
     unsigned bit = 0;
     const bool has_bit = BitForRow(list, row >= 0 ? row : ListView_GetNextItem(list, -1, LVNI_SELECTED), &bit) && bit < editor->width;
     const bool set = has_bit && ((editor->value >> bit) & 1ull);

@@ -122,7 +122,7 @@ bool LinkTarget(const std::wstring& path, const RegistryNode& node, std::wstring
             return false;
         }
     }
-    const bool resolved = RegistryStore::InspectKey(node, false).link && RegistryStore::QuerySymbolicLinkTarget(node, target);
+    const bool resolved = RegistryStore::QuerySymbolicLinkTarget(node, target);
     std::lock_guard<std::mutex> lock(mutex);
     if (resolved)
     {
@@ -190,7 +190,6 @@ std::wstring NormalizeKeyPathBasic(const std::wstring& text)
     {
         return {};
     }
-    // traces group native machine classes under the merged root
     constexpr std::wstring_view kMachineClasses = L"REGISTRY\\MACHINE\\SOFTWARE\\Classes";
     if (registry_path::HasComponentPrefix(path, kMachineClasses))
     {

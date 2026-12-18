@@ -456,29 +456,6 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
 
     if (IsBinaryType(base_type))
     {
-        if (!hex_query.empty())
-        {
-            const size_t needle = hex_query.size();
-            if (whole ? needle == size : needle <= size)
-            {
-                const BYTE* begin = data;
-                const BYTE* end = data + size;
-                const auto first = hex_query.begin();
-                const auto last = hex_query.end();
-                const BYTE* hit = needle <= 2 ? std::search(begin, end, first, last) : std::search(begin, end, std::boyer_moore_horspool_searcher(first, last));
-                if (hit != end)
-                {
-                    const size_t offset = static_cast<size_t>(hit - begin);
-                    result.matched = true;
-                    result.data_text = value_format::Data(type, data, size);
-                    result.match.matched = true;
-                    result.match.start = offset * 3;
-                    result.match.length = needle * 3 - 1;
-                    return result;
-                }
-            }
-        }
-
         auto accept_bytes = [&](size_t byte_start, size_t byte_length) {
             result.matched = true;
             result.data_text = value_format::Data(type, data, size);
@@ -489,6 +466,25 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
                 result.match.length = byte_length * 3 - 1;
             }
         };
+
+        const size_t needle = hex_query.size();
+        if (needle && needle == size && std::equal(hex_query.begin(), hex_query.end(), data))
+        {
+            accept_bytes(0, needle);
+            return result;
+        }
+        if (!whole && needle && needle < size)
+        {
+            const BYTE* end = data + size;
+            const auto first = hex_query.begin();
+            const auto last = hex_query.end();
+            const BYTE* hit = needle <= 2 ? std::search(data, end, first, last) : std::search(data, end, std::boyer_moore_horspool_searcher(first, last));
+            if (hit != end)
+            {
+                accept_bytes(static_cast<size_t>(hit - data), needle);
+                return result;
+            }
+        }
 
         DWORD bytes = size;
         while (bytes > 0 && data[bytes - 1] == 0)

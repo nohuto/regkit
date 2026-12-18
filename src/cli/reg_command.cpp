@@ -153,9 +153,18 @@ bool ParseOptions(const std::vector<std::wstring>& args, size_t first, Options* 
     }
     for (const std::wstring& name : options->switches)
     {
+        const wchar_t* usage = nullptr;
         if ((name == L"se" || (verb == reg_exe::Verb::kAdd && name == L"s")) && options->separator.size() != 1)
         {
-            PrintError(L"Invalid syntax.");
+            usage = name == L"se" ? util::Tr(L"Type \"REG QUERY /?\" for usage.") : util::Tr(L"Type \"REG ADD /?\" for usage.");
+        }
+        else if ((name == L"reg:32" || name == L"reg:64") && util::EqualsInsensitive(args.front(), L"load"))
+        {
+            usage = util::Tr(L"Type \"REG LOAD /?\" for usage.");
+        }
+        if (usage)
+        {
+            PrintError(std::wstring(util::Tr(L"Invalid syntax.")) + L"\r\n" + usage);
             return false;
         }
         if (std::find(allowed.begin(), allowed.end(), name) == allowed.end())
@@ -311,7 +320,6 @@ struct Query
         {
             return false;
         }
-        // reg query counts data hits twice with a type filter
         matches += !types.empty();
         return true;
     }
@@ -488,8 +496,23 @@ int CmdQuery(const std::vector<std::wstring>& args)
 LONG Confirm(const wchar_t* question, std::wstring_view detail)
 {
     HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-    if ((!input || GetFileType(input) == FILE_TYPE_UNKNOWN) && AttachConsole(ATTACH_PARENT_PROCESS))
+    if (!input || GetFileType(input) == FILE_TYPE_UNKNOWN)
     {
+        // attaching can replace redirected standard handles
+        const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+        const HANDLE error = GetStdHandle(STD_ERROR_HANDLE);
+        if (!AttachConsole(ATTACH_PARENT_PROCESS))
+        {
+            return ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION;
+        }
+        if (GetFileType(output) != FILE_TYPE_UNKNOWN && !SetStdHandle(STD_OUTPUT_HANDLE, output))
+        {
+            return GetLastError();
+        }
+        if (GetFileType(error) != FILE_TYPE_UNKNOWN && !SetStdHandle(STD_ERROR_HANDLE, error))
+        {
+            return GetLastError();
+        }
         input = GetStdHandle(STD_INPUT_HANDLE);
     }
     DWORD mode = 0;
@@ -497,9 +520,20 @@ LONG Confirm(const wchar_t* question, std::wstring_view detail)
     {
         return ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION;
     }
-    Print(std::wstring(detail));
-    while (Print(util::Tr(question)))
+    const win32ui::UniqueFile console(CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr));
+    if (!console)
     {
+        return GetLastError();
+    }
+    std::wstring prompt(detail);
+    prompt.append(L"\r\n").append(util::Tr(question)).append(L" ");
+    for (;;)
+    {
+        DWORD written = 0;
+        if (!WriteConsoleW(console.get(), prompt.data(), static_cast<DWORD>(prompt.size()), &written, nullptr) || written != prompt.size())
+        {
+            return ERROR_WRITE_FAULT;
+        }
         wchar_t answer[32] = {};
         DWORD count = 0;
         if (!ReadConsoleW(input, answer, _countof(answer), &count, nullptr) || !count || count == _countof(answer) || answer[0] == 26)
@@ -516,7 +550,6 @@ LONG Confirm(const wchar_t* question, std::wstring_view detail)
             return ERROR_CANCELLED;
         }
     }
-    return static_cast<LONG>(g_output_error);
 }
 
 LONG ConfirmValue(const registry_backend::RegistryKeyHandle& key, const std::wstring& name, std::wstring_view path)
@@ -533,7 +566,7 @@ LONG ConfirmValue(const registry_backend::RegistryKeyHandle& key, const std::wst
     }
     std::wstring detail(path);
     detail.append(L"\r\n").append(name.empty() ? util::Tr(L"(Default)") : name);
-    return Confirm(util::TrNoop(L"Overwrite this value (Yes/No)?"), detail);
+    return Confirm(util::TrNoop(L"Value exists. Overwrite (Yes/No)?"), detail);
 }
 
 int CancelCommand(LONG status)
@@ -640,7 +673,7 @@ int CmdDelete(const std::vector<std::wstring>& args)
             detail.append(L"\r\n").append(options.value_name.empty() ? util::Tr(L"(Default)") : options.value_name);
         }
         const wchar_t* question = options.all_values  ? util::TrNoop(L"Delete all values (Yes/No)?")
-                                  : options.has_value ? util::TrNoop(L"Delete this value (Yes/No)?")
+                                  : options.has_value ? util::TrNoop(L"Delete the registry value (Yes/No)?")
                                                       : util::TrNoop(L"Delete this key and all its subkeys (Yes/No)?");
         const LONG status = Confirm(question, detail);
         if (status != ERROR_SUCCESS)
@@ -797,7 +830,7 @@ int CmdExport(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"y", L"reg:32", L"reg:64"}))
+    if (!ParseOptions(args, 1, &options, &positional, {L"f", L"y", L"reg:32", L"reg:64"}))
     {
         return kFailed;
     }
@@ -813,7 +846,7 @@ int CmdExport(const std::vector<std::wstring>& args)
     }
     if (!options.force && !util::IsMissing(positional[1].c_str()))
     {
-        const LONG status = Confirm(util::TrNoop(L"Overwrite this file (Yes/No)?"), positional[1]);
+        const LONG status = Confirm(util::TrNoop(L"File already exists. Overwrite (Yes/No)?"), positional[1]);
         if (status != ERROR_SUCCESS)
         {
             return CancelCommand(status);
@@ -854,7 +887,7 @@ int CmdSave(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"y", L"reg:32", L"reg:64"}))
+    if (!ParseOptions(args, 1, &options, &positional, {L"f", L"y", L"reg:32", L"reg:64"}))
     {
         return kFailed;
     }
@@ -870,7 +903,7 @@ int CmdSave(const std::vector<std::wstring>& args)
     }
     if (!options.force && !util::IsMissing(positional[1].c_str()))
     {
-        const LONG status = Confirm(util::TrNoop(L"Overwrite this file (Yes/No)?"), positional[1]);
+        const LONG status = Confirm(util::TrNoop(L"File already exists. Overwrite (Yes/No)?"), positional[1]);
         if (status != ERROR_SUCCESS)
         {
             return CancelCommand(status);
@@ -1140,7 +1173,6 @@ int CmdCompare(const std::vector<std::wstring>& args)
     Print(L"");
     Print(compare.differs ? L"Result Compared:  Different" : L"Result Compared:  Identical");
     PrintSuccess();
-    // reg compare uses exit code two for differences
     return compare.differs ? 2 : kOk;
 }
 
@@ -1245,7 +1277,7 @@ int CmdFlags(const std::vector<std::wstring>& args)
         Print(L"");
     }
     PrintSuccess();
-    return kOk;
+    return !set && g_output_error != ERROR_SUCCESS ? kFailed : kOk;
 }
 
 int CmdConvert(const std::vector<std::wstring>& args)
@@ -1426,7 +1458,7 @@ int RunWithRights(VerbHandler run, const std::vector<std::wstring>& args, const 
     const int result = ready ? run(args) : Fail(ERROR_PRIVILEGE_NOT_HELD);
     if (impersonate && !RevertToSelf())
     {
-        return Fail(static_cast<LONG>(GetLastError()));
+        ExitProcess(kFailed);
     }
     return result;
 }
@@ -1481,7 +1513,7 @@ bool Execute(const std::vector<std::wstring>& args, int* exit_code)
     if (run)
     {
         *exit_code = first == 0 ? run(verb_args) : RunWithRights(run, verb_args, args[0], impersonate, backup_restore);
-        if (g_output_error != ERROR_SUCCESS && (run == CmdQuery || run == CmdCompare || run == CmdFlags))
+        if (g_output_error != ERROR_SUCCESS && (run == CmdQuery || run == CmdCompare))
         {
             *exit_code = kFailed;
         }

@@ -84,6 +84,17 @@ void IdentifyLink(Key* key, const RegistryNode* node)
     }
 }
 
+bool DecodeLinkTarget(const Key& key, std::wstring* target)
+{
+    if (!key.link || key.broken)
+    {
+        return false;
+    }
+    const auto& data = key.values.begin()->second.data;
+    return value_format::DecodeString(data, target) && target->size() * sizeof(wchar_t) == data.size() &&
+           util::StartsWithInsensitive(*target, L"\\Registry\\") && !target->ends_with(L'\\');
+}
+
 template <typename Map>
 void AppendKeys(const Map& source, std::unordered_set<std::wstring>* seen, std::vector<std::wstring>* target)
 {
@@ -182,7 +193,7 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
             }
             return false;
         }
-        if (children.empty())
+        if (enumeration.info.subkey_count == 0)
         {
             IdentifyLink(&key, &node);
         }
@@ -220,6 +231,7 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
     snapshot->keys.clear();
 
     bool matched = false;
+    std::unordered_set<std::wstring> parents;
     for (const auto& original_path : document.key_order)
     {
         if (Cancelled(cancel))
@@ -236,6 +248,7 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
             if (!recursive && IsWithin(normalized, base_path, true))
             {
                 snapshot->keys.try_emplace(L"", Key{L"", {}});
+                parents.emplace();
                 matched = true;
             }
             continue;
@@ -247,17 +260,28 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
             relative = normalized.substr(base_path.size() + 1);
         }
         const auto& source = document.keys.at(util::ToLower(original_path));
-        Key key{relative, source.values};
-        IdentifyLink(&key, nullptr);
-        snapshot->keys[util::ToLower(relative)] = std::move(key);
+        snapshot->keys[util::ToLower(relative)] = Key{relative, source.values};
         // importing the file creates the keys above each listed one
         for (std::wstring parent = relative; !parent.empty();)
         {
             parent = registry_path::Parent(parent);
-            if (!snapshot->keys.try_emplace(util::ToLower(parent), Key{parent, {}}).second)
+            const auto [name, inserted] = parents.insert(util::ToLower(parent));
+            if (!inserted)
             {
                 break;
             }
+            snapshot->keys.try_emplace(*name, Key{parent, {}});
+        }
+    }
+    for (auto& [name, key] : snapshot->keys)
+    {
+        if (Cancelled(cancel))
+        {
+            return false;
+        }
+        if (!parents.contains(name))
+        {
+            IdentifyLink(&key, nullptr);
         }
     }
 
@@ -381,8 +405,9 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
         bool keys_match = both_keys;
         if (both_keys && link)
         {
-            keys_match = first_key->link && second_key->link && !first_key->broken && !second_key->broken &&
-                         first_key->values.begin()->second.data == second_key->values.begin()->second.data;
+            std::wstring left;
+            std::wstring right;
+            keys_match = DecodeLinkTarget(*first_key, &left) && DecodeLinkTarget(*second_key, &right) && util::EqualsInsensitive(left, right);
         }
         if (keys_match ? include_matches : include_differences)
         {
