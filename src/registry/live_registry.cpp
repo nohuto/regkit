@@ -88,7 +88,7 @@ LinkStatus QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* targe
     const LiveKey key = OpenInspected(node, registry_path::BuildNative(node), &error);
     if (!key)
     {
-        return LinkStatus::kNone;
+        return LinkStatus::kUnknown;
     }
     const auto flags = KernelHandle(node) ? util::QueryKeyFlags(key.get()) : std::nullopt;
     if (flags && !(*flags & util::kKeyFlagLink))
@@ -102,12 +102,12 @@ LinkStatus QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* targe
 bool IsBrokenLink(const RegistryNode& node, std::wstring* target)
 {
     const LinkStatus status = QuerySymbolicLinkTarget(node, target);
-    if (status == LinkStatus::kNone || target->empty())
+    if (status == LinkStatus::kNone || (status == LinkStatus::kUnknown && target->empty()))
     {
         return false;
     }
     LONG error = ERROR_SUCCESS;
-    if (status == LinkStatus::kUnknown)
+    if (status == LinkStatus::kUnknown || target->empty())
     {
         // following the source keeps resolution on its machine and ignores ordinary keys with a marker value
         error = LiveKey(node, KEY_QUERY_VALUE).error();
@@ -133,7 +133,7 @@ KeyInspection InspectKey(const RegistryNode& node, bool want_info, bool want_sou
     result.denied = error == ERROR_ACCESS_DENIED;
     std::wstring target;
     const std::optional<ULONG> flags = key && KernelHandle(node) ? util::QueryKeyFlags(key.get()) : std::nullopt;
-    result.link = key && (!flags || (*flags & util::kKeyFlagLink)) && ReadLinkTarget(key, &target) && !target.empty();
+    result.link = flags ? (*flags & util::kKeyFlagLink) != 0 : key && ReadLinkTarget(key, &target) && !target.empty();
     result.is_volatile = (flags.value_or(0) & util::kKeyFlagVolatile) || registry_path::InVolatileHive(native);
     if (key && want_info && !result.link)
     {
@@ -287,7 +287,7 @@ bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, cons
     return !timed || util::SetKeyLastWriteTime(key.get(), *last_write) == ERROR_SUCCESS;
 }
 
-bool DeleteKey(const RegistryNode& node)
+bool DeleteKey(const RegistryNode& node, bool* removed_any)
 {
     RegistryNode parent_node;
     std::wstring leaf;
@@ -304,7 +304,7 @@ bool DeleteKey(const RegistryNode& node)
             return false;
         }
     }
-    return util::DeleteRegistryTree(target.get(), ViewOf(node)) == ERROR_SUCCESS;
+    return util::DeleteRegistryTree(target.get(), ViewOf(node), removed_any) == ERROR_SUCCESS;
 }
 
 bool RenameKey(const RegistryNode& node, const std::wstring& new_name)

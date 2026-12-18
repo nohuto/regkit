@@ -11,6 +11,7 @@
 #include <win32ui/json/reader.h>
 #include <win32ui/json/writer.h>
 #include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <array>
@@ -716,9 +717,9 @@ bool Save(const std::wstring& path, const DefinitionFile& file, std::wstring* er
     {
         return false;
     }
-    // formatting can exceed the Load size limit for otherwise valid data
-    const std::wstring text = Serialize(copy);
-    if (win32ui::WideToMultiByte(text, CP_UTF8).size() > kMaxFileBytes)
+    // formatting can push a valid file over the read limit
+    const auto bytes = win32ui::WideToUtf8(Serialize(copy));
+    if (bytes && bytes->size() > kMaxFileBytes)
     {
         if (error)
         {
@@ -726,7 +727,7 @@ bool Save(const std::wstring& path, const DefinitionFile& file, std::wstring* er
         }
         return false;
     }
-    if (win32ui::WriteTextFileAtomic(path.c_str(), text) != ERROR_SUCCESS)
+    if (!bytes || win32ui::WriteFileAtomic(path.c_str(), *bytes) != ERROR_SUCCESS)
     {
         if (error)
         {

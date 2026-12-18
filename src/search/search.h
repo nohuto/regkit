@@ -73,13 +73,6 @@ inline constexpr uint32_t kValueAnomalies = kAnomalyNulName | kAnomalyOddName | 
 inline constexpr uint32_t kKeyAnomalies = kAnomalyNulName | kAnomalyOddName | kAnomalyBrokenLink | kAnomalyVirtualStore;
 inline constexpr uint32_t kDataAnomalies = kAnomalyStringEnd | kAnomalyMultiString;
 
-enum class Provider : uint8_t
-{
-    kLocal,
-    kRemote,
-    kOffline,
-};
-
 struct Source
 {
     enum class Kind : uint8_t
@@ -129,8 +122,8 @@ struct Criteria
     std::vector<StartNode> start_nodes;
     std::vector<std::wstring> exclude_paths;
     uint64_t max_results = 1000;
-    Provider provider = Provider::kLocal;
-    std::function<std::wstring(const std::wstring& key_path, const std::wstring* value_name, DWORD type, DWORD data_size)> comment_text;
+    bool remote = false;
+    std::function<std::wstring(const RegistryNode& node, uint16_t source, const std::wstring* value_name, DWORD type, DWORD data_size)> comment_text;
     std::function<std::vector<std::wstring>(const std::wstring& key_path, const std::wstring& value_name)> default_text;
 };
 
@@ -191,7 +184,7 @@ using BatchCallback = std::function<bool(ResultBatch&&)>;
 inline constexpr size_t kResultBatchSize = 128;
 int CompareLocation(const Result& left, const Result& right);
 void KeepRankedResult(ResultBatch* rows, Result&& result, uint64_t limit);
-bool Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomic_bool& cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status, ResultBatch* ranked, bool* incomplete);
+void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomic_bool& cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status, ResultBatch* ranked, bool* incomplete);
 
 void SortResults(std::vector<Result>* results, int column, bool ascending, const util::SortKeys& earlier = {}, const std::vector<Source>& sources = {});
 

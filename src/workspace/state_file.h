@@ -30,7 +30,6 @@ class StateLock
 };
 
 void NoteStateRead(const std::wstring& path, bool unread);
-DWORD StateWriteError(const std::wstring& path);
 DWORD WriteStateFile(const std::wstring& path, std::wstring_view content);
 
 }

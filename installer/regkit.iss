@@ -28,7 +28,7 @@ LicenseFile=..\LICENSE
 SetupIconFile=..\assets\icons\regkit.ico
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExeName}
-; without them it shows Inno's dark default
+; custom images avoid the dark default
 WizardSmallImageFile=images\small-*.png
 WizardImageFile=images\large-*.png
 WizardSmallImageFileDynamicDark=images\small-*.png
@@ -125,7 +125,6 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes";
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1"""
 
 [Code]
-// full installs only the pack of the Windows display language
 function SystemLanguage(PrimaryLanguage: Integer): Boolean;
 begin
   Result := (GetUILanguage and $3FF) = PrimaryLanguage;
@@ -206,8 +205,16 @@ const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppId}_is1';
 
 var
-  Upgrade, Relaunch: Boolean;
+  Upgrade: Boolean;
   AppPath: String;
+  SourceProcess: THandle;
+
+function OpenProcess(Access: Cardinal; Inherit: Boolean; Pid: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Timeout: Cardinal): Cardinal;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
 
 procedure RemoveEmptyUninstallLogs;
 var
@@ -234,7 +241,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then begin
-    if Relaunch then
+    if SourceProcess <> 0 then
       AppPath := ExpandConstant('{app}');
     RemoveEmptyUninstallLogs;
   end;
@@ -249,15 +256,19 @@ var
   ResultCode: Integer;
   Args, DataDir: String;
 begin
-  if not Relaunch or (AppPath = '') then
+  if SourceProcess = 0 then
     Exit;
-  Args := '--restore-session';
-  DataDir := ExpandConstant('{param:DATA|}');
-  if DataDir <> '' then begin
-    Args := Args + ' --restart-user --data-dir "' + DataDir + '" --user-sid "' +
-      ExpandConstant('{param:USERSID|}') + '" --restart-from-pid ' + ExpandConstant('{param:FROMPID|0}') +
-      ' --restart-from-time ' + ExpandConstant('{param:FROMTIME|0}');
+  try
+    if (AppPath = '') or (WaitForSingleObject(SourceProcess, 0) <> 0) then
+      Exit;
+  finally
+    CloseHandle(SourceProcess);
   end;
+  Args := '--restore-session --restart-user --restart-from-pid ' + ExpandConstant('{param:FROMPID|0}') +
+    ' --restart-from-time ' + ExpandConstant('{param:FROMTIME|0}') + ' --user-sid "' + ExpandConstant('{param:USERSID|}') + '"';
+  DataDir := ExpandConstant('{param:DATA|}');
+  if DataDir <> '' then
+    Args := Args + ' --data-dir "' + DataDir + '"';
   ExecAsOriginalUser(AddBackslash(AppPath) + '{#AppExeName}', Args, '', SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
@@ -287,9 +298,10 @@ var
 begin
   Result := True;
   // silent updates can stop before installation
-  Relaunch := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
-  if Relaunch then
+  if WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1') then begin
+    SourceProcess := OpenProcess($00100000, False, StrToIntDef(ExpandConstant('{param:FROMPID|0}'), 0));
     RegQueryStringValue(HKA, UninstallKey, 'Inno Setup: App Path', AppPath);
+  end;
   Upgrade := RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', Installed);
   if not Upgrade then
     Exit;
@@ -320,7 +332,7 @@ begin
   if IsAdminInstallMode then begin
     Result := ExpandConstant('{autopf}\Noverse\RegKit');
   end else begin
-    Result := ExpandConstant('{localappdata}\Noverse\RegKit');
+    Result := DataFolder;
   end;
 end;
 

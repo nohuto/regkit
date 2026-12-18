@@ -1,16 +1,23 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window_impl.h"
+
 #include "frame/sources/source_worker.h"
 #include "frame/window_detail.h"
-#include "frame/window_impl.h"
 #include "regfile/script_convert.h"
 #include "registry/hive_files.h"
+#include "ui/feedback.h"
 #include "win32/shell_paths.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/file_io.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
+
+#include <algorithm>
+#include <new>
 
 namespace regkit
 {
@@ -34,7 +41,7 @@ bool MainWindow::Impl::SaveRegFileTab(int tab_index)
         ui::ReportSaveFailure(hwnd_, entry.reg_file_path, error);
         return false;
     }
-    // a pending reload can still contain the bytes from before this save
+    // a pending reload may contain stale bytes
     if (auto pending = reg_file_parse_sessions_.find(entry.reg_file_session_key); pending != reg_file_parse_sessions_.end())
     {
         pending->second->work.CancelAndJoin();
@@ -56,46 +63,66 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
     {
         return false;
     }
-    const std::wstring content = BuildRegFileContent(tabs_[static_cast<size_t>(tab_index)]);
+    std::wstring content = BuildRegFileContent(tabs_[static_cast<size_t>(tab_index)]);
     regfile::Format format = regfile::Format::kReg;
     if (!regfile::FormatFromPath(*path, &format))
     {
         *path = util::EnsureFileExtension(*path, L".reg");
     }
-    if (format == regfile::Format::kReg)
+    if (format != regfile::Format::kReg)
     {
-        const DWORD error = win32ui::WriteTextFileAtomic(path->c_str(), content, win32ui::TextEncoding::kUtf16);
-        if (error != ERROR_SUCCESS)
+        if (*open_after == win32::OpenAfter::kRegKit)
         {
-            ui::ReportSaveFailure(hwnd_, *path, error);
+            *open_after = win32::OpenAfter::kEditor;
+        }
+        std::vector<regfile::Operation> operations;
+        std::vector<std::wstring> skipped;
+        std::wstring error;
+        if (!regfile::ParseText(content, regfile::Format::kReg, &operations, &error))
+        {
+            ui::ShowError(hwnd_, error);
             return false;
         }
-        return true;
+        content = regfile::RenderOperations(format, operations, true, &skipped);
+        if (!skipped.empty() && !ui::ConfirmConversionSkips(hwnd_, skipped, util::Tr(L"Export")))
+        {
+            return false;
+        }
     }
-    if (*open_after == win32::OpenAfter::kRegKit)
+    const std::wstring target = win32ui::ExtendedPath(path->c_str());
+    const std::wstring staged = win32ui::JoinPath(win32ui::ParentDirectory(target), win32ui::RandomFileSuffix(L".part"));
+    DWORD status = regfile::SaveRendered(staged, format, content);
+    if (status == ERROR_SUCCESS)
     {
-        *open_after = win32::OpenAfter::kEditor;
+        if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
+        {
+            return true;
+        }
+        status = GetLastError();
+        if (status == ERROR_ALREADY_EXISTS || status == ERROR_FILE_EXISTS)
+        {
+            if (!ui::ConfirmOverwrite(hwnd_, *path))
+            {
+                DeleteFileW(staged.c_str());
+                return false;
+            }
+            if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            {
+                return true;
+            }
+            status = GetLastError();
+        }
+        DeleteFileW(staged.c_str());
     }
-    std::vector<regfile::Operation> operations;
-    std::vector<std::wstring> skipped;
-    std::wstring error;
-    if (!regfile::ParseText(content, regfile::Format::kReg, &operations, &error))
+    if (format == regfile::Format::kReg)
     {
-        ui::ShowError(hwnd_, error);
-        return false;
+        ui::ReportSaveFailure(hwnd_, *path, status);
     }
-    const std::wstring text = regfile::RenderOperations(format, operations, true, &skipped);
-    if (!skipped.empty() && !ui::ConfirmConversionSkips(hwnd_, skipped, util::Tr(L"Export")))
-    {
-        return false;
-    }
-    const DWORD status = regfile::SaveRendered(*path, format, text);
-    if (status != ERROR_SUCCESS)
+    else
     {
         ui::ShowError(hwnd_, util::TrError(L"Failed to write the exported registry file.", status) + L"\n" + *path);
-        return false;
     }
-    return true;
+    return false;
 }
 
 std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry)
@@ -187,24 +214,52 @@ void MainWindow::Impl::ReleaseRegFileRoots(TabEntry* entry)
 
 void MainWindow::Impl::StartRegFileParse(const std::wstring& path, const std::wstring& session_key)
 {
-    if (path.empty() || session_key.empty() ||
-        reg_file_parse_sessions_.find(session_key) != reg_file_parse_sessions_.end())
+    if (path.empty() || session_key.empty() || reg_file_parse_sessions_.contains(session_key))
     {
         return;
     }
-    auto session = std::make_unique<RegFileParseSession>();
-    auto& work = session->work;
-    reg_file_parse_sessions_.emplace(session_key, std::move(session));
-    StartSourceWorker(work, L"RegFileParseThread", hwnd_, frame::message_id::kRegFileLoadReady, [file = path, key = session_key](const std::atomic_bool& cancel, auto publish) mutable {
+    try
+    {
         auto payload = std::make_unique<RegFileParsePayload>();
-        payload->source_path = std::move(file);
-        payload->source_lower = std::move(key);
-        if (!regfile::LoadVirtualRoots(payload->source_path, &payload->roots, &payload->error, &cancel) && payload->error.empty())
+        payload->source_lower = session_key;
+        payload->error = util::Tr(L"Failed to read registry file.");
+        auto task = [file = path, payload = std::move(payload)](const std::atomic_bool& cancel, auto publish) mutable {
+            try
+            {
+                std::wstring error;
+                if (regfile::LoadVirtualRoots(file, &payload->roots, &error, &cancel))
+                {
+                    payload->error.clear();
+                }
+                else if (!error.empty())
+                {
+                    payload->error = std::move(error);
+                }
+            }
+            catch (...)
+            {
+            }
+            publish(payload);
+        };
+        auto session = std::make_unique<RegFileParseSession>();
+        auto& work = session->work;
+        reg_file_parse_sessions_.emplace(session_key, std::move(session));
+        if (StartSourceWorker(work, L"RegFileParseThread", hwnd_, frame::message_id::kRegFileLoadReady, std::move(task)))
         {
-            payload->error = util::Tr(L"Failed to read registry file.");
+            return;
         }
-        publish(payload);
-    });
+    }
+    catch (const std::bad_alloc&)
+    {
+    }
+    reg_file_parse_sessions_.erase(session_key);
+    const auto tab = std::ranges::find(tabs_, session_key, &TabEntry::reg_file_session_key);
+    if (tab != tabs_.end())
+    {
+        tab->reg_file_loading = false;
+        ui::ShowError(hwnd_, util::Tr(L"Failed to read registry file."));
+        UpdateStatus();
+    }
 }
 
 void MainWindow::Impl::OpenSavedFile(const std::wstring& path, win32::OpenAfter open_after)
@@ -240,64 +295,49 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
     {
         label = util::Tr(L"Registry File");
     }
-    for (size_t i = 0; !force_new_tab && i < tabs_.size(); ++i)
+    auto tab = tabs_.end();
+    if (!force_new_tab)
     {
-        TabEntry& entry = tabs_[i];
-        if (entry.kind != TabEntry::Kind::kRegFile)
-        {
-            continue;
-        }
-        if (EqualsInsensitive(entry.reg_file_path, path))
-        {
-            entry.reg_file_path = path;
-            entry.reg_file_label = label;
-            if (entry.reg_file_session_key.empty())
-            {
-                entry.reg_file_session_key = ToLower(path) + L"|" + std::to_wstring(++reg_file_session_serial_);
-            }
-            TCITEMW item = {};
-            item.mask = TCIF_TEXT;
-            item.pszText = const_cast<wchar_t*>(label.c_str());
-            TabCtrl_SetItem(tab_, static_cast<int>(i), &item);
-            const std::wstring session_key = entry.reg_file_session_key;
-            SelectTabIndex(static_cast<int>(i));
-            if (!SyncRegFileTabSelection(true))
-            {
-                ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
-                return false;
-            }
-            ApplyViewVisibility();
-            UpdateStatus();
-            StartRegFileParse(path, session_key);
-            AppendHistoryEntry(L"Open .reg file " + util::FileName(path), L"", path);
-            return true;
-        }
+        tab = std::ranges::find_if(tabs_, [&](const TabEntry& entry) {
+            return entry.kind == TabEntry::Kind::kRegFile && EqualsInsensitive(entry.reg_file_path, path);
+        });
     }
-
     TCITEMW item = {};
     item.mask = TCIF_TEXT;
-    item.pszText = const_cast<wchar_t*>(label.c_str());
-    int index = TabCtrl_GetItemCount(tab_);
-    if (TabCtrl_InsertItem(tab_, index, &item) < 0)
+    item.pszText = label.data();
+    const bool insert = tab == tabs_.end();
+    const int index = insert ? TabCtrl_GetItemCount(tab_) : static_cast<int>(tab - tabs_.begin());
+    if (insert && TabCtrl_InsertItem(tab_, index, &item) < 0)
     {
         ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
         return false;
     }
-    TabEntry entry;
+    TabEntry& entry = insert ? tabs_.emplace_back() : *tab;
     entry.kind = TabEntry::Kind::kRegFile;
     entry.reg_file_path = path;
     entry.reg_file_label = label;
-    entry.reg_file_session_key = ToLower(path) + L"|" + std::to_wstring(++reg_file_session_serial_);
-    entry.reg_file_dirty = false;
+    if (entry.reg_file_session_key.empty())
+    {
+        entry.reg_file_session_key = ToLower(path) + L"|" + std::to_wstring(++reg_file_session_serial_);
+    }
+    if (!insert)
+    {
+        TabCtrl_SetItem(tab_, index, &item);
+    }
     const std::wstring session_key = entry.reg_file_session_key;
-    tabs_.push_back(std::move(entry));
-    UpdateTabWidth();
+    if (insert)
+    {
+        UpdateTabWidth();
+    }
     SelectTabIndex(index);
     if (!SyncRegFileTabSelection(true))
     {
-        tabs_.pop_back();
-        TabCtrl_DeleteItem(tab_, index);
-        UpdateTabWidth();
+        if (insert)
+        {
+            tabs_.pop_back();
+            TabCtrl_DeleteItem(tab_, index);
+            UpdateTabWidth();
+        }
         ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
         return false;
     }

@@ -587,9 +587,8 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kEditCopyKeyPathPowerShell:
         return node && registry_path::HasPowerShellDrive(registry_path::Build(*node));
     case cmd::kEditUndo:
-        return writable && session_->undo.CanUndo();
     case cmd::kEditRedo:
-        return writable && session_->undo.CanRedo();
+        return writable && session_->undo.CanTake(command == cmd::kEditRedo);
     case cmd::kEditPaste:
     case cmd::kEditReplace:
     case cmd::kNewKey:
@@ -690,12 +689,10 @@ bool MainWindow::Impl::CommandChecked(int command) const
     auto default_active = [&](const std::wstring& path) {
         return std::any_of(active_defaults_.begin(), active_defaults_.end(), [&](const auto& defaults) { return EqualsInsensitive(defaults.source_path, path); });
     };
-    for (const PaneToggle& toggle : kPaneToggles)
+    const auto toggle = std::ranges::find(kPaneToggles, command, &PaneToggle::command);
+    if (toggle != std::end(kPaneToggles))
     {
-        if (toggle.command == command)
-        {
-            return settings_.*toggle.shown;
-        }
+        return settings_.*toggle->shown;
     }
     if (command >= cmd::kOptionsLanguageBase && command <= cmd::kOptionsLanguageMax)
     {

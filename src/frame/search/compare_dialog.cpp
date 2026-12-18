@@ -3,6 +3,7 @@
 
 #include "frame/search/compare_dialog.h"
 
+#include "frame/detail/file_detail.h"
 #include "frame/window_detail.h"
 #include "regfile/reg_file.h"
 #include "registry/registry_path.h"
@@ -18,8 +19,7 @@
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/file_dialog.h>
-#include <win32ui/handle_owner.h>
-#include <win32ui/system/paths.h>
+#include <win32ui/system/hash.h>
 
 #include <commctrl.h>
 #include <shellapi.h>
@@ -85,23 +85,23 @@ void ToggleCompareControls(HWND dlg, bool left, CompareSourceType type)
 
 bool ReadFileKeys(CompareDialogSelection* side, const std::wstring& path, std::wstring* error)
 {
-    // deny writes and replacement while the path based loader reads this revision
-    const win32ui::UniqueFile file(CreateFileW(win32ui::ExtendedPath(path.c_str()).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
-    BY_HANDLE_FILE_INFORMATION revision = {};
-    FILE_BASIC_INFO basic = {};
-    const bool known = file && GetFileInformationByHandle(file.get(), &revision) &&
-                       (revision.nFileIndexHigh || revision.nFileIndexLow) &&
-                       GetFileInformationByHandleEx(file.get(), FileBasicInfo, &basic, sizeof(basic)) && basic.ChangeTime.QuadPart;
-    if (known && side->document && path == side->file_path && side->change_time.QuadPart == basic.ChangeTime.QuadPart &&
-        revision.dwVolumeSerialNumber == side->revision.dwVolumeSerialNumber &&
-        revision.nFileIndexHigh == side->revision.nFileIndexHigh && revision.nFileIndexLow == side->revision.nFileIndexLow &&
-        revision.nFileSizeHigh == side->revision.nFileSizeHigh && revision.nFileSizeLow == side->revision.nFileSizeLow &&
-        CompareFileTime(&revision.ftLastWriteTime, &side->revision.ftLastWriteTime) == 0)
+    std::wstring content;
+    if (!regfile::ReadText(path, &content, error))
+    {
+        return false;
+    }
+    const std::string_view bytes(reinterpret_cast<const char*>(content.data()), content.size() * sizeof(wchar_t));
+    std::optional<win32ui::Sha256Digest> revision;
+    if (win32ui::Sha256(bytes, &revision.emplace()) != ERROR_SUCCESS)
+    {
+        revision.reset();
+    }
+    if (revision && side->document && path == side->file_path && revision == side->revision)
     {
         return true;
     }
     auto data = std::make_shared<regfile::Document>();
-    if (!regfile::Load(path, data.get(), error))
+    if (!regfile::Parse(content, data.get(), nullptr, error))
     {
         return false;
     }
@@ -112,7 +112,6 @@ bool ReadFileKeys(CompareDialogSelection* side, const std::wstring& path, std::w
     }
     side->file_path = path;
     side->revision = revision;
-    side->change_time = basic.ChangeTime;
     side->document = std::move(data);
     return true;
 }
@@ -296,34 +295,27 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                     int source_index = source_combo ? static_cast<int>(SendMessageW(source_combo, CB_GETCURSEL, 0, 0)) : 0;
                     out->type = CompareSourceFromIndex(source_index);
                     out->key_path = util::WindowText(GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY));
-                    if (out->type == CompareSourceType::kRegistry || out->type == CompareSourceType::kNetwork)
+                    const bool network = out->type == CompareSourceType::kNetwork;
+                    if ((out->type == CompareSourceType::kRegistry || network) && out->key_path.empty())
                     {
-                        if (out->key_path.empty())
-                        {
-                            ui::ShowError(dlg, util::Tr(L"Registry key is required."));
-                            return false;
-                        }
-                        if (out->type == CompareSourceType::kNetwork)
-                        {
-                            out->file_path = TrimWhitespace(
-                                util::DialogItemText(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE)
-                            );
-                            if (out->file_path.empty())
-                            {
-                                ui::ShowError(dlg, util::Tr(L"Computer name is required."));
-                                return false;
-                            }
-                        }
-                        return true;
-                    }
-                    out->file_path =
-                        TrimWhitespace(util::DialogItemText(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE));
-                    if (out->file_path.empty())
-                    {
-                        ui::ShowError(dlg, out->type == CompareSourceType::kOfflineHive ? util::Tr(L"Hive file path is required.") : util::Tr(L"Registry file path is required."));
+                        ui::ShowError(dlg, util::Tr(L"Registry key is required."));
                         return false;
                     }
-                    if (out->type == CompareSourceType::kOfflineHive)
+                    if (out->type == CompareSourceType::kRegistry)
+                    {
+                        return true;
+                    }
+                    const auto text = util::DialogItemText(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE);
+                    out->file_path = network ? NormalizeMachineName(text) : TrimWhitespace(text);
+                    if (out->file_path.empty())
+                    {
+                        const wchar_t* message = network                                        ? util::Tr(L"Computer name is required.")
+                                                 : out->type == CompareSourceType::kOfflineHive ? util::Tr(L"Hive file path is required.")
+                                                                                                : util::Tr(L"Registry file path is required.");
+                        ui::ShowError(dlg, message);
+                        return false;
+                    }
+                    if (out->type != CompareSourceType::kRegFile)
                     {
                         return true;
                     }
@@ -346,11 +338,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                     out->document = side.document;
                     return true;
                 };
-                if (!read_side(true, &result.left))
-                {
-                    return TRUE;
-                }
-                if (!read_side(false, &result.right))
+                if (!read_side(true, &result.left) || !read_side(false, &result.right))
                 {
                     return TRUE;
                 }

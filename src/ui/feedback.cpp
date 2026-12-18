@@ -179,10 +179,9 @@ bool ConfirmDelete(HWND owner, const std::wstring& title, const std::vector<std:
     return ShowChoiceDialog(owner, title, message, util::Tr(L"Delete"), L"", util::Tr(L"Cancel"), nullptr, 460, {}, detail) == IDYES;
 }
 
-bool ConfirmOverwrite(HWND owner, const std::wstring& path, const std::wstring& confirmed_path)
+bool ConfirmOverwrite(HWND owner, const std::wstring& path)
 {
-    return util::IsMissing(path.c_str()) || path == confirmed_path ||
-           PromptKeyChoice(owner, util::Tr(L"The file already exists. Replace it?"), path, kAppTitle, util::Tr(L"Replace"), L"", util::Tr(L"Cancel")) == IDYES;
+    return PromptKeyChoice(owner, util::Tr(L"The file already exists. Replace it?"), path, kAppTitle, util::Tr(L"Replace"), L"", util::Tr(L"Cancel")) == IDYES;
 }
 
 bool ConfirmConversionSkips(HWND owner, const std::vector<std::wstring>& skipped, const wchar_t* action)

@@ -1,8 +1,9 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/window_detail.h"
 #include "win32/text_transform.h"
 
 #include <win32ui/window_metrics.h>
@@ -143,7 +144,7 @@ void MainWindow::Impl::RefreshWholeTree()
 {
     if (browse_.tree().hwnd())
     {
-        // sample version before resync so changes during it still mark the tree stale
+        // sample before resync so changes during it mark the tree stale
         const uint64_t revision = RegistryStore::KeyRevision();
         RefreshTreeItem(TreeView_GetRoot(browse_.tree().hwnd()));
         browse_.tree().synced_revision = revision;
@@ -180,10 +181,7 @@ void MainWindow::Impl::UpdateSimulatedChain(HTREEITEM item)
 
 void MainWindow::Impl::CaptureTreeState(const RegistryTree& tree, std::wstring* selected_path, std::vector<std::wstring>* expanded_paths)
 {
-    if (selected_path)
-    {
-        selected_path->clear();
-    }
+    selected_path->clear();
     if (expanded_paths)
     {
         expanded_paths->clear();
@@ -193,17 +191,14 @@ void MainWindow::Impl::CaptureTreeState(const RegistryTree& tree, std::wstring* 
     {
         return;
     }
-    if (selected_path)
+    RegistryNode* node = tree.current_node();
+    if (!node)
     {
-        RegistryNode* node = tree.current_node();
-        if (!node)
-        {
-            node = tree.NodeFromItem(TreeView_GetSelection(hwnd));
-        }
-        if (node)
-        {
-            *selected_path = registry_path::Build(*node);
-        }
+        node = tree.NodeFromItem(TreeView_GetSelection(hwnd));
+    }
+    if (node)
+    {
+        *selected_path = registry_path::Build(*node);
     }
     if (!expanded_paths)
     {
@@ -319,14 +314,14 @@ void MainWindow::Impl::ExpandTreePaths(const std::vector<std::wstring>& paths)
     for (const auto& path : paths)
     {
         std::wstring lower = ToLower(path);
-        while (!lower.empty())
+        while (!lower.empty() && wanted.insert(lower).second)
         {
-            if (!wanted.insert(lower).second)
+            const size_t separator = lower.rfind(L'\\');
+            if (separator == std::wstring::npos)
             {
                 break;
             }
-            const size_t separator = lower.rfind(L'\\');
-            lower = separator == std::wstring::npos ? std::wstring() : lower.substr(0, separator);
+            lower.resize(separator);
         }
     }
     if (wanted.empty())

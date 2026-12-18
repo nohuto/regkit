@@ -257,13 +257,9 @@ void FilterRows(State* state, std::wstring filter)
 {
     const bool narrower = !state->filter.empty() && util::ContainsInsensitive(filter, state->filter);
     std::vector<size_t> shown;
-    for (const size_t index : narrower ? state->shown : state->order)
-    {
-        if (Matches(state->rows[index], filter))
-        {
-            shown.push_back(index);
-        }
-    }
+    std::ranges::copy_if(narrower ? state->shown : state->order, std::back_inserter(shown), [&](size_t index) {
+        return Matches(state->rows[index], filter);
+    });
     state->shown = std::move(shown);
     state->filter = std::move(filter);
 }
@@ -587,7 +583,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             win32ui::AnchorDialogControls(dialog, {
                                                       {IDC_KH_FILTER, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   });
-            static const win32ui::StatusBarHooks status_hooks = appearance::StatusBarThemeHooks();
+            static const win32ui::StatusBarHooks status_hooks{.frame = appearance::DialogThemeHooks()};
             win32ui::AttachStatusBar(state->status, util::Tr(L"Status Bar"), &status_hooks);
             win32ui::SetStatusParts(state->status, {{L"", 170}, {L"", 170}, {L"", 0, true}});
             Layout(dialog, state);

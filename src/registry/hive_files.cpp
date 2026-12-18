@@ -241,13 +241,10 @@ std::wstring ResolveOfflineRootName(const std::wstring& path, bool is_dir, const
     std::wstring base = util::FileBaseName(path);
     if (is_dir)
     {
-        if (util::EqualsInsensitive(base, L"HKEY_USERS") || util::EqualsInsensitive(base, L"HKU"))
+        HKEY root = registry_path::RootFromName(base);
+        if (root == HKEY_USERS || root == HKEY_LOCAL_MACHINE)
         {
-            return L"HKEY_USERS";
-        }
-        if (util::EqualsInsensitive(base, L"HKEY_LOCAL_MACHINE") || util::EqualsInsensitive(base, L"HKLM"))
-        {
-            return L"HKEY_LOCAL_MACHINE";
+            return registry_path::RootName(root);
         }
     }
     else

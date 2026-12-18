@@ -67,7 +67,7 @@ std::optional<UndoOperation> UndoStack::Take(bool redo)
 
 void UndoStack::CompleteUndo(UndoOperation operation)
 {
-    // without an after-image there is no redo, newer redo steps may depend on the restored state
+    // newer redo steps may depend on the restored state
     if (operation.type == UndoOperation::Type::kReplaceKey && !operation.hive_after)
     {
         redo_.clear();
@@ -81,14 +81,9 @@ void UndoStack::CompleteRedo(UndoOperation operation)
     undo_.push_back(std::move(operation));
 }
 
-bool UndoStack::CanUndo() const noexcept
+bool UndoStack::CanTake(bool redo) const noexcept
 {
-    return !undo_.empty();
-}
-
-bool UndoStack::CanRedo() const noexcept
-{
-    return !redo_.empty();
+    return !(redo ? redo_ : undo_).empty();
 }
 
 }

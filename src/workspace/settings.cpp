@@ -344,6 +344,14 @@ DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings*
         {
             update(field.member);
         }
+        if (settings.always_run_as_admin != previous->always_run_as_admin ||
+            settings.always_run_as_system != previous->always_run_as_system ||
+            settings.always_run_as_trustedinstaller != previous->always_run_as_trustedinstaller)
+        {
+            merged.always_run_as_admin = settings.always_run_as_admin;
+            merged.always_run_as_system = settings.always_run_as_system;
+            merged.always_run_as_trustedinstaller = settings.always_run_as_trustedinstaller;
+        }
         for (const auto& field : kPositiveFields)
         {
             update(field.member);

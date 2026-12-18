@@ -32,7 +32,7 @@ struct RestartParent
 bool ArgTakesValue(std::wstring_view arg);
 bool IsInternalRestartArg(std::wstring_view arg);
 std::wstring RestartDataDir(const std::vector<std::wstring>& args);
-bool RestoreSessionRequested();
+bool HasCommandLineArg(const std::vector<std::wstring>& args, std::wstring_view arg);
 std::wstring RestartUserSid();
 RestartParent RestartParentOf(const std::vector<std::wstring>& args);
 

@@ -1,8 +1,9 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/window_detail.h"
 #include "trace/trace_paths.h"
 #include "win32/translation.h"
 
@@ -140,10 +141,7 @@ void MainWindow::Impl::RefreshCompareColumnTitles()
     {
         return;
     }
-    const int index = tab_ ? SearchIndexFromTab(TabCtrl_GetCurSel(tab_)) : -1;
-    const SearchTab* tab = index >= 0 && static_cast<size_t>(index) < search_tabs_.size()
-                               ? &search_tabs_[static_cast<size_t>(index)]
-                               : nullptr;
+    const SearchTab* tab = ShownSearchTab();
     for (size_t side = 0; side < 2; ++side)
     {
         std::wstring title = compare_column_titles_[side];
@@ -196,7 +194,6 @@ void MainWindow::Impl::WatchCurrentKey()
 
 void MainWindow::Impl::ApplyAutoRefresh()
 {
-    KillTimer(hwnd_, auto_refresh_timer_);
     RegistryNode* node = browse_.current_node();
     HWND tree = browse_.tree().hwnd();
     auto_refresh_pending_ = node && (TreeView_GetEditControl(tree) || ListView_GetEditControl(browse_.values().hwnd()) || !pending_value_list_name_.empty());
@@ -204,6 +201,7 @@ void MainWindow::Impl::ApplyAutoRefresh()
     {
         return;
     }
+    KillTimer(hwnd_, auto_refresh_timer_);
     auto_refresh_timer_ = 0;
     if (!node)
     {
@@ -296,18 +294,8 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     RegistryNode snapshot = *node;
     RecordNavigation(registry_path::Build(snapshot));
     const std::wstring lookup_path = SourceLookupPath(snapshot);
-    std::wstring trace_path = trace::NormalizeKeyPath(lookup_path);
-    if (trace_path.empty())
-    {
-        trace_path = lookup_path;
-    }
-    std::wstring trace_path_lower = ToLower(trace_path);
-    std::wstring default_path = trace::NormalizeKeyPathBasic(lookup_path);
-    if (default_path.empty())
-    {
-        default_path = lookup_path;
-    }
-    std::wstring default_path_lower = ToLower(default_path);
+    std::wstring trace_path_lower = trace::LookupPathLower(lookup_path, true);
+    std::wstring default_path_lower = trace::LookupPathLower(lookup_path, false);
     bool is_reg_file = IsRegFileTabSelected();
     auto trace_data_list = is_reg_file ? std::vector<ActiveTrace>() : active_traces_;
     auto default_data_list = is_reg_file ? std::vector<ActiveDefault>() : active_defaults_;
@@ -390,7 +378,7 @@ void MainWindow::Impl::ScheduleValueListRename(LPARAM kind, std::wstring_view na
 
 void MainWindow::Impl::RetryRename(HWND control, const wchar_t* text)
 {
-    // the control ends this edit after the notification returns, a new one starts afterwards
+    // the control keeps the edit open until the notification returns
     retry_rename_text_ = text;
     PostMessageW(hwnd_, frame::message_id::kRetryRename, reinterpret_cast<WPARAM>(control), 0);
 }

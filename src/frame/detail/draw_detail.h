@@ -10,7 +10,6 @@
 #include "dialogs/trace_dialog.h"
 #include "dialogs/value_editor.h"
 #include "frame/commands/command_ids.h"
-#include "frame/window/message_dispatch.h"
 #include "frame/window/message_ids.h"
 #include "regfile/reg_file.h"
 #include "registry/registry_path.h"
@@ -37,7 +36,6 @@
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/worker.h>
 
-#include <windows.h>
 #include <pathcch.h>
 #include <richedit.h>
 #include <shellapi.h>
@@ -47,6 +45,7 @@
 #include <uxtheme.h>
 #include <vsstyle.h>
 #include <vssym32.h>
+#include <windows.h>
 #include <windowsx.h>
 #include <winternl.h>
 

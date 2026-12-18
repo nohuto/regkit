@@ -10,6 +10,7 @@
 
 #include <win32ui/system/date_time.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/paths.h>
 
 namespace regkit
 {
@@ -84,7 +85,7 @@ void MainWindow::Impl::StartValueListWorker()
         if (task->show_simulated_keys && (subkeys_readable || node.simulated) &&
             !task->trace_data_list.empty() && !EqualsInsensitive(node.root_name, L"REGISTRY"))
         {
-            CollectTraceChildren(task->trace_data_list, TracePathLowerForNode(node), existing_keys, &simulated_subkeys);
+            CollectTraceChildren(task->trace_data_list, task->trace_path_lower, existing_keys, &simulated_subkeys);
         }
         payload->key_count = static_cast<int>(subkeys.size() + simulated_subkeys.size());
         payload->rows.reserve((task->show_keys_in_list ? subkeys.size() + simulated_subkeys.size() : 0) + 16);
@@ -96,30 +97,27 @@ void MainWindow::Impl::StartValueListWorker()
             const trace::Selection* selection = nullptr;
         };
         std::vector<TraceMatch> trace_matches;
-        if (!task->trace_data_list.empty())
+        for (const auto& trace : task->trace_data_list)
         {
-            for (const auto& trace : task->trace_data_list)
+            if (!trace.data)
             {
-                if (!trace.data)
-                {
-                    continue;
-                }
-                std::shared_lock<std::shared_mutex> trace_lock(*trace.data->mutex);
-                if (!trace.selection || !trace::IncludesKey(*trace.selection, task->trace_path_lower))
-                {
-                    continue;
-                }
-                auto it = trace.data->values_by_key.find(task->trace_path_lower);
-                if (it == trace.data->values_by_key.end())
-                {
-                    continue;
-                }
-                TraceMatch match;
-                match.label = trace.label.empty() ? util::Tr(L"Trace") : trace.label;
-                match.values = it->second;
-                match.selection = trace.selection.get();
-                trace_matches.push_back(std::move(match));
+                continue;
             }
+            std::shared_lock<std::shared_mutex> trace_lock(*trace.data->mutex);
+            if (!trace.selection || !trace::IncludesKey(*trace.selection, task->trace_path_lower))
+            {
+                continue;
+            }
+            auto it = trace.data->values_by_key.find(task->trace_path_lower);
+            if (it == trace.data->values_by_key.end())
+            {
+                continue;
+            }
+            TraceMatch match;
+            match.label = trace.label.empty() ? util::Tr(L"Trace") : trace.label;
+            match.values = it->second;
+            match.selection = trace.selection.get();
+            trace_matches.push_back(std::move(match));
         }
 
         struct DefaultMatch
@@ -129,7 +127,7 @@ void MainWindow::Impl::StartValueListWorker()
             const trace::Selection* selection = nullptr;
         };
         std::vector<DefaultMatch> default_keys;
-        if (!task->default_data_list.empty() && !task->default_path_lower.empty())
+        if (!task->default_path_lower.empty())
         {
             default_keys.reserve(task->default_data_list.size());
             for (const auto& defaults : task->default_data_list)
@@ -167,7 +165,7 @@ void MainWindow::Impl::StartValueListWorker()
             std::vector<DefaultGroup> groups;
             for (const auto& match : default_keys)
             {
-                if (match.selection && !trace::IncludesValue(*match.selection, task->default_path_lower, value_lower))
+                if (!trace::IncludesValue(*match.selection, task->default_path_lower, value_lower))
                 {
                     continue;
                 }
@@ -264,7 +262,7 @@ void MainWindow::Impl::StartValueListWorker()
             {
                 if (match.values.values_lower.find(value_lower) != match.values.values_lower.end())
                 {
-                    if (match.selection && !trace::IncludesValue(*match.selection, task->trace_path_lower, value_lower))
+                    if (!trace::IncludesValue(*match.selection, task->trace_path_lower, value_lower))
                     {
                         continue;
                     }
@@ -325,11 +323,11 @@ void MainWindow::Impl::StartValueListWorker()
         // trace only simulated keys are expected to be absent
         payload->error = task->snapshot.simulated ? ERROR_SUCCESS : listed.error;
 
-        // the enumeration follows the link, its own target is read through the link itself
+        // live enumeration follows links, offline enumeration includes the source value
         std::wstring link_target;
         const LinkStatus link = RegistryStore::QuerySymbolicLinkTarget(task->snapshot, &link_target);
         const auto marker = [](const ListRow& row) { return win32ui::EqualsInsensitive(row.extra, L"SymbolicLinkValue"); };
-        if (!link_target.empty() && (link == LinkStatus::kLink || std::ranges::none_of(payload->rows, marker)))
+        if (!link_target.empty() && ((link == LinkStatus::kLink && !RegistryStore::IsOfflineRoot(task->snapshot.root)) || std::ranges::none_of(payload->rows, marker)))
         {
             ListRow row;
             row.name = L"SymbolicLinkValue";
@@ -373,41 +371,36 @@ void MainWindow::Impl::StartValueListWorker()
             payload->value_count += 1;
         }
 
-        size_t trace_added = 0;
-        if (!trace_matches.empty())
+        const size_t before_traces = payload->rows.size();
+        for (const auto& match : trace_matches)
         {
-            for (const auto& match : trace_matches)
+            payload->rows.reserve(payload->rows.size() + match.values.values_display.size());
+            for (const auto& value_name : match.values.values_display)
             {
-                payload->rows.reserve(payload->rows.size() + match.values.values_display.size());
-                for (const auto& value_name : match.values.values_display)
+                std::wstring value_lower = ToLower(value_name);
+                if (!trace::IncludesValue(*match.selection, task->trace_path_lower, value_lower))
                 {
-                    std::wstring value_lower = ToLower(value_name);
-                    if (match.selection && !trace::IncludesValue(*match.selection, task->trace_path_lower, value_lower))
-                    {
-                        continue;
-                    }
-                    if (existing_values.find(value_lower) != existing_values.end())
-                    {
-                        continue;
-                    }
-                    ListRow row;
-                    row.name = value_name.empty() ? util::Tr(L"(Default)") : value_name;
-                    row.type = L"TRACE";
-                    row.missing = true;
-                    row.data = util::Tr(L"(value not set)");
-                    row.read_on_boot = format_read_on_boot(gather_labels(value_lower));
-                    row.image_index = kTraceIconIndex;
-                    row.kind = rowkind::kValue;
-                    row.extra = value_name;
-                    row.data_ready = true;
-                    row.default_data = resolve_default_data(value_name);
-                    payload->rows.emplace_back(std::move(row));
-                    ++trace_added;
-                    existing_values.insert(value_lower);
+                    continue;
                 }
+                if (!existing_values.insert(value_lower).second)
+                {
+                    continue;
+                }
+                ListRow row;
+                row.name = value_name.empty() ? util::Tr(L"(Default)") : value_name;
+                row.type = L"TRACE";
+                row.missing = true;
+                row.data = util::Tr(L"(value not set)");
+                row.read_on_boot = format_read_on_boot(gather_labels(value_lower));
+                row.image_index = kTraceIconIndex;
+                row.kind = rowkind::kValue;
+                row.extra = value_name;
+                row.data_ready = true;
+                row.default_data = resolve_default_data(value_name);
+                payload->rows.emplace_back(std::move(row));
             }
-            payload->value_count += static_cast<int>(trace_added);
         }
+        payload->value_count += static_cast<int>(payload->rows.size() - before_traces);
 
         if (task->sort_column != kValueColComment)
         {
@@ -487,28 +480,15 @@ void MainWindow::Impl::QueueValuePreviews(int first, int last)
         return;
     }
     auto task = std::make_unique<ValuePreviewTask>();
-    bool emptied = false;
     for (int i = first; i <= last; ++i)
     {
-        ListRow* row = browse_.values().MutableRowAt(i);
+        const ListRow* row = browse_.values().RowAt(i);
         if (!row || row->kind != rowkind::kValue || row->data_ready)
         {
             continue;
         }
-        if (row->value_data_size == 0)
-        {
-            row->data.clear();
-            row->data_ready = true;
-            browse_.values().InvalidateFilterCache(row);
-            emptied = true;
-            continue;
-        }
         task->indices.push_back(i);
         task->names.push_back(row->extra);
-    }
-    if (emptied)
-    {
-        browse_.values().RefreshFilter();
     }
     if (task->indices.empty())
     {
@@ -629,22 +609,17 @@ std::vector<std::vector<RegistryRootEntry>> MainWindow::Impl::SearchSourceRoots(
 
 void MainWindow::Impl::QueueSearchPreviews(int first, int last)
 {
-    const int index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
-    if (index < 0 || static_cast<size_t>(index) >= search_tabs_.size())
-    {
-        return;
-    }
-    SearchTab& tab = search_tabs_[static_cast<size_t>(index)];
-    if (tab.is_compare || first < 0 || last < first)
+    SearchTab* tab = ShownSearchTab();
+    if (!tab || tab->is_compare || first < 0 || last < first)
     {
         return;
     }
     auto task = std::make_unique<SearchPreviewTask>();
-    const size_t count = tab.results.size();
-    const auto source_roots = SearchSourceRoots(tab, &task->hold);
+    const size_t count = tab->results.size();
+    const auto source_roots = SearchSourceRoots(*tab, &task->hold);
     for (int i = first; i <= last && static_cast<size_t>(i) < count; ++i)
     {
-        search::Result& row = tab.results[static_cast<size_t>(i)];
+        search::Result& row = tab->results[static_cast<size_t>(i)];
         if (row.data_state != search::DataState::kNotLoaded || search::IsKeyRow(row))
         {
             continue;
@@ -666,7 +641,7 @@ void MainWindow::Impl::QueueSearchPreviews(int first, int last)
         return;
     }
     StartSearchPreviewWorker();
-    task->generation = tab.generation;
+    task->generation = tab->generation;
     task->hwnd = hwnd_;
     search_preview_loader_.Submit(std::move(task));
 }
@@ -770,6 +745,10 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
                 if (lock.owned())
                 {
                     loaded = search::LoadResults(payload->path, &payload->rows, &payload->error);
+                    if (!loaded && payload->error.empty() && win32ui::IsMissing(payload->path.c_str()))
+                    {
+                        payload->error_code = ERROR_FILE_NOT_FOUND;
+                    }
                 }
                 else
                 {

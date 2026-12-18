@@ -35,22 +35,27 @@ std::wstring NormalizeKeyPath(std::wstring path)
     return path;
 }
 
+std::wstring KeyIdentity(std::wstring_view source, std::wstring_view path)
+{
+    return std::to_wstring(source.size()) + L':' + util::ToLower(source) + util::ToLower(path);
+}
+
 std::wstring ConditionKey(const CommentRule& rule)
 {
     return (rule.key ? L"k\t" : L"v\t") + std::to_wstring(rule.name.size()) + L':' + util::ToLower(rule.name) + L'\t' +
            (rule.type ? std::to_wstring(*rule.type) : L"*") + L'\t' +
            (rule.data_size ? std::to_wstring(*rule.data_size) : L"*") + L'\t' +
-           std::to_wstring(static_cast<int>(rule.key_scope)) + L'\t' + util::ToLower(NormalizeKeyPath(rule.key_path));
+           std::to_wstring(static_cast<int>(rule.key_scope)) + L'\t' + KeyIdentity(rule.source, NormalizeKeyPath(rule.key_path));
 }
 
-bool KeyMatches(const CommentRule& rule, std::wstring_view path)
+bool KeyMatches(const CommentRule& rule, const CommentTarget& target)
 {
     switch (rule.key_scope)
     {
     case CommentKeyScope::kExact:
-        return util::EqualsInsensitive(path, rule.key_path);
+        return util::EqualsInsensitive(target.source, rule.source) && util::EqualsInsensitive(target.path, rule.key_path);
     case CommentKeyScope::kRecursive:
-        return registry_path::HasComponentPrefix(path, rule.key_path);
+        return registry_path::HasComponentPrefix(registry_path::DisplayName(target.path), rule.key_path);
     default:
         return true;
     }
@@ -59,7 +64,7 @@ bool KeyMatches(const CommentRule& rule, std::wstring_view path)
 bool Matches(const CommentRule& rule, const CommentTarget& target)
 {
     return (!rule.type || *rule.type == target.type) && (!rule.data_size || *rule.data_size == target.data_size) &&
-           KeyMatches(rule, target.path);
+           KeyMatches(rule, target);
 }
 
 auto Specificity(const CommentRule& rule)
@@ -129,6 +134,10 @@ bool ReadRule(win32ui::JsonReader& reader, CommentRule* rule)
             uint64_t size = 0;
             return claim(8) && reader.Unsigned(&size) && (rule->data_size = size, true);
         }
+        if (member == L"source")
+        {
+            return claim(32) && reader.String(&rule->source, kMaxPathLength);
+        }
         if (member == L"key" || member == L"tree")
         {
             rule->key_scope = member == L"key" ? CommentKeyScope::kExact : CommentKeyScope::kRecursive;
@@ -142,35 +151,26 @@ bool ReadRule(win32ui::JsonReader& reader, CommentRule* rule)
     {
         return false;
     }
+    if ((seen & 32) && rule->key_scope != CommentKeyScope::kExact)
+    {
+        return reader.Fail(util::Tr(L"A comment source requires an exact key."));
+    }
     rule->key = (seen & 1) == 0;
     return !rule->key || ((seen & 12) == 0 && rule->key_scope == CommentKeyScope::kExact) ||
            reader.Fail(util::Tr(L"A key comment needs a key and can't have a name, type, size or tree."));
 }
 }
 
-bool ValueComments::Load(const std::wstring& path)
+bool LoadComments(const std::wstring& path, std::vector<CommentRule>* rules, std::wstring* error)
 {
     std::wstring content;
-    std::vector<CommentRule> rules;
-    if (!util::ReadStateFile(path, &content, nullptr, util::kMaxCommentFileBytes) || (!content.empty() && !ParseComments(content, &rules)))
-    {
-        return false;
-    }
-    Clear();
-    Merge(rules);
-    return true;
+    return util::ReadStateFile(path, &content, error, util::kMaxCommentFileBytes) && (content.empty() || ParseComments(content, rules, error));
 }
 
 bool ValueComments::Save(const std::wstring& path) const
 {
     const auto bytes = win32ui::WideToUtf8(SerializeComments(*this));
     return !path.empty() && bytes && bytes->size() <= util::kMaxCommentFileBytes && win32ui::WriteFileAtomic(path.c_str(), *bytes) == ERROR_SUCCESS;
-}
-
-void ValueComments::Clear()
-{
-    rules_.clear();
-    Reindex();
 }
 
 void ValueComments::Merge(const std::vector<CommentRule>& rules)
@@ -218,7 +218,7 @@ const CommentRule* ValueComments::Match(const CommentTarget& target) const
 {
     if (target.key)
     {
-        const auto match = key_index_.find(util::ToLower(NormalizeKeyPath(target.path)));
+        const auto match = key_index_.find(KeyIdentity(target.source, NormalizeKeyPath(target.path)));
         return match == key_index_.end() ? nullptr : &rules_[match->second];
     }
     const auto candidates = index_.find(util::ToLower(target.name));
@@ -236,11 +236,6 @@ const CommentRule* ValueComments::Match(const CommentTarget& target) const
         }
     }
     return best;
-}
-
-void ValueComments::Set(CommentRule rule)
-{
-    Merge({std::move(rule)});
 }
 
 void ValueComments::Erase(const CommentRule& rule)
@@ -263,7 +258,7 @@ void ValueComments::Reindex()
     {
         if (rules_[index].key)
         {
-            key_index_[util::ToLower(rules_[index].key_path)] = index;
+            key_index_[KeyIdentity(rules_[index].source, rules_[index].key_path)] = index;
         }
         else
         {
@@ -317,7 +312,7 @@ bool ValidateCatalog(const std::vector<CommentRule>& rules)
         for (size_t right = left + 1; right < rules.size(); ++right)
         {
             const CommentRule& other = rules[right];
-            if (rule.key == other.key && util::EqualsInsensitive(rule.name, other.name) &&
+            if (rule.key == other.key && util::EqualsInsensitive(rule.source, other.source) && util::EqualsInsensitive(rule.name, other.name) &&
                 Specificity(rule) == Specificity(other) && (!rule.type || !other.type || rule.type == other.type) &&
                 (!rule.data_size || !other.data_size || rule.data_size == other.data_size) &&
                 (rule.key_scope == CommentKeyScope::kAny || util::EqualsInsensitive(rule.key_path, other.key_path)))
@@ -358,6 +353,10 @@ std::wstring SerializeComments(const ValueComments& comments)
         {
             writer.String(rule.key_scope == CommentKeyScope::kExact ? L"key" : L"tree", rule.key_path);
         }
+        if (!rule.source.empty())
+        {
+            writer.String(L"source", rule.source);
+        }
         writer.String(L"text", rule.text);
         writer.EndObject();
     }
@@ -374,6 +373,7 @@ CommentRule ValueRule(const CommentTarget& target)
     rule.type = target.key ? std::nullopt : std::optional<DWORD>(target.type);
     rule.key_scope = CommentKeyScope::kExact;
     rule.key_path = NormalizeKeyPath(target.path);
+    rule.source = target.source;
     return rule;
 }
 

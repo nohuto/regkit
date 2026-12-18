@@ -10,7 +10,6 @@
 #include "registry/value_format.h"
 #include "win32/file_text.h"
 #include "win32/registry_native.h"
-#include "win32/shell_paths.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
@@ -58,11 +57,15 @@ std::wstring EntryText(const Value* value)
     return data.empty() ? type : type + L": " + data;
 }
 
-void IdentifyLink(Key* key, const RegistryNode* node)
+void IdentifyLink(Key* key, const RegistryNode* node, LinkStatus identity)
 {
+    if (identity == LinkStatus::kNone)
+    {
+        return;
+    }
     if (key->values.empty())
     {
-        key->link = node && RegistryStore::ReadKeyLink(*node, nullptr);
+        key->link = identity == LinkStatus::kLink;
         key->broken = key->link;
         return;
     }
@@ -71,7 +74,8 @@ void IdentifyLink(Key* key, const RegistryNode* node)
     {
         return;
     }
-    if (node && !RegistryStore::IsVirtualRoot(node->root) && !RegistryStore::ReadKeyLink(*node, nullptr))
+    std::wstring target;
+    if (node && identity == LinkStatus::kUnknown && !registry_backend::DecodeLinkTarget(value.data, &target))
     {
         return;
     }
@@ -79,8 +83,7 @@ void IdentifyLink(Key* key, const RegistryNode* node)
     key->broken = value.data.empty();
     if (!key->broken && node && util::IsLocalRoot(node->root))
     {
-        std::wstring target;
-        if (!registry_backend::DecodeLinkTarget(value.data, &target))
+        if (target.empty() && !registry_backend::DecodeLinkTarget(value.data, &target))
         {
             key->broken = true;
             return;
@@ -96,28 +99,17 @@ bool DecodeLinkTarget(const Key& key, std::wstring* target)
     return key.link && !key.broken && registry_backend::DecodeLinkTarget(key.values.begin()->second.data, target);
 }
 
-template <typename Map>
-void AppendKeys(const Map& source, std::unordered_set<std::wstring>* seen, std::vector<std::wstring>* target)
-{
-    for (const auto& pair : source)
-    {
-        if (seen->insert(pair.first).second)
-        {
-            target->push_back(pair.first);
-        }
-    }
-}
-
 }
 
 bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_node, bool recursive, Snapshot* snapshot, std::wstring* error, const std::atomic_bool& cancel)
 {
-    snapshot->label = base_path;
     snapshot->base_path = base_path;
     snapshot->keys.clear();
     snapshot->unreadable.clear();
     snapshot->first_error = ERROR_SUCCESS;
 
+    const bool virtual_root = RegistryStore::IsVirtualRoot(base_node.root);
+    const bool offline = !virtual_root && RegistryStore::IsOfflineRoot(base_node.root);
     std::vector<std::pair<RegistryNode, std::wstring>> stack;
     stack.emplace_back(base_node, L"");
     while (!stack.empty())
@@ -135,45 +127,50 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
         RegistryStore::KeyEnumResult enumeration;
         bool reserved = false;
         std::vector<std::wstring> children;
-        const bool enumerated = RegistryStore::EnumKeyStreaming(
-            node,
-            true,
-            true,
-            recursive,
-            &enumeration,
-            [&](const ValueInfo& value, const BYTE* data, DWORD size) {
-                if (cancel.load())
+        auto capture = [&](const ValueInfo& value, const BYTE* data, DWORD size) {
+            if (cancel.load())
+            {
+                return false;
+            }
+            if (!reserved && enumeration.info_valid)
+            {
+                key.values.reserve(enumeration.info.value_count);
+                reserved = true;
+            }
+            Value captured;
+            captured.name = value.name;
+            captured.type = value.type;
+            if (data && size > 0)
+            {
+                captured.data.assign(data, data + size);
+            }
+            key.values[util::ToLower(captured.name)] = std::move(captured);
+            return true;
+        };
+        auto child = [&](const std::wstring& name) {
+            children.push_back(name);
+            return true;
+        };
+        bool enumerated = false;
+        LinkStatus identity = LinkStatus::kUnknown;
+        if (virtual_root || offline)
+        {
+            enumerated = RegistryStore::EnumKeyStreaming(node, true, true, recursive, &enumeration, capture, child);
+        }
+        else
+        {
+            win32ui::UniqueHKey handle;
+            enumeration.error = util::OpenRegistryPath(node.root, node.subkey, registry_backend::kKeyReadAccess | ViewOf(node), true, &handle);
+            if (enumeration.error == ERROR_SUCCESS)
+            {
+                const registry_backend::RegistryKeyHandle opened(std::move(handle));
+                if (const auto flags = util::QueryKeyFlags(opened.get()))
                 {
-                    return false;
+                    identity = (*flags & util::kKeyFlagLink) ? LinkStatus::kLink : LinkStatus::kNone;
                 }
-                if (!reserved)
-                {
-                    if (enumeration.info_valid)
-                    {
-                        key.values.reserve(enumeration.info.value_count);
-                    }
-                    reserved = true;
-                }
-                Value captured;
-                captured.name = value.name;
-                captured.type = value.type;
-                if (data && size > 0)
-                {
-                    captured.data.assign(data, data + size);
-                }
-                key.values[util::ToLower(captured.name)] = std::move(captured);
-                return true;
-            },
-            recursive ? RegistryStore::SubkeyStreamCallback([&](const std::wstring& name) {
-                children.push_back(name);
-                return true;
-            })
-                      : RegistryStore::SubkeyStreamCallback(),
-            MAXDWORD,
-            nullptr,
-            true,
-            true
-        );
+                enumerated = registry_backend::EnumerateKey(opened, true, true, recursive, &enumeration, capture, child, MAXDWORD, nullptr);
+            }
+        }
         if (cancel.load())
         {
             return false;
@@ -194,7 +191,11 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
         }
         if (enumeration.info.subkey_count == 0)
         {
-            IdentifyLink(&key, &node);
+            if (offline && (key.values.empty() || key.values.contains(L"symboliclinkvalue")))
+            {
+                identity = RegistryStore::ReadKeyLink(node, nullptr) ? LinkStatus::kLink : LinkStatus::kNone;
+            }
+            IdentifyLink(&key, virtual_root ? nullptr : &node, identity);
         }
         snapshot->keys[util::ToLower(relative)] = std::move(key);
 
@@ -206,14 +207,9 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
     return true;
 }
 
-bool LoadRegFile(const std::wstring& file_path, const regfile::Document& document, const std::wstring& base_path, bool recursive, const NormalizePath& normalize, Snapshot* snapshot, std::wstring* error, const std::atomic_bool& cancel)
+bool LoadRegFile(const regfile::Document& document, const std::wstring& base_path, bool recursive, const NormalizePath& normalize, Snapshot* snapshot, std::wstring* error, const std::atomic_bool& cancel)
 {
     snapshot->base_path = base_path;
-    snapshot->label = util::FileName(file_path);
-    if (!base_path.empty())
-    {
-        snapshot->label += L": " + base_path;
-    }
     snapshot->keys.clear();
 
     bool matched = false;
@@ -272,7 +268,7 @@ bool LoadRegFile(const std::wstring& file_path, const regfile::Document& documen
         }
         if (!parents.contains(name))
         {
-            IdentifyLink(&key, nullptr);
+            IdentifyLink(&key, nullptr, LinkStatus::kUnknown);
         }
     }
 
@@ -417,10 +413,17 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
 
         std::vector<std::wstring> values;
         values.reserve(first_key->values.size() + second_key->values.size());
-        std::unordered_set<std::wstring> seen_values;
-        seen_values.reserve(values.capacity());
-        AppendKeys(first_key->values, &seen_values, &values);
-        AppendKeys(second_key->values, &seen_values, &values);
+        for (const auto& value : first_key->values)
+        {
+            values.push_back(value.first);
+        }
+        for (const auto& value : second_key->values)
+        {
+            if (!first_key->values.contains(value.first))
+            {
+                values.push_back(value.first);
+            }
+        }
         registry_path::SortNames(&values);
 
         for (const auto& value_name : values)

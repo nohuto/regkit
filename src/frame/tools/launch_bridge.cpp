@@ -362,6 +362,17 @@ bool LaunchTarget(HWND owner, const RestartTarget& target, const std::wstring& a
     return error == ERROR_SUCCESS;
 }
 
+const StartupSettings& LoadStartupSettings()
+{
+    static const StartupSettings startup = [] {
+        StartupSettings result;
+        const auto path = util::GetAppDataFolder(L"settings.ini");
+        result.loaded = !path.empty() && workspace::LoadSettings(path, &result.settings, &result.error);
+        return result;
+    }();
+    return startup;
+}
+
 std::wstring RestartSessionPath(win32::RestartParent parent)
 {
     const std::wstring folder = util::GetCacheFolder();
@@ -410,13 +421,13 @@ void MainWindow::Impl::RestartWindow(const RestartTarget& target)
             ui::ShowError(hwnd_, failure);
         }
     }
-    closing_ = false;
     if (launched)
     {
-        close_confirmed_ = true;
         restart_on_close_ = true;
+        DestroyWindow(hwnd_);
     }
-    if (launched || updates_.SetupPending())
+    closing_ = false;
+    if (!launched && updates_.SetupPending())
     {
         SendMessageW(hwnd_, WM_CLOSE, 0, 0);
     }
@@ -467,11 +478,6 @@ bool MainWindow::Impl::LaunchRestart(bool restore_session)
     }
     ui::ShowError(hwnd_, util::TrError(L"RegKit couldn't be restarted.", error));
     return false;
-}
-
-bool MainWindow::Impl::RestartCurrentInstance()
-{
-    return PrepareSessionHandover() && LaunchRestart(true);
 }
 
 bool MainWindow::Impl::RestartAfterCacheClear(CacheKind kind)
@@ -534,27 +540,6 @@ bool MainWindow::Impl::RestartAfterSettingsReset()
         return false;
     }
     return true;
-}
-
-void MainWindow::Impl::RestartAsAdmin()
-{
-    RestartWindow(kAdminTarget);
-}
-
-void MainWindow::Impl::RestartAsUser()
-{
-    static const RestartTarget user = {win32::kRestartUserArg, nullptr, win32ui::LaunchAsShellUser, nullptr, util::TrNoop(L"Failed to restart as the signed-in user."), nullptr};
-    RestartWindow(user);
-}
-
-void MainWindow::Impl::RestartAsSystem()
-{
-    RestartWindow(kSystemTarget);
-}
-
-void MainWindow::Impl::RestartAsTrustedInstaller()
-{
-    RestartWindow(kTrustedInstallerTarget);
 }
 
 void MainWindow::Impl::ReplaceRegEdit(bool enable)

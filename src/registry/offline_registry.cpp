@@ -382,6 +382,16 @@ bool RegistryStore::IsOfflineRoot(HKEY root)
     return root && std::find(g_roots.begin(), g_roots.end(), root) != g_roots.end();
 }
 
+std::wstring RegistryStore::OfflineControlSet(const RegistryNode& node)
+{
+    if (IsVirtualRoot(node.root) || !IsOfflineRoot(node.root))
+    {
+        return {};
+    }
+    OffregApi* api = Api();
+    return api ? SelectedControlSet(api, reinterpret_cast<ORHKEY>(node.root)) : std::wstring();
+}
+
 namespace registry_backend::offline
 {
 
@@ -397,14 +407,7 @@ bool QueryKeyInfo(const RegistryNode& node, KeyInfo* info)
     return key && registry_backend::QueryKeyInfo(key, info);
 }
 
-bool QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target)
-{
-    target->clear();
-    const OfflineKey key(node);
-    return key && ReadLinkTarget(key, target) && !target->empty();
-}
-
-bool IsLink(const RegistryNode& node)
+bool IsLink(const RegistryNode& node, std::wstring* target)
 {
     const OfflineKey key(node);
     if (!key)
@@ -416,12 +419,26 @@ bool IsLink(const RegistryNode& node)
     DWORD size = sizeof(flags);
     if (key.api().query_info_ex && key.api().query_info_ex(key.get(), kKeyFlagsInformation, flags, &size) == ERROR_SUCCESS)
     {
-        return flags[1] & util::kKeyFlagLink;
+        if (!(flags[1] & util::kKeyFlagLink))
+        {
+            return false;
+        }
     }
-    // the x86 provider lacks the key flags query
-    DWORD type = 0;
-    const LONG status = key.GetValue(L"SymbolicLinkValue", &type, nullptr, &size);
-    return (status == ERROR_SUCCESS || status == ERROR_MORE_DATA) && type == REG_LINK;
+    else
+    {
+        // the x86 provider lacks the key flags query
+        DWORD type = 0;
+        const LONG status = key.GetValue(L"SymbolicLinkValue", &type, nullptr, &size);
+        if ((status != ERROR_SUCCESS && status != ERROR_MORE_DATA) || type != REG_LINK)
+        {
+            return false;
+        }
+    }
+    if (target)
+    {
+        ReadLinkTarget(key, target);
+    }
+    return true;
 }
 
 std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
@@ -454,12 +471,6 @@ bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details)
 {
     const OfflineKey key(node);
     return key && registry_backend::QueryKeyDetails(key, details) == ERROR_SUCCESS;
-}
-
-std::wstring SelectedControlSet(const RegistryNode& node)
-{
-    OffregApi* api = Api();
-    return api && node.root ? regkit::SelectedControlSet(api, reinterpret_cast<ORHKEY>(node.root)) : std::wstring();
 }
 
 bool CreateKey(const RegistryNode& node, const std::wstring& name, const std::wstring& class_name)

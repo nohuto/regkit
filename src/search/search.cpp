@@ -637,19 +637,13 @@ bool IsKeyInRange(const Criteria& criteria, const FILETIME& last_write)
     {
         return false;
     }
-    if (criteria.use_modified_from)
+    if (criteria.use_modified_from && CompareFileTime(&last_write, &criteria.modified_from) < 0)
     {
-        if (CompareFileTime(&last_write, &criteria.modified_from) < 0)
-        {
-            return false;
-        }
+        return false;
     }
-    if (criteria.use_modified_to)
+    if (criteria.use_modified_to && CompareFileTime(&last_write, &criteria.modified_to) > 0)
     {
-        if (CompareFileTime(&last_write, &criteria.modified_to) > 0)
-        {
-            return false;
-        }
+        return false;
     }
     return true;
 }
@@ -681,13 +675,8 @@ void KeepRankedResult(ResultBatch* rows, Result&& result, uint64_t limit)
     std::push_heap(rows->begin(), rows->end(), less);
 }
 
-bool Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomic_bool& cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status, ResultBatch* ranked, bool* incomplete)
+void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomic_bool& cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status, ResultBatch* ranked, bool* incomplete)
 {
-    if ((criteria.query.empty() && !criteria.anomalies) || criteria.start_nodes.empty())
-    {
-        return false;
-    }
-
     const bool match_all = criteria.query.empty();
     std::atomic<int> worst_status(static_cast<int>(regex::Status::kNoMatch));
     const std::vector<BYTE> hex_query = criteria.use_regex || match_all ? std::vector<BYTE>() : ParseHexQuery(criteria.query);
@@ -949,7 +938,7 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                         };
                         if (criteria.comment_text)
                         {
-                            extra(criteria.comment_text(path_text(), &value.name, value.type, data_size), MatchField::kComment);
+                            extra(criteria.comment_text(node, entry.source, &value.name, value.type, data_size), MatchField::kComment);
                         }
                         if (extra_field == MatchField::kNone && criteria.default_text)
                         {
@@ -1079,7 +1068,7 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     Match comment_match;
                     if (!key_match.matched && criteria.comment_text && !match_all)
                     {
-                        comment_match = matcher.Find(criteria.comment_text(path_text(), nullptr, 0, 0));
+                        comment_match = matcher.Find(criteria.comment_text(node, entry.source, nullptr, 0, 0));
                         record_status(comment_match.status);
                     }
                     if (key_match.matched || comment_match.matched || match_all)
@@ -1123,7 +1112,7 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
         flush_progress(true);
     };
 
-    const unsigned int recursive_limit = criteria.provider == Provider::kRemote ? 2u : 4u;
+    const unsigned int recursive_limit = criteria.remote ? 2u : 4u;
     const unsigned int worker_count =
         std::clamp(std::thread::hardware_concurrency(), 1u, criteria.recursive ? recursive_limit : 1u);
 
@@ -1160,7 +1149,6 @@ bool Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
     report_progress(true);
     *status = static_cast<regex::Status>(worst_status.load());
     *incomplete = partial.load();
-    return true;
 }
 
 }

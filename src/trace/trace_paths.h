@@ -11,7 +11,7 @@ namespace regkit::trace
 {
 
 std::wstring NormalizeKeyPathBasic(const std::wstring& text);
-std::wstring NormalizeKeyPath(const std::wstring& text);
+std::wstring LookupPathLower(const std::wstring& text, bool resolve_links);
 std::wstring NormalizeSelectionPath(const std::wstring& text);
 Normalizers PathNormalizers();
 std::wstring MapControlSetToCurrent(const std::wstring& path);

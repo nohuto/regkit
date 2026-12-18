@@ -26,7 +26,7 @@ bool ReadKeyLink(const RegistryNode& node, std::wstring* target);
 bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error = nullptr);
 bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, const std::vector<BYTE>& descriptor, const FILETIME* last_write);
 bool CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options, bool* created_volatile);
-bool DeleteKey(const RegistryNode& node);
+bool DeleteKey(const RegistryNode& node, bool* removed_any);
 bool RenameKey(const RegistryNode& node, const std::wstring& new_name);
 bool DeleteValue(const RegistryNode& node, const std::wstring& value_name);
 bool SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data);
@@ -40,13 +40,11 @@ namespace offline
 
 bool HasSubKeys(const RegistryNode& node);
 bool QueryKeyInfo(const RegistryNode& node, KeyInfo* info);
-bool QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target);
-bool IsLink(const RegistryNode& node);
+bool IsLink(const RegistryNode& node, std::wstring* target);
 std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted);
 bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch);
 bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing);
 bool QueryKeyDetails(const RegistryNode& node, KeyDetails* details);
-std::wstring SelectedControlSet(const RegistryNode& node);
 bool CreateKey(const RegistryNode& node, const std::wstring& name, const std::wstring& class_name);
 bool DeleteKey(const RegistryNode& node);
 bool RenameKey(const RegistryNode& node, const std::wstring& new_name);
@@ -61,7 +59,7 @@ bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, cons
 namespace virtual_store
 {
 
-std::shared_ptr<VirtualRegistryData> FindRoot(HKEY root, std::wstring* root_name = nullptr);
+std::shared_ptr<VirtualRegistryData> FindRoot(HKEY root);
 
 bool HasSubKeys(const VirtualRegistryData& data, const RegistryNode& node);
 bool QueryKeyInfo(const VirtualRegistryData& data, const RegistryNode& node, KeyInfo* info);

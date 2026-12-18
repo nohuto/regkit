@@ -49,10 +49,7 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
     const UINT length = GetSystemDirectoryW(system_dir, _countof(system_dir));
     if (length == 0 || length >= _countof(system_dir))
     {
-        if (error)
-        {
-            *error = util::Tr(L"The system directory couldn't be resolved.");
-        }
+        *error = util::Tr(L"The system directory couldn't be resolved.");
         return false;
     }
     const std::wstring reg = util::JoinPath(system_dir, L"reg.exe");
@@ -75,10 +72,7 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
     }
     if (token_error != ERROR_SUCCESS)
     {
-        if (error)
-        {
-            *error = win32ui::FormatWin32Error(token_error);
-        }
+        *error = win32ui::FormatWin32Error(token_error);
         return false;
     }
 
@@ -124,10 +118,7 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
     null_input.reset();
     if (!created)
     {
-        if (error)
-        {
-            *error = win32ui::FormatWin32Error(create_error);
-        }
+        *error = win32ui::FormatWin32Error(create_error);
         return false;
     }
     win32ui::UniqueHandle process_handle(process.hProcess);
@@ -142,13 +133,10 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
     DWORD code = 0;
     if (WaitForSingleObject(process_handle.get(), INFINITE) != WAIT_OBJECT_0 || !GetExitCodeProcess(process_handle.get(), &code))
     {
-        if (error)
-        {
-            *error = win32ui::FormatWin32Error(GetLastError());
-        }
+        *error = win32ui::FormatWin32Error(GetLastError());
         return false;
     }
-    if (code != 0 && error)
+    if (code != 0)
     {
         const std::wstring detail = util::TrimWhitespace(win32ui::MultiByteToWide(output, CP_OEMCP));
         *error = detail.empty() ? util::TrDetail(L"reg.exe exited with an error.", std::to_wstring(code)) : detail;
@@ -215,10 +203,7 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
             }
             if (code != ERROR_SUCCESS)
             {
-                if (error)
-                {
-                    *error = win32ui::FormatWin32Error(code);
-                }
+                *error = win32ui::FormatWin32Error(code);
                 DeleteFileW(temp.c_str());
                 return false;
             }
@@ -246,7 +231,6 @@ LONG SaveKeyToHive(HKEY root, const std::wstring& subkey, REGSAM view, const std
     {
         return status;
     }
-    // RegSaveKeyEx cannot overwrite files, stage before replacing the destination
     std::wstring staged = path;
     const bool existed = GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
     for (int attempt = 0; attempt < 16; ++attempt)

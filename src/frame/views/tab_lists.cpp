@@ -171,14 +171,6 @@ void MainWindow::Impl::SortValueList(int column)
             UpdateValueListForNode(browse_.current_node());
             return;
         }
-        for (auto& row : rows)
-        {
-            if (row.kind == rowkind::kValue && !row.data_ready && row.value_data_size == 0)
-            {
-                row.data.clear();
-                row.data_ready = true;
-            }
-        }
     }
     const bool was_updating = updating_value_list_;
     updating_value_list_ = true;
@@ -233,8 +225,7 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
     {
         return;
     }
-    const int shown_index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
-    const bool shown = shown_index >= 0 && static_cast<size_t>(shown_index) < search_tabs_.size() && &search_tabs_[static_cast<size_t>(shown_index)] == tab;
+    const bool shown = ShownSearchTab() == tab;
     const auto key_at = [tab](int row) { return SearchRowIdentity(*tab, row); };
     // a selected row can move past the visible range during sorting
     const auto show_all_rows = [this, tab] {
@@ -302,9 +293,8 @@ void MainWindow::Impl::SortSearchResults(int column)
     {
         return;
     }
-    int sel = TabCtrl_GetCurSel(tab_);
-    int index = SearchIndexFromTab(sel);
-    if (index < 0 || static_cast<size_t>(index) >= search_tabs_.size())
+    const int index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
+    if (index < 0)
     {
         return;
     }
@@ -409,7 +399,6 @@ void MainWindow::Impl::RebuildHistoryList()
 
 void MainWindow::Impl::RefreshHistory()
 {
-    // other instances append to the same cache
     const std::wstring path = HistoryCachePath();
     std::wstring content;
     std::wstring error;

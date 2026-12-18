@@ -1,9 +1,10 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window_impl.h"
+
 #include "frame/sources/source_worker.h"
 #include "frame/window_detail.h"
-#include "frame/window_impl.h"
 #include "trace/trace_paths.h"
 #include "win32/translation.h"
 
@@ -29,7 +30,7 @@ bool StartParse(HWND hwnd, Session* session, const wchar_t* name, UINT message, 
             std::wstring error;
             auto send = [&](std::unique_ptr<ParseBatch> batch) {
                 batch->source_lower = session->source_lower;
-                publish(batch);
+                publish(batch, false);
             };
             if (parse(cancel, send, &error))
             {
@@ -42,7 +43,6 @@ bool StartParse(HWND hwnd, Session* session, const wchar_t* name, UINT message, 
         }
         catch (...)
         {
-            // keep the prepared failure for the receiver that retires the partial model
         }
         publish(done);
     });

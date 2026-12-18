@@ -3,7 +3,6 @@
 
 #include "workspace/favorites.h"
 
-#include "records/escaped_fields.h"
 #include "registry/key_algorithms.h"
 #include "win32/file_text.h"
 #include "win32/shell_paths.h"
@@ -21,24 +20,16 @@ namespace regkit::workspace
 namespace
 {
 
-constexpr std::wstring_view kHeader = L"#regkit-favorites-2";
-
 bool LoadFromFile(const std::wstring& path, std::vector<std::wstring>* favorites)
 {
     std::wstring content;
     const bool loaded = !path.empty() && win32ui::ReadTextFile(path.c_str(), &content, util::kMaxStateFileBytes) == ERROR_SUCCESS;
-    const std::vector<std::wstring_view> lines = win32ui::LineViews(content);
-    if (lines.empty() || lines.front() != kHeader)
-    {
-        *favorites = util::SplitLines(content);
-        return loaded;
-    }
     favorites->clear();
-    for (size_t i = 1; i < lines.size(); ++i)
+    for (const auto line : win32ui::LineViews(content))
     {
-        if (!lines[i].empty())
+        if (!line.empty())
         {
-            favorites->push_back(record_fields::Unescape(lines[i]));
+            favorites->emplace_back(line);
         }
     }
     return loaded;
@@ -46,11 +37,13 @@ bool LoadFromFile(const std::wstring& path, std::vector<std::wstring>* favorites
 
 bool SaveToFile(const std::wstring& path, const std::vector<std::wstring>& favorites)
 {
-    std::wstring content(kHeader);
-    content.push_back(L'\n');
+    std::wstring content;
     for (const std::wstring& favorite : favorites)
     {
-        content.append(record_fields::Escape(favorite)).push_back(L'\n');
+        if (favorite.find_first_of(L"\r\n") == std::wstring::npos)
+        {
+            content.append(favorite).push_back(L'\n');
+        }
     }
     return WriteStateFile(path, content) == ERROR_SUCCESS;
 }

@@ -32,13 +32,13 @@ bool IsSwitch(std::wstring_view text, std::wstring_view name)
     return !text.empty() && (text[0] == L'/' || text[0] == L'-') && util::EqualsInsensitive(text.substr(1), name);
 }
 
-bool ParseOptions(const std::vector<std::wstring>& args, size_t first, Options* options, std::vector<std::wstring>* positional, Verb verb, std::wstring* error)
+bool ParseOptions(const std::vector<std::wstring>& args, Options* options, std::vector<std::wstring>* positional, Verb verb, std::wstring* error)
 {
     auto is_switch = [](const std::wstring& text) { return !text.empty() && (text[0] == L'/' || text[0] == L'-'); };
     int selectors = 0;
     int views = 0;
     int outputs = 0;
-    for (size_t i = first; i < args.size(); ++i)
+    for (size_t i = 1; i < args.size(); ++i)
     {
         const std::wstring& arg = args[i];
         auto next = [&](std::wstring* out) -> bool {

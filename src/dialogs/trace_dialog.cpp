@@ -13,10 +13,10 @@
 #include <win32ui/tree_view/tree_view.h>
 
 #include <commctrl.h>
-#include <cwchar>
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cwchar>
 #include <deque>
 #include <unordered_map>
 #include <unordered_set>
@@ -530,12 +530,12 @@ void TraceDialogPostEntries(HWND dialog, std::vector<KeyValueDialogEntry> entrie
     state->pending_entries.push_back(std::move(entries));
 }
 
-void TraceDialogPostDone(HWND dialog, bool done)
+void TraceDialogPostDone(HWND dialog)
 {
     auto* state = reinterpret_cast<TraceDialogState*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (state)
     {
-        state->loading_done = done;
+        state->loading_done = true;
         UpdateStatus(state);
     }
 }

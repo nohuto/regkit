@@ -36,11 +36,6 @@ win32ui::ThemePresetLoad ThemePresetStore::Load(std::vector<ThemePreset>* preset
     return load;
 }
 
-bool ThemePresetStore::Save(const std::vector<ThemePreset>& presets, std::wstring* error)
-{
-    return ExportToFile(Path(), presets, error);
-}
-
 bool ThemePresetStore::ImportFromFile(const std::wstring& path, std::vector<ThemePreset>* presets, std::wstring* error)
 {
     const win32ui::ThemePresetResult result = win32ui::ReadThemePresets(path, presets);

@@ -1,16 +1,17 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/commands/command_detail.h"
-#include "frame/tools/research_links.h"
 #include "frame/window_impl.h"
+
+#include "frame/commands/command_detail.h"
+#include "frame/tools/launch_bridge.h"
+#include "frame/tools/research_links.h"
 #include "win32/shell_integration.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/process_launch.h>
-#include <win32ui/system/process_token.h>
 #include <win32ui/system/shell_open.h>
 
 namespace regkit
@@ -104,19 +105,18 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
         int direct;
         int toggle;
         bool& enabled;
-        bool (*active)();
-        void (Impl::*restart)();
+        const RestartTarget& target;
     };
     const RunAs policies[] = {
-        {cmd::kOptionsRestartAdmin, cmd::kOptionsAlwaysRunAdmin, settings_.always_run_as_admin, win32ui::IsProcessElevated, &Impl::RestartAsAdmin},
-        {cmd::kOptionsRestartSystem, cmd::kOptionsAlwaysRunSystem, settings_.always_run_as_system, win32ui::IsProcessSystem, &Impl::RestartAsSystem},
-        {cmd::kOptionsRestartTrustedInstaller, cmd::kOptionsAlwaysRunTrustedInstaller, settings_.always_run_as_trustedinstaller, win32ui::IsProcessTrustedInstaller, &Impl::RestartAsTrustedInstaller},
+        {cmd::kOptionsRestartAdmin, cmd::kOptionsAlwaysRunAdmin, settings_.always_run_as_admin, kAdminTarget},
+        {cmd::kOptionsRestartSystem, cmd::kOptionsAlwaysRunSystem, settings_.always_run_as_system, kSystemTarget},
+        {cmd::kOptionsRestartTrustedInstaller, cmd::kOptionsAlwaysRunTrustedInstaller, settings_.always_run_as_trustedinstaller, kTrustedInstallerTarget},
     };
     for (const auto& policy : policies)
     {
         if (command_id == policy.direct)
         {
-            (this->*policy.restart)();
+            RestartWindow(policy.target);
             return true;
         }
         if (command_id != policy.toggle)
@@ -132,17 +132,20 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
             }
         }
         SaveSettings();
-        if (policy.enabled && !policy.active())
+        if (policy.enabled && !policy.target.is_current())
         {
-            (this->*policy.restart)();
+            RestartWindow(policy.target);
         }
         return true;
     }
     switch (command_id)
     {
     case cmd::kOptionsRestartUser:
-        RestartAsUser();
-        return true;
+        {
+            static const RestartTarget user = {win32::kRestartUserArg, nullptr, win32ui::LaunchAsShellUser, nullptr, util::TrNoop(L"Failed to restart as the signed-in user."), nullptr};
+            RestartWindow(user);
+            return true;
+        }
     case cmd::kOptionsReplaceRegEdit:
         ReplaceRegEdit(!win32::IsRegEditReplacementRegistered(util::ModulePath()));
         return true;
@@ -169,6 +172,18 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
                 if (tab.run)
                 {
                     tab.run->Stop();
+                    if (tab.max_results)
+                    {
+                        for (auto& batch : tab.run->batches)
+                        {
+                            for (auto& row : batch)
+                            {
+                                row.row_id = tab.next_row_id++;
+                                tab.results.push_back(std::move(row));
+                            }
+                        }
+                        tab.sort_dirty = !tab.results.empty();
+                    }
                     tab.stopped = true;
                     FinishSearch(&tab);
                 }

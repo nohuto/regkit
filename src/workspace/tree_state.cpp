@@ -15,33 +15,18 @@
 namespace regkit::workspace
 {
 
-void TreeState::Clear()
-{
-    selected_path.clear();
-    expanded_paths.clear();
-}
-
 void TreeState::Normalize()
 {
-    std::vector<std::wstring> normalized;
-    normalized.reserve(expanded_paths.size());
     std::unordered_set<std::wstring> seen;
     seen.reserve(expanded_paths.size());
-    for (const std::wstring& path : expanded_paths)
-    {
-        if (!path.empty() && seen.insert(util::ToLower(path)).second)
-        {
-            normalized.push_back(path);
-        }
-    }
-    std::sort(normalized.begin(), normalized.end(), [](const std::wstring& left, const std::wstring& right) {
+    std::erase_if(expanded_paths, [&](const std::wstring& path) { return path.empty() || !seen.insert(util::ToLower(path)).second; });
+    std::sort(expanded_paths.begin(), expanded_paths.end(), [](const std::wstring& left, const std::wstring& right) {
         if (left.size() != right.size())
         {
             return left.size() < right.size();
         }
         return util::CompareInsensitive(left, right) < 0;
     });
-    expanded_paths.swap(normalized);
 }
 
 TreeState ParseTreeState(std::wstring_view content, std::wstring* error)
@@ -105,7 +90,7 @@ bool LoadTreeState(const std::wstring& path, TreeState* state, std::wstring* err
     {
         return false;
     }
-    state->Clear();
+    *state = {};
     std::wstring content;
     std::wstring reason;
     if (util::ReadStateFile(path, &content, &reason) && !content.empty())

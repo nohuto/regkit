@@ -8,7 +8,6 @@
 #include "dialogs/security_dialog.h"
 #include "dialogs/value_editor.h"
 #include "frame/commands/command_ids.h"
-#include "frame/window/message_dispatch.h"
 #include "frame/window/message_ids.h"
 #include "frame/window_impl.h"
 #include "regfile/reg_file.h"

@@ -83,7 +83,6 @@ using util::ToLower;
 using util::TrimWhitespace;
 using win32ui::MenuName;
 
-// a submenu that couldnt be attached is destroyed
 inline bool AppendSubmenu(HMENU menu, HMENU submenu, const wchar_t* text, UINT flags = 0)
 {
     if (!submenu)

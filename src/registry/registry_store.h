@@ -147,7 +147,7 @@ class RegistryStore
     static bool CloseOfflineHive(HKEY root, std::wstring* error);
     static void AddOfflineRoot(HKEY root);
     static void RemoveOfflineRoot(HKEY root);
-    static HKEY RegisterVirtualRoot(const std::wstring& root_name, const std::shared_ptr<VirtualRegistryData>& data);
+    static HKEY RegisterVirtualRoot(const std::shared_ptr<VirtualRegistryData>& data);
     static void UnregisterVirtualRoot(HKEY root);
     // independent registration of the same data, remains valid after releasing the first
     static HKEY DuplicateVirtualRoot(HKEY root);
@@ -161,7 +161,7 @@ class RegistryStore
     static bool ReadKeyLink(const RegistryNode& node, std::wstring* target);
     static bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error = nullptr);
     static bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, const std::vector<BYTE>& descriptor, const FILETIME* last_write = nullptr);
-    static bool DeleteKey(const RegistryNode& node);
+    static bool DeleteKey(const RegistryNode& node, bool* may_have_removed = nullptr);
     static bool RenameKey(const RegistryNode& node, const std::wstring& new_name);
     static bool DeleteValue(const RegistryNode& node, const std::wstring& value_name);
     static bool SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data);

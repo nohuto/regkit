@@ -114,16 +114,12 @@ std::wstring Data(DWORD type, const BYTE* data, DWORD size)
     case REG_DWORD_BIG_ENDIAN:
         {
             const DWORD value = static_cast<DWORD>(ReadUnsigned({data, size}, sizeof(DWORD), base_type == REG_DWORD_BIG_ENDIAN));
-            wchar_t buffer[32] = {};
-            swprintf_s(buffer, L"0x%08X (%u)", value, value);
-            return buffer;
+            return win32ui::FormatHex(value, 8) + L" (" + std::to_wstring(value) + L")";
         }
     case REG_QWORD:
         {
             const unsigned long long value = ReadUnsigned({data, size}, sizeof(unsigned long long));
-            wchar_t buffer[48] = {};
-            swprintf_s(buffer, L"0x%016llX (%llu)", value, value);
-            return buffer;
+            return win32ui::FormatHex(value, 16) + L" (" + std::to_wstring(value) + L")";
         }
     }
     return {};

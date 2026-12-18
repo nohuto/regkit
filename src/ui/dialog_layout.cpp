@@ -14,11 +14,4 @@ const win32ui::DialogTheme* DialogThemeHooks()
     return win32ui::ThemeDialogHooks(true);
 }
 
-win32ui::StatusBarHooks StatusBarThemeHooks()
-{
-    win32ui::StatusBarHooks hooks;
-    hooks.frame = DialogThemeHooks();
-    return hooks;
-}
-
 }

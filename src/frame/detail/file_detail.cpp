@@ -9,7 +9,6 @@
 #include "dialogs/value_editor.h"
 #include "frame/commands/command_ids.h"
 #include "frame/detail/draw_detail.h"
-#include "frame/window/message_dispatch.h"
 #include "frame/window/message_ids.h"
 #include "frame/window_impl.h"
 #include "regfile/reg_file.h"
@@ -51,7 +50,6 @@
 #include <cwchar>
 #include <cwctype>
 #include <exception>
-#include <functional>
 #include <limits>
 
 namespace regkit::window_detail
@@ -122,31 +120,6 @@ bool ReadActiveEntries(const std::wstring& path, std::vector<std::wstring>* entr
     }
     *entries = win32ui::SplitLines(content);
     std::erase_if(*entries, [](const std::wstring& line) { return line.starts_with(L'#'); });
-    return true;
-}
-
-bool ResolveActiveSource(const std::wstring& entry, const std::function<std::wstring(const std::wstring&)>& resolve_bundled, const wchar_t* fallback_label, std::wstring* source, std::wstring* label)
-{
-    *source = entry;
-    label->clear();
-    if (!util::IsFile(source->c_str()))
-    {
-        const std::wstring bundled = resolve_bundled(entry);
-        if (bundled.empty() || !util::IsFile(bundled.c_str()))
-        {
-            return false;
-        }
-        *source = bundled;
-        *label = entry;
-    }
-    if (label->empty())
-    {
-        *label = util::FileBaseName(*source);
-    }
-    if (label->empty())
-    {
-        *label = fallback_label;
-    }
     return true;
 }
 

@@ -59,25 +59,14 @@ void Trim(std::vector<HistoryEntry>* entries, size_t maximum)
     std::nth_element(stamps.begin(), stamps.begin() + static_cast<std::ptrdiff_t>(excess - 1), stamps.end());
     const uint64_t cutoff = stamps[excess - 1];
     size_t at_cutoff = excess - static_cast<size_t>(std::count_if(stamps.begin(), stamps.end(), [cutoff](uint64_t stamp) { return stamp < cutoff; }));
-    auto kept = entries->begin();
-    for (auto entry = entries->begin(); entry != entries->end(); ++entry)
-    {
-        if (entry->timestamp < cutoff)
-        {
-            continue;
-        }
-        if (entry->timestamp == cutoff && at_cutoff > 0)
+    std::erase_if(*entries, [&](const HistoryEntry& entry) {
+        if (entry.timestamp == cutoff && at_cutoff > 0)
         {
             --at_cutoff;
-            continue;
+            return true;
         }
-        if (kept != entry)
-        {
-            *kept = std::move(*entry);
-        }
-        ++kept;
-    }
-    entries->erase(kept, entries->end());
+        return entry.timestamp < cutoff;
+    });
 }
 
 void Stamp(HistoryEntry* entry)
@@ -90,7 +79,7 @@ void Stamp(HistoryEntry* entry)
     GetLocalTime(&local);
     FILETIME now = {};
     GetSystemTimeAsFileTime(&now);
-    // strictly increasing within this process, timestamps preserve batch order within one clock tick
+    // changes within one clock tick need distinct timestamps for replay
     static uint64_t last = 0;
     last = std::max<uint64_t>(win32ui::FileTimeTicks(now), last + 1);
     entry->timestamp = last;

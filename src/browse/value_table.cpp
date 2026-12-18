@@ -7,8 +7,10 @@
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
+#include <iterator>
 #include <numeric>
 #include <set>
+#include <string_view>
 #include <tuple>
 
 namespace regkit
@@ -17,36 +19,28 @@ namespace regkit
 namespace
 {
 
-void AppendSearchField(std::wstring* out, std::wstring_view text)
-{
-    if (!out || text.empty())
-    {
-        return;
-    }
-    if (!out->empty())
-    {
-        out->push_back(L'\x1f');
-    }
-    out->append(win32ui::ToLowerText(text));
-}
-
 std::wstring BuildSearchText(const ListRow& row)
 {
+    const std::wstring_view fields[] = {row.name, row.type, row.data, row.default_data, row.read_on_boot, row.extra, row.size, row.date, row.details, row.comment};
+    size_t reserve = std::size(fields);
+    for (const auto field : fields)
+    {
+        reserve += field.size();
+    }
     std::wstring text;
-    size_t reserve = row.name.size() + row.type.size() + row.data.size() + row.default_data.size() +
-                     row.read_on_boot.size() + row.extra.size() + row.size.size() + row.date.size() +
-                     row.details.size() + row.comment.size() + 10;
     text.reserve(reserve);
-    AppendSearchField(&text, row.name);
-    AppendSearchField(&text, row.type);
-    AppendSearchField(&text, row.data);
-    AppendSearchField(&text, row.default_data);
-    AppendSearchField(&text, row.read_on_boot);
-    AppendSearchField(&text, row.extra);
-    AppendSearchField(&text, row.size);
-    AppendSearchField(&text, row.date);
-    AppendSearchField(&text, row.details);
-    AppendSearchField(&text, row.comment);
+    for (const auto field : fields)
+    {
+        if (field.empty())
+        {
+            continue;
+        }
+        if (!text.empty())
+        {
+            text.push_back(L'\x1f');
+        }
+        text.append(win32ui::ToLowerText(field));
+    }
     return text;
 }
 
@@ -195,10 +189,6 @@ void ValueList::RebuildFilter()
     }
     else
     {
-        if (filter_cache_.size() != rows_.size())
-        {
-            filter_cache_.assign(rows_.size(), std::wstring());
-        }
         std::wstring filter = win32ui::ToLowerText(filter_text_);
         for (size_t i = 0; i < rows_.size(); ++i)
         {

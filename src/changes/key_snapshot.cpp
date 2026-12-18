@@ -10,6 +10,7 @@
 #include <win32ui/handle_owner.h>
 
 #include <algorithm>
+#include <exception>
 
 namespace regkit::changes
 {
@@ -53,7 +54,6 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     result.want_options = true;
     bool reserved = false;
     std::vector<std::wstring> children;
-    // a key read as a link is listed as the link itself
     snapshot.complete = RegistryStore::EnumKeyStreaming(
                             node,
                             !link,
@@ -110,7 +110,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     {
         KeyInfo current;
         const bool check_info = !link && result.info_valid;
-        if ((check_info && RegistryStore::QueryKeyInfo(node, &current) && CompareFileTime(&current.last_write, &result.info.last_write) != 0) ||
+        if ((check_info && (!RegistryStore::QueryKeyInfo(node, &current) || CompareFileTime(&current.last_write, &result.info.last_write) != 0)) ||
             (changed && WaitForSingleObject(changed.get(), 0) == WAIT_OBJECT_0))
         {
             return attempt < 3 ? Capture(node, parts, cancel, attempt + 1) : KeySnapshot{.complete = false};
@@ -122,7 +122,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
 
 bool WriteAttributes(const RegistryNode& node, const KeySnapshot& snapshot, SECURITY_INFORMATION* dropped)
 {
-    // restore security last so a restrictive DACL cannot block other changes
+    // a restrictive dacl could block remaining writes
     const bool timed = snapshot.last_write.dwLowDateTime || snapshot.last_write.dwHighDateTime;
     const SECURITY_INFORMATION parts = snapshot.security_parts & ~(dropped ? *dropped : 0);
     if ((snapshot.security.empty() && !timed) || RegistryStore::WriteKeySecurity(node, parts, snapshot.security, timed ? &snapshot.last_write : nullptr))
@@ -243,7 +243,6 @@ KeySnapshot CaptureKey(const RegistryNode& node, bool exact, const std::atomic_b
 
 bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* changed, SECURITY_INFORMATION* dropped, bool paste)
 {
-    // partial snapshots would be restored as complete keys
     if (!snapshot.complete)
     {
         return false;
@@ -252,7 +251,15 @@ bool RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* c
     const util::PrivilegeScope audit({SE_SECURITY_NAME});
     const SECURITY_INFORMATION skipped = dropped ? *dropped : 0;
     bool created = false;
-    bool restored = Restore(parent, snapshot, &created, dropped, paste);
+    bool restored = false;
+    try
+    {
+        restored = Restore(parent, snapshot, &created, dropped, paste);
+    }
+    catch (const std::exception&)
+    {
+        // replay can run out of memory after creating part of the tree
+    }
     if (restored && (!dropped || *dropped == skipped))
     {
         return true;

@@ -6,6 +6,7 @@
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "win32/file_text.h"
+#include "win32/registry_native.h"
 #include "win32/registry_view.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
@@ -44,17 +45,6 @@ const wchar_t* FormatExtension(Format format)
                                                                               : L".reg";
 }
 
-bool ReadOperations(const std::wstring& path, std::vector<Operation>* operations, std::wstring* error)
-{
-    Format format = Format::kReg;
-    if (!FormatFromPath(path, &format))
-    {
-        *error = util::TrDetail(L"Unsupported file type, use .reg, .bat, .cmd or .ps1.", path);
-        return false;
-    }
-    return ReadOperations(path, format, operations, error);
-}
-
 bool ReadOperations(const std::wstring& path, Format format, std::vector<Operation>* operations, std::wstring* error)
 {
     std::wstring content;
@@ -72,20 +62,31 @@ bool ReadOperations(const std::wstring& path, Format format, std::vector<Operati
 
 bool ParseText(std::wstring_view content, Format format, std::vector<Operation>* operations, std::wstring* error)
 {
-    const bool parsed = format == Format::kReg     ? ParseOperations(content, operations, nullptr, error)
-                        : format == Format::kBatch ? ParseBatch(content, operations, error)
-                                                   : ParsePowerShell(content, operations, error);
-    for (size_t index = 0; parsed && index < operations->size(); ++index)
+    if (format == Format::kBatch)
     {
-        std::wstring normalized;
-        if (!NormalizeKeyPath((*operations)[index].path, &normalized))
+        return ParseBatch(content, operations, error);
+    }
+    const bool parsed = format == Format::kReg ? ParseOperations(content, operations, nullptr, error) : ParsePowerShell(content, operations, error);
+    return parsed && NormalizeOperations(operations, error, nullptr);
+}
+
+bool NormalizeOperations(std::vector<Operation>* operations, std::wstring* error, const std::atomic_bool* cancel)
+{
+    for (Operation& operation : *operations)
+    {
+        if (cancel && cancel->load())
         {
-            *error = util::TrDetail(L"Unsupported root key.", (*operations)[index].path);
             return false;
         }
-        (*operations)[index].path = std::move(normalized);
+        std::wstring normalized;
+        if (!NormalizeKeyPath(operation.path, &normalized))
+        {
+            *error = util::TrDetail(L"Unsupported root key.", operation.path);
+            return false;
+        }
+        operation.path = std::move(normalized);
     }
-    return parsed;
+    return true;
 }
 
 bool ReadRegistry(const std::wstring& key_path, bool recursive, std::vector<Operation>* operations, std::wstring* error, std::vector<std::wstring>* skipped)
@@ -98,7 +99,7 @@ bool ReadRegistry(const std::wstring& key_path, bool recursive, std::vector<Oper
     }
     const size_t split = path.find(L'\\');
     const std::wstring subkey = split == std::wstring::npos ? std::wstring() : path.substr(split + 1);
-    const LONG status = ReadRegistryOperations(registry_path::RootFromName(path.substr(0, split)), subkey, path, win32::kDefaultRegistryView, recursive, operations, skipped, skipped);
+    const LONG status = ReadRegistryOperations(registry_path::RootFromName(path.substr(0, split)), subkey, path, win32::kDefaultRegistryView, recursive, operations, skipped);
     if (status != ERROR_SUCCESS)
     {
         *error = win32ui::FormatWin32Error(static_cast<DWORD>(status)) + L"\n" + path;
@@ -134,14 +135,14 @@ bool SelectKey(const std::wstring& key_path, bool recursive, std::vector<Operati
     return true;
 }
 
-std::wstring RenderOperations(Format format, const std::vector<Operation>& operations, bool admin_check, std::vector<std::wstring>* skipped)
+std::wstring RenderOperations(Format format, const std::vector<Operation>& operations, bool admin_check, std::vector<std::wstring>* skipped, std::vector<size_t>* omitted)
 {
     switch (format)
     {
     case Format::kBatch:
-        return RenderBatch(operations, admin_check, skipped);
+        return RenderBatch(operations, admin_check, skipped, omitted);
     case Format::kPowerShell:
-        return RenderPowerShell(operations, admin_check, skipped);
+        return RenderPowerShell(operations, admin_check, skipped, omitted);
     case Format::kReg:
         break;
     }
@@ -156,14 +157,10 @@ DWORD SaveRendered(const std::wstring& path, Format format, const std::wstring& 
 
 bool NormalizeKeyPath(std::wstring_view text, std::wstring* path)
 {
-    while (!text.empty() && text.back() == L'\\')
-    {
-        text.remove_suffix(1);
-    }
+    text = text.substr(0, text.find_last_not_of(L'\\') + 1);
     const size_t split = text.find(L'\\');
     const HKEY root = registry_path::RootFromName(text.substr(0, split));
-    if (root != HKEY_CLASSES_ROOT && root != HKEY_CURRENT_USER && root != HKEY_LOCAL_MACHINE && root != HKEY_USERS &&
-        root != HKEY_CURRENT_CONFIG)
+    if (!util::IsLocalRoot(root))
     {
         return false;
     }

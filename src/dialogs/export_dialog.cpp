@@ -128,7 +128,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             return TRUE;
         }
         value->overwrite = !util::IsMissing(value->path.c_str());
-        if (value->overwrite && !ConfirmExportOverwrite(dialog, value->path))
+        if (value->overwrite && !ui::ConfirmOverwrite(dialog, value->path))
         {
             return TRUE;
         }
@@ -147,24 +147,9 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 
 }
 
-bool ConfirmExportOverwrite(HWND owner, const std::wstring& path)
+bool ChooseExport(HWND owner, ExportRequest* request)
 {
-    return ui::PromptKeyChoice(owner, util::Tr(L"The file already exists. Replace it?"), path, L"RegKit", util::Tr(L"Replace"), L"", util::Tr(L"Cancel")) == IDYES;
-}
-
-bool ChooseExport(HWND owner, const ExportRequest& request, ExportRequest* result)
-{
-    if (!result)
-    {
-        return false;
-    }
-    ExportRequest value = request;
-    if (win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_EXPORT_OPTIONS), DialogProc, reinterpret_cast<LPARAM>(&value)) != IDOK)
-    {
-        return false;
-    }
-    *result = std::move(value);
-    return true;
+    return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_EXPORT_OPTIONS), DialogProc, reinterpret_cast<LPARAM>(request)) == IDOK;
 }
 
 }

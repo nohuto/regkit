@@ -1,8 +1,9 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/window_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/window_detail.h"
 #include "win32/file_dialog.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
@@ -33,27 +34,19 @@ bool SaveHiveAtomically(HKEY root, const std::wstring& path, std::wstring* error
     }
     if (probe != ERROR_FILE_NOT_FOUND)
     {
-        if (error)
-        {
-            *error = FormatWin32Error(probe);
-        }
+        *error = FormatWin32Error(probe);
         return false;
     }
-    if (!RegistryStore::SaveOfflineHive(root, temp, error))
+    if (RegistryStore::SaveOfflineHive(root, temp, error))
     {
-        DeleteFileW(temp.c_str());
-        return false;
-    }
-    if (!MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    {
-        if (error)
+        if (MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
         {
-            *error = FormatWin32Error(GetLastError());
+            return true;
         }
-        DeleteFileW(temp.c_str());
-        return false;
+        *error = FormatWin32Error(GetLastError());
     }
-    return true;
+    DeleteFileW(temp.c_str());
+    return false;
 }
 
 }
@@ -217,7 +210,6 @@ void MainWindow::Impl::SelectDefaultTreeItem()
     }
 }
 
-// hidden trees retain state, tree_state also captures expansion for saving
 void MainWindow::Impl::CaptureRegistryTabState(int index, bool tree_state)
 {
     if (index < 0 || static_cast<size_t>(index) >= tabs_.size())
@@ -527,7 +519,6 @@ std::vector<RegistryRootEntry> MainWindow::Impl::LocalRoots(REGSAM view)
     {
         root.view = view;
     }
-    // native paths have no 32 bit view
     if (!view && !settings_.simple_mode)
     {
         AppendRealRegistryRoot(&roots);
@@ -771,7 +762,7 @@ void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool 
         return;
     }
     session.remote_service_started = false;
-    // another tab still needs the remote service and will offer restoration when closed
+    // pass restoration to a peer tab if it needs the service
     for (TabEntry& entry : tabs_)
     {
         if (hand_over && entry.session && entry.session.get() != &session && entry.session->mode == RegistryMode::kRemote &&
@@ -877,15 +868,7 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
             return false;
         }
         RegistryStore::AddOfflineRoot(hive);
-        std::wstring label = TrimWhitespace(candidate.label);
-        if (label.empty())
-        {
-            label = TrimWhitespace(util::FileBaseName(candidate.path));
-        }
-        if (label.empty())
-        {
-            label = L"OfflineHive";
-        }
+        const std::wstring& label = candidate.label;
         session->offline_roots.push_back(hive);
         session->offline_root_labels.push_back(label);
         session->offline_root_paths.push_back(candidate.path);
@@ -1184,8 +1167,7 @@ bool MainWindow::Impl::SearchResultOpensInNewTab() const
         return false;
     }
     const int index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
-    return index >= 0 && static_cast<size_t>(index) < search_tabs_.size() &&
-           search_tabs_[static_cast<size_t>(index)].open_in_new_tab;
+    return index >= 0 && search_tabs_[static_cast<size_t>(index)].open_in_new_tab;
 }
 
 bool MainWindow::Impl::NavigateToResolvedExternalJump(const std::wstring& key_path, const std::wstring& value_name)

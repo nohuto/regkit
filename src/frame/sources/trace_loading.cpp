@@ -1,10 +1,11 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window_impl.h"
+
 #include "frame/sources/source_lists.h"
 #include "frame/sources/source_worker.h"
 #include "frame/window_detail.h"
-#include "frame/window_impl.h"
 #include "trace/trace_paths.h"
 
 namespace regkit
@@ -60,11 +61,6 @@ void MainWindow::Impl::StartTraceLoadWorker()
     {
         ReportFileError(active_path, util::Tr(L"The file couldn't be read."));
     }
-}
-
-void MainWindow::Impl::StopTraceParseSessions()
-{
-    StopSessions(trace_parse_sessions_);
 }
 
 }

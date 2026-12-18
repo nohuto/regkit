@@ -63,9 +63,7 @@ std::vector<RegistryRootEntry> RegistryStore::DefaultRoots(bool include_extra)
 
 HKEY RegistryStore::DuplicateVirtualRoot(HKEY root)
 {
-    std::wstring name;
-    const auto data = FindRoot(root, &name);
-    return data ? RegisterVirtualRoot(name, data) : nullptr;
+    return RegisterVirtualRoot(FindRoot(root));
 }
 
 bool RegistryStore::IsVirtualRoot(HKEY root)
@@ -75,7 +73,9 @@ bool RegistryStore::IsVirtualRoot(HKEY root)
 
 bool RegistryStore::GetVirtualRootName(HKEY root, std::wstring* root_name)
 {
-    return static_cast<bool>(FindRoot(root, root_name));
+    const auto data = FindRoot(root);
+    *root_name = data ? data->root->name : std::wstring();
+    return data != nullptr;
 }
 
 uint64_t RegistryStore::KeyRevision() noexcept
@@ -138,7 +138,7 @@ LinkStatus RegistryStore::QuerySymbolicLinkTarget(const RegistryNode& node, std:
     return Dispatch(
         node,
         [&](VirtualRegistryData&) { return LinkStatus::kNone; },
-        [&] { return registry_backend::offline::QuerySymbolicLinkTarget(node, target) ? LinkStatus::kLink : LinkStatus::kNone; },
+        [&] { return registry_backend::offline::IsLink(node, target) ? LinkStatus::kLink : LinkStatus::kNone; },
         [&] { return registry_backend::live::QuerySymbolicLinkTarget(node, target); }
     );
 }
@@ -160,8 +160,7 @@ KeyInspection RegistryStore::InspectKey(const RegistryNode& node, bool want_info
         [&](VirtualRegistryData&) { return KeyInspection(); },
         [&] {
             KeyInspection offline;
-            std::wstring target;
-            offline.link = registry_backend::offline::QuerySymbolicLinkTarget(node, &target);
+            offline.link = registry_backend::offline::IsLink(node, nullptr);
             return offline;
         },
         [&] { return registry_backend::live::InspectKey(node, want_info, want_source); }
@@ -258,16 +257,6 @@ bool RegistryStore::QueryKeyDetails(const RegistryNode& node, KeyDetails* detail
     );
 }
 
-std::wstring RegistryStore::OfflineControlSet(const RegistryNode& node)
-{
-    return Dispatch(
-        node,
-        [&](VirtualRegistryData&) { return std::wstring(); },
-        [&] { return registry_backend::offline::SelectedControlSet(node); },
-        [&] { return std::wstring(); }
-    );
-}
-
 bool RegistryStore::CreateKey(const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options, bool* created_volatile)
 {
     NoteKeyChange();
@@ -310,7 +299,7 @@ bool RegistryStore::ReadKeyLink(const RegistryNode& node, std::wstring* target)
         node,
         [&](VirtualRegistryData&) { return false; },
         // compare needs only identity, offline snapshots cannot recreate links
-        [&] { return !target && registry_backend::offline::IsLink(node); },
+        [&] { return !target && registry_backend::offline::IsLink(node, nullptr); },
         [&] { return registry_backend::live::ReadKeyLink(node, target); }
     );
 }
@@ -337,9 +326,13 @@ bool RegistryStore::WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMAT
     );
 }
 
-bool RegistryStore::DeleteKey(const RegistryNode& node)
+bool RegistryStore::DeleteKey(const RegistryNode& node, bool* may_have_removed)
 {
     NoteKeyChange();
+    if (may_have_removed)
+    {
+        *may_have_removed = false;
+    }
     if (node.subkey.empty())
     {
         return false;
@@ -347,8 +340,14 @@ bool RegistryStore::DeleteKey(const RegistryNode& node)
     return Dispatch(
         node,
         [&](VirtualRegistryData& data) { return registry_backend::virtual_store::DeleteKey(data, node); },
-        [&] { return registry_backend::offline::DeleteKey(node); },
-        [&] { return registry_backend::live::DeleteKey(node); }
+        [&] {
+            if (may_have_removed)
+            {
+                *may_have_removed = true;
+            }
+            return registry_backend::offline::DeleteKey(node);
+        },
+        [&] { return registry_backend::live::DeleteKey(node, may_have_removed); }
     );
 }
 

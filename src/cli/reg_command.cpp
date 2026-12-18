@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <numeric>
 #include <optional>
+#include <ranges>
 #include <utility>
 
 namespace regkit::cli
@@ -146,10 +147,10 @@ std::wstring TypeName(DWORD type)
     return type > REG_QWORD || type == REG_RESOURCE_REQUIREMENTS_LIST ? L"REG_NONE" : value_format::TypeName(type);
 }
 
-bool ParseOptions(const std::vector<std::wstring>& args, size_t first, Options* options, std::vector<std::wstring>* positional, std::initializer_list<std::wstring_view> allowed, reg_exe::Verb verb = reg_exe::Verb::kOther)
+bool ParseOptions(const std::vector<std::wstring>& args, Options* options, std::vector<std::wstring>* positional, std::initializer_list<std::wstring_view> allowed, reg_exe::Verb verb = reg_exe::Verb::kOther)
 {
     std::wstring error;
-    const bool parsed = reg_exe::ParseOptions(args, first, options, positional, verb, &error);
+    const bool parsed = reg_exe::ParseOptions(args, options, positional, verb, &error);
     for (const std::wstring& name : options->switches)
     {
         const wchar_t* usage = nullptr;
@@ -460,7 +461,7 @@ int CmdQuery(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"v", L"ve", L"s", L"se", L"f", L"k", L"d", L"c", L"e", L"t", L"z", L"reg:32", L"reg:64"}, reg_exe::Verb::kQuery))
+    if (!ParseOptions(args, &options, &positional, {L"v", L"ve", L"s", L"se", L"f", L"k", L"d", L"c", L"e", L"t", L"z", L"reg:32", L"reg:64"}, reg_exe::Verb::kQuery))
     {
         return kFailed;
     }
@@ -480,17 +481,15 @@ int CmdQuery(const std::vector<std::wstring>& args)
         return kFailed;
     }
     Query query{options};
-    for (size_t start = 0; !options.type_text.empty() && start <= options.type_text.size();)
+    for (const auto field : std::views::split(options.type_text, L','))
     {
-        const size_t end = std::min(options.type_text.find(L',', start), options.type_text.size());
         DWORD type = REG_NONE;
-        if (!reg_exe::ParseType(std::wstring_view(options.type_text).substr(start, end - start), &type))
+        if (!reg_exe::ParseType(std::wstring_view(field.begin(), field.end()), &type))
         {
             PrintError(L"Invalid type: " + options.type_text);
             return kFailed;
         }
         query.types.push_back(type);
-        start = end + 1;
     }
     const bool scoped = options.keys_only || options.value_names || options.data_only;
     query.search_keys = !options.has_value && (options.keys_only || (!scoped && query.types.empty()));
@@ -614,7 +613,7 @@ int CmdAdd(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"v", L"ve", L"t", L"s", L"d", L"f", L"reg:32", L"reg:64"}, reg_exe::Verb::kAdd))
+    if (!ParseOptions(args, &options, &positional, {L"v", L"ve", L"t", L"s", L"d", L"f", L"reg:32", L"reg:64"}, reg_exe::Verb::kAdd))
     {
         return kFailed;
     }
@@ -670,7 +669,7 @@ int CmdDelete(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"v", L"ve", L"va", L"f", L"reg:32", L"reg:64"}))
+    if (!ParseOptions(args, &options, &positional, {L"v", L"ve", L"va", L"f", L"reg:32", L"reg:64"}))
     {
         return kFailed;
     }
@@ -788,7 +787,7 @@ int CmdCopy(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"s", L"f", L"reg:32", L"reg:64"}))
+    if (!ParseOptions(args, &options, &positional, {L"s", L"f", L"reg:32", L"reg:64"}))
     {
         return kFailed;
     }
@@ -821,10 +820,24 @@ LONG WriteOutput(const std::wstring& path, bool overwrite, const auto& write)
         return static_cast<LONG>(GetLastError());
     }
     LONG status = write(staged, std::move(file));
-    // only the final move can rule out a file created after the prompt check
-    if (status == ERROR_SUCCESS && !MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0)))
+    const DWORD flags = MOVEFILE_WRITE_THROUGH | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0);
+    int retries = 0;
+    while (status == ERROR_SUCCESS && !MoveFileExW(staged.c_str(), target.c_str(), flags))
     {
-        status = static_cast<LONG>(GetLastError());
+        const DWORD error = GetLastError();
+        bool transient = error == ERROR_SHARING_VIOLATION;
+        if (error == ERROR_ACCESS_DENIED)
+        {
+            const DWORD attributes = GetFileAttributesW(target.c_str());
+            transient = attributes == INVALID_FILE_ATTRIBUTES || !(attributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_DIRECTORY));
+        }
+        if (!overwrite || !transient || retries == 20)
+        {
+            status = static_cast<LONG>(error);
+            break;
+        }
+        ++retries;
+        Sleep(25);
     }
     if (status != ERROR_SUCCESS)
     {
@@ -837,8 +850,9 @@ int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view, bo
 {
     std::vector<std::wstring> skipped;
     LONG status = ERROR_SUCCESS;
+    bool write_failed = false;
     const LONG written = WriteOutput(path, overwrite, [&](const std::wstring&, win32ui::UniqueFile file) {
-        status = regfile::Writer().WriteRegistryTree(file.get(), key.root, key.subkey, key.display, view, &skipped);
+        status = regfile::Writer().WriteRegistryTree(file.get(), key.root, key.subkey, key.display, view, &skipped, &write_failed);
         if (status == ERROR_SUCCESS && !FlushFileBuffers(file.get()))
         {
             return static_cast<LONG>(GetLastError());
@@ -849,7 +863,7 @@ int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view, bo
     {
         PrintError(L"Skipped " + entry);
     }
-    if (status != ERROR_SUCCESS)
+    if (status != ERROR_SUCCESS && !write_failed)
     {
         PrintError(status == ERROR_FILE_NOT_FOUND ? L"The key doesn't exist: " + key.display : win32ui::FormatWin32Error(static_cast<DWORD>(status)));
         return kFailed;
@@ -862,17 +876,23 @@ int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view, bo
     return skipped.empty() ? kOk : kFailed;
 }
 
-int CmdExport(const std::vector<std::wstring>& args)
+int CmdExportOrSave(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"f", L"y", L"reg:32", L"reg:64"}))
+    if (!ParseOptions(args, &options, &positional, {L"f", L"y", L"reg:32", L"reg:64"}))
     {
         return kFailed;
     }
-    if (positional.size() != 2)
+    const bool save = win32ui::EqualsInsensitive(args.front(), L"save");
+    if (positional.size() < 2)
     {
-        PrintError(positional.size() < 2 ? L"reg export requires a key name and a file name." : L"Invalid syntax.");
+        PrintError(save ? L"reg save requires a key name and a file name." : L"reg export requires a key name and a file name.");
+        return kFailed;
+    }
+    if (!save && positional.size() > 2)
+    {
+        PrintError(L"Invalid syntax.");
         return kFailed;
     }
     KeyRef key;
@@ -889,15 +909,23 @@ int CmdExport(const std::vector<std::wstring>& args)
         }
         options.force = true;
     }
-    const int result = ExportKeyToFile(key, positional[1], options.view, options.force);
-    return result == kOk ? CommandResult() : result;
+    if (!save)
+    {
+        const int result = ExportKeyToFile(key, positional[1], options.view, options.force);
+        return result == kOk ? CommandResult() : result;
+    }
+    const LONG status = WriteOutput(positional[1], options.force, [&](const std::wstring& output, win32ui::UniqueFile file) {
+        file.reset();
+        return SaveKeyToHive(key.root, key.subkey, options.view, output);
+    });
+    return CommandResult(status);
 }
 
 int CmdImport(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"reg:32", L"reg:64"}))
+    if (!ParseOptions(args, &options, &positional, {L"reg:32", L"reg:64"}))
     {
         return kFailed;
     }
@@ -915,45 +943,11 @@ int CmdImport(const std::vector<std::wstring>& args)
     return CommandResult();
 }
 
-int CmdSave(const std::vector<std::wstring>& args)
-{
-    Options options;
-    std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"f", L"y", L"reg:32", L"reg:64"}))
-    {
-        return kFailed;
-    }
-    if (positional.size() < 2)
-    {
-        PrintError(L"reg save requires a key name and a file name.");
-        return kFailed;
-    }
-    KeyRef key;
-    if (!ParseKey(positional[0], &key, true))
-    {
-        return kFailed;
-    }
-    if (!options.force && !util::IsMissing(positional[1].c_str()))
-    {
-        const LONG status = Confirm(util::TrNoop(L"File already exists. Overwrite (Yes/No)?"), positional[1]);
-        if (status != ERROR_SUCCESS)
-        {
-            return CancelCommand(status);
-        }
-        options.force = true;
-    }
-    const LONG status = WriteOutput(positional[1], options.force, [&](const std::wstring& output, win32ui::UniqueFile file) {
-        file.reset();
-        return SaveKeyToHive(key.root, key.subkey, options.view, output);
-    });
-    return CommandResult(status);
-}
-
 int CmdRestore(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"reg:32", L"reg:64"}))
+    if (!ParseOptions(args, &options, &positional, {L"reg:32", L"reg:64"}))
     {
         return kFailed;
     }
@@ -974,7 +968,7 @@ int CmdHive(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {}))
+    if (!ParseOptions(args, &options, &positional, {}))
     {
         return kFailed;
     }
@@ -1130,7 +1124,7 @@ int CmdCompare(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"v", L"ve", L"oa", L"od", L"os", L"on", L"s", L"reg:32", L"reg:64"}))
+    if (!ParseOptions(args, &options, &positional, {L"v", L"ve", L"oa", L"od", L"os", L"on", L"s", L"reg:32", L"reg:64"}))
     {
         return kFailed;
     }
@@ -1225,7 +1219,7 @@ int CmdFlags(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"s", L"reg:32", L"reg:64"}))
+    if (!ParseOptions(args, &options, &positional, {L"s", L"reg:32", L"reg:64"}))
     {
         return kFailed;
     }
@@ -1278,7 +1272,7 @@ int CmdConvert(const std::vector<std::wstring>& args)
 {
     Options options;
     std::vector<std::wstring> positional;
-    if (!ParseOptions(args, 1, &options, &positional, {L"y"}))
+    if (!ParseOptions(args, &options, &positional, {L"y"}))
     {
         return kFailed;
     }
@@ -1293,9 +1287,15 @@ int CmdConvert(const std::vector<std::wstring>& args)
         PrintError(positional[1] + L" already exists. Use /y to overwrite.");
         return kFailed;
     }
+    regfile::Format input = regfile::Format::kReg;
+    if (!regfile::FormatFromPath(positional[0], &input))
+    {
+        PrintError(util::TrDetail(L"Unsupported file type, use .reg, .bat, .cmd or .ps1.", positional[0]));
+        return kFailed;
+    }
     std::vector<regfile::Operation> operations;
     std::wstring error;
-    if (!regfile::ReadOperations(positional[0], &operations, &error))
+    if (!regfile::ReadOperations(positional[0], input, &operations, &error))
     {
         PrintError(error);
         return kFailed;
@@ -1392,9 +1392,9 @@ VerbHandler FindVerb(const std::wstring& verb)
         {L"add", CmdAdd},
         {L"delete", CmdDelete},
         {L"copy", CmdCopy},
-        {L"export", CmdExport},
+        {L"export", CmdExportOrSave},
         {L"import", CmdImport},
-        {L"save", CmdSave},
+        {L"save", CmdExportOrSave},
         {L"restore", CmdRestore},
         {L"load", CmdHive},
         {L"unload", CmdHive},

@@ -58,6 +58,9 @@ void NoteStateRead(const std::wstring& path, bool unread)
     }
 }
 
+namespace
+{
+
 DWORD StateWriteError(const std::wstring& path)
 {
     if (path.empty())
@@ -80,6 +83,8 @@ DWORD StateWriteError(const std::wstring& path)
     }
     g_unread.erase(path);
     return ERROR_SUCCESS;
+}
+
 }
 
 DWORD WriteStateFile(const std::wstring& path, std::wstring_view content)

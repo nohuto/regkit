@@ -39,7 +39,6 @@
 
 #include <windows.h>
 
-#include <algorithm>
 #include <cwctype>
 #include <optional>
 #include <string>
@@ -73,11 +72,6 @@ bool ApplyDataDirOverride(const std::wstring& dir)
         CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)
     );
     return handle && SetEnvironmentVariableW(L"REGKIT_DATA_DIR", dir.c_str());
-}
-
-bool HasCommandLineArg(const std::vector<std::wstring>& args, const wchar_t* arg)
-{
-    return std::any_of(args.begin(), args.end(), [&](const std::wstring& entry) { return util::EqualsInsensitive(entry, arg); });
 }
 
 bool IsRegEditLaunchArg(const std::wstring& arg)
@@ -127,21 +121,15 @@ struct LaunchArgs
     std::wstring error;
 };
 
-LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args)
+LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args, bool intercepted_regedit)
 {
     LaunchArgs launch;
-    bool intercepted_regedit = false;
     std::wstring unquoted;
-    for (size_t index = 0; index < args.size(); ++index)
+    for (size_t index = intercepted_regedit ? 1 : 0; index < args.size(); ++index)
     {
         const std::wstring& arg = args[index];
         if (arg.empty())
         {
-            continue;
-        }
-        if (index == 0 && IsRegEditLaunchArg(arg))
-        {
-            intercepted_regedit = true;
             continue;
         }
         const bool goto_arg = util::EqualsInsensitive(arg, L"--goto") || util::EqualsInsensitive(arg, L"/goto");
@@ -223,17 +211,6 @@ LaunchArgs ParseLaunchArgs(const std::vector<std::wstring>& args)
     return launch;
 }
 
-workspace::Settings LoadStartupSettings()
-{
-    workspace::Settings settings;
-    const std::wstring path = util::GetAppDataFolder(L"settings.ini");
-    if (!path.empty())
-    {
-        workspace::LoadSettings(path, &settings);
-    }
-    return settings;
-}
-
 void ApplyStartupTheme(const workspace::Settings& settings)
 {
     win32ui::ThemeMode mode = win32ui::ThemeMode::kSystem;
@@ -308,7 +285,7 @@ std::optional<int> RunShellIntegrationCommand(const std::vector<std::wstring>& a
     else
     {
         bool conflict = false;
-        result = win32::SetRegEditReplacement(exe_path, install_replacement, &conflict, HasCommandLineArg(args, kOverrideArg));
+        result = win32::SetRegEditReplacement(exe_path, install_replacement, &conflict, win32::HasCommandLineArg(args, kOverrideArg));
         if (result != ERROR_SUCCESS && conflict)
         {
             return 2;
@@ -392,7 +369,7 @@ int MergeRegFiles(const std::vector<std::wstring>& reg_files)
     return 0;
 }
 
-// outgoing window can still be open during restart
+// the outgoing window can receive requests until it closes
 bool HandOffToRunningInstance(std::wstring* jump_target, std::vector<std::wstring>* edit_files, const win32::RestartParent& replaced, DWORD wait_ms)
 {
     const HWND existing = win32ui::FindInstanceWindow(MainWindow::InstanceName().c_str(), wait_ms, replaced.pid, replaced.created);
@@ -467,29 +444,35 @@ int Run(HINSTANCE instance, int cmd_show)
         return cli_exit;
     }
     ApplyDataDirOverride(win32::RestartDataDir(args));
-    const workspace::Settings startup_settings = LoadStartupSettings();
+    const auto& startup_settings = LoadStartupSettings().settings;
     if (util::LoadLanguage(startup_settings.language))
     {
         win32ui::SetTextHook(win32ui::Translate);
     }
     ApplyStartupTheme(startup_settings);
-    LaunchArgs launch = ParseLaunchArgs(args);
+    LaunchArgs launch = ParseLaunchArgs(args, intercepted);
     if (!launch.error.empty())
     {
         ShowStartupError(launch.error);
         return 1;
     }
     const win32::RestartParent restart_parent = win32::RestartParentOf(args);
+    const bool restore_session = win32::HasCommandLineArg(args, win32::kRestartSessionArg);
+    if (restore_session && !restart_parent.pid)
+    {
+        ShowStartupError(util::TrLabel(L"Invalid option", win32::kRestartSessionArg));
+        return 1;
+    }
     const RestartTarget* restart_target = nullptr;
     for (const RestartTarget* target : {&kTrustedInstallerTarget, &kSystemTarget, &kAdminTarget})
     {
-        if (HasCommandLineArg(args, target->arg))
+        if (win32::HasCommandLineArg(args, target->arg))
         {
             restart_target = target;
             break;
         }
     }
-    if (!restart_target && !HasCommandLineArg(args, kRestartUserArg))
+    if (!restart_target && !win32::HasCommandLineArg(args, kRestartUserArg))
     {
         restart_target = startup_settings.always_run_as_trustedinstaller ? &kTrustedInstallerTarget
                          : startup_settings.always_run_as_system         ? &kSystemTarget
@@ -536,7 +519,7 @@ int Run(HINSTANCE instance, int cmd_show)
         instance_mutex.reset(CreateMutexW(nullptr, TRUE, MainWindow::InstanceName().c_str()));
         const DWORD mutex_error = GetLastError();
         // mutex creation can precede window registration in a concurrent launch
-        if ((mutex_error == ERROR_ALREADY_EXISTS || mutex_error == ERROR_ACCESS_DENIED) && !HasCommandLineArg(args, win32::kRestartSessionArg) &&
+        if ((mutex_error == ERROR_ALREADY_EXISTS || mutex_error == ERROR_ACCESS_DENIED) && !restore_session &&
             HandOffToRunningInstance(&launch.jump_target, &edit_files, restart_parent, restart_parent.pid == 0 ? 3000 : 0))
         {
             return 0;

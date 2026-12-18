@@ -10,9 +10,14 @@
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/system/strings.h>
 
+#include <atomic>
+#include <functional>
 #include <memory>
+#include <new>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace regkit::window_detail
@@ -94,7 +99,15 @@ bool RegisterSource(HWND owner, const std::wstring& label, const wchar_t* title,
     return true;
 }
 
-void LoadSources(const std::vector<std::wstring>& entries, const std::atomic_bool& cancel, const wchar_t* fallback, const wchar_t* missing, auto resolve, auto load, auto* errors)
+void LoadSources(
+    const std::vector<std::wstring>& entries,
+    const std::atomic_bool& cancel,
+    const wchar_t* fallback,
+    const wchar_t* missing,
+    const std::function<std::wstring(const std::wstring&)>& resolve,
+    const auto& load,
+    std::vector<std::pair<std::wstring, std::wstring>>* errors
+)
 {
     std::unordered_set<std::wstring> loaded;
     for (const auto& entry : entries)
@@ -103,17 +116,22 @@ void LoadSources(const std::vector<std::wstring>& entries, const std::atomic_boo
         {
             return;
         }
-        std::wstring source;
-        std::wstring label;
         try
         {
-            if (!ResolveActiveSource(entry, resolve, fallback, &source, &label))
+            const bool direct = util::IsFile(entry.c_str());
+            const std::wstring source = direct ? entry : resolve(entry);
+            if (!direct && (source.empty() || !util::IsFile(source.c_str())))
             {
                 if (missing)
                 {
                     errors->emplace_back(entry, missing);
                 }
                 continue;
+            }
+            std::wstring label = direct || entry.empty() ? util::FileBaseName(source) : entry;
+            if (label.empty())
+            {
+                label = fallback;
             }
             const auto key = win32ui::ToLower(source);
             if (loaded.insert(key).second)

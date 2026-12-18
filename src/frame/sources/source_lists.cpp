@@ -1,13 +1,15 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window_impl.h"
+
 #include "frame/sources/source_lists.h"
 #include "frame/sources/source_worker.h"
 #include "frame/window_detail.h"
-#include "frame/window_impl.h"
 #include "records/escaped_fields.h"
 #include "trace/trace_paths.h"
 #include "win32/text_transform.h"
+#include "workspace/state_file.h"
 
 #include <win32ui/system/strings.h>
 
@@ -17,17 +19,6 @@ using namespace window_detail;
 
 namespace
 {
-
-void SaveSourceList(HWND hwnd, const std::wstring& path, std::wstring_view content)
-{
-    const auto bytes = win32ui::WideToUtf8(content);
-    DWORD error = ERROR_NO_UNICODE_TRANSLATION;
-    if (bytes)
-    {
-        error = bytes->size() > util::kMaxStateFileBytes ? ERROR_FILE_TOO_LARGE : win32ui::WriteFileAtomic(path.c_str(), *bytes);
-    }
-    ui::ReportSaveFailure(hwnd, path, error);
-}
 
 template <typename Source, typename Resolve>
 std::wstring SerializeActiveList(const std::vector<Source>& sources, const Resolve& resolve_bundled)
@@ -165,16 +156,6 @@ void MainWindow::Impl::StartDefaultLoadWorker()
     {
         ReportFileError(active_path, util::Tr(L"The file couldn't be read."));
     }
-}
-
-void MainWindow::Impl::StopDefaultParseSessions()
-{
-    StopSessions(default_parse_sessions_);
-}
-
-void MainWindow::Impl::StopRegFileParseSessions()
-{
-    StopSessions(reg_file_parse_sessions_);
 }
 
 std::wstring MainWindow::Impl::ActiveTracesPath()
@@ -387,7 +368,7 @@ void MainWindow::Impl::SaveTraceSettings() const
         }
         content.push_back(L'\n');
     }
-    SaveSourceList(hwnd_, path, content);
+    ui::ReportSaveFailure(hwnd_, path, workspace::WriteStateFile(path, content));
 }
 
 void MainWindow::Impl::SaveActiveTraces() const
@@ -395,7 +376,8 @@ void MainWindow::Impl::SaveActiveTraces() const
     const std::wstring path = ActiveTracesPath();
     if (!path.empty())
     {
-        SaveSourceList(hwnd_, path, SerializeActiveList(active_traces_, ResolveBundledTracePath));
+        const auto content = SerializeActiveList(active_traces_, ResolveBundledTracePath);
+        ui::ReportSaveFailure(hwnd_, path, workspace::WriteStateFile(path, content));
     }
 }
 
@@ -438,7 +420,7 @@ void MainWindow::Impl::SaveActiveDefaults() const
             }
         }
     }
-    SaveSourceList(hwnd_, path, content);
+    ui::ReportSaveFailure(hwnd_, path, workspace::WriteStateFile(path, content));
 }
 
 bool MainWindow::Impl::HasActiveTraces() const

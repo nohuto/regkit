@@ -8,6 +8,7 @@
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/dialog_window.h>
 #include <win32ui/focus.h>
 #include <win32ui/gdi/buffered_paint.h>
 #include <win32ui/system/error_text.h>
@@ -231,20 +232,16 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
 
 MainWindow::Impl::SearchTab* MainWindow::Impl::SearchTabByGeneration(uint64_t generation)
 {
-    for (auto& tab : search_tabs_)
-    {
-        if (tab.run && tab.generation == generation)
-        {
-            return &tab;
-        }
-    }
-    return nullptr;
+    const auto found = std::ranges::find_if(search_tabs_, [generation](const SearchTab& tab) {
+        return tab.run && tab.generation == generation;
+    });
+    return found == search_tabs_.end() ? nullptr : &*found;
 }
 
 MainWindow::Impl::SearchTab* MainWindow::Impl::ShownSearchTab()
 {
     const int index = tab_ ? SearchIndexFromTab(TabCtrl_GetCurSel(tab_)) : -1;
-    return index >= 0 && static_cast<size_t>(index) < search_tabs_.size() ? &search_tabs_[static_cast<size_t>(index)] : nullptr;
+    return index >= 0 ? &search_tabs_[static_cast<size_t>(index)] : nullptr;
 }
 
 void MainWindow::Impl::FinishSearch(SearchTab* tab)
@@ -595,7 +592,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
             {
                 TabEntry::RegFileRoot root;
                 root.data = std::move(parsed);
-                root.root = RegistryStore::RegisterVirtualRoot(root.data->root->name, root.data);
+                root.root = RegistryStore::RegisterVirtualRoot(root.data);
                 if (root.root)
                 {
                     roots.push_back(std::move(root));
@@ -643,9 +640,8 @@ std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, 
             {
                 return 0;
             }
-            const bool touches_current =
-                browse_.current_node() &&
-                owned->affected_keys.find(TracePathLowerForNode(*browse_.current_node())) != owned->affected_keys.end();
+            const auto* node = browse_.current_node();
+            const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), true));
             if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
             {
                 TraceDialogPostEntries(session->dialog, std::move(owned->entries));
@@ -675,7 +671,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, 
                     ui::ShowError(IsWindow(dialog) ? dialog : hwnd_, owned->error);
                     if (IsWindow(dialog))
                     {
-                        PostMessageW(dialog, WM_CLOSE, 0, 0);
+                        win32ui::EndDialogWindow(dialog, IDCANCEL);
                     }
                     if (active)
                     {
@@ -716,7 +712,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, 
                 }
                 else if (IsWindow(dialog))
                 {
-                    TraceDialogPostDone(dialog, true);
+                    TraceDialogPostDone(dialog);
                 }
             }
             return 0;
@@ -747,17 +743,8 @@ std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message
             {
                 return 0;
             }
-            bool touches_current = false;
-            if (browse_.current_node())
-            {
-                std::wstring path = SourceLookupPath(*browse_.current_node());
-                std::wstring normalized = trace::NormalizeKeyPathBasic(path);
-                if (normalized.empty())
-                {
-                    normalized = path;
-                }
-                touches_current = owned->affected_keys.find(ToLower(normalized)) != owned->affected_keys.end();
-            }
+            const auto* node = browse_.current_node();
+            const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), false));
             if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
             {
                 TraceDialogPostEntries(session->dialog, std::move(owned->entries));
@@ -790,7 +777,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message
                     }
                     if (IsWindow(dialog))
                     {
-                        PostMessageW(dialog, WM_CLOSE, 0, 0);
+                        win32ui::EndDialogWindow(dialog, IDCANCEL);
                     }
                     if (active)
                     {
@@ -811,7 +798,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message
                 }
                 else if (IsWindow(dialog))
                 {
-                    TraceDialogPostDone(dialog, true);
+                    TraceDialogPostDone(dialog);
                 }
             }
             return 0;

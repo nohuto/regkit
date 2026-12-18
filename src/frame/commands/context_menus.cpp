@@ -1,8 +1,9 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/commands/command_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/commands/command_detail.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
 
@@ -268,7 +269,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         frame::AppendCommand(menu, data_flags, cmd::kEditCopyValueData, util::Tr(L"&Copy Value Data"));
         if (single_value && browse_.current_node())
         {
-            std::wstring text = changes::ResolveComment(value_comments_, default_comments_, {CommentKeyPath(*browse_.current_node()), row->extra, row->value_type, row->value_data_size})
+            std::wstring text = changes::ResolveComment(value_comments_, default_comments_, {CommentKeyPath(*browse_.current_node()), row->extra, row->value_type, row->value_data_size, false, CommentSource(CurrentTabSource())})
                                     .rule.text;
             RegistryValue entry;
             if ((row->value_type == REG_SZ || row->value_type == REG_EXPAND_SZ || row->value_type == REG_MULTI_SZ) &&
@@ -359,12 +360,13 @@ void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
         entry = change_history_.entries()[static_cast<size_t>(index)];
     }
 
+    const bool missing_rename = entry && util::StartsWithInsensitive(entry->action, L"Rename value ") && entry->revert_value.name.empty();
     HMENU menu = CreatePopupMenu();
     if (entry)
     {
         HistoryEntry prepared_revert;
         AppendMenuW(menu, MF_STRING | (entry->key_path.empty() ? MF_GRAYED : 0), cmd::kHistoryOpenTarget, util::Tr(L"&Open Entry"));
-        AppendMenuW(menu, MF_STRING | (PrepareHistoryRevert(*entry, &prepared_revert) ? 0 : MF_GRAYED), cmd::kHistoryRevert, util::Tr(L"R&evert"));
+        AppendMenuW(menu, MF_STRING | (missing_rename || PrepareHistoryRevert(*entry, &prepared_revert) ? 0 : MF_GRAYED), cmd::kHistoryRevert, util::Tr(L"R&evert"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, cmd::kEditCopyKey, util::Tr(L"&Copy"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -379,7 +381,11 @@ void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
 
     const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
 
-    if (command == cmd::kHistoryOpenTarget && entry)
+    if (missing_rename && (command == cmd::kHistoryOpenTarget || command == cmd::kHistoryRevert))
+    {
+        ui::ShowError(hwnd_, util::Tr(L"The key couldn't be found."));
+    }
+    else if (command == cmd::kHistoryOpenTarget && entry)
     {
         if (!OpenHistoryTarget(*entry))
         {
@@ -417,66 +423,60 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         return;
     }
 
-    int sel_tab = TabCtrl_GetCurSel(tab_);
-    int search_index = SearchIndexFromTab(sel_tab);
-    if (search_index < 0 || static_cast<size_t>(search_index) >= search_tabs_.size())
-    {
-        return;
-    }
+    const int search_index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
     if (static_cast<size_t>(index) >= SearchRowCount(search_index))
     {
         return;
     }
 
-    std::wstring key_path = SearchRowKeyPath(search_index, index);
+    const SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
+    std::wstring key_path;
     std::wstring first_key_path;
     std::wstring second_key_path;
     std::wstring row_value_name;
     search::Source first_source;
     search::Source second_source;
-    const bool compare_row = IsCompareTabSelected();
+    const bool compare_row = search_tab.is_compare;
+    search::Source row_source;
+    size_t source_index = SIZE_MAX;
+    bool trace_row = false;
     bool is_key_row = true;
     bool value_on_second = false;
     if (compare_row)
     {
-        const SearchTab& compare_tab = search_tabs_[static_cast<size_t>(search_index)];
-        if (!compare_tab.sources.empty())
+        if (!search_tab.sources.empty())
         {
-            first_source = compare_tab.sources.front();
+            first_source = search_tab.sources.front();
         }
-        if (compare_tab.sources.size() > 1)
+        if (search_tab.sources.size() > 1)
         {
-            second_source = compare_tab.sources[1];
+            second_source = search_tab.sources[1];
         }
-        if (static_cast<size_t>(index) < compare_tab.compare_rows.size())
-        {
-            const auto& row = compare_tab.compare_rows[static_cast<size_t>(index)];
-            first_key_path = row.first_key_path;
-            second_key_path = row.second_key_path;
-            is_key_row = row.is_key;
-            if (!row.is_key)
-            {
-                row_value_name = row.value_name;
-                value_on_second = row.first_missing;
-            }
-        }
-    }
-
-    const search::Result* result = SearchResultAt(index);
-    search::Source row_source;
-    size_t source_index = SIZE_MAX;
-    if (!compare_row && result)
-    {
-        const SearchTab& result_tab = search_tabs_[static_cast<size_t>(search_index)];
-        if (result->source < result_tab.sources.size())
-        {
-            row_source = result_tab.sources[result->source];
-        }
-        source_index = result->source;
-        is_key_row = search::IsKeyRow(*result);
+        const auto& row = search_tab.compare_rows[static_cast<size_t>(index)];
+        key_path = row.key_path;
+        first_key_path = row.first_key_path;
+        second_key_path = row.second_key_path;
+        is_key_row = row.is_key;
         if (!is_key_row)
         {
-            row_value_name = result->value_name;
+            row_value_name = row.value_name;
+            value_on_second = row.first_missing;
+        }
+    }
+    else
+    {
+        const auto& row = search_tab.results[static_cast<size_t>(index)];
+        key_path = row.key_path;
+        source_index = row.source;
+        if (source_index < search_tab.sources.size())
+        {
+            row_source = search_tab.sources[source_index];
+        }
+        trace_row = row.kind == search::ResultKind::kTraceValue;
+        is_key_row = search::IsKeyRow(row);
+        if (!is_key_row)
+        {
+            row_value_name = row.value_name;
         }
     }
     if (key_path.empty())
@@ -484,7 +484,6 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         return;
     }
     SourceHold hold;
-    const SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
     const auto source_roots = SearchSourceRoots(search_tab, &hold);
     const auto resolve = [&](size_t index, std::wstring path, RegistryNode* out) {
         const int tab = index < search_tab.sources.size() && search_tab.sources[index].kind == search::Source::Kind::kOffline ? FindSourceTab(search_tab.sources[index]) : -1;
@@ -556,7 +555,6 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     {
         AppendMenuW(menu, MF_STRING, kSearchModify, util::Tr(L"&Modify..."));
         AppendMenuW(menu, MF_STRING, kSearchModifyBinary, util::Tr(L"Modify &Binary Data..."));
-        const bool trace_row = result && result->kind == search::ResultKind::kTraceValue;
         AppendMenuW(menu, MF_STRING | (trace_row ? MF_GRAYED : 0), kSearchDecodeValue, util::Tr(L"Decode &Value..."));
         AppendMenuW(menu, MF_STRING, kSearchModifyComment, util::Tr(L"Modif&y Comment..."));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -585,7 +583,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
 
     auto open_key = [&](bool new_tab) {
-        return OpenSourceEntry(target_source, target_path, row_value_name, new_tab);
+        return OpenSourceEntry(target_source, target_path, row_value_name, new_tab, !is_key_row);
     };
     auto run_on_key = [&](int command) {
         if (!open_key(false))
@@ -605,7 +603,6 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         {
             return;
         }
-        // results may have grown during the menu loop, only copies taken before it are safe
         if (browse_.SelectValue(row_value_name))
         {
             if (browse_.values().hwnd())
@@ -638,7 +635,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
             const bool new_tab = command == kSearchOpenKeyNewTab || SearchResultOpensInNewTab();
             if (compare_row)
             {
-                OpenSourceEntry(first_source, first_key_path, row_value_name, new_tab);
+                OpenSourceEntry(first_source, first_key_path, row_value_name, new_tab, !is_key_row);
                 return;
             }
             open_key(new_tab);
@@ -646,7 +643,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         }
     case kSearchOpenSecondKey:
     case kSearchOpenSecondKeyNewTab:
-        OpenSourceEntry(second_source, second_key_path, row_value_name, command == kSearchOpenSecondKeyNewTab || SearchResultOpensInNewTab());
+        OpenSourceEntry(second_source, second_key_path, row_value_name, command == kSearchOpenSecondKeyNewTab || SearchResultOpensInNewTab(), !is_key_row);
         return;
     case kSearchModify:
         run_on_value(cmd::kEditModify);

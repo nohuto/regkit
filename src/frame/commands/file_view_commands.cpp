@@ -1,8 +1,10 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "frame/commands/command_detail.h"
 #include "frame/window_impl.h"
+
+#include "frame/commands/command_detail.h"
+#include "frame/sources/source_lists.h"
 #include "regfile/script_convert.h"
 #include "win32/registry_view.h"
 #include "win32/translation.h"
@@ -147,12 +149,12 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
             }
             if (recent_default && AddDefaultFromFile(label, path, true))
             {
-                AddRecentDefaultPath(path);
+                recent_default_paths_.Add(TrimWhitespace(path));
                 SaveSettings();
             }
             else if (!recent_default && AddTraceFromFile(label, path, true))
             {
-                AddRecentTracePath(path);
+                recent_trace_paths_.Add(TrimWhitespace(path));
                 SaveSettings();
                 SaveActiveTraces();
             }
@@ -476,15 +478,14 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
 
 bool MainWindow::Impl::HandleViewCommand(int command_id)
 {
-    for (const PaneToggle& toggle : kPaneToggles)
+    const auto toggle = std::ranges::find(kPaneToggles, command_id, &PaneToggle::command);
+    if (toggle != std::end(kPaneToggles))
     {
-        if (toggle.command == command_id)
-        {
-            settings_.*toggle.shown = !(settings_.*toggle.shown);
-            SaveSettings();
-            ApplyViewVisibility();
-            return true;
-        }
+        bool& shown = settings_.*toggle->shown;
+        shown = !shown;
+        SaveSettings();
+        ApplyViewVisibility();
+        return true;
     }
     switch (command_id)
     {
@@ -740,8 +741,8 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             {
                 std::vector<std::wstring> lines = SplitLines(content);
                 default_load_session_.Cancel();
-                // parse still running would make its line count as added
-                StopDefaultParseSessions();
+                // an unfinished parse would count as an added source
+                window_detail::StopSessions(default_parse_sessions_);
                 active_defaults_.clear();
                 for (const auto& line : lines)
                 {
@@ -764,7 +765,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
                 std::vector<std::wstring> lines = SplitLines(content);
                 LoadTraceSettings();
                 trace_load_session_.Cancel();
-                StopTraceParseSessions();
+                window_detail::StopSessions(trace_parse_sessions_);
                 active_traces_.clear();
                 for (const auto& line : lines)
                 {

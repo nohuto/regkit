@@ -41,7 +41,6 @@ struct Key
 
 struct Snapshot
 {
-    std::wstring label;
     std::wstring base_path;
     std::unordered_map<std::wstring, Key> keys;
     std::vector<std::wstring> unreadable;
@@ -59,7 +58,7 @@ using NormalizePath = std::function<std::wstring(const std::wstring& path)>;
 
 bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_node, bool recursive, Snapshot* snapshot, std::wstring* error, const std::atomic_bool& cancel);
 
-bool LoadRegFile(const std::wstring& file_path, const regfile::Document& document, const std::wstring& base_path, bool recursive, const NormalizePath& normalize, Snapshot* snapshot, std::wstring* error, const std::atomic_bool& cancel);
+bool LoadRegFile(const regfile::Document& document, const std::wstring& base_path, bool recursive, const NormalizePath& normalize, Snapshot* snapshot, std::wstring* error, const std::atomic_bool& cancel);
 
 void SortRows(std::vector<Row>* rows, int column, bool ascending, const util::SortKeys& earlier);
 

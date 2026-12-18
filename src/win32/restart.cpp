@@ -95,10 +95,9 @@ std::wstring RestartDataDir(const std::vector<std::wstring>& args)
     return L"";
 }
 
-bool RestoreSessionRequested()
+bool HasCommandLineArg(const std::vector<std::wstring>& args, std::wstring_view arg)
 {
-    const std::vector<std::wstring> args = win32ui::CommandLineArgs();
-    return std::any_of(args.begin(), args.end(), [](const std::wstring& arg) { return util::EqualsInsensitive(arg, kRestartSessionArg); });
+    return std::ranges::any_of(args, [arg](const std::wstring& entry) { return win32ui::EqualsInsensitive(entry, arg); });
 }
 
 std::wstring RestartUserSid()

@@ -32,6 +32,6 @@ using TraceDialogReadyCallback = void (*)(HWND hwnd, void* context);
 INT_PTR ShowTraceDialog(HWND owner, const TraceDialogOptions& options, trace::Selection* selection, TraceDialogReadyCallback on_ready, void* context);
 
 void TraceDialogPostEntries(HWND dialog, std::vector<KeyValueDialogEntry> entries);
-void TraceDialogPostDone(HWND dialog, bool done);
+void TraceDialogPostDone(HWND dialog);
 
 }

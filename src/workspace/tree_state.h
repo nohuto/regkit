@@ -14,7 +14,6 @@ struct TreeState
     std::wstring selected_path;
     std::vector<std::wstring> expanded_paths;
 
-    void Clear();
     void Normalize();
 };
 

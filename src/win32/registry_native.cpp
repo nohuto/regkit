@@ -267,7 +267,7 @@ LONG RestoreKeyFromFile(HKEY key, HANDLE file)
     return restore_key && handle ? win32ui::Win32FromNtStatus(restore_key(handle, file, REG_FORCE_RESTORE)) : ERROR_INVALID_HANDLE;
 }
 
-LONG DeleteRegistryTree(HKEY key, REGSAM view)
+LONG DeleteRegistryTree(HKEY key, REGSAM view, bool* removed_any)
 {
     static const auto delete_key = win32ui::ImportProc<NtDeleteKeyFn>(L"ntdll.dll", "NtDeleteKey");
     if (!key || !delete_key)
@@ -291,7 +291,7 @@ LONG DeleteRegistryTree(HKEY key, REGSAM view)
                            : result;
         if (removed == ERROR_SUCCESS)
         {
-            removed = DeleteRegistryTree(child.get(), view);
+            removed = DeleteRegistryTree(child.get(), view, removed_any);
         }
         if (removed != ERROR_SUCCESS)
         {
@@ -299,7 +299,12 @@ LONG DeleteRegistryTree(HKEY key, REGSAM view)
         }
     }
     // empty subkeys delete the key behind a remote handle
-    return RootHandle(key) ? win32ui::Win32FromNtStatus(delete_key(RootHandle(key))) : RegDeleteKeyExW(key, L"", view, 0);
+    const LONG status = RootHandle(key) ? win32ui::Win32FromNtStatus(delete_key(RootHandle(key))) : RegDeleteKeyExW(key, L"", view, 0);
+    if (removed_any && status == ERROR_SUCCESS)
+    {
+        *removed_any = true;
+    }
+    return status;
 }
 
 bool DeleteNativeRegistryKey(HKEY key)

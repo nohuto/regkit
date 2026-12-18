@@ -24,7 +24,6 @@ struct ExportRequest
     win32::OpenAfter open_after = win32::OpenAfter::kNone;
 };
 
-bool ConfirmExportOverwrite(HWND owner, const std::wstring& path);
-bool ChooseExport(HWND owner, const ExportRequest& request, ExportRequest* result);
+bool ChooseExport(HWND owner, ExportRequest* request);
 
 }

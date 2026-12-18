@@ -9,7 +9,6 @@
 #include "dialogs/value_editor.h"
 #include "frame/commands/command_ids.h"
 #include "frame/detail/draw_detail.h"
-#include "frame/window/message_dispatch.h"
 #include "frame/window/message_ids.h"
 #include "regfile/reg_file.h"
 #include "registry/registry_path.h"
@@ -31,7 +30,6 @@
 #include <win32ui/gdi/gdi_cache.h>
 #include <win32ui/gdi/icon_loader.h>
 
-#include <windows.h>
 #include <commdlg.h>
 #include <pathcch.h>
 #include <richedit.h>
@@ -41,6 +39,7 @@
 #include <shobjidl.h>
 #include <uxtheme.h>
 #include <vsstyle.h>
+#include <windows.h>
 #include <windowsx.h>
 #include <winternl.h>
 
@@ -52,7 +51,6 @@
 #include <cwchar>
 #include <cwctype>
 #include <exception>
-#include <functional>
 #include <limits>
 
 namespace regkit::window_detail
@@ -76,7 +74,6 @@ std::wstring NormalizeMachineName(const std::wstring& text);
 std::wstring StripMachinePrefix(const std::wstring& machine);
 
 bool ReadActiveEntries(const std::wstring& path, std::vector<std::wstring>* entries, std::wstring* error);
-bool ResolveActiveSource(const std::wstring& entry, const std::function<std::wstring(const std::wstring&)>& resolve_bundled, const wchar_t* fallback_label, std::wstring* source, std::wstring* label);
 
 using util::EqualsInsensitive;
 
@@ -85,7 +82,6 @@ using util::StartsWithInsensitive;
 struct RegFileParsePayload : win32ui::PostedPayload
 {
     uint64_t generation = 0;
-    std::wstring source_path;
     std::wstring source_lower;
     std::vector<std::shared_ptr<VirtualRegistryData>> roots;
     std::wstring error;

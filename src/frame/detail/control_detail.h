@@ -11,7 +11,6 @@
 #include "dialogs/value_editor.h"
 #include "frame/commands/command_ids.h"
 #include "frame/detail/file_detail.h"
-#include "frame/window/message_dispatch.h"
 #include "frame/window/message_ids.h"
 #include "regfile/reg_file.h"
 #include "registry/hive_files.h"
@@ -36,7 +35,6 @@
 #include <win32ui/gdi/icon_loader.h>
 #include <win32ui/list_view/list_view.h>
 
-#include <windows.h>
 #include <commdlg.h>
 #include <pathcch.h>
 #include <richedit.h>
@@ -46,6 +44,7 @@
 #include <shobjidl.h>
 #include <uxtheme.h>
 #include <vsstyle.h>
+#include <windows.h>
 #include <windowsx.h>
 #include <winternl.h>
 

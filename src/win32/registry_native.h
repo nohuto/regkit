@@ -46,7 +46,7 @@ LONG CreateRegistryKey(HKEY parent, const std::wstring& name, REGSAM access, DWO
 LONG RenameRegistryKey(HKEY parent, const std::wstring& old_name, const std::wstring& new_name, REGSAM view);
 LONG SaveKeyToFile(HKEY key, HANDLE file);
 LONG RestoreKeyFromFile(HKEY key, HANDLE file);
-LONG DeleteRegistryTree(HKEY key, REGSAM view);
+LONG DeleteRegistryTree(HKEY key, REGSAM view, bool* removed_any = nullptr);
 bool DeleteNativeRegistryKey(HKEY key);
 std::optional<ULONG> QueryKeyFlags(HKEY key);
 std::wstring QueryKeyName(HKEY key);

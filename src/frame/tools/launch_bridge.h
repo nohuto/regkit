@@ -4,6 +4,7 @@
 #pragma once
 
 #include "win32/restart.h"
+#include "workspace/settings.h"
 
 #include <windows.h>
 
@@ -11,6 +12,15 @@
 
 namespace regkit
 {
+
+struct StartupSettings
+{
+    workspace::Settings settings;
+    std::wstring error;
+    bool loaded = false;
+};
+
+const StartupSettings& LoadStartupSettings();
 
 struct RestartTarget
 {

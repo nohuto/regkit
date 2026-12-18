@@ -5,9 +5,12 @@
 
 #include "search/compare.h"
 
+#include <win32ui/system/hash.h>
+
 #include <windows.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace regkit::workspace
@@ -33,8 +36,7 @@ struct CompareDialogSelection
     std::wstring key_path;
     bool recursive = true;
     std::shared_ptr<const regfile::Document> document;
-    BY_HANDLE_FILE_INFORMATION revision = {};
-    LARGE_INTEGER change_time = {};
+    std::optional<win32ui::Sha256Digest> revision;
 };
 
 struct CompareDialogDefaults

@@ -56,7 +56,6 @@ class UpdateChecker
 
   private:
     void Download(const UpdateCheckPayload& release);
-    void SetStatus(const std::wstring& text) const;
 
     HWND owner_ = nullptr;
     StatusCallback status_;

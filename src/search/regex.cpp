@@ -143,24 +143,17 @@ Session::Session(PatternRef pattern, const std::atomic_bool* cancel)
     pcre2_set_match_limit_16(state->context, kMatchLimit);
     pcre2_set_depth_limit_16(state->context, kDepthLimit);
     pcre2_set_heap_limit_16(state->context, static_cast<uint32_t>(kHeapLimitKib));
-    if (cancel)
-    {
-        state->cancel = cancel;
-        // the engine resets its match limit at every unanchored start
-        auto check = [](pcre2_callout_block_16*, void* context) {
-            auto& current = *static_cast<SessionState*>(context);
-            if (current.cancel->load())
-            {
-                return PCRE2_ERROR_MATCHLIMIT;
-            }
-            if (++current.callouts > kMatchLimit)
-            {
-                return PCRE2_ERROR_MATCHLIMIT;
-            }
-            return 0;
-        };
-        pcre2_set_callout_16(state->context, check, state.get());
-    }
+    state->cancel = cancel;
+    // the engine resets its match limit at every unanchored start
+    auto check = [](pcre2_callout_block_16*, void* context) {
+        auto& current = *static_cast<SessionState*>(context);
+        if ((current.cancel && current.cancel->load()) || ++current.callouts > kMatchLimit)
+        {
+            return PCRE2_ERROR_MATCHLIMIT;
+        }
+        return 0;
+    };
+    pcre2_set_callout_16(state->context, check, state.get());
     state_ = std::move(state);
 }
 
@@ -208,6 +201,7 @@ Status Session::Replace(std::wstring_view subject, const std::wstring& replaceme
         options |= PCRE2_SUBSTITUTE_GLOBAL;
     }
     std::wstring buffer(std::min(subject.size() + replacement.size() + 32, kMaxReplaceLength + 1), L'\0');
+    state_->callouts = 0;
     for (int attempt = 0; attempt < 2; ++attempt)
     {
         PCRE2_SIZE length = buffer.size();

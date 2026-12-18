@@ -384,7 +384,6 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         false
     );
     std::vector<std::wstring> virtual_children;
-    // traces can add simulated keys missing from the current key
     if (virtual_child_provider_ && (enumerated || node->simulated))
     {
         std::unordered_set<std::wstring> existing_lower;

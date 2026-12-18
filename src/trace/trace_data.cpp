@@ -7,7 +7,6 @@
 
 #include <win32ui/system/strings.h>
 
-#include <algorithm>
 #include <mutex>
 #include <utility>
 
@@ -175,10 +174,7 @@ void Sort(Data* data)
     {
         return;
     }
-    auto less = [](const std::wstring& left, const std::wstring& right) {
-        return win32ui::CompareInsensitive(left, right) < 0;
-    };
     std::unique_lock<std::shared_mutex> lock(*data->mutex);
-    std::sort(data->key_paths.begin(), data->key_paths.end(), less);
+    registry_path::SortNames(&data->key_paths);
 }
 }

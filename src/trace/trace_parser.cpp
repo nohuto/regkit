@@ -109,7 +109,6 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
             }
             entry.key_path = std::move(path);
             entry.display_path = normalizers.display(source);
-            // trailing spaces belong to the value name
             entry.value_name = line.substr(pos + delimiter.size());
             entry.has_value = true;
         }
@@ -143,29 +142,4 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
     return true;
 }
 
-bool Parse(std::string_view buffer, const Normalizers& normalizers, Data* data, std::wstring* error, const std::atomic_bool* cancel)
-{
-    if (!data)
-    {
-        return false;
-    }
-    Data parsed;
-    const bool ok = ParseEntries(
-        buffer,
-        normalizers,
-        [&](Entry&& entry) {
-            AddEntry(&parsed, entry);
-            return !Cancelled(cancel);
-        },
-        error,
-        cancel
-    );
-    if (!ok)
-    {
-        return false;
-    }
-    Sort(&parsed);
-    *data = std::move(parsed);
-    return true;
-}
 }

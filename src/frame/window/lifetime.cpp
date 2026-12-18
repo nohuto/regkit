@@ -3,6 +3,7 @@
 
 #include "frame/window_impl.h"
 
+#include "frame/sources/source_lists.h"
 #include "frame/window/message_dispatch.h"
 #include "frame/window/shortcut_bindings.h"
 #include "frame/window_detail.h"
@@ -180,7 +181,7 @@ bool MainWindow::Impl::OnCreate()
     splitter_hooks_.context = this;
     tree_splitter_ = win32ui::CreateSplitter(hwnd_, kTreeSplitterId, util::Tr(L"Key Tree Splitter"), &splitter_hooks_, true);
     history_splitter_ = win32ui::CreateSplitter(hwnd_, kHistorySplitterId, util::Tr(L"History Splitter"), &splitter_hooks_, false, true);
-    status_hooks_ = appearance::StatusBarThemeHooks();
+    status_hooks_.frame = appearance::DialogThemeHooks();
     status_hooks_.message_ended = [](void* context) { static_cast<MainWindow::Impl*>(context)->UpdateStatus(); };
     status_hooks_.context = this;
     status_bar_ = win32ui::CreateStatusBar(hwnd_, kStatusBarId, util::Tr(L"Status Bar"), &status_hooks_);
@@ -331,14 +332,11 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
         auto payload = std::make_unique<StartupCachePayload>();
         payload->generation = generation;
 
-        std::wstring comments_content;
         std::wstring reason;
         const std::wstring defaults_path =
             util::JoinPath(util::ModuleDirectory(), L"assets\\comments\\default-comments.jsonc");
-        if (!util::ReadStateFile(defaults_path, &comments_content, &reason, util::kMaxCommentFileBytes) ||
-            (!comments_content.empty() && !changes::ParseComments(comments_content, &payload->default_comments, &reason)))
+        if (!changes::LoadComments(defaults_path, &payload->default_comments, &reason))
         {
-            payload->default_comments.clear();
             payload->file_errors.emplace_back(defaults_path, std::move(reason));
         }
         else if (!changes::ValidateCatalog(payload->default_comments))
@@ -346,9 +344,7 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
             payload->default_comments.clear();
         }
         const std::wstring comments_path = CommentsPath();
-        if (!comments_path.empty() &&
-            (!util::ReadStateFile(comments_path, &comments_content, &payload->comments_error, util::kMaxCommentFileBytes) ||
-             (!comments_content.empty() && !changes::ParseComments(comments_content, &payload->user_comments, &payload->comments_error))))
+        if (!comments_path.empty() && !changes::LoadComments(comments_path, &payload->user_comments, &payload->comments_error))
         {
             payload->comments_unreadable = true;
         }
@@ -416,16 +412,18 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
     }
     startup_cache_session_.Join();
 
-    default_comments_.Clear();
     default_comments_.Merge(owned->default_comments);
-    changes::ValueComments loaded;
-    loaded.Merge(owned->user_comments);
-    loaded.Merge(value_comments_.rules());
-    value_comments_ = std::move(loaded);
-    comments_unreadable_ = owned->comments_unreadable;
-    if (comments_unreadable_)
+    if (!comments_loaded_)
     {
-        ReportFileError(CommentsPath(), owned->comments_error, util::Tr(L"The comments file couldn't be read, so comment changes won't be saved until it is fixed or removed."));
+        changes::ValueComments loaded;
+        loaded.Merge(owned->user_comments);
+        loaded.Merge(value_comments_.rules());
+        value_comments_ = std::move(loaded);
+        comments_unreadable_ = owned->comments_unreadable;
+        if (comments_unreadable_)
+        {
+            ReportFileError(CommentsPath(), owned->comments_error, util::Tr(L"The comments file couldn't be read, so comment changes won't be saved until it is fixed or removed."));
+        }
     }
     RefreshValueListComments();
     UpdateSearchResultsView();
@@ -458,11 +456,6 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
 
 void MainWindow::Impl::OnClose()
 {
-    if (std::exchange(close_confirmed_, false))
-    {
-        DestroyWindow(hwnd_);
-        return;
-    }
     if (!ConfirmCloseAllTabs())
     {
         restart_on_close_ = false;
@@ -488,7 +481,7 @@ void MainWindow::Impl::OnClose()
     }
     else if (restart_on_close_)
     {
-        restart_on_close_ = RestartCurrentInstance();
+        restart_on_close_ = PrepareSessionHandover() && LaunchRestart(true);
         close = restart_on_close_;
     }
     else
@@ -550,9 +543,9 @@ void MainWindow::Impl::OnDestroy()
     startup_cache_session_.CancelAndJoin();
     StopReplace();
     compare_session_.CancelAndJoin();
-    StopTraceParseSessions();
-    StopDefaultParseSessions();
-    StopRegFileParseSessions();
+    StopSessions(trace_parse_sessions_);
+    StopSessions(default_parse_sessions_);
+    StopSessions(reg_file_parse_sessions_);
     trace_load_session_.CancelAndJoin();
     default_load_session_.CancelAndJoin();
     StopValueListWorker();

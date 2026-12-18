@@ -144,10 +144,7 @@ std::wstring MainWindow::Impl::ListCellFieldText(HWND list, int item, int subite
     }
     if (list == search_results_list_)
     {
-        const int tab_index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
-        const SearchTab* tab = tab_index >= 0 && static_cast<size_t>(tab_index) < search_tabs_.size()
-                                   ? &search_tabs_[static_cast<size_t>(tab_index)]
-                                   : nullptr;
+        const SearchTab* tab = ShownSearchTab();
         if (tab && tab->is_compare)
         {
             if (item < 0 || static_cast<size_t>(item) >= tab->compare_rows.size())
@@ -702,17 +699,12 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
 
 search::Result* MainWindow::Impl::SearchResultAt(int item)
 {
-    const int tab_index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
-    if (item < 0 || tab_index < 0 || static_cast<size_t>(tab_index) >= search_tabs_.size())
+    SearchTab* tab = ShownSearchTab();
+    if (!tab || tab->is_compare || item < 0 || static_cast<size_t>(item) >= tab->results.size())
     {
         return nullptr;
     }
-    SearchTab& tab = search_tabs_[static_cast<size_t>(tab_index)];
-    if (tab.is_compare)
-    {
-        return nullptr;
-    }
-    return static_cast<size_t>(item) < tab.results.size() ? &tab.results[static_cast<size_t>(item)] : nullptr;
+    return &tab->results[static_cast<size_t>(item)];
 }
 
 std::wstring MainWindow::Impl::SearchRowKeyPath(int tab_index, int item) const
@@ -921,10 +913,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
     if (header->hwndFrom == search_results_list_ && header->code == LVN_GETDISPINFOW)
     {
         auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
-        const int index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
-        SearchTab* tab = index >= 0 && static_cast<size_t>(index) < search_tabs_.size()
-                             ? &search_tabs_[static_cast<size_t>(index)]
-                             : nullptr;
+        SearchTab* tab = ShownSearchTab();
         wchar_t* buffer = (disp->item.mask & LVIF_TEXT) ? disp->item.pszText : nullptr;
         const int capacity = disp->item.cchTextMax;
         if (buffer && capacity > 0)

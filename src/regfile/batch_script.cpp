@@ -186,7 +186,7 @@ bool ApplyReg(const std::vector<std::wstring>& args, std::vector<Operation>* out
     }
     reg_exe::Options options;
     std::vector<std::wstring> positional;
-    if (!reg_exe::ParseOptions(args, 1, &options, &positional, add ? reg_exe::Verb::kAdd : reg_exe::Verb::kOther, message))
+    if (!reg_exe::ParseOptions(args, &options, &positional, add ? reg_exe::Verb::kAdd : reg_exe::Verb::kOther, message))
     {
         return false;
     }
@@ -242,17 +242,6 @@ struct Command
 bool IsReg(std::wstring_view executable)
 {
     return util::EqualsInsensitive(executable, L"reg") || util::EqualsInsensitive(executable, L"reg.exe") || util::EndsWithInsensitive(executable, L"\\reg.exe");
-}
-
-std::vector<std::wstring> RegArguments(const Command& command)
-{
-    std::vector<std::wstring> args = SplitArguments(command.text);
-    if (args.empty() || !IsReg(args[0]))
-    {
-        return {};
-    }
-    args.erase(args.begin());
-    return args;
 }
 
 // the line RenderBatch writes for a key without values, its redirects and grouping decide which branch runs
@@ -439,8 +428,8 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
         if (chained != commands.end())
         {
             std::wstring ensured;
-            const std::vector<std::wstring> query = RegArguments(commands.front());
-            if (query.size() != 2 || !util::EqualsInsensitive(query[0], L"query") || !NormalizeKeyPath(query[1], &ensured) || (delayed && text.find(L'!') != std::wstring::npos) ||
+            const std::vector<std::wstring> query = SplitArguments(commands.front().text);
+            if (query.size() != 3 || !IsReg(query[0]) || !util::EqualsInsensitive(query[1], L"query") || !NormalizeKeyPath(query[2], &ensured) || (delayed && text.find(L'!') != std::wstring::npos) ||
                 text != EnsureKeyLine(Quote(registry_path::Format(ensured, registry_path::Style::kAbbreviated))))
             {
                 return fail(util::TrLabel(L"Unsupported command", chained->separator));
@@ -519,7 +508,7 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
     return true;
 }
 
-std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_check, std::vector<std::wstring>* skipped)
+std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_check, std::vector<std::wstring>* skipped, std::vector<size_t>* omitted)
 {
     std::wstring body;
     // defer key creation to the following value line, emit it if that line is skipped
@@ -586,6 +575,10 @@ std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_ch
         if (!reason.empty())
         {
             skipped->push_back(Describe(operation, reason));
+            if (omitted)
+            {
+                omitted->push_back(index);
+            }
             body.append(pending_key);
             pending_key.clear();
             continue;

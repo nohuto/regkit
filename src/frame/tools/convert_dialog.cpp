@@ -20,6 +20,7 @@
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/file_io.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
 #include <win32ui/system/worker.h>
@@ -49,11 +50,21 @@ struct Suggestions : win32ui::PostedPayload
     std::set<std::wstring, decltype(kLess)> keys;
 };
 
+struct Destination
+{
+    std::wstring path;
+    DWORD volume = 0;
+    ULONGLONG index = 0;
+
+    bool operator==(const Destination&) const = default;
+};
+
 struct State
 {
     ConvertSettings* settings = nullptr;
     RegistryNode seed;
     std::wstring confirmed_output;
+    Destination picked;
     std::wstring suggestion_path;
     ConvertSource suggestion_source = ConvertSource::kRegistry;
     WPARAM generation = 0;
@@ -125,8 +136,9 @@ void PopulateKeys(HWND dialog, State* state)
             {
                 return;
             }
-            const bool reg = result->format == regfile::Format::kReg;
-            const bool parsed = reg ? regfile::ParseOperations(content, &operations, &cancel, &error) : regfile::ParseText(content, result->format, &operations, &error);
+            const bool parsed = result->format == regfile::Format::kReg
+                                    ? regfile::ParseOperations(content, &operations, &cancel, &error) && regfile::NormalizeOperations(&operations, &error, &cancel)
+                                    : regfile::ParseText(content, result->format, &operations, &error);
             if (!parsed || operations.empty())
             {
                 return;
@@ -137,12 +149,7 @@ void PopulateKeys(HWND dialog, State* state)
                 {
                     return;
                 }
-                std::wstring normalized;
-                if (reg && !regfile::NormalizeKeyPath(operation.path, &normalized))
-                {
-                    return;
-                }
-                result->keys.insert(reg ? std::move(normalized) : std::move(operation.path));
+                result->keys.insert(std::move(operation.path));
             }
             while (!cancel.load() && !win32ui::PostPayload(dialog, kKeysReady, result->generation, result))
             {
@@ -157,23 +164,30 @@ void PopulateKeys(HWND dialog, State* state)
     state->suggestions.Submit(std::move(request));
 }
 
-bool ResolveOutput(const std::wstring& input, const std::wstring& output, std::wstring* resolved, std::wstring* error)
+DWORD ResolveOutput(const std::wstring& output, Destination* resolved)
 {
     const std::filesystem::path target(win32ui::ExtendedPath(output.c_str()));
     std::error_code code;
     const auto directory = std::filesystem::canonical(target.parent_path(), code);
     if (code)
     {
-        *error = util::TrError(L"The output file couldn't be written.", code.value()) + L"\n" + output;
-        return false;
+        return static_cast<DWORD>(code.value());
     }
-    *resolved = (directory / target.filename()).native();
-    if (std::filesystem::equivalent(input, *resolved, code))
+    resolved->path = (directory / target.filename()).native();
+    const win32ui::UniqueFile file(CreateFileW(resolved->path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    if (!file)
     {
-        *error = util::Tr(L"The output file can't be the input file.");
-        return false;
+        const DWORD error = GetLastError();
+        return error == ERROR_FILE_NOT_FOUND ? ERROR_SUCCESS : error;
     }
-    return true;
+    BY_HANDLE_FILE_INFORMATION info = {};
+    if (!GetFileInformationByHandle(file.get(), &info))
+    {
+        return GetLastError();
+    }
+    resolved->volume = info.dwVolumeSerialNumber;
+    resolved->index = (static_cast<ULONGLONG>(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+    return resolved->index ? ERROR_SUCCESS : ERROR_INVALID_DATA;
 }
 
 bool Convert(HWND dialog, State* state)
@@ -232,7 +246,7 @@ bool Convert(HWND dialog, State* state)
     if (seeded)
     {
         const RegistryNode& node = state->seed;
-        const LONG status = regfile::ReadRegistryOperations(node.root, node.subkey, settings.key_path, ViewOf(node), settings.recursive, &operations, &skipped, &skipped);
+        const LONG status = regfile::ReadRegistryOperations(node.root, node.subkey, settings.key_path, ViewOf(node), settings.recursive, &operations, &skipped);
         read = status == ERROR_SUCCESS;
         if (!read)
         {
@@ -255,7 +269,18 @@ bool Convert(HWND dialog, State* state)
         ui::ShowError(dialog, error);
         return false;
     }
-    if (!ui::ConfirmOverwrite(dialog, settings.output_path, state->confirmed_output))
+    Destination output;
+    DWORD status = ResolveOutput(settings.output_path, &output);
+    if (status != ERROR_SUCCESS)
+    {
+        ui::ShowError(dialog, util::TrError(L"The output file couldn't be written.", status) + L"\n" + settings.output_path);
+        return false;
+    }
+    if (output != state->picked)
+    {
+        state->confirmed_output.clear();
+    }
+    if (!win32ui::IsMissing(settings.output_path.c_str()) && settings.output_path != state->confirmed_output && !ui::ConfirmOverwrite(dialog, settings.output_path))
     {
         return false;
     }
@@ -263,20 +288,26 @@ bool Convert(HWND dialog, State* state)
     {
         return false;
     }
-    std::wstring output;
-    if (!registry)
+    Destination current;
+    status = ResolveOutput(settings.output_path, &current);
+    if (status == ERROR_SUCCESS && output != current)
     {
-        if (!ResolveOutput(settings.input_path, settings.output_path, &output, &error))
-        {
-            ui::ShowError(dialog, error);
-            return false;
-        }
-        settings.output_path.swap(output);
+        status = ERROR_FILE_EXISTS;
     }
-    const DWORD status = regfile::SaveRendered(settings.output_path, settings.format, text);
-    if (!registry)
+    if (status == ERROR_SUCCESS && !registry && std::filesystem::equivalent(settings.input_path, output.path, file_error))
     {
-        settings.output_path.swap(output);
+        ui::ShowError(dialog, util::Tr(L"The output file can't be the input file."));
+        return false;
+    }
+    if (status == ERROR_SUCCESS)
+    {
+        const std::wstring staged = output.index ? output.path : win32ui::JoinPath(win32ui::ParentDirectory(output.path), win32ui::RandomFileSuffix(L".part"));
+        status = regfile::SaveRendered(staged, settings.format, text);
+        if (status == ERROR_SUCCESS && !output.index && !MoveFileExW(staged.c_str(), output.path.c_str(), MOVEFILE_WRITE_THROUGH))
+        {
+            status = GetLastError();
+            DeleteFileW(staged.c_str());
+        }
     }
     if (status != ERROR_SUCCESS)
     {
@@ -309,7 +340,12 @@ void Browse(HWND dialog, State* state, bool input)
     SetDlgItemTextW(dialog, input ? IDC_CONVERT_INPUT : IDC_CONVERT_OUTPUT, path.c_str());
     if (!input)
     {
-        state->confirmed_output = path;
+        state->picked = {};
+        state->confirmed_output.clear();
+        if (ResolveOutput(path, &state->picked) == ERROR_SUCCESS && state->picked.index)
+        {
+            state->confirmed_output = path;
+        }
         SendDlgItemMessageW(dialog, IDC_CONVERT_FORMAT, CB_SETCURSEL, known ? static_cast<int>(format) : Selection(dialog, IDC_CONVERT_FORMAT), 0);
         return;
     }

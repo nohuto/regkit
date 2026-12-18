@@ -47,12 +47,6 @@ std::wstring MainWindow::Impl::NormalizeRegistryPath(std::wstring_view input, st
     return normalize(path);
 }
 
-std::wstring MainWindow::Impl::FormatRegistryPath(std::wstring_view path, registry_path::Style style) const
-{
-    // built paths skip the pasted input cleanup, edge spaces belong to key names
-    const std::wstring tree_root = session_->mode == RegistryMode::kLocal ? L"Computer" : TreeRootLabel();
-    return registry_path::Format(path, style, tree_root);
-}
 bool MainWindow::Impl::KeyPathExists(const std::wstring& path, RegistryNode* node) const
 {
     return !path.empty() && ResolvePathToNode(path, node) && RegistryStore::KeyExists(*node);
@@ -139,13 +133,7 @@ void MainWindow::Impl::UpdateStatus()
     };
     if (IsSearchTabSelected())
     {
-        int sel = TabCtrl_GetCurSel(tab_);
-        int tab_index = SearchIndexFromTab(sel);
-        size_t count = 0;
-        if (tab_index >= 0 && static_cast<size_t>(tab_index) < search_tabs_.size())
-        {
-            count = SearchRowCount(tab_index);
-        }
+        const size_t count = SearchRowCount(SearchIndexFromTab(TabCtrl_GetCurSel(tab_)));
         unsigned long long count_value = static_cast<unsigned long long>(count);
         wchar_t buffer[256] = {};
         bool searching = false;
@@ -236,7 +224,6 @@ void MainWindow::Impl::UpdateStatus()
     _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Selected: %d"), selected);
     std::wstring selected_text = buffer;
 
-    // path takes the rest, the mode part only when needed, counts fit five digits and grow
     std::vector<win32ui::StatusPart> parts = {{L"", 0, true}};
     if (!mode_text.empty())
     {
@@ -280,21 +267,8 @@ bool MainWindow::Impl::IsRegFileTabSelected() const
 
 bool MainWindow::Impl::IsCompareTabSelected() const
 {
-    if (!tab_)
-    {
-        return false;
-    }
-    int index = TabCtrl_GetCurSel(tab_);
-    if (!IsTabKind(index, TabEntry::Kind::kSearch))
-    {
-        return false;
-    }
-    int search_index = SearchIndexFromTab(index);
-    if (search_index < 0 || static_cast<size_t>(search_index) >= search_tabs_.size())
-    {
-        return false;
-    }
-    return search_tabs_[static_cast<size_t>(search_index)].is_compare;
+    const int index = tab_ ? SearchIndexFromTab(TabCtrl_GetCurSel(tab_)) : -1;
+    return index >= 0 && search_tabs_[static_cast<size_t>(index)].is_compare;
 }
 
 bool MainWindow::Impl::IsCompareResultColumnAvailable() const
@@ -304,8 +278,7 @@ bool MainWindow::Impl::IsCompareResultColumnAvailable() const
         return false;
     }
     const int search_index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
-    return search_index >= 0 && static_cast<size_t>(search_index) < search_tabs_.size() &&
-           search_tabs_[static_cast<size_t>(search_index)].is_compare &&
+    return search_index >= 0 && search_tabs_[static_cast<size_t>(search_index)].is_compare &&
            search_tabs_[static_cast<size_t>(search_index)].compare_filter == search::compare::RowFilter::kAll;
 }
 
@@ -320,7 +293,8 @@ int MainWindow::Impl::SearchIndexFromTab(int index) const
     {
         return -1;
     }
-    return tabs_[static_cast<size_t>(index)].search_index;
+    const int result = tabs_[static_cast<size_t>(index)].search_index;
+    return static_cast<size_t>(result) < search_tabs_.size() ? result : -1;
 }
 
 bool MainWindow::Impl::IsLocalRegistryTabIndex(int index) const
@@ -424,12 +398,8 @@ void MainWindow::Impl::UpdateSearchResultsView()
         return;
     }
     int sel = TabCtrl_GetCurSel(tab_);
-    if (!IsTabKind(sel, TabEntry::Kind::kSearch))
-    {
-        return;
-    }
     int search_index = SearchIndexFromTab(sel);
-    if (search_index < 0 || static_cast<size_t>(search_index) >= search_tabs_.size())
+    if (search_index < 0)
     {
         return;
     }
@@ -482,12 +452,10 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
     std::vector<search::Source>& sources = *out_sources;
     bool& remote_nodes = *out_remote;
     auto source_index = [&](const search::Source& wanted) -> uint16_t {
-        for (size_t i = 0; i < sources.size(); ++i)
+        const auto found = std::ranges::find_if(sources, [&](const auto& source) { return search::SameSource(source, wanted); });
+        if (found != sources.end())
         {
-            if (search::SameSource(sources[i], wanted))
-            {
-                return static_cast<uint16_t>(i);
-            }
+            return static_cast<uint16_t>(found - sources.begin());
         }
         if (sources.size() > UINT16_MAX)
         {
@@ -498,12 +466,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
     };
     if (options.scope == SearchScope::kCurrentKey)
     {
-        search::Source current = CurrentTabSource();
-        if (current.kind == search::Source::Kind::kRegFile)
-        {
-            current.instance = tabs_[TabCtrl_GetCurSel(tab_)].reg_file_session_key;
-        }
-        const uint16_t source = source_index(current);
+        const uint16_t source = source_index(CurrentTabSource());
         if (!registry_scope_path.empty())
         {
             RegistryNode node;
@@ -555,14 +518,12 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
         {
             for (const auto& path : options.root_paths)
             {
-                for (const auto& root : local_roots)
+                const auto root = std::ranges::find_if(local_roots, [&](const auto& entry) {
+                    return util::EqualsInsensitive(entry.path_name, path) || util::EqualsInsensitive(entry.display_name, path);
+                });
+                if (root != local_roots.end())
                 {
-                    if (util::EqualsInsensitive(root.path_name, path) ||
-                        util::EqualsInsensitive(root.display_name, path))
-                    {
-                        add_root(root, 0);
-                        break;
-                    }
+                    add_root(*root, 0);
                 }
             }
             if (start_nodes.empty())
@@ -578,27 +539,18 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
         }
         if (options.search_registry_root)
         {
-            for (const auto& root : local_roots)
+            const auto root = std::ranges::find(local_roots, RegistryRootGroup::kReal, &RegistryRootEntry::group);
+            if (root != local_roots.end())
             {
-                if (root.group == RegistryRootGroup::kReal)
-                {
-                    add_root(root, 0);
-                    break;
-                }
+                add_root(*root, 0);
             }
         }
         if (options.search_offline_hives && !session_->offline_roots.empty())
         {
-            std::wstring offline_path;
-            for (const auto& tab : tabs_)
-            {
-                if (tab.kind == TabEntry::Kind::kRegistry && tab.registry_mode == RegistryMode::kOffline && tab.session == session_)
-                {
-                    offline_path = tab.offline_path;
-                    break;
-                }
-            }
-            const uint16_t source = source_index({search::Source::Kind::kOffline, offline_path});
+            const auto found = std::ranges::find_if(tabs_, [&](const auto& tab) {
+                return tab.kind == TabEntry::Kind::kRegistry && tab.registry_mode == RegistryMode::kOffline && tab.session == session_;
+            });
+            const uint16_t source = source_index(found == tabs_.end() ? search::Source{search::Source::Kind::kOffline} : TabSource(*found));
             for (size_t i = 0; i < session_->offline_roots.size(); ++i)
             {
                 RegistryRootEntry entry;
@@ -616,7 +568,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 {
                     continue;
                 }
-                const uint16_t source = source_index({search::Source::Kind::kRegFile, tab.reg_file_path, 0, tab.reg_file_session_key});
+                const uint16_t source = source_index(TabSource(tab));
                 if (!source)
                 {
                     ui::ShowError(hwnd_, util::Tr(L"Too many search sources."));
@@ -638,7 +590,6 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
         }
         if (options.search_remote_registry && session_->remote_hklm)
         {
-            const std::wstring prefix = session_->remote_machine + L"\\";
             const uint16_t source = source_index({search::Source::Kind::kRemote, session_->remote_machine});
             if (!source)
             {
@@ -646,10 +597,9 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 return false;
             }
             remote_nodes = true;
-            add_root({session_->remote_hklm.get(), L"HKEY_LOCAL_MACHINE", prefix + L"HKEY_LOCAL_MACHINE"}, source);
-            if (session_->remote_hku)
+            for (const auto& root : session_->roots)
             {
-                add_root({session_->remote_hku.get(), L"HKEY_USERS", prefix + L"HKEY_USERS"}, source);
+                add_root(root, source);
             }
         }
     }
@@ -752,8 +702,13 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     if (criteria.search_comments)
     {
         const auto comments = std::make_shared<const std::pair<changes::ValueComments, changes::ValueComments>>(value_comments_, default_comments_);
-        criteria.comment_text = [comments](const std::wstring& path, const std::wstring* name, DWORD type, DWORD size) {
-            return changes::ResolveComment(comments->first, comments->second, {path, name ? *name : std::wstring(), type, size, !name}).rule.text;
+        std::vector<std::wstring> identities;
+        for (const auto& source : sources)
+        {
+            identities.push_back(CommentSource(source));
+        }
+        criteria.comment_text = [comments, identities = std::move(identities)](const RegistryNode& node, uint16_t source, const std::wstring* name, DWORD type, DWORD size) {
+            return changes::ResolveComment(comments->first, comments->second, {CommentKeyPath(node), name ? *name : std::wstring(), type, size, !name, identities[source]}).rule.text;
         };
     }
     if (options.search_default_data && !active_defaults_.empty() && !anomalies)
@@ -764,8 +719,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
             if (path != last_path)
             {
                 last_path = path;
-                const std::wstring normalized = trace::NormalizeKeyPathBasic(path);
-                key_lower = ToLower(normalized.empty() ? path : normalized);
+                key_lower = trace::LookupPathLower(path, false);
             }
             const std::wstring value_lower = ToLower(name);
             std::vector<std::wstring> values;
@@ -811,7 +765,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         int sel = TabCtrl_GetCurSel(tab_);
         const int candidate = IsTabKind(sel, TabEntry::Kind::kSearch) ? sel : active_search_tab_index_;
         const int index = SearchIndexFromTab(candidate);
-        if (index >= 0 && static_cast<size_t>(index) < search_tabs_.size() && !search_tabs_[static_cast<size_t>(index)].is_compare)
+        if (index >= 0 && !search_tabs_[static_cast<size_t>(index)].is_compare)
         {
             tab_index = candidate;
             search_index = index;
@@ -824,6 +778,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     {
         CancelSearch(&tab);
         tab.results.clear();
+        tab.cache_reader.reset();
         tab.results_loaded = true;
         tab.load_pending = false;
         tab.load_generation = 0;
@@ -872,16 +827,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     UpdateSearchResultsView();
     UpdateStatus();
 
-    if (options.scope == SearchScope::kEntireRegistry)
-    {
-        criteria.provider = remote_nodes ? search::Provider::kRemote : search::Provider::kLocal;
-    }
-    else
-    {
-        criteria.provider = session_->mode == RegistryMode::kRemote    ? search::Provider::kRemote
-                            : session_->mode == RegistryMode::kOffline ? search::Provider::kOffline
-                                                                       : search::Provider::kLocal;
-    }
+    criteria.remote = options.scope == SearchScope::kEntireRegistry ? remote_nodes : session_->mode == RegistryMode::kRemote;
 
     const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = active_traces_, scope_lower = ToLower(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
         auto should_stop = [&]() { return cancel.load(); };
@@ -905,7 +851,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
             {
                 std::unique_lock<std::mutex> lock(run->mutex);
                 run->space.wait(lock, [&]() { return cancel.load() || run->pending_rows + rows.size() <= kSearchPendingRowLimit; });
-                if (cancel.load())
+                if (cancel.load() && !criteria.max_results)
                 {
                     return false;
                 }
@@ -920,6 +866,15 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         search::ResultBatch rows;
         if (want_trace)
         {
+            std::vector<std::wstring> trace_excludes;
+            for (const auto& path : criteria.exclude_paths)
+            {
+                if (should_stop())
+                {
+                    break;
+                }
+                trace_excludes.push_back(trace::LookupPathLower(path, true));
+            }
             const search::Matcher trace_matcher(*matcher, &cancel);
             auto accept = [&](search::Result&& result) {
                 if (criteria.max_results)
@@ -964,7 +919,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                     {
                         break;
                     }
-                    if (key_path.empty() || search::IsExcludedPath(key_path, criteria.exclude_paths))
+                    if (key_path.empty() || search::IsExcludedPath(key_path, trace_excludes))
                     {
                         continue;
                     }
@@ -1060,17 +1015,23 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                     }
                 }
             };
-            if (!search::Run(criteria, *matcher, cancel, publish_batch, progress_cb, &regex_status, &rows, &run->incomplete) && regex_status == search::regex::Status::kNoMatch)
-            {
-                regex_status = search::regex::Status::kFailed;
-            }
+            search::Run(criteria, *matcher, cancel, publish_batch, progress_cb, &regex_status, &rows, &run->incomplete);
         }
-        if (criteria.max_results && !should_stop())
+        if (criteria.max_results && !rows.empty())
         {
-            std::sort_heap(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return search::CompareLocation(a, b) < 0; });
-            for (size_t i = 0; i < rows.size() && !should_stop(); i += search::kResultBatchSize)
+            if (!should_stop())
+            {
+                std::sort_heap(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return search::CompareLocation(a, b) < 0; });
+            }
+            for (size_t i = 0; i < rows.size(); i += search::kResultBatchSize)
             {
                 const auto first = rows.begin() + i;
+                if (should_stop())
+                {
+                    rows.erase(rows.begin(), first);
+                    publish_batch(std::move(rows));
+                    break;
+                }
                 const auto last = rows.begin() + std::min(rows.size(), i + search::kResultBatchSize);
                 publish_batch(search::ResultBatch(std::make_move_iterator(first), std::make_move_iterator(last)));
             }
@@ -1295,10 +1256,10 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
         return;
     }
 
-    search::Matcher matcher({options.find_text, options.match_case, options.match_whole, options.use_regex});
-    if (!matcher.valid())
+    auto base = std::make_shared<const search::Matcher>(search::TextOptions{options.find_text, options.match_case, options.match_whole, options.use_regex});
+    if (!base->valid())
     {
-        ui::ShowError(hwnd_, search::regex::ErrorText(matcher.error()));
+        ui::ShowError(hwnd_, search::regex::ErrorText(base->error()));
         return;
     }
 
@@ -1309,7 +1270,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
     }
 
     const HWND hwnd = hwnd_;
-    const uint64_t started = replace_session_.Start(L"ReplaceThread", [this, start, options, matcher, hwnd, session = std::weak_ptr<RegistrySession>(session_), source = HistorySource()](uint64_t generation, std::atomic_bool& cancel) mutable {
+    const uint64_t started = replace_session_.Start(L"ReplaceThread", [this, start, options, base, hwnd, session = std::weak_ptr<RegistrySession>(session_), source = HistorySource()](uint64_t generation, std::atomic_bool& cancel) mutable {
         std::unique_ptr<ReplacePayload> payload;
         size_t committed = 0;
         try
@@ -1318,6 +1279,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
             payload->generation = generation;
             payload->session = session;
             payload->source = std::move(source);
+            const search::Matcher matcher(*base, &cancel);
             auto can_visit = [](const RegistryNode& node) {
                 const KeyInspection inspected = RegistryStore::InspectKey(node, false);
                 return !inspected.link && !inspected.denied;
@@ -1404,11 +1366,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                             change.undo.node = node;
                             change.undo.name = current_name;
                             change.undo.new_name = replaced_name;
-                            change.history.action = L"Rename value " + current_name;
-                            change.history.old_data = current_name;
-                            change.history.new_data = replaced_name;
-                            change.history.key_path = registry_path::Build(node);
-                            change.history.value_name = replaced_name;
+                            change.history = ValueHistoryEntry(L"Rename value " + current_name, current_name, replaced_name, node, replaced_name, HistoryEntry::RevertKind::kNone);
                             bool both_names_left = false;
                             if (replaced_name.empty() || !RegistryStore::RenameValue(node, current_name, replaced_name, &both_names_left))
                             {
@@ -1448,16 +1406,16 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                     change.undo.node = node;
                     change.undo.old_value = value;
                     change.undo.old_value.name = current_name;
-                    change.history.action = L"Modify value " + current_name;
-                    change.history.old_data =
-                        value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size()));
-                    change.history.new_data =
-                        value_format::Data(value.type, new_data.data(), static_cast<DWORD>(new_data.size()));
+                    change.history = ValueHistoryEntry(
+                        L"Modify value " + current_name,
+                        value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size())),
+                        value_format::Data(value.type, new_data.data(), static_cast<DWORD>(new_data.size())),
+                        node,
+                        current_name,
+                        HistoryEntry::RevertKind::kSetValue,
+                        &change.undo.old_value
+                    );
                     change.undo.new_value = {current_name, value.type, std::move(new_data)};
-                    change.history.key_path = registry_path::Build(node);
-                    change.history.value_name = current_name;
-                    change.history.revert_kind = HistoryEntry::RevertKind::kSetValue;
-                    change.history.revert_value = change.undo.old_value;
                     if (!RegistryStore::SetValue(node, current_name, value.type, change.undo.new_value.data))
                     {
                         payload->changes.pop_back();
@@ -1583,6 +1541,10 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
         steps.push_back(std::move(change.undo));
         history.push_back(std::move(change.history));
     }
+    if (payload->source)
+    {
+        UpdateComments(steps, *payload->source, true);
+    }
     AppendHistoryEntries(std::move(history), payload->source);
     const auto session = payload->session.lock();
     if (session)
@@ -1661,17 +1623,13 @@ void MainWindow::Impl::CancelSearch(SearchTab* tab)
 
 void MainWindow::Impl::CloseSearchTab(int tab_index)
 {
-    if (!tab_ || !IsTabKind(tab_index, TabEntry::Kind::kSearch))
+    const int search_index = SearchIndexFromTab(tab_index);
+    if (!tab_ || search_index < 0)
     {
         return;
     }
     int count = TabCtrl_GetItemCount(tab_);
     if (tab_index >= count)
-    {
-        return;
-    }
-    int search_index = SearchIndexFromTab(tab_index);
-    if (search_index < 0 || static_cast<size_t>(search_index) >= search_tabs_.size())
     {
         return;
     }

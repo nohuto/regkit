@@ -69,7 +69,7 @@ void MainWindow::Impl::LoadThemePresets()
 bool MainWindow::Impl::SaveThemePresets(const std::vector<ThemePreset>& presets)
 {
     std::wstring error;
-    if (!ThemePresetStore::Save(presets, &error))
+    if (!ThemePresetStore::ExportToFile(ThemePresetStore::Path(), presets, &error))
     {
         ReportFileError(ThemePresetStore::Path(), L"", error.c_str());
         return false;

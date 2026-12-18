@@ -204,7 +204,6 @@ DWORD CheckSha256(std::string_view data, const std::string& sha256)
     return util::EqualsInsensitive(win32ui::HexBytes(digest, 0), std::wstring(sha256.begin(), sha256.end())) ? ERROR_SUCCESS : ERROR_INVALID_DATA;
 }
 
-// runs in a destructor, so no allocation
 void DeleteSetup(std::wstring& path) noexcept
 {
     DeleteFileW(path.c_str());
@@ -356,14 +355,6 @@ void UpdateChecker::Attach(HWND owner, StatusCallback status)
     status_ = std::move(status);
 }
 
-void UpdateChecker::SetStatus(const std::wstring& text) const
-{
-    if (status_)
-    {
-        status_(text);
-    }
-}
-
 void UpdateChecker::Cancel()
 {
     session_.CancelAndJoin();
@@ -421,20 +412,16 @@ void UpdateChecker::Download(const UpdateCheckPayload& release)
         [owner, completion = completion.get(), url = release.download_url, file_name = release.file_name](uint64_t generation, std::atomic_bool& cancel) {
             std::unique_ptr<UpdateCheckPayload> payload(completion);
             payload->generation = generation;
-            bool saved = false;
             try
             {
                 const std::wstring error = SaveDownload(url, file_name, cancel, payload.get());
-                saved = error.empty();
-                if (!saved)
+                if (!error.empty())
                 {
+                    payload->failed = true;
                     payload->error = util::TrDetail(L"The update couldn't be downloaded.", error);
                 }
             }
             catch (const std::exception&)
-            {
-            }
-            if (!saved)
             {
                 payload->failed = true;
             }
@@ -445,7 +432,7 @@ void UpdateChecker::Download(const UpdateCheckPayload& release)
     {
         completion.release();
         download_pending_ = true;
-        SetStatus(util::TrLabel(L"Downloading", L"RegKit " + release.version));
+        status_(util::TrLabel(L"Downloading", L"RegKit " + release.version));
     }
 }
 
@@ -457,10 +444,11 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
     }
     session_.Join();
     download_pending_ = false;
-    SetStatus(std::wstring());
+    status_({});
     if (payload->setup_exited)
     {
         setup_running_ = false;
+        DeleteFileW(RestartSessionPath().c_str());
         EnableWindow(owner_, TRUE);
         if (payload->failed)
         {
@@ -576,7 +564,7 @@ bool UpdateChecker::StartSetup()
     });
     if (!watcher)
     {
-        // shutdown still checks the process handle when the watcher cannot start
+        // shutdown needs to distinguish setup from other close requests
         unwatched_setup_ = std::move(setup);
         return false;
     }

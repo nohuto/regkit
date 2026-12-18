@@ -18,11 +18,11 @@
 #include <win32ui/gdi/fonts.h>
 
 #include <commctrl.h>
-#include <cwchar>
-#include <cwctype>
 
 #include <algorithm>
 #include <charconv>
+#include <cwchar>
+#include <cwctype>
 #include <initializer_list>
 #include <limits>
 #include <span>
@@ -125,7 +125,7 @@ void ConfigureReadOnlyControls(HWND dialog, std::initializer_list<int> edit_ids,
 int TypeToComboIndex(DWORD type)
 {
     const auto types = value_format::TypeLabels();
-    const auto found = std::find_if(types.begin(), types.end(), [&](const value_format::TypeLabel& label) { return label.type == type; });
+    const auto found = std::ranges::find(types, type, &value_format::TypeLabel::type);
     // no selection keeps an unlisted type until the user picks one
     return found == types.end() ? -1 : static_cast<int>(found - types.begin());
 }
@@ -192,18 +192,6 @@ const TraceTypeGroup kTraceTypeGroups[] = {
     {REG_NONE, kRegNoneGroupIds},
 };
 
-const wchar_t* TraceTypeLabel(DWORD type)
-{
-    for (const auto& entry : value_format::TypeLabels())
-    {
-        if (entry.type == type)
-        {
-            return entry.name;
-        }
-    }
-    return L"REG_BINARY";
-}
-
 bool IsBinaryGroupType(DWORD type)
 {
     switch (type)
@@ -234,20 +222,6 @@ void ShowTraceTypeGroup(HWND dlg, DWORD type)
     }
 }
 
-void UpdateTraceGroupLabels(HWND dlg, DWORD type)
-{
-    if (!dlg)
-    {
-        return;
-    }
-    const wchar_t* sz_label = (type == REG_LINK) ? L"REG_LINK" : L"REG_SZ";
-    const wchar_t* dword_label = (type == REG_DWORD_BIG_ENDIAN) ? L"REG_DWORD_BIG_ENDIAN" : L"REG_DWORD";
-    const wchar_t* raw_label = IsBinaryGroupType(type) || type == REG_MULTI_SZ ? TraceTypeLabel(type) : L"REG_BINARY";
-    SetDlgItemTextW(dlg, IDC_GROUP_REG_SZ, sz_label);
-    SetDlgItemTextW(dlg, IDC_GROUP_REG_DWORD, dword_label);
-    SetDlgItemTextW(dlg, IDC_GROUP_REG_BINARY, raw_label);
-}
-
 void SelectTraceType(HWND dlg, TraceValueDialogState* state, DWORD type)
 {
     if (!dlg || !state)
@@ -262,26 +236,21 @@ void SelectTraceType(HWND dlg, TraceValueDialogState* state, DWORD type)
         SendMessageW(combo, CB_SETCURSEL, index, 0);
     }
     ShowTraceTypeGroup(dlg, index < 0 ? REG_BINARY : EditorType(type, state->data));
-    UpdateTraceGroupLabels(dlg, type);
+    const bool raw = index >= 0 && (IsBinaryGroupType(type) || type == REG_MULTI_SZ);
+    SetDlgItemTextW(dlg, IDC_GROUP_REG_SZ, type == REG_LINK ? L"REG_LINK" : L"REG_SZ");
+    SetDlgItemTextW(dlg, IDC_GROUP_REG_DWORD, type == REG_DWORD_BIG_ENDIAN ? L"REG_DWORD_BIG_ENDIAN" : L"REG_DWORD");
+    SetDlgItemTextW(dlg, IDC_GROUP_REG_BINARY, raw ? value_format::TypeLabels()[static_cast<size_t>(index)].name : L"REG_BINARY");
 }
 
-DWORD ReadTraceType(HWND dlg, TraceValueDialogState* state)
+DWORD ReadTraceType(HWND dlg, const TraceValueDialogState& state)
 {
-    if (!dlg)
-    {
-        return state ? state->type : REG_SZ;
-    }
-    HWND combo = GetDlgItem(dlg, IDC_TYPE_COMBO);
+    const HWND combo = GetDlgItem(dlg, IDC_TYPE_COMBO);
     if (!combo)
     {
-        return state ? state->type : REG_SZ;
+        return state.type;
     }
-    int index = static_cast<int>(SendMessageW(combo, CB_GETCURSEL, 0, 0));
-    if (index == CB_ERR)
-    {
-        return state ? state->type : REG_SZ;
-    }
-    return ComboIndexToType(index);
+    const int index = static_cast<int>(SendMessageW(combo, CB_GETCURSEL, 0, 0));
+    return index == CB_ERR ? state.type : ComboIndexToType(index);
 }
 
 std::wstring FormatNumberValue(unsigned long long value, int base)
@@ -499,9 +468,9 @@ void PopulateTraceValueEditors(HWND dlg, TraceValueDialogState* state)
     state->shown_text = win32ui::DialogItemText(dlg, TraceEditorId(type));
 }
 
-bool TraceEditorUntouched(HWND dlg, const TraceValueDialogState& state, DWORD type)
+bool TraceEditorUntouched(std::wstring_view text, const TraceValueDialogState& state)
 {
-    return (state.preserve_empty || !state.data.empty()) && win32ui::DialogItemText(dlg, TraceEditorId(type)) == state.shown_text;
+    return (state.preserve_empty || !state.data.empty()) && text == state.shown_text;
 }
 
 int TraceEditorId(DWORD type)
@@ -527,33 +496,26 @@ int TraceEditorId(DWORD type)
     }
 }
 
-bool SerializeTraceEditor(HWND dlg, TraceValueDialogState* state, DWORD type, std::vector<BYTE>* out)
+bool SerializeTraceEditor(std::wstring_view text, const TraceValueDialogState& state, DWORD type, std::vector<BYTE>* out)
 {
-    if (!state || !out)
-    {
-        return false;
-    }
     std::vector<BYTE> data;
     switch (type)
     {
     case REG_SZ:
     case REG_EXPAND_SZ:
     case REG_LINK:
-        data = TextData(type, util::DialogItemText(dlg, TraceEditorId(type)));
+        data = TextData(type, text);
         break;
     case REG_MULTI_SZ:
-        {
-            std::wstring text = util::DialogItemText(dlg, IDC_REG_MULTI_EDIT);
-            data = value_format::MultiStringData(text);
-            break;
-        }
+        data = value_format::MultiStringData(text);
+        break;
     case REG_DWORD:
     case REG_DWORD_BIG_ENDIAN:
     case REG_QWORD:
         {
             const bool qword = type == REG_QWORD;
-            const int base = qword ? state->qword_base : state->dword_base;
-            const auto value = win32ui::ParseUnsigned(util::DialogItemText(dlg, TraceEditorId(type)), base, true);
+            const int base = qword ? state.qword_base : state.dword_base;
+            const auto value = win32ui::ParseUnsigned(text, base, true);
             if (!value)
             {
                 return false;
@@ -567,7 +529,7 @@ bool SerializeTraceEditor(HWND dlg, TraceValueDialogState* state, DWORD type, st
             break;
         }
     default:
-        if (!win32ui::ParseHexBytes(win32ui::DialogItemText(dlg, TraceEditorId(type)), &data))
+        if (!win32ui::ParseHexBytes(text, &data))
         {
             return false;
         }
@@ -674,16 +636,16 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
             if (code == CBN_SELCHANGE && id == IDC_TYPE_COMBO)
             {
                 const DWORD previous = state->type;
-                const DWORD type = ReadTraceType(dlg, state);
+                const DWORD type = ReadTraceType(dlg, *state);
                 if (type == previous)
                 {
                     return TRUE;
                 }
                 const DWORD editor = EditorType(previous, state->data);
-                const bool untouched = TraceEditorUntouched(dlg, *state, editor);
-                const bool empty_editor = !untouched && win32ui::DialogItemText(dlg, TraceEditorId(editor)).empty();
+                const auto text = win32ui::DialogItemText(dlg, TraceEditorId(editor));
+                const bool untouched = TraceEditorUntouched(text, *state);
                 std::vector<BYTE> edited;
-                if (!untouched && !empty_editor && !SerializeTraceEditor(dlg, state, editor, &edited))
+                if (!untouched && !text.empty() && !SerializeTraceEditor(text, *state, editor, &edited))
                 {
                     ui::ShowError(dlg, util::Tr(L"The current data isn't valid, so the type can't be changed."));
                     SelectTraceType(dlg, state, previous);
@@ -757,10 +719,11 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
 
             if (id == IDOK)
             {
-                const DWORD type = ReadTraceType(dlg, state);
+                const DWORD type = ReadTraceType(dlg, *state);
                 const DWORD editor = EditorType(type, state->data);
-                const bool untouched = type == state->type && TraceEditorUntouched(dlg, *state, editor);
-                if (!untouched && !SerializeTraceEditor(dlg, state, editor, &state->data))
+                const auto text = win32ui::DialogItemText(dlg, TraceEditorId(editor));
+                const bool untouched = type == state->type && TraceEditorUntouched(text, *state);
+                if (!untouched && !SerializeTraceEditor(text, *state, editor, &state->data))
                 {
                     ui::ShowError(dlg, util::Tr(L"Invalid value data."));
                     return TRUE;
@@ -993,15 +956,18 @@ bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, std::vecto
     state.data.assign(request.data.begin(), request.data.end());
     state.read_only = request.read_only;
 
+    int dialog_id = IDD_INPUT_BINARY;
     switch (request.base_type)
     {
     case REG_MULTI_SZ:
+        dialog_id = IDD_MULTI_BINARY;
         state.initial_text = value_format::MultiStringText(state.data);
         break;
     case REG_DWORD:
     case REG_DWORD_BIG_ENDIAN:
     case REG_QWORD:
         {
+            dialog_id = IDD_NUMBER_BINARY;
             const size_t width = state.base_type == REG_QWORD ? sizeof(uint64_t) : sizeof(DWORD);
             const uint64_t value = value_format::ReadUnsigned(state.data, width, state.base_type == REG_DWORD_BIG_ENDIAN);
             state.initial_text = FormatNumberValue(value, state.number_base);
@@ -1010,17 +976,6 @@ bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, std::vecto
     default:
         state.initial_text = value_format::StringText(state.data);
         break;
-    }
-
-    int dialog_id = IDD_INPUT_BINARY;
-    if (request.base_type == REG_MULTI_SZ)
-    {
-        dialog_id = IDD_MULTI_BINARY;
-    }
-    else if (request.base_type == REG_DWORD || request.base_type == REG_DWORD_BIG_ENDIAN ||
-             request.base_type == REG_QWORD)
-    {
-        dialog_id = IDD_NUMBER_BINARY;
     }
 
     const INT_PTR dialog_result = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(dialog_id), ExtendedValueDialogProc, reinterpret_cast<LPARAM>(&state));

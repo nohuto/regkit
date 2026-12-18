@@ -179,9 +179,10 @@ std::wstring NormalizeKeyPathBasic(const std::wstring& text)
     return replaced.empty() ? path : replaced;
 }
 
-std::wstring NormalizeKeyPath(const std::wstring& text)
+std::wstring LookupPathLower(const std::wstring& text, bool resolve_links)
 {
-    return PathNormalizers().key(text);
+    const std::wstring path = resolve_links ? PathNormalizers().key(text) : NormalizeKeyPathBasic(text);
+    return win32ui::ToLower(path.empty() ? text : path);
 }
 
 std::wstring NormalizeSelectionPath(const std::wstring& text)

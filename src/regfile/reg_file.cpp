@@ -186,7 +186,7 @@ namespace
 {
 
 template <typename Visit>
-LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, bool recurse, std::vector<std::wstring>* skipped, std::vector<std::wstring>* lost_volatility, Visit visit)
+LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, bool recurse, std::vector<std::wstring>* skipped, bool report_volatility, Visit visit)
 {
     if (subkey.find(L'\0') != std::wstring::npos)
     {
@@ -205,7 +205,7 @@ LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring
         pending.pop_back();
         registry_backend::KeyContents contents;
         bool is_volatile = current.volatile_parent;
-        const LONG status = registry_backend::ReadKeyContents(root, current.subkey, view, true, &contents, lost_volatility && !is_volatile ? &is_volatile : nullptr);
+        const LONG status = registry_backend::ReadKeyContents(root, current.subkey, view, true, &contents, report_volatility && !is_volatile ? &is_volatile : nullptr);
         if (status != ERROR_SUCCESS)
         {
             if (top)
@@ -220,7 +220,7 @@ LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring
         }
         if (is_volatile && !current.volatile_parent)
         {
-            lost_volatility->push_back(Describe({Operation::Kind::kKey, current.display}, util::Tr(L"only the volatile flag of it and its subkeys")));
+            skipped->push_back(Describe({Operation::Kind::kKey, current.display}, util::Tr(L"only the volatile flag of it and its subkeys")));
         }
         SkipNullNames(current.display, &contents.values, &contents.subkeys, skipped);
         if (const LONG error = visit(current.display, contents))
@@ -266,20 +266,23 @@ void SkipNullNames(std::wstring_view display_path, std::vector<Value>* values, s
     }
 }
 
-LONG Writer::WriteRegistryTree(HANDLE file, HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, std::vector<std::wstring>* skipped)
+LONG Writer::WriteRegistryTree(HANDLE file, HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, std::vector<std::wstring>* skipped, bool* write_failed)
 {
+    *write_failed = false;
     output_.insert(0, 1, L'\uFEFF');
     auto flush = [&]() -> LONG {
         const DWORD bytes = static_cast<DWORD>(output_.size() * sizeof(wchar_t));
         DWORD written = 0;
         if (!WriteFile(file, output_.data(), bytes, &written, nullptr))
         {
+            *write_failed = true;
             return static_cast<LONG>(GetLastError());
         }
         output_.clear();
-        return written == bytes ? ERROR_SUCCESS : ERROR_WRITE_FAULT;
+        *write_failed = written != bytes;
+        return *write_failed ? ERROR_WRITE_FAULT : ERROR_SUCCESS;
     };
-    const LONG status = VisitRegistryTree(root, subkey, display_path, view, true, skipped, nullptr, [&](const std::wstring& display, const registry_backend::KeyContents& contents) -> LONG {
+    const LONG status = VisitRegistryTree(root, subkey, display_path, view, true, skipped, false, [&](const std::wstring& display, const registry_backend::KeyContents& contents) -> LONG {
         AppendKey(display);
         for (const Value& value : contents.values)
         {
@@ -298,9 +301,9 @@ LONG Writer::WriteRegistryTree(HANDLE file, HKEY root, const std::wstring& subke
     return status == ERROR_SUCCESS ? flush() : status;
 }
 
-LONG ReadRegistryOperations(HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, bool recurse, std::vector<Operation>* output, std::vector<std::wstring>* skipped, std::vector<std::wstring>* lost_volatility)
+LONG ReadRegistryOperations(HKEY root, const std::wstring& subkey, const std::wstring& display_path, REGSAM view, bool recurse, std::vector<Operation>* output, std::vector<std::wstring>* skipped)
 {
-    return VisitRegistryTree(root, subkey, display_path, view, recurse, skipped, lost_volatility, [&](const std::wstring& display, registry_backend::KeyContents& contents) {
+    return VisitRegistryTree(root, subkey, display_path, view, recurse, skipped, skipped != nullptr, [&](const std::wstring& display, registry_backend::KeyContents& contents) {
         output->push_back({Operation::Kind::kKey, display});
         for (Value& value : contents.values)
         {

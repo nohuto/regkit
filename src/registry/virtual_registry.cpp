@@ -21,7 +21,6 @@ namespace
 
 struct RootEntry
 {
-    std::wstring root_name;
     std::shared_ptr<VirtualRegistryData> data;
     std::unique_ptr<int> handle_tag;
 };
@@ -29,8 +28,7 @@ struct RootEntry
 std::mutex g_roots_mutex;
 std::unordered_map<HKEY, RootEntry> g_roots;
 
-template <typename Key>
-Key* FindKey(Key* current, std::wstring_view subkey)
+VirtualRegistryKey* FindKey(VirtualRegistryKey* current, std::wstring_view subkey)
 {
     for (size_t start = 0; current && start < subkey.size(); ++start)
     {
@@ -65,20 +63,16 @@ std::vector<std::wstring> ChildNames(const VirtualRegistryKey& key, bool sorted)
 
 }
 
-HKEY RegistryStore::RegisterVirtualRoot(const std::wstring& root_name, const std::shared_ptr<VirtualRegistryData>& data)
+HKEY RegistryStore::RegisterVirtualRoot(const std::shared_ptr<VirtualRegistryData>& data)
 {
-    if (!data)
+    if (!data || !data->root)
     {
         return nullptr;
     }
     auto handle_tag = std::make_unique<int>(0);
     const HKEY handle = reinterpret_cast<HKEY>(handle_tag.get());
-    RootEntry entry;
-    entry.root_name = root_name;
-    entry.data = data;
-    entry.handle_tag = std::move(handle_tag);
     std::lock_guard<std::mutex> lock(g_roots_mutex);
-    g_roots.emplace(handle, std::move(entry));
+    g_roots.emplace(handle, RootEntry{data, std::move(handle_tag)});
     return handle;
 }
 
@@ -91,12 +85,8 @@ void RegistryStore::UnregisterVirtualRoot(HKEY root)
 namespace registry_backend::virtual_store
 {
 
-std::shared_ptr<VirtualRegistryData> FindRoot(HKEY root, std::wstring* root_name)
+std::shared_ptr<VirtualRegistryData> FindRoot(HKEY root)
 {
-    if (root_name)
-    {
-        root_name->clear();
-    }
     if (!root)
     {
         return {};
@@ -106,10 +96,6 @@ std::shared_ptr<VirtualRegistryData> FindRoot(HKEY root, std::wstring* root_name
     if (entry == g_roots.end())
     {
         return {};
-    }
-    if (root_name)
-    {
-        *root_name = entry->second.root_name;
     }
     return entry->second.data;
 }
@@ -124,10 +110,6 @@ bool HasSubKeys(const VirtualRegistryData& data, const RegistryNode& node)
 bool QueryKeyInfo(const VirtualRegistryData& data, const RegistryNode& node, KeyInfo* info)
 {
     std::shared_lock lock(data.mutex);
-    if (!info)
-    {
-        return false;
-    }
     const VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
     if (!key)
     {
@@ -211,10 +193,6 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
 bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)
 {
     std::shared_lock lock(data.mutex);
-    if (!out)
-    {
-        return false;
-    }
     const VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
     if (!key)
     {

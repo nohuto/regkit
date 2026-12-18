@@ -1,9 +1,10 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window_impl.h"
+
 #include "frame/sources/source_lists.h"
 #include "frame/window_detail.h"
-#include "frame/window_impl.h"
 #include "trace/trace_paths.h"
 #include "win32/text_transform.h"
 #include "win32/translation.h"
@@ -39,17 +40,6 @@ std::wstring MainWindow::Impl::SourceLookupPath(const RegistryNode& node)
     RegistryNode lookup = node;
     lookup.subkey = L"CurrentControlSet" + node.subkey.substr(current.size());
     return registry_path::Build(lookup);
-}
-
-std::wstring MainWindow::Impl::TracePathLowerForNode(const RegistryNode& node)
-{
-    std::wstring path = SourceLookupPath(node);
-    std::wstring trace_path = trace::NormalizeKeyPath(path);
-    if (trace_path.empty())
-    {
-        trace_path = path;
-    }
-    return ToLower(trace_path);
 }
 
 void MainWindow::Impl::CollectTraceChildren(const std::vector<ActiveTrace>& traces, const std::wstring& key_lower, const std::unordered_set<std::wstring>& existing_lower, std::vector<std::wstring>* out)
@@ -99,7 +89,7 @@ void MainWindow::Impl::AppendTraceChildren(const RegistryNode& node, const std::
     {
         return;
     }
-    std::wstring key_lower = TracePathLowerForNode(node);
+    const std::wstring key_lower = trace::LookupPathLower(SourceLookupPath(node), true);
     if (key_lower.empty())
     {
         return;
@@ -285,7 +275,7 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
     {
         return false;
     }
-    AddRecentTracePath(path);
+    recent_trace_paths_.Add(TrimWhitespace(path));
     SaveSettings();
     return true;
 }
@@ -293,7 +283,7 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
 void MainWindow::Impl::ClearTrace()
 {
     trace_load_session_.Cancel();
-    StopTraceParseSessions();
+    StopSessions(trace_parse_sessions_);
     active_traces_.clear();
     trace_selection_cache_.clear();
     SaveActiveTraces();

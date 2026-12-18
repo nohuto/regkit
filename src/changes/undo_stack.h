@@ -4,6 +4,7 @@
 #pragma once
 
 #include "changes/key_snapshot.h"
+#include "changes/value_comments.h"
 
 #include <win32ui/handle_owner.h>
 
@@ -37,7 +38,7 @@ struct UndoOperation
     RegistryValue old_value;
     RegistryValue new_value;
     KeySnapshot key_snapshot;
-    // the hive files go away with the last handle
+    std::vector<CommentRule> comments;
     std::shared_ptr<win32ui::UniqueFile> hive_before;
     std::shared_ptr<win32ui::UniqueFile> hive_after;
     std::wstring native_name;
@@ -55,8 +56,7 @@ class UndoStack
     void CompleteUndo(UndoOperation operation);
     void CompleteRedo(UndoOperation operation);
 
-    bool CanUndo() const noexcept;
-    bool CanRedo() const noexcept;
+    bool CanTake(bool redo) const noexcept;
 
   private:
     std::vector<UndoOperation> undo_;

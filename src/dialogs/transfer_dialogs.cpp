@@ -34,7 +34,7 @@ namespace
 
 bool ValidateExportKey(const RegistryNode& node, std::wstring* error)
 {
-    if (node.root != HKEY_CLASSES_ROOT && node.root != HKEY_CURRENT_USER && node.root != HKEY_LOCAL_MACHINE && node.root != HKEY_USERS && node.root != HKEY_CURRENT_CONFIG)
+    if (!util::IsLocalRoot(node.root))
     {
         *error = util::Tr(L"Export supports the standard root keys only.");
         return false;
@@ -47,27 +47,9 @@ bool ValidateExportKey(const RegistryNode& node, std::wstring* error)
     return true;
 }
 
-bool SaveExport(const std::wstring& path, regfile::Format format, const std::wstring& text, std::wstring* error)
-{
-    const DWORD status = regfile::SaveRendered(path, format, text);
-    if (status == ERROR_SUCCESS)
-    {
-        return true;
-    }
-    if (error)
-    {
-        *error = util::TrError(L"Failed to write the exported registry file.", status) + L"\n" + path;
-    }
-    return false;
-}
-
 bool PublishExport(HWND owner, const editors::ExportRequest& options, HKEY key, const std::wstring& text, std::wstring* error)
 {
-    if (options.overwrite && !key)
-    {
-        return SaveExport(options.path, options.format, text, error);
-    }
-    const std::wstring target = win32ui::ExtendedPath(options.path.c_str());
+    const std::wstring target = options.overwrite && !key ? options.path : win32ui::ExtendedPath(options.path.c_str());
     const std::wstring staged = options.overwrite ? target : win32ui::JoinPath(win32ui::ParentDirectory(target), win32ui::RandomFileSuffix(L".part"));
     DWORD status = key ? static_cast<DWORD>(SaveKeyToHive(key, L"", 0, staged)) : regfile::SaveRendered(staged, options.format, text);
     if (status == ERROR_SUCCESS)
@@ -79,7 +61,7 @@ bool PublishExport(HWND owner, const editors::ExportRequest& options, HKEY key, 
         status = GetLastError();
         if (status == ERROR_ALREADY_EXISTS || status == ERROR_FILE_EXISTS)
         {
-            if (!editors::ConfirmExportOverwrite(owner, options.path))
+            if (!ui::ConfirmOverwrite(owner, options.path))
             {
                 DeleteFileW(staged.c_str());
                 return false;
@@ -102,29 +84,48 @@ LONG OpenExportKey(HKEY root, const std::wstring& subkey, REGSAM view, REGSAM ac
     for (;;)
     {
         const size_t end = subkey.find(L'\\', start);
-        const REGSAM rights = end == std::wstring::npos ? access : KEY_QUERY_VALUE;
+        const bool last = end == std::wstring::npos;
+        const std::wstring part = subkey.substr(start, end - start);
         win32ui::UniqueHKey child;
-        const LONG status = util::OpenRegistryPath(root, subkey.substr(start, end - start), rights | view, true, &child);
-        if (status != ERROR_SUCCESS)
+        const LONG status = util::OpenRegistryPath(root, part, (last ? access : KEY_QUERY_VALUE) | view, true, &child);
+        if (!last && status == ERROR_ACCESS_DENIED)
         {
-            return status;
+            // link sources have no children, one child rules out a link without querying values
+            const LONG opened = util::OpenRegistryPath(root, part, KEY_ENUMERATE_SUB_KEYS | view, true, &child);
+            if (opened != ERROR_SUCCESS)
+            {
+                return opened;
+            }
+            wchar_t name[registry_backend::kMaxKeyNameLength + 1];
+            DWORD length = ARRAYSIZE(name);
+            if (RegEnumKeyExW(child.get(), 0, name, &length, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS)
+            {
+                return ERROR_ACCESS_DENIED;
+            }
         }
-        const auto flags = util::QueryKeyFlags(child.get());
-        if (!flags && !subkey.empty())
+        else
         {
-            return ERROR_NOT_SUPPORTED;
-        }
-        if (flags.value_or(0) & util::kKeyFlagLink)
-        {
-            return ERROR_SYMLINK_CLASS_DISABLED;
-        }
-        *key = std::move(child);
-        if (end == std::wstring::npos)
-        {
-            if (is_volatile)
+            if (status != ERROR_SUCCESS)
+            {
+                return status;
+            }
+            const auto flags = util::QueryKeyFlags(child.get());
+            if (!flags && !subkey.empty())
+            {
+                return ERROR_NOT_SUPPORTED;
+            }
+            if (flags.value_or(0) & util::kKeyFlagLink)
+            {
+                return ERROR_SYMLINK_CLASS_DISABLED;
+            }
+            if (last && is_volatile)
             {
                 *is_volatile = (flags.value_or(0) & util::kKeyFlagVolatile) != 0;
             }
+        }
+        *key = std::move(child);
+        if (last)
+        {
             return ERROR_SUCCESS;
         }
         root = key->get();
@@ -243,12 +244,11 @@ bool ExportRegFile(HWND owner, const RegistryNode& node, bool allow_hive, std::w
 {
     static win32::OpenAfter last_open_after = win32::OpenAfter::kNone;
     const std::wstring key_path = registry_path::Build(node);
-    editors::ExportRequest request;
-    request.path = DefaultExportPath(key_path, L".reg");
-    request.open_after = last_open_after;
-    request.allow_hive = allow_hive;
     editors::ExportRequest options;
-    if (!editors::ChooseExport(owner, request, &options))
+    options.path = DefaultExportPath(key_path, L".reg");
+    options.open_after = last_open_after;
+    options.allow_hive = allow_hive;
+    if (!editors::ChooseExport(owner, &options))
     {
         return false;
     }
@@ -301,14 +301,6 @@ bool ExportRegFile(HWND owner, const RegistryNode& node, bool allow_hive, std::w
 
 bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vector<std::wstring>& value_names, const std::vector<std::wstring>& subkey_names, size_t* key_count, size_t* value_count, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after)
 {
-    if (value_names.empty() && subkey_names.empty())
-    {
-        if (error)
-        {
-            *error = util::Tr(L"No data to export.");
-        }
-        return false;
-    }
     const std::wstring first_name =
         !value_names.empty() ? (value_names.front().empty() ? L"Default" : value_names.front()) : subkey_names.front();
     editors::ExportRequest options;
@@ -372,40 +364,32 @@ bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vec
         *error = skipped.empty() ? util::Tr(L"No data to export.") : skipped.front();
         return false;
     }
-    const size_t read_skips = skipped.size();
-    const std::wstring text = regfile::RenderOperations(options.format, operations, true, &skipped);
+    std::vector<size_t> omitted;
+    const std::wstring text = regfile::RenderOperations(options.format, operations, true, &skipped, &omitted);
     if (!skipped.empty() && !ui::ConfirmConversionSkips(owner, skipped, util::Tr(L"Export")))
     {
         return false;
+    }
+    size_t emitted_values = values;
+    size_t emitted_keys = keys.size();
+    for (const size_t index : omitted)
+    {
+        if (index > 0 && index <= values)
+        {
+            --emitted_values;
+        }
+        else if (std::ranges::binary_search(keys, index))
+        {
+            --emitted_keys;
+        }
     }
     if (!PublishExport(owner, options, nullptr, text, error))
     {
         return false;
     }
-    *value_count = values;
-    *key_count = keys.size();
-    if (skipped.size() != read_skips)
-    {
-        // script diagnostics mix selected entries with descendants
-        std::vector<regfile::Operation> selected;
-        const auto emitted = [&] {
-            std::vector<std::wstring> omitted;
-            regfile::RenderOperations(options.format, selected, true, &omitted);
-            return selected.size() - omitted.size();
-        };
-        for (size_t i = 0; i < values; ++i)
-        {
-            selected.push_back(std::move(operations[i + 1]));
-        }
-        *value_count = emitted();
-        selected.clear();
-        for (const size_t index : keys)
-        {
-            selected.push_back(std::move(operations[index]));
-        }
-        *key_count = emitted();
-    }
-    *saved_path = options.path;
+    *value_count = emitted_values;
+    *key_count = emitted_keys;
+    *saved_path = std::move(options.path);
     return true;
 }
 

@@ -107,6 +107,16 @@ struct Item
     std::shared_ptr<bool> closed;
     std::wstring cast;
     std::vector<Item> items;
+
+    size_t Storage() const
+    {
+        size_t bytes = items.size() * sizeof(Item) + text.size() * sizeof(wchar_t);
+        for (const Item& item : items)
+        {
+            bytes += item.text.size() * sizeof(wchar_t);
+        }
+        return bytes;
+    }
 };
 
 std::wstring VariableName(std::wstring_view text, size_t* position, size_t line)
@@ -191,10 +201,7 @@ std::vector<Token> Tokenize(std::wstring_view text)
         return tokens.back();
     };
     auto count_lines = [&](size_t from, size_t to) {
-        for (size_t position = from; position < to; ++position)
-        {
-            line += text[position] == L'\n';
-        }
+        line += std::ranges::count(text.substr(from, to - from), L'\n');
     };
     while (index < text.size())
     {
@@ -227,10 +234,7 @@ std::vector<Token> Tokenize(std::wstring_view text)
         }
         if (character == L'#')
         {
-            while (index < text.size() && text[index] != L'\n')
-            {
-                ++index;
-            }
+            index = std::min(text.find(L'\n', index), text.size());
             continue;
         }
         if (character == L'<' && at(index + 1) == L'#')
@@ -537,9 +541,19 @@ class Interpreter
         Take();
     }
 
+    void ChargeCopy(const Item& item)
+    {
+        const size_t bytes = item.Storage();
+        if (bytes > remaining_bytes_)
+        {
+            Fail(util::Tr(L"Input is too large to decode."));
+        }
+        remaining_bytes_ -= bytes;
+    }
+
     bool Statement()
     {
-        remaining_items_ = kMaxRetained / sizeof(Item) - stored_items_;
+        remaining_bytes_ = kMaxRetained - stored_bytes_;
         if (At(Kind::kWord, L"exit") || At(Kind::kWord, L"return"))
         {
             return true;
@@ -562,12 +576,13 @@ class Interpreter
             if (name != L"null")
             {
                 Item& slot = variables_[name];
-                stored_items_ -= slot.items.size();
-                if (value.items.size() > kMaxRetained / sizeof(Item) - stored_items_)
+                stored_bytes_ -= slot.Storage();
+                const size_t bytes = value.Storage();
+                if (bytes > kMaxRetained - stored_bytes_)
                 {
                     Fail(util::Tr(L"Input is too large to decode."));
                 }
-                stored_items_ += value.items.size();
+                stored_bytes_ += bytes;
                 slot = std::move(value);
             }
             return false;
@@ -803,11 +818,7 @@ class Interpreter
                 {
                     Fail(util::TrLabel(L"Variable can't be resolved", L"$" + token.text));
                 }
-                if (variable->second.items.size() > remaining_items_)
-                {
-                    Fail(util::Tr(L"Input is too large to decode."));
-                }
-                remaining_items_ -= variable->second.items.size();
+                ChargeCopy(variable->second);
                 return variable->second;
             }
         case Kind::kWord:
@@ -866,12 +877,13 @@ class Interpreter
                 Fail(util::TrLabel(L"Variable can't be resolved", L"$" + value));
             }
             // $a = "$a$a" doubles per line
-            interpolated_ += found->second.text.size();
+            const std::wstring part = Text(found->second);
+            interpolated_ += part.size();
             if (interpolated_ > kMaxInterpolated)
             {
                 Fail(util::Tr(L"Input is too large to decode."));
             }
-            text += found->second.type == Item::Type::kString ? found->second.text : std::to_wstring(found->second.number);
+            text += part;
         }
         return StringItem(text);
     }
@@ -972,7 +984,7 @@ class Interpreter
             static constexpr std::wstring_view kChecks[] = {L"default", L"readsubtree", L"readwritesubtree"};
             const bool checked = (member == L"createsubkey" || member == L"opensubkey") && arguments.size() == 2 && arguments[1].type == Item::Type::kString &&
                                  std::find(std::begin(kChecks), std::end(kChecks), util::ToLower(arguments[1].text)) != std::end(kChecks);
-            if ((!closes && item.closed && *item.closed) || arguments.empty() != no_arguments || arguments.size() > (member == L"setvalue" ? size_t{3} : size_t{2}) ||
+            if ((!no_arguments && item.closed && *item.closed) || arguments.empty() != no_arguments || arguments.size() > (member == L"setvalue" ? size_t{3} : size_t{2}) ||
                 (arguments.size() == 2 && member != L"setvalue" && arguments[1].cast != L"bool" && !checked))
             {
                 Fail(util::TrLabel(L"Unsupported member", L"." + member));
@@ -1104,7 +1116,7 @@ class Interpreter
         return bytes;
     }
 
-    Item Cast(std::wstring type, Item value) const
+    Item Cast(std::wstring type, Item value)
     {
         type = util::ToLower(type);
         if (util::StartsWithInsensitive(type, L"system."))
@@ -1121,6 +1133,7 @@ class Interpreter
             list.type = Item::Type::kList;
             list.cast = type;
             const bool strings = type == L"string[]";
+            ChargeCopy(value);
             list.items.reserve(Elements(value).size());
             for (const Item& element : Elements(value))
             {
@@ -1130,6 +1143,7 @@ class Interpreter
         }
         if (type == L"string")
         {
+            ChargeCopy(value);
             return StringItem(Text(value));
         }
         if (value.type == Item::Type::kNumber && (type == L"int" || type == L"int32"))
@@ -1413,8 +1427,8 @@ class Interpreter
     std::unordered_map<std::wstring, Item> variables_;
     std::unordered_map<std::wstring, std::wstring> drives_{{L"hkcu", L"HKEY_CURRENT_USER"}, {L"hklm", L"HKEY_LOCAL_MACHINE"}};
     Condition condition_ = Condition::kNone;
-    size_t stored_items_ = 0;
-    size_t remaining_items_ = 0;
+    size_t stored_bytes_ = 0;
+    size_t remaining_bytes_ = 0;
     std::wstring tested_;
     int depth_ = 0;
     size_t interpolated_ = 0;
@@ -1554,14 +1568,15 @@ bool ParsePowerShell(std::wstring_view content, std::vector<Operation>* output, 
     }
 }
 
-std::wstring RenderPowerShell(const std::vector<Operation>& operations, bool admin_check, std::vector<std::wstring>* skipped)
+std::wstring RenderPowerShell(const std::vector<Operation>& operations, bool admin_check, std::vector<std::wstring>* skipped, std::vector<size_t>* omitted)
 {
     std::wstring body;
     bool native = false;
     const std::wstring* current = nullptr;
     bool may_be_null = false;
-    for (const Operation& operation : operations)
+    for (size_t index = 0; index < operations.size(); ++index)
     {
+        const Operation& operation = operations[index];
         const size_t split = operation.path.find(L'\\');
         const std::wstring_view root_name = std::wstring_view(operation.path).substr(0, split);
         const std::wstring sub = split == std::wstring::npos ? std::wstring() : operation.path.substr(split + 1);
@@ -1572,18 +1587,19 @@ std::wstring RenderPowerShell(const std::vector<Operation>& operations, bool adm
         }
         std::wstring sub_literal;
         std::wstring name;
-        if (!Literal(sub, &sub_literal) || !Literal(operation.value.name, &name))
+        const bool remove_key = operation.kind == Operation::Kind::kRemoveKey;
+        const bool invalid = !Literal(sub, &sub_literal) || !Literal(operation.value.name, &name);
+        if (invalid || (remove_key && sub.empty()))
         {
-            skipped->push_back(Describe(operation, util::Tr(L"contains control characters")));
+            skipped->push_back(Describe(operation, invalid ? util::Tr(L"contains control characters") : util::Tr(L"a root key can't be deleted")));
+            if (omitted)
+            {
+                omitted->push_back(index);
+            }
             continue;
         }
-        if (operation.kind == Operation::Kind::kRemoveKey)
+        if (remove_key)
         {
-            if (sub.empty())
-            {
-                skipped->push_back(Describe(operation, util::Tr(L"a root key can't be deleted")));
-                continue;
-            }
             body += root + L".DeleteSubKeyTree(" + sub_literal + L", $false)\r\n";
             current = nullptr;
             continue;

@@ -23,6 +23,4 @@ using EntryCallback = std::function<bool(Entry&& entry)>;
 
 bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const EntryCallback& callback, std::wstring* error, const std::atomic_bool* cancel = nullptr);
 
-bool Parse(std::string_view buffer, const Normalizers& normalizers, Data* data, std::wstring* error, const std::atomic_bool* cancel = nullptr);
-
 }

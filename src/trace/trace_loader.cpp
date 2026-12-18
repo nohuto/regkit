@@ -7,39 +7,25 @@
 #include "win32/translation.h"
 
 #include <string_view>
+#include <utility>
 
 namespace regkit::trace
 {
 
-namespace
+bool LoadEntries(const std::wstring& path, const Normalizers& normalizers, const EntryCallback& callback, std::wstring* error, const std::atomic_bool* cancel)
 {
-
-constexpr uint64_t kMaxTraceFileBytes = 128ull * 1024 * 1024;
-
-bool Read(const std::wstring& path, std::vector<BYTE>* bytes, std::wstring* error, const std::atomic_bool* cancel)
-{
+    constexpr uint64_t kMaxTraceFileBytes = 128ull * 1024 * 1024;
     if (cancel && cancel->load())
     {
         return false;
     }
-    if (win32ui::ReadFileBytes(path.c_str(), bytes, kMaxTraceFileBytes) != ERROR_SUCCESS || bytes->empty())
+    std::vector<BYTE> bytes;
+    if (win32ui::ReadFileBytes(path.c_str(), &bytes, kMaxTraceFileBytes) != ERROR_SUCCESS || bytes.empty())
     {
         if (error)
         {
             *error = util::Tr(L"Failed to read trace file.");
         }
-        return false;
-    }
-    return true;
-}
-
-}
-
-bool LoadEntries(const std::wstring& path, const Normalizers& normalizers, const EntryCallback& callback, std::wstring* error, const std::atomic_bool* cancel)
-{
-    std::vector<BYTE> bytes;
-    if (!Read(path, &bytes, error, cancel))
-    {
         return false;
     }
     const std::string_view buffer(reinterpret_cast<const char*>(bytes.data()), bytes.size());
@@ -48,13 +34,24 @@ bool LoadEntries(const std::wstring& path, const Normalizers& normalizers, const
 
 bool Load(const std::wstring& path, const Normalizers& normalizers, Data* data, std::wstring* error, const std::atomic_bool* cancel)
 {
-    std::vector<BYTE> bytes;
-    if (!Read(path, &bytes, error, cancel))
+    Data parsed;
+    const bool ok = LoadEntries(
+        path,
+        normalizers,
+        [&](Entry&& entry) {
+            AddEntry(&parsed, entry);
+            return !cancel || !cancel->load();
+        },
+        error,
+        cancel
+    );
+    if (!ok)
     {
         return false;
     }
-    const std::string_view buffer(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-    return Parse(buffer, normalizers, data, error, cancel);
+    Sort(&parsed);
+    *data = std::move(parsed);
+    return true;
 }
 
 }

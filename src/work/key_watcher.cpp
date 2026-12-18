@@ -111,7 +111,6 @@ void KeyWatcher::Run()
                 view = view_;
                 generation = generation_.load();
             }
-            // closing the old key signals its registration
             key.reset();
             armed = false;
             ResetEvent(change.get());

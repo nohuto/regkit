@@ -30,6 +30,7 @@ struct CommentRule
     std::wstring key_path;
     std::wstring text;
     bool key = false;
+    std::wstring source;
 };
 
 struct CommentTarget
@@ -39,6 +40,7 @@ struct CommentTarget
     DWORD type = 0;
     uint64_t data_size = 0;
     bool key = false;
+    std::wstring source;
 };
 
 struct ResolvedComment
@@ -50,13 +52,10 @@ struct ResolvedComment
 class ValueComments
 {
   public:
-    bool Load(const std::wstring& path);
     bool Save(const std::wstring& path) const;
-    void Clear();
     void Merge(const std::vector<CommentRule>& rules);
     void ApplyChanges(const ValueComments& before, const ValueComments& after);
     const CommentRule* Match(const CommentTarget& target) const;
-    void Set(CommentRule rule);
     void Erase(const CommentRule& rule);
     const std::vector<CommentRule>& rules() const noexcept;
     bool HasKeyRules() const noexcept
@@ -72,6 +71,7 @@ class ValueComments
     std::unordered_map<std::wstring, size_t> key_index_;
 };
 
+bool LoadComments(const std::wstring& path, std::vector<CommentRule>* rules, std::wstring* error = nullptr);
 bool ParseComments(std::wstring_view content, std::vector<CommentRule>* out, std::wstring* error = nullptr);
 bool ValidateCatalog(const std::vector<CommentRule>& rules);
 std::wstring SerializeComments(const ValueComments& comments);

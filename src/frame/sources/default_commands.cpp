@@ -1,9 +1,10 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window_impl.h"
+
 #include "frame/sources/source_lists.h"
 #include "frame/window_detail.h"
-#include "frame/window_impl.h"
 #include "trace/trace_paths.h"
 #include "win32/translation.h"
 
@@ -116,7 +117,7 @@ bool MainWindow::Impl::LoadDefaultFromPrompt()
     {
         return false;
     }
-    AddRecentDefaultPath(path);
+    recent_default_paths_.Add(util::TrimWhitespace(path));
     SaveSettings();
     return true;
 }
@@ -124,21 +125,11 @@ bool MainWindow::Impl::LoadDefaultFromPrompt()
 void MainWindow::Impl::ClearDefaults()
 {
     default_load_session_.Cancel();
-    StopDefaultParseSessions();
+    StopSessions(default_parse_sessions_);
     active_defaults_.clear();
     SaveActiveDefaults();
     UpdateValueListForNode(browse_.current_node());
     SaveSettings();
-}
-
-void MainWindow::Impl::AddRecentTracePath(std::wstring_view path)
-{
-    recent_trace_paths_.Add(util::TrimWhitespace(path));
-}
-
-void MainWindow::Impl::AddRecentDefaultPath(std::wstring_view path)
-{
-    recent_default_paths_.Add(util::TrimWhitespace(path));
 }
 
 std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefaultChoices(
@@ -152,13 +143,7 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
     {
         return choices;
     }
-    std::wstring path = SourceLookupPath(*node);
-    std::wstring default_path = trace::NormalizeKeyPathBasic(path);
-    if (default_path.empty())
-    {
-        default_path = path;
-    }
-    const std::wstring key_lower = ToLower(default_path);
+    const std::wstring key_lower = trace::LookupPathLower(SourceLookupPath(*node), false);
     const std::wstring value_lower = ToLower(value_name);
     std::vector<const ActiveDefault*> sources;
     std::unordered_map<std::wstring, size_t> counts;

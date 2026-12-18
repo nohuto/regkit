@@ -1,12 +1,13 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "frame/window_impl.h"
+
 #include "dialogs/bitfield_definition_editor.h"
 #include "dialogs/decoder_dialog.h"
 #include "frame/commands/command_detail.h"
 #include "frame/tools/convert_dialog.h"
 #include "frame/tools/key_handles_window.h"
-#include "frame/window_impl.h"
 #include "regfile/registry_transfer.h"
 #include "registry/registry_path.h"
 #include "win32/translation.h"
