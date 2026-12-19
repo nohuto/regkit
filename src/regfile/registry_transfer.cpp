@@ -61,7 +61,10 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
     DWORD token_error = ERROR_SUCCESS;
     if (OpenThreadToken(GetCurrentThread(), TOKEN_DUPLICATE, TRUE, thread_token.put()))
     {
-        if (!DuplicateTokenEx(thread_token.get(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY, nullptr, SecurityImpersonation, TokenPrimary, primary.put()))
+        // system and trusted installer tokens belong to session 0, a child there is refused
+        DWORD session_id = 0;
+        if (!DuplicateTokenEx(thread_token.get(), MAXIMUM_ALLOWED, nullptr, SecurityImpersonation, TokenPrimary, primary.put()) ||
+            !ProcessIdToSessionId(GetCurrentProcessId(), &session_id) || !SetTokenInformation(primary.get(), TokenSessionId, &session_id, sizeof(session_id)))
         {
             token_error = GetLastError();
         }
