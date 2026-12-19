@@ -399,6 +399,7 @@ class MainWindow::Impl
     bool CommandEnabled(int command, CommandState* state);
     bool CommandChecked(int command) const;
     static std::wstring CommandTooltipText(int command_id);
+    static bool IsValueCommand(int command);
     bool ValueCommandEnabled(int command, const ValueTarget* target);
     bool HandleMenuCommand(int command_id, const ValueTarget* target = nullptr);
     bool HandleDynamicCommand(int command_id);
@@ -422,8 +423,19 @@ class MainWindow::Impl
     bool HandleModifyCommand(int command_id, const ValueTarget* target);
     void CommitValueEdit(const ValueTarget& target, RegistryValue draft, RegistryValue* previous, int command_id, bool trace);
     bool HandleRenameCommand(const ValueTarget* target);
+    static std::wstring ValueEditName(std::wstring_view name);
     bool CommitValueRename(const ValueTarget& target, const wchar_t* text, int index);
+    struct SearchValueChange
+    {
+        std::weak_ptr<RegistrySession> session;
+        RegistryNode node;
+        std::wstring original;
+        search::Result value;
+        std::unordered_set<std::wstring> deleted;
+    };
     void UpdateSearchValue(const ValueTarget& target, const RegistryValue& value, bool append);
+    void RefreshRenamedValue(const ValueTarget& target, const std::wstring& name, bool both);
+    void ReconcileSearchValues(const ValueTarget& target, SearchValueChange change, bool append = false);
     bool HandleDeleteCommand(const ValueTarget* target);
     LONG DeleteValues(const ValueTarget& target, std::span<RegistryValue> entries, bool reset = false);
     void RefreshValueTarget(const ValueTarget& target);
@@ -444,7 +456,7 @@ class MainWindow::Impl
     void ShowTreeContextMenu(HTREEITEM item, POINT screen_pt);
     bool CanOpenHiveFile(const RegistryNode& node);
     void ShowValueContextMenu(int index, POINT screen_pt);
-    int TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTarget* target);
+    int TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTarget* target, bool simulated = false);
     void ShowHistoryContextMenu(int index, POINT screen_pt);
     void ShowSearchResultContextMenu(int index, POINT screen_pt);
     void DrawPanelButton(const DRAWITEMSTRUCT* info);
@@ -611,8 +623,8 @@ class MainWindow::Impl
     };
     ResetMenu reset_menu_;
     std::optional<ValueTarget> MainValueTarget(int command_id = 0) const;
-    std::optional<ValueTarget> SearchValueTarget(SearchTab& tab, std::span<const int> rows);
-    bool SameNode(const RegistryNode& left, const RegistryNode& right) const;
+    std::optional<ValueTarget> SearchValueTarget(SearchTab& tab, std::span<const int> rows, bool validate = true);
+    static bool SameNode(const RegistryNode& left, const RegistryNode& right);
     bool EnsureSameTarget(const ValueTarget& target);
     bool EnsureSameTarget(const RegistrySession* session, const RegistryTree* tree, const RegistryNode* node);
     static LONG MakeUniqueValueName(const RegistryNode& node, std::wstring* name);
@@ -717,7 +729,7 @@ class MainWindow::Impl
     std::wstring pending_value_list_name_;
     // a rejected rename reopens label editing with this text, a tree retry needs this key still selected
     std::wstring retry_rename_text_;
-    std::optional<ValueTarget> search_rename_;
+    std::optional<ValueTarget> value_rename_;
     RegistryNode retry_rename_key_;
     std::wstring appended_value_name_;
     HWND last_focus_ = nullptr;
@@ -781,6 +793,7 @@ class MainWindow::Impl
     struct SearchTab
     {
         void AppendBatch(search::ResultBatch&& rows);
+        bool ApplyValueChange(search::ResultBatch& rows, const SearchValueChange& change);
 
         std::wstring label;
         std::vector<search::Result> results;
@@ -795,6 +808,7 @@ class MainWindow::Impl
         search::compare::RowFilter compare_filter = search::compare::RowFilter::kDifferences;
         std::vector<search::Source> sources;
         std::vector<std::optional<std::weak_ptr<RegistrySession>>> source_sessions;
+        std::vector<SearchValueChange> pending_changes;
         uint64_t max_results = 0;
         std::shared_ptr<SearchRun> run;
         uint64_t duration_ms = 0;
@@ -906,6 +920,7 @@ class MainWindow::Impl
     struct SearchPreviewTask
     {
         uint64_t generation = 0;
+        uint64_t sort_revision = 0;
         std::vector<SearchPreviewRequest> requests;
         SourceHold hold;
         HWND hwnd = nullptr;

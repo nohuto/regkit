@@ -260,7 +260,7 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     }
     uint64_t generation = value_list_generation_.fetch_add(1) + 1;
     merge_value_list_generation_ = merge ? generation : 0;
-    HWND list_hwnd = browse_.values().hwnd();
+    HWND list_hwnd = IsSearchTabSelected() ? nullptr : browse_.values().hwnd();
     if (!merge)
     {
         if (list_hwnd)
@@ -289,7 +289,7 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     const std::wstring lookup_path = frame::SourceLists::SourceLookupPath(snapshot);
     std::wstring trace_path_lower = trace::LookupPathLower(lookup_path, true);
     std::wstring default_path_lower = trace::LookupPathLower(lookup_path, false);
-    bool is_reg_file = IsRegFileTabSelected();
+    const bool is_reg_file = ShowsRegFile();
     auto trace_data_list = is_reg_file ? std::vector<frame::SourceLists::ActiveTrace>() : sources_.traces();
     auto default_data_list = is_reg_file ? std::vector<frame::SourceLists::ActiveDefault>() : sources_.defaults();
     bool show_simulated_keys = settings_.show_simulated_keys && !is_reg_file;
@@ -379,6 +379,25 @@ void MainWindow::Impl::RetryRename(HWND control, const wchar_t* text)
 namespace
 {
 
+bool RevealValueCell(HWND list, RECT* cell)
+{
+    RECT client;
+    if (!GetClientRect(list, &client) || !win32ui::ListColumnRect(list, 1, cell) || cell->right <= cell->left)
+    {
+        return false;
+    }
+    if (cell->left < 0 || (cell->left > 0 && cell->right > client.right))
+    {
+        const int scroll = cell->left < 0 ? cell->left : std::min(cell->left, cell->right - client.right);
+        ListView_Scroll(list, scroll, 0);
+        if (!win32ui::ListColumnRect(list, 1, cell))
+        {
+            return false;
+        }
+    }
+    return IntersectRect(cell, cell, &client) != FALSE;
+}
+
 LRESULT CALLBACK ValueEditProc(HWND edit, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR)
 {
     if (message == WM_WINDOWPOSCHANGING)
@@ -386,7 +405,7 @@ LRESULT CALLBACK ValueEditProc(HWND edit, UINT message, WPARAM wparam, LPARAM lp
         HWND list = GetParent(edit);
         RECT cell;
         RECT row;
-        if (win32ui::ListColumnRect(list, 1, &cell) && ListView_GetItemRect(list, static_cast<int>(id), &row, LVIR_BOUNDS))
+        if (RevealValueCell(list, &cell) && ListView_GetItemRect(list, static_cast<int>(id), &row, LVIR_BOUNDS))
         {
             auto* pos = reinterpret_cast<WINDOWPOS*>(lparam);
             pos->flags &= ~(SWP_NOMOVE | SWP_NOSIZE);
@@ -417,31 +436,26 @@ void MainWindow::Impl::StartPendingValueListRename(const ValueTarget* target)
         const HWND list = search_results_list_;
         if (!search_columns_.items[1].visible)
         {
-            search_columns_.items[1].visible = true;
-            ApplySearchColumns(nullptr, false);
+            auto columns = search_columns_;
+            columns.items[1].visible = true;
+            ApplyListColumns(list, columns);
         }
         SetFocus(list);
         win32ui::SelectOnlyListRow(list, index);
         RECT cell;
-        RECT client;
-        if (!win32ui::ListColumnRect(list, 1, &cell) || cell.right <= cell.left || !GetClientRect(list, &client))
-        {
-            return;
-        }
-        const int scroll = cell.left < 0 ? cell.left : std::min(cell.left, cell.right - client.right);
-        if (cell.left < 0 || cell.right > client.right)
-        {
-            ListView_Scroll(list, scroll, 0);
-        }
-        search_rename_ = *target;
-        const HWND edit = ListView_EditLabel(list, index);
+        value_rename_ = *target;
+        const HWND edit = RevealValueCell(list, &cell) ? ListView_EditLabel(list, index) : nullptr;
         if (!edit || !SetWindowSubclass(edit, ValueEditProc, index, 0))
         {
-            search_rename_.reset();
+            value_rename_.reset();
             ListView_CancelEditLabel(list);
+            if (!search_columns_.items[1].visible)
+            {
+                ApplySearchColumns(nullptr, false);
+            }
             return;
         }
-        SetWindowTextW(edit, registry_path::DisplayName(value.name).c_str());
+        SetWindowTextW(edit, ValueEditName(value.name).c_str());
         SendMessageW(edit, EM_SETSEL, 0, -1);
         SetWindowPos(edit, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
         return;

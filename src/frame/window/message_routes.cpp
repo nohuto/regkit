@@ -249,6 +249,10 @@ MainWindow::Impl::SearchTab* MainWindow::Impl::ShownSearchTab()
 
 void MainWindow::Impl::SearchTab::AppendBatch(search::ResultBatch&& rows)
 {
+    for (const auto& change : pending_changes)
+    {
+        ApplyValueChange(rows, change);
+    }
     for (auto& row : rows)
     {
         row.row_id = next_row_id++;
@@ -267,6 +271,7 @@ void MainWindow::Impl::FinishSearch(SearchTab* tab)
     tab->incomplete = tab->run->incomplete;
     tab->duration_ms = std::max<uint64_t>(GetTickCount64() - tab->run->start_tick, 1);
     tab->run.reset();
+    tab->pending_changes.clear();
     if (tab->sort_dirty)
     {
         SortSearchTabResults(tab);
@@ -493,9 +498,16 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         return 0;
     case frame::message_id::kStatusUpdate:
         status_update_pending_ = false;
-        if (auto* tab = ShownSearchTab(); tab && tab->sort_dirty && !tab->run && !ListView_GetEditControl(search_results_list_))
+        if (!value_rename_ && !ListView_GetEditControl(search_results_list_))
         {
-            SortSearchTabResults(tab);
+            if (!compare_columns_active_ && search_columns_.items.size() > 1 && !search_columns_.items[1].visible && ListView_GetColumnWidth(search_results_list_, 1))
+            {
+                ApplySearchColumns(nullptr, false);
+            }
+            if (auto* tab = ShownSearchTab(); tab && tab->sort_dirty && !tab->run)
+            {
+                SortSearchTabResults(tab);
+            }
         }
         UpdateStatus();
         return 0;
@@ -608,14 +620,27 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
             }
             else if (control == search_results_list_)
             {
-                if (auto target = std::exchange(search_rename_, {}))
+                if (auto target = std::exchange(value_rename_, {}))
                 {
                     HandleMenuCommand(cmd::kEditRename, &*target);
                     edit = ListView_GetEditControl(control);
+                    if (!edit)
+                    {
+                        PostMessageW(hwnd_, frame::message_id::kStatusUpdate, 0, 0);
+                    }
                 }
             }
             else if (control == browse_.values().hwnd())
             {
+                if (auto target = std::exchange(value_rename_, {}))
+                {
+                    if (!target->tab_id || !EnsureSameTarget(*target))
+                    {
+                        retry_rename_text_.clear();
+                        return 0;
+                    }
+                    ScheduleValueListRename(rowkind::kValue, target->values.front().name);
+                }
                 StartPendingValueListRename();
                 edit = ListView_GetEditControl(control);
             }
@@ -744,6 +769,10 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
     case WM_COMMAND:
         {
             const int id = LOWORD(wparam);
+            if (HIWORD(wparam) == 1 && !lparam && IsValueCommand(id) && IsSearchTabSelected() && GetFocus() != search_results_list_)
+            {
+                return 0;
+            }
             if (HIWORD(wparam) == BN_CLICKED && (id == kTreeHeaderCloseId || id == kHistoryHeaderCloseId))
             {
                 bool& visible = id == kTreeHeaderCloseId ? settings_.show_tree : settings_.show_history;

@@ -16,6 +16,8 @@
 #include "win32/process_rights.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/strings.h>
+
 #include <algorithm>
 #include <iterator>
 #include <utility>
@@ -327,10 +329,7 @@ void MainWindow::Impl::CreateValue(const ValueTarget& target, RegistryValue valu
     changes::UndoOperation op;
     op.type = changes::UndoOperation::Type::kCreateValue;
     op.node = node;
-    if (!target.tab_id)
-    {
-        UpdateSearchValue(target, value, true);
-    }
+    UpdateSearchValue(target, value, true);
     op.new_value = paste ? std::move(value) : value;
     PushUndo(std::move(op), &target);
     if (!target.tab_id || paste)
@@ -356,11 +355,6 @@ void MainWindow::Impl::CreateValue(const ValueTarget& target, RegistryValue valu
 
 void MainWindow::Impl::RefreshValueTarget(const ValueTarget& target)
 {
-    const auto* shown = target.tab_id ? nullptr : ShownSearchTab();
-    if (shown && shown->generation == target.generation && search_results_list_)
-    {
-        InvalidateRect(search_results_list_, nullptr, FALSE);
-    }
     if (target.tab_id || (target.session.lock() == session_ && browse_.current_node() && SameNode(target.node, *browse_.current_node())))
     {
         UpdateValueListForNode(browse_.current_node());
@@ -527,10 +521,7 @@ void MainWindow::Impl::CommitValueEdit(const ValueTarget& target, RegistryValue 
             draft.name = op.old_value.name;
         }
     }
-    if (!target.tab_id)
-    {
-        UpdateSearchValue(target, draft, false);
-    }
+    UpdateSearchValue(target, draft, false);
     op.new_value = std::move(draft);
     if (!reset)
     {
@@ -590,7 +581,7 @@ bool MainWindow::Impl::HandleRenameCommand(const ValueTarget* target)
     if (target && !target->tab_id)
     {
         const auto* tab = ShownSearchTab();
-        if (!tab || tab->generation != target->generation || search_rename_ || ListView_GetEditControl(search_results_list_))
+        if (!tab || tab->generation != target->generation || value_rename_ || ListView_GetEditControl(search_results_list_))
         {
             return true;
         }
@@ -930,6 +921,15 @@ LONG MainWindow::Impl::DeleteValues(const ValueTarget& target, std::span<Registr
     if (!steps.empty())
     {
         AppendHistoryEntries(std::move(history), target.source);
+        if (!search_tabs_.empty())
+        {
+            SearchValueChange change;
+            for (const auto& step : steps)
+            {
+                change.deleted.insert(win32ui::ToLower(step.old_value.name));
+            }
+            ReconcileSearchValues(target, std::move(change));
+        }
         const bool single = !reset && target.values.size() == 1;
         if (single)
         {

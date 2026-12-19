@@ -426,8 +426,12 @@ LONG RegistryStore::SetValues(const RegistryNode& node, const std::vector<Regist
     return ERROR_SUCCESS;
 }
 
-LONG RegistryStore::RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left)
+LONG RegistryStore::RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left, std::wstring* temporary)
 {
+    if (temporary)
+    {
+        temporary->clear();
+    }
     if (both_names_left)
     {
         *both_names_left = false;
@@ -439,6 +443,10 @@ LONG RegistryStore::RenameValue(const RegistryNode& node, const std::wstring& ol
     if (const std::wstring step = CaseRenameStep(old_name, new_name); !step.empty())
     {
         LONG status = RenameValue(node, old_name, step, both_names_left);
+        if (status != ERROR_SUCCESS && temporary && both_names_left && *both_names_left)
+        {
+            *temporary = step;
+        }
         if (status != ERROR_SUCCESS)
         {
             return status;
@@ -446,7 +454,20 @@ LONG RegistryStore::RenameValue(const RegistryNode& node, const std::wstring& ol
         status = RenameValue(node, step, new_name, both_names_left);
         if (status != ERROR_SUCCESS)
         {
-            RenameValue(node, step, old_name);
+            bool both = false;
+            const LONG rollback = RenameValue(node, step, old_name, &both);
+            if (rollback != ERROR_SUCCESS)
+            {
+                if (temporary)
+                {
+                    *temporary = step;
+                }
+                if (both_names_left && both)
+                {
+                    *both_names_left = true;
+                }
+                return rollback;
+            }
         }
         return status;
     }

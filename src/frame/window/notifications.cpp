@@ -433,6 +433,21 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
     return 0;
 }
 
+std::wstring MainWindow::Impl::ValueEditName(std::wstring_view name)
+{
+    std::wstring text;
+    for (wchar_t ch : name)
+    {
+        if (!ch || ch == registry_path::kNullSymbol)
+        {
+            text += registry_path::kNullSymbol;
+            ch = ch ? registry_path::kNullSymbol : L'0';
+        }
+        text += ch;
+    }
+    return text;
+}
+
 bool MainWindow::Impl::CommitValueRename(const ValueTarget& target, const wchar_t* text, int index)
 {
     const auto owner = target.session.lock();
@@ -441,49 +456,53 @@ bool MainWindow::Impl::CommitValueRename(const ValueTarget& target, const wchar_
         return false;
     }
     const auto& old_name = target.values.front().name;
-    const auto new_name = registry_path::RawName(text);
-    if (new_name.empty() || new_name == old_name)
+    if (!*text || ValueEditName(old_name) == text || registry_path::DisplayName(old_name) == text)
+    {
+        return false;
+    }
+    std::wstring new_name;
+    for (const wchar_t* ch = text; *ch; ++ch)
+    {
+        if (*ch == registry_path::kNullSymbol && (ch[1] == L'0' || ch[1] == registry_path::kNullSymbol))
+        {
+            ++ch;
+            new_name += *ch == L'0' ? L'\0' : *ch;
+        }
+        else
+        {
+            new_name += *ch;
+        }
+    }
+    if (new_name == old_name)
     {
         return false;
     }
     const auto& node = target.node;
     bool both_names_left = false;
-    const LONG status = RegistryStore::RenameValue(node, old_name, new_name, &both_names_left);
-    if (status == ERROR_ALREADY_EXISTS)
+    std::wstring temporary;
+    const LONG status = RegistryStore::RenameValue(node, old_name, new_name, &both_names_left, &temporary);
+    if (status == ERROR_ALREADY_EXISTS && temporary.empty() && !both_names_left)
     {
         const std::wstring attempted(text);
         ReportNameTaken(hwnd_, util::Tr(L"A value with this name already exists:"), util::Tr(L"Rename Value"), new_name);
-        if (target.tab_id)
-        {
-            ScheduleValueListRename(rowkind::kValue, old_name);
-        }
-        else
-        {
-            search_rename_ = target;
-        }
+        value_rename_ = target;
         RetryRename(target.tab_id ? browse_.values().hwnd() : search_results_list_, attempted.c_str());
         return false;
     }
+    const bool partial = both_names_left || !temporary.empty();
+    if (status == ERROR_SUCCESS || partial)
+    {
+        RefreshRenamedValue(target, temporary.empty() ? new_name : temporary, both_names_left);
+    }
     if (status != ERROR_SUCCESS)
     {
-        if (both_names_left)
+        if (partial)
         {
             MarkSessionDirty(*owner);
-            if (!target.tab_id)
-            {
-                RegistryValue original;
-                RegistryValue copy;
-                const bool copied = RegistryStore::QueryValue(node, new_name, &copy);
-                if (RegistryStore::QueryValue(node, old_name, &original))
-                {
-                    UpdateSearchValue(target, original, false);
-                }
-                else if (copied)
-                {
-                    UpdateSearchValue(target, copy, false);
-                }
-            }
             RefreshValueTarget(target);
+        }
+        if (both_names_left && temporary.empty())
+        {
             ui::ShowError(hwnd_, util::TrError(L"The value was copied to the new name but the old name couldn't be removed. Both names now exist.", status));
         }
         else
@@ -502,11 +521,6 @@ bool MainWindow::Impl::CommitValueRename(const ValueTarget& target, const wchar_
     PushUndo(std::move(op), &target);
     if (!target.tab_id)
     {
-        RegistryValue value;
-        if (RegistryStore::QueryValue(node, new_name, &value))
-        {
-            UpdateSearchValue(target, value, false);
-        }
         RefreshValueTarget(target);
     }
     else if (win32ui::EqualsInsensitive(old_name, appended_value_name_))
@@ -604,7 +618,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         if (header->hwndFrom == search_results_list_)
         {
             const auto* hit = SearchResultAt(disp->item.iItem);
-            if (!search_rename_ || !hit || search_rename_->generation != ShownSearchTab()->generation || hit->row_id != search_rename_->values.front().row_id)
+            if (!value_rename_ || !hit || value_rename_->generation != ShownSearchTab()->generation || hit->row_id != value_rename_->values.front().row_id)
             {
                 return TRUE;
             }
@@ -615,6 +629,10 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
             if (!row || row->extra.empty() || (row->kind != rowkind::kValue && row->kind != rowkind::kKey))
             {
                 return TRUE;
+            }
+            if (row->kind == rowkind::kValue && row->name.find(registry_path::kNullSymbol) != std::wstring::npos)
+            {
+                SetWindowTextW(ListView_GetEditControl(header->hwndFrom), ValueEditName(row->extra).c_str());
             }
         }
         HWND edit = ListView_GetEditControl(header->hwndFrom);
@@ -630,13 +648,13 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
         if (header->hwndFrom == search_results_list_)
         {
-            auto target = std::exchange(search_rename_, {});
+            auto target = std::exchange(value_rename_, {});
             const auto* tab = ShownSearchTab();
             if (target && tab && tab->generation == target->generation)
             {
                 CommitValueRename(*target, disp->item.pszText, disp->item.iItem);
-                PostMessageW(hwnd_, frame::message_id::kStatusUpdate, 0, 0);
             }
+            PostMessageW(hwnd_, frame::message_id::kStatusUpdate, 0, 0);
             return FALSE;
         }
         if (settings_.read_only || !disp->item.pszText || !browse_.current_node())

@@ -407,6 +407,27 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         }
     }
     *left_both_names = rename_left_both_names;
+    if (ok && !search_tabs_.empty())
+    {
+        ValueTarget target{session_, 0, operation.node, source};
+        if (operation.type == Type::kRenameValue)
+        {
+            target.values.push_back({redo ? operation.name : operation.new_name});
+            RefreshRenamedValue(target, redo ? operation.new_name : operation.name, false);
+        }
+        else if (operation.type == Type::kModifyValue)
+        {
+            const auto& value = redo ? operation.new_value : operation.old_value;
+            target.values.push_back({value.name});
+            UpdateSearchValue(target, value, false);
+        }
+        else if ((operation.type == Type::kCreateValue && !redo) || (operation.type == Type::kDeleteValue && redo))
+        {
+            SearchValueChange change;
+            change.deleted.insert(win32ui::ToLower(redo ? operation.old_value.name : operation.new_value.name));
+            ReconcileSearchValues(target, std::move(change));
+        }
+    }
     if (ok)
     {
         switch (operation.type)
@@ -459,7 +480,7 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
     return ok ? ReplayResult::kSuccess : ReplayResult::kUnchanged;
 }
 
-bool MainWindow::Impl::SameNode(const RegistryNode& left, const RegistryNode& right) const
+bool MainWindow::Impl::SameNode(const RegistryNode& left, const RegistryNode& right)
 {
     if (left.root != right.root || ViewOf(left) != ViewOf(right))
     {

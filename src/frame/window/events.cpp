@@ -210,7 +210,7 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
         }
 
         // alt d opens the german file menu
-        if (ctrl && !alt && msg.wParam == 'L')
+        if (ctrl && !alt && msg.wParam == 'L' && !IsSearchTabSelected())
         {
             if (browse_.address())
             {
@@ -408,7 +408,7 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
     {
         self->last_focus_ = hwnd;
     }
-    if (self && hwnd == self->search_results_list_ && self->search_rename_ && (message == WM_SIZE || message == WM_SETFONT))
+    if (self && hwnd == self->search_results_list_ && self->value_rename_ && (message == WM_SIZE || message == WM_SETFONT))
     {
         const LRESULT result = DefSubclassProc(hwnd, message, wparam, lparam);
         if (HWND edit = ListView_GetEditControl(hwnd))

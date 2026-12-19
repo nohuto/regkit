@@ -170,7 +170,7 @@ class RegistryStore
     static LONG DeleteValue(const RegistryNode& node, const std::wstring& value_name);
     static LONG SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data);
     static LONG SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values);
-    static LONG RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left = nullptr);
+    static LONG RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left = nullptr, std::wstring* temporary = nullptr);
 };
 
 }

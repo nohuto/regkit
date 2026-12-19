@@ -588,6 +588,11 @@ void MainWindow::Impl::ApplySearchTabLoad(std::unique_ptr<SearchTabLoadPayload> 
         return;
     }
     tab.results = std::move(owned->rows);
+    for (const auto& change : tab.pending_changes)
+    {
+        tab.ApplyValueChange(tab.results, change);
+    }
+    tab.pending_changes.clear();
     for (auto& row : tab.results)
     {
         row.row_id = tab.next_row_id++;

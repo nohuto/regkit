@@ -391,6 +391,10 @@ void MainWindow::Impl::UpdateSearchResultsView()
     search_results_view_tab_index_ = sel;
     auto& tab = search_tabs_[static_cast<size_t>(search_index)];
     const bool compare = tab.is_compare;
+    if (tab.sort_dirty && !tab.run && !value_rename_ && !ListView_GetEditControl(search_results_list_))
+    {
+        SortSearchTabResults(&tab);
+    }
     const bool show_result = compare && tab.compare_filter == search::compare::RowFilter::kAll;
     if (compare != compare_columns_active_ || show_result != compare_result_column_active_ || (compare && force_redraw))
     {
@@ -767,6 +771,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     {
         CancelSearch(&tab);
         tab.results.clear();
+        tab.pending_changes.clear();
         tab.cache_reader.reset();
         tab.cache_file.clear();
         tab.load_pending = false;

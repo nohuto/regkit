@@ -131,6 +131,29 @@ constexpr int kSelectionCommands[] = {
 };
 
 constexpr int kBrowseOnly[] = {
+    cmd::kNavBack,
+    cmd::kNavForward,
+    cmd::kNavUp,
+    cmd::kViewRefresh,
+    cmd::kViewFocusFilter,
+    cmd::kTreeToggleExpand,
+    cmd::kTreeExpandAll,
+    cmd::kEditGoTo,
+    cmd::kEditGoToVirtualStore,
+    cmd::kEditGoToGlobalKey,
+    cmd::kRegistryOtherView,
+    cmd::kFavoritesAdd,
+    cmd::kFavoritesRemove,
+    cmd::kEditCopyKey,
+    cmd::kEditCopyKeyPath,
+    cmd::kEditCopyKeyPathAbbrev,
+    cmd::kEditCopyKeyPathRegEdit,
+    cmd::kEditCopyKeyPathRegFile,
+    cmd::kEditCopyKeyPathPowerShell,
+    cmd::kEditCopyKeyPathPowerShellProvider,
+    cmd::kEditCopyKeyPathEscaped,
+    cmd::kEditCopyKeyPathNative,
+    cmd::kEditCopyKeyPathNativeResolved,
     cmd::kEditUndo,
     cmd::kEditRedo,
     cmd::kEditReplace,
@@ -148,7 +171,9 @@ constexpr int kBrowseOnly[] = {
     cmd::kOptionsHiveFileDir,
 };
 
-bool IsValueCommand(int command)
+}
+
+bool MainWindow::Impl::IsValueCommand(int command)
 {
     constexpr int kCommands[] = {
         cmd::kEditModify,
@@ -169,8 +194,6 @@ bool IsValueCommand(int command)
     };
     return (command >= cmd::kNewString && command <= cmd::kNewExpandString) ||
            (command >= cmd::kResetDefaultBase && command <= cmd::kResetDefaultMax) || std::ranges::find(kCommands, command) != std::end(kCommands);
-}
-
 }
 
 std::wstring MainWindow::Impl::CommandTooltipText(int command_id)
@@ -557,11 +580,11 @@ struct MainWindow::Impl::CommandState
 {
     Impl* window = nullptr;
     SearchTab* search = window->ShownSearchTab();
-    std::optional<ValueTarget> selection = search ? window->SearchValueTarget(*search, win32ui::SelectedListItems(window->search_results_list_)) : std::nullopt;
+    std::optional<ValueTarget> selection = search                                                            ? window->SearchValueTarget(*search, win32ui::SelectedListItems(window->search_results_list_), false)
+                                           : ListView_GetSelectedCount(window->browse_.values().hwnd()) == 1 ? window->MainValueTarget()
+                                                                                                             : std::nullopt;
     std::optional<CacheAvailability> cache;
     bool reset_enabled = false;
-    bool row_known = false;
-    const ListRow* row = nullptr;
 };
 
 bool MainWindow::Impl::ValueCommandEnabled(int command, const ValueTarget* target)
@@ -614,6 +637,7 @@ bool MainWindow::Impl::ValueCommandEnabled(int command, const ValueTarget* targe
 
 bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
 {
+    const auto* selection = state->selection ? &*state->selection : nullptr;
     if (state->search)
     {
         if (std::ranges::find(kBrowseOnly, command) != std::end(kBrowseOnly))
@@ -622,24 +646,12 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         }
         if (IsValueCommand(command) && command != cmd::kEditResetDefault)
         {
-            return ValueCommandEnabled(command, state->selection ? &*state->selection : nullptr);
+            return ValueCommandEnabled(command, selection);
         }
     }
     const RegistryNode* node = browse_.current_node();
     const bool writable = !settings_.read_only;
     const RegistryMode mode = session_->mode;
-    const HWND values = browse_.values().hwnd();
-    auto selected_value = [&]() -> const ListRow* {
-        if (!state->row_known)
-        {
-            const int index = values && ListView_GetSelectedCount(values) == 1 ? ListView_GetNextItem(values, -1, LVNI_SELECTED) : -1;
-            const ListRow* row = index >= 0 ? browse_.values().RowAt(index) : nullptr;
-            state->row = row && row->kind == rowkind::kValue && !row->simulated ? row : nullptr;
-            state->row_known = true;
-        }
-        return state->row;
-    };
-    auto focused_value = [&]() { return GetFocus() == values ? selected_value() : nullptr; };
     auto cache = [&]() -> const CacheAvailability& {
         if (!state->cache)
         {
@@ -661,12 +673,11 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kEditModify:
     case cmd::kEditModifyBinary:
     case cmd::kEditCopyValueName:
-        return selected_value() != nullptr;
     case cmd::kEditChangeType:
     case cmd::kEditDecodeValue:
     case cmd::kEditBits:
     case cmd::kEditCopyValueData:
-        return selected_value() && !selected_value()->missing;
+        return ValueCommandEnabled(command, selection);
     case cmd::kEditResetDefault:
         return state->reset_enabled;
     case cmd::kFileLoadHive:
@@ -700,9 +711,12 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kFileImport:
         return writable && mode == RegistryMode::kLocal && !ShowsRegFile();
     case cmd::kEditRename:
-        return writable && !(focused_value() && (focused_value()->extra.empty() || focused_value()->missing));
     case cmd::kEditDelete:
-        return writable && !(focused_value() && focused_value()->missing);
+        if (selection && !selection->values.empty() && !selection->values.front().simulated && GetFocus() == browse_.values().hwnd())
+        {
+            return ValueCommandEnabled(command, selection);
+        }
+        return writable;
     case cmd::kFileSave:
         {
             const int tab_index = tab_ ? TabCtrl_GetCurSel(tab_) : -1;

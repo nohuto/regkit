@@ -487,7 +487,7 @@ bool MainWindow::Impl::ResolveSearchNode(const search::Source& source, const sea
     return node->root != nullptr;
 }
 
-std::optional<MainWindow::Impl::ValueTarget> MainWindow::Impl::SearchValueTarget(SearchTab& tab, std::span<const int> rows)
+std::optional<MainWindow::Impl::ValueTarget> MainWindow::Impl::SearchValueTarget(SearchTab& tab, std::span<const int> rows, bool validate)
 {
     if (tab.is_compare || rows.empty() || static_cast<size_t>(rows.front()) >= tab.results.size())
     {
@@ -501,7 +501,7 @@ std::optional<MainWindow::Impl::ValueTarget> MainWindow::Impl::SearchValueTarget
     }
     ValueTarget target{owner->session, 0, {}, TabSource(*owner), tab.generation};
     auto& binding = tab.source_sessions[first.source];
-    if (!ResolveSearchNode(tab.sources[first.source], first, owner->session->roots, &target.node) || (binding && !RegistryStore::KeyExists(target.node)))
+    if (!ResolveSearchNode(tab.sources[first.source], first, owner->session->roots, &target.node) || (validate && binding && !RegistryStore::KeyExists(target.node)))
     {
         return {};
     }
@@ -518,13 +518,16 @@ std::optional<MainWindow::Impl::ValueTarget> MainWindow::Impl::SearchValueTarget
         {
             return {};
         }
-        if (!binding && !RegistryStore::QueryValue(target.node, row.value_name, nullptr))
+        if (validate && !binding && !RegistryStore::QueryValue(target.node, row.value_name, nullptr))
         {
             return {};
         }
         target.values.push_back({row.value_name, row.type, row.data_size, row.row_id});
     }
-    binding = owner->session;
+    if (validate)
+    {
+        binding = owner->session;
+    }
     return target;
 }
 

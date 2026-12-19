@@ -14,6 +14,7 @@
 
 #include <win32ui/list_view/sort.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <ranges>
@@ -220,6 +221,141 @@ void MainWindow::Impl::SortHistoryList(int column)
     RestoreKeyedSelection(history_list_, selection, history_key_at);
 
     win32ui::UpdateListViewSort(history_list_, history_sort_column_, history_sort_ascending_);
+}
+
+bool MainWindow::Impl::SearchTab::ApplyValueChange(search::ResultBatch& rows, const SearchValueChange& change)
+{
+    const auto& value = change.value;
+    const auto session = change.session.lock();
+    auto& binding = source_sessions[value.source];
+    if (!session || (binding && binding->lock() != session))
+    {
+        return false;
+    }
+    const auto matches = [&](const search::Result& row) {
+        if (row.source != value.source || row.kind != search::ResultKind::kValue)
+        {
+            return false;
+        }
+        const bool name = change.deleted.empty() ? win32ui::EqualsInsensitive(row.value_name, change.original) : change.deleted.contains(win32ui::ToLower(row.value_name));
+        if (!name)
+        {
+            return false;
+        }
+        RegistryNode node;
+        return ResolveSearchNode(sources[row.source], row, session->roots, &node) && SameNode(node, change.node);
+    };
+    auto hit = std::ranges::find_if(rows, matches);
+    if (hit == rows.end())
+    {
+        return false;
+    }
+    ++sort_revision;
+    binding = session;
+    if (!change.deleted.empty())
+    {
+        rows.erase(std::remove_if(hit, rows.end(), matches), rows.end());
+        return true;
+    }
+    for (; hit != rows.end(); hit = std::find_if(hit + 1, rows.end(), matches))
+    {
+        auto& row = *hit;
+        const bool renamed = row.value_name != value.value_name;
+        const bool metadata_changed = row.type != value.type || row.data_size != value.data_size;
+        const bool data_changed = !renamed || metadata_changed || (row.data_state == search::DataState::kLoaded && row.data_text != value.data_text);
+        if ((renamed && (row.match_field == search::MatchField::kName || row.match_field == search::MatchField::kDefault)) ||
+            (metadata_changed && row.match_field == search::MatchField::kComment) ||
+            (data_changed && row.match_field == search::MatchField::kData))
+        {
+            row.match_field = search::MatchField::kNone;
+            row.match_start = 0;
+            row.match_length = 0;
+        }
+        row.value_name = value.value_name;
+        if (value.data_state == search::DataState::kLoaded)
+        {
+            row.type = value.type;
+            row.data_size = value.data_size;
+        }
+        row.data_text = value.data_text;
+        row.data_state = value.data_state;
+        row.modified = value.modified;
+    }
+    return true;
+}
+
+void MainWindow::Impl::ReconcileSearchValues(const ValueTarget& target, SearchValueChange change, bool append)
+{
+    const auto session = target.session.lock();
+    auto& value = change.value;
+    change.session = session;
+    change.node = target.node;
+    bool prepared = false;
+    for (auto& tab : search_tabs_)
+    {
+        if (tab.is_compare)
+        {
+            continue;
+        }
+        for (size_t i = 0; i < tab.sources.size(); ++i)
+        {
+            const auto* owner = SearchSourceTab(tab, i);
+            if (!owner || owner->session != session || tab.sources[i].kind != target.source.kind || tab.sources[i].view != target.source.view)
+            {
+                continue;
+            }
+            if (change.deleted.empty() && !prepared)
+            {
+                change.original = append ? value.value_name : target.values.front().name;
+                KeyInfo info;
+                if (RegistryStore::QueryKeyInfo(target.node, &info))
+                {
+                    value.modified = info.last_write;
+                }
+                prepared = true;
+            }
+            value.source = static_cast<uint16_t>(i);
+            if (tab.run || !tab.cache_file.empty())
+            {
+                tab.pending_changes.push_back(change);
+            }
+            const bool shown = ShownSearchTab() == &tab;
+            const auto key_at = [&](int row) { return SearchRowIdentity(tab, row); };
+            const auto selection = shown && !change.deleted.empty() ? CaptureKeyedSelection(search_results_list_, key_at) : StableListSelection();
+            const bool create = append && !target.tab_id && tab.generation == target.generation;
+            if (create)
+            {
+                const auto hit = std::ranges::find(tab.results, target.values.front().row_id, &search::Result::row_id);
+                if (hit == tab.results.end() || hit->source != i)
+                {
+                    continue;
+                }
+                ++tab.sort_revision;
+                value.key_path = hit->key_path;
+                value.raw_subkey = hit->raw_subkey;
+                value.row_id = tab.next_row_id++;
+                tab.results.push_back(value);
+                tab.max_results = 0;
+                if (shown)
+                {
+                    value_rename_ = ValueTarget{session, 0, target.node, target.source, target.generation, {{value.value_name, value.type, value.data_size, value.row_id}}};
+                    RetryRename(search_results_list_, L"");
+                }
+            }
+            else if (!tab.ApplyValueChange(tab.results, change))
+            {
+                continue;
+            }
+            tab.sort_dirty = true;
+            if (shown)
+            {
+                UpdateSearchResultsView();
+                RestoreKeyedSelection(search_results_list_, selection, key_at);
+                InvalidateRect(search_results_list_, nullptr, FALSE);
+                UpdateStatus();
+            }
+        }
+    }
 }
 
 void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)

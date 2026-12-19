@@ -211,7 +211,7 @@ bool MainWindow::Impl::CanOpenHiveFile(const RegistryNode& node)
     return !LookupHivePath(node, &is_root).empty() && is_root && !is_current_user_root;
 }
 
-int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTarget* target)
+int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTarget* target, bool simulated)
 {
     const auto flags = [&](int command) { return ValueCommandEnabled(command, target) ? MF_STRING : MF_STRING | MF_GRAYED; };
     win32ui::AppendMenuItem(menu, flags(cmd::kEditModify), cmd::kEditModify, util::Tr(L"&Modify..."), L"Enter");
@@ -256,7 +256,7 @@ int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTar
     {
         can_export = std::ranges::any_of(SelectedListRows(browse_.values()), [](const ListRow* row) { return !row->missing; });
     }
-    frame::AppendCommand(menu, can_export ? MF_STRING : MF_GRAYED, cmd::kFileExport, util::Tr(L"&Export..."));
+    frame::AppendCommand(menu, can_export && !simulated ? MF_STRING : MF_GRAYED, cmd::kFileExport, util::Tr(L"&Export..."));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     frame::AppendCommand(menu, flags(cmd::kEditRename), cmd::kEditRename, util::Tr(L"Re&name"));
     frame::AppendCommand(menu, flags(cmd::kEditDelete), cmd::kEditDelete, util::Tr(L"&Delete"));
@@ -272,7 +272,10 @@ int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTar
     const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
     if (command >= cmd::kOpenLinkBase && command < cmd::kOpenLinkBase + static_cast<int>(links.size()))
     {
-        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, links[command - cmd::kOpenLinkBase].c_str()));
+        if (target && (target->tab_id || EnsureSameTarget(*target)))
+        {
+            ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, links[command - cmd::kOpenLinkBase].c_str()));
+        }
         return 0;
     }
     return command;
@@ -295,7 +298,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     if (row && row->kind == rowkind::kValue)
     {
         const auto target = MainValueTarget();
-        const int command = TrackValueMenu(menu, screen_pt, target ? &*target : nullptr);
+        const int command = TrackValueMenu(menu, screen_pt, target ? &*target : nullptr, row->simulated);
         if (command)
         {
             HandleMenuCommand(command, target ? &*target : nullptr);
@@ -511,12 +514,23 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         source_index = second_side ? 1 : 0;
     }
     const int slot = FindSourceTab(target_source);
+    const uint64_t generation = search_tab.generation;
+    std::shared_ptr<RegistrySession> producer;
     bool node_ok = target.has_value();
     if (target)
     {
         node = target->node;
+        producer = target->session.lock();
     }
-    else if (!find_value)
+    else if (!compare_row && !find_value)
+    {
+        if (const auto* owner = SearchSourceTab(search_tab, source_index))
+        {
+            producer = owner->session;
+            node_ok = ResolveSearchNode(target_source, search_tab.results[index], producer->roots, &node);
+        }
+    }
+    else if (compare_row)
     {
         const auto owner = slot >= 0 ? tabs_[static_cast<size_t>(slot)].session : nullptr;
         auto path = target_path;
@@ -538,8 +552,12 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         }
     }
     KeyInfo info = {};
-    bool key_exists = target || (slot >= 0 && node_ok && RegistryStore::QueryKeyInfo(node, &info));
-    bool can_modify = !settings_.read_only;
+    const bool key_exists = target || (node_ok && (!compare_row || slot >= 0) && RegistryStore::QueryKeyInfo(node, &info));
+    if (key_exists && producer)
+    {
+        search_tab.source_sessions[source_index] = producer;
+    }
+    bool can_modify = !settings_.read_only && !search_tab.run;
     bool can_rename = key_exists && can_modify && (is_key_row ? !node.subkey.empty() : !row_value_name.empty());
     bool can_delete = key_exists && can_modify && (!is_key_row || !node.subkey.empty());
     bool can_permissions = key_exists && can_modify && target_source.kind != search::Source::Kind::kRegFile;
@@ -613,13 +631,53 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         return OpenSourceEntry(target_source, target_path, row_value_name, new_tab, !is_key_row);
     };
     auto run_on_key = [&](int command) {
-        if (!open_key(false))
+        if (!compare_row)
         {
-            return;
+            const auto* shown = ShownSearchTab();
+            if (!key_exists || !shown || shown->generation != generation)
+            {
+                return;
+            }
+            const auto* owner = SearchSourceTab(*shown, source_index);
+            if (!owner || owner->session != producer || !RegistryStore::KeyExists(node))
+            {
+                return;
+            }
+            const int index = static_cast<int>(owner - tabs_.data());
+            if (!ActivateTabIndex(index) || session_ != producer)
+            {
+                return;
+            }
+            const ValueTarget key{producer, tabs_[index].id, node, target_source};
+            if (!SelectTreePath(registry_path::Build(node)))
+            {
+                return;
+            }
+            SetFocus(browse_.tree().hwnd());
+            if (!EnsureSameTarget(key))
+            {
+                return;
+            }
+            if (command == cmd::kEditPermissions)
+            {
+                if (EnsureWritable())
+                {
+                    ShowPermissionsDialog(node, &key);
+                }
+                return;
+            }
+            if (GetFocus() != browse_.tree().hwnd())
+            {
+                return;
+            }
         }
-        if (browse_.tree().hwnd())
+        else if (open_key(false))
         {
             SetFocus(browse_.tree().hwnd());
+        }
+        else
+        {
+            return;
         }
         HandleMenuCommand(command);
     };
