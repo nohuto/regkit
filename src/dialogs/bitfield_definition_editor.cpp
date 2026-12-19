@@ -493,7 +493,11 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
         const HWND list = GetDlgItem(dialog, IDC_FIELD_BITS);
         static const win32ui::ListViewHooks bits_hooks = win32ui::DialogListHooks(BitsRowMenu);
         static const win32ui::ListViewHooks states_hooks = win32ui::DialogListHooks(StateRowMenu);
-        win32ui::SetupDialogList(list, &bits_hooks, LVS_EX_CHECKBOXES, {{util::Tr(L"Bit"), 60}, {util::Tr(L"Mask"), 150}, {util::Tr(L"Field"), 160}});
+        if (!win32ui::SetupDialogList(list, &bits_hooks, LVS_EX_CHECKBOXES, {{util::Tr(L"Bit"), 60}, {util::Tr(L"Mask"), 150}, {util::Tr(L"Field"), 160}}))
+        {
+            win32ui::EndDialogWindow(dialog, -1);
+            return TRUE;
+        }
         for (unsigned bit = 0; bit < state->parent->bit_width; ++bit)
         {
             const int owner = state->parent->FieldIndexForBit(bit);
@@ -519,7 +523,11 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
             ListView_SetCheckState(list, item.iItem, checked);
         }
         win32ui::SortListViewItems(list, state->sort_column, false, &state->sort_column, &state->sort_ascending, &state->sort_earlier, CompareFieldBits, state);
-        win32ui::SetupDialogList(GetDlgItem(dialog, IDC_FIELD_STATES), &states_hooks, 0, {{util::Tr(L"Value"), 60}, {util::Tr(L"Name"), 120}, {util::Tr(L"Meaning"), 200}});
+        if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_FIELD_STATES), &states_hooks, 0, {{util::Tr(L"Value"), 60}, {util::Tr(L"Name"), 120}, {util::Tr(L"Meaning"), 200}}))
+        {
+            win32ui::EndDialogWindow(dialog, -1);
+            return TRUE;
+        }
         FillStates(dialog, state->field.states, std::nullopt);
         win32ui::AnchorDialogControls(dialog, {
                                                   {IDC_FIELD_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
@@ -1006,7 +1014,11 @@ INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, 
         EnableWindow(GetDlgItem(dialog, IDC_DEF_WIDTH), !state->lock_width);
         EnableWindow(GetDlgItem(dialog, IDC_DEF_ADD_DEF), !state->single);
         static const win32ui::ListViewHooks hooks = win32ui::DialogListHooks(FieldRowMenu);
-        win32ui::SetupDialogList(GetDlgItem(dialog, IDC_DEF_LIST), &hooks, 0, {{util::Tr(L"Field"), 150}, {util::Tr(L"Bits"), 100}, {util::Tr(L"States"), 180}, {util::Tr(L"Meaning"), 320}});
+        if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_DEF_LIST), &hooks, 0, {{util::Tr(L"Field"), 150}, {util::Tr(L"Bits"), 100}, {util::Tr(L"States"), 180}, {util::Tr(L"Meaning"), 320}}))
+        {
+            win32ui::EndDialogWindow(dialog, -1);
+            return TRUE;
+        }
         RefreshDefinitionCombo(dialog, state);
         ShowDefinition(dialog, state);
         win32ui::AllowLineBreaks(GetDlgItem(dialog, IDC_DEF_KEY_PATHS));

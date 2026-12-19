@@ -209,7 +209,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         FillCombo(dialog, IDC_DECODE_ENCODING, state->transforms, 0);
         win32ui::FitDialogText(dialog);
         win32ui::SetMonoFont(dialog, {IDC_EDIT}, nullptr, &state->mono_font);
-        win32ui::SetupDialogList(GetDlgItem(dialog, IDC_DECODE_FIELDS), nullptr, 0, {{util::Tr(L"Property"), 140}, {util::Tr(L"Value"), 200}});
+        if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_DECODE_FIELDS), nullptr, 0, {{util::Tr(L"Property"), 140}, {util::Tr(L"Value"), 200}}))
+        {
+            win32ui::EndDialogWindow(dialog, -1);
+            return TRUE;
+        }
         win32ui::AnchorDialogControls(dialog, {
                                                   {IDC_VALUE_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_VALUE_BYTES, win32ui::kAnchorTop | win32ui::kAnchorRight},

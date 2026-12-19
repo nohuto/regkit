@@ -729,12 +729,16 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             EnableWindow(GetDlgItem(dialog, IDOK), FALSE);
         }
         static const win32ui::ListViewHooks hooks = win32ui::DialogListHooks(BitRowMenu);
-        win32ui::SetupDialogList(
-            GetDlgItem(dialog, IDC_BITFIELD_LIST),
-            &hooks,
-            editor->read_only ? 0u : static_cast<DWORD>(LVS_EX_CHECKBOXES),
-            {{util::Tr(L"Bit"), 44}, {util::Tr(L"Mask"), 150}, {util::Tr(L"State"), 62}, {util::Tr(L"Field"), 160}, {util::Tr(L"Value"), 110}, {util::Tr(L"Meaning"), 420}}
-        );
+        if (!win32ui::SetupDialogList(
+                GetDlgItem(dialog, IDC_BITFIELD_LIST),
+                &hooks,
+                editor->read_only ? 0u : static_cast<DWORD>(LVS_EX_CHECKBOXES),
+                {{util::Tr(L"Bit"), 44}, {util::Tr(L"Mask"), 150}, {util::Tr(L"State"), 62}, {util::Tr(L"Field"), 160}, {util::Tr(L"Value"), 110}, {util::Tr(L"Meaning"), 420}}
+            ))
+        {
+            win32ui::EndDialogWindow(dialog, -1);
+            return TRUE;
+        }
         PopulateChoices(dialog, editor);
         win32ui::AnchorDialogControls(dialog, {
                                                   {IDC_VALUE_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},

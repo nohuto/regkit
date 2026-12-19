@@ -21,7 +21,6 @@
 #include <win32ui/system/shell_open.h>
 #include <win32ui/system/strings.h>
 
-#include <bcrypt.h>
 #include <knownfolders.h>
 #include <shellapi.h>
 
@@ -31,7 +30,6 @@
 #include <new>
 #include <optional>
 #include <utility>
-#include <vector>
 
 namespace regkit::frame
 {
@@ -211,7 +209,7 @@ void Deliver(HWND owner, uint64_t generation, std::unique_ptr<UpdateCheckPayload
     }
 }
 
-win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, size_t remaining, const win32ui::Sha256Digest& expected, BCRYPT_HASH_HANDLE hash, const std::atomic_bool& cancel)
+win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, size_t remaining, const win32ui::Sha256Digest& expected, win32ui::Sha256Hash* hash, const std::atomic_bool& cancel)
 {
     win32ui::UniqueFile file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
     LARGE_INTEGER size = {};
@@ -219,7 +217,7 @@ win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, size_t remaining
     {
         return {};
     }
-    UCHAR buffer[65536];
+    char buffer[65536];
     while (remaining)
     {
         const DWORD count = static_cast<DWORD>(std::min(sizeof(buffer), remaining));
@@ -228,14 +226,14 @@ win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, size_t remaining
         {
             return {};
         }
-        if (!BCRYPT_SUCCESS(BCryptHashData(hash, buffer, read, 0)))
+        if (hash->Update({buffer, read}))
         {
             return {};
         }
         remaining -= read;
     }
     win32ui::Sha256Digest digest;
-    if (!BCRYPT_SUCCESS(BCryptFinishHash(hash, digest.data(), static_cast<ULONG>(digest.size()), 0)) || digest != expected)
+    if (hash->Finish(&digest) || digest != expected)
     {
         return {};
     }
@@ -244,23 +242,8 @@ win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, size_t remaining
 
 std::wstring DownloadFile(const std::wstring& url, win32ui::UniqueFile file, const std::atomic_bool& cancel, UpdateCheckPayload* payload)
 {
-    constexpr auto close = [](BCRYPT_ALG_HANDLE handle) { BCryptCloseAlgorithmProvider(handle, 0); };
-    win32ui::UniqueNative<BCRYPT_ALG_HANDLE, close> algorithm;
-    if (const DWORD error = win32ui::Win32FromNtStatus(BCryptOpenAlgorithmProvider(algorithm.put(), BCRYPT_SHA256_ALGORITHM, nullptr, 0)))
-    {
-        return win32ui::FormatWin32Error(error);
-    }
-    DWORD object_size = 0;
-    ULONG length = 0;
-    const NTSTATUS status = BCryptGetProperty(algorithm.get(), BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&object_size), sizeof(object_size), &length, 0);
-    if (!BCRYPT_SUCCESS(status))
-    {
-        return win32ui::FormatWin32Error(win32ui::Win32FromNtStatus(status));
-    }
-    std::vector<UCHAR> object(object_size);
-    win32ui::UniqueNative<BCRYPT_HASH_HANDLE, BCryptDestroyHash> hash;
-    const auto start = [&] { return win32ui::Win32FromNtStatus(BCryptCreateHash(algorithm.get(), hash.put(), object.data(), object_size, nullptr, 0, 0)); };
-    if (const DWORD error = start())
+    win32ui::Sha256Hash hash;
+    if (const DWORD error = hash.Start())
     {
         return win32ui::FormatWin32Error(error);
     }
@@ -284,7 +267,7 @@ std::wstring DownloadFile(const std::wstring& url, win32ui::UniqueFile file, con
         else
         {
             total += written;
-            sink_error = win32ui::Win32FromNtStatus(BCryptHashData(hash.get(), reinterpret_cast<PUCHAR>(const_cast<char*>(chunk.data())), count, 0));
+            sink_error = hash.Update(chunk);
         }
         return sink_error;
     };
@@ -293,7 +276,7 @@ std::wstring DownloadFile(const std::wstring& url, win32ui::UniqueFile file, con
         return sink_error ? win32ui::FormatWin32Error(sink_error) : HttpError(error);
     }
     win32ui::Sha256Digest digest;
-    if (const DWORD error = win32ui::Win32FromNtStatus(BCryptFinishHash(hash.get(), digest.data(), static_cast<ULONG>(digest.size()), 0)))
+    if (const DWORD error = hash.Finish(&digest))
     {
         return win32ui::FormatWin32Error(error);
     }
@@ -303,12 +286,12 @@ std::wstring DownloadFile(const std::wstring& url, win32ui::UniqueFile file, con
     }
     if (payload->installed)
     {
-        if (const DWORD error = start())
+        if (const DWORD error = hash.Start())
         {
             return win32ui::FormatWin32Error(error);
         }
         file.reset();
-        payload->verified = OpenVerifiedSetup(payload->download_path, total, digest, hash.get(), cancel);
+        payload->verified = OpenVerifiedSetup(payload->download_path, total, digest, &hash, cancel);
         if (!payload->verified)
         {
             return util::Tr(L"The downloaded setup changed after RegKit verified it and wasn't started.");

@@ -574,7 +574,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
                 list_hooks.cell_text = CellText;
                 return list_hooks;
             }();
-            win32ui::SetupDialogList(state->list, &hooks, 0, {{util::Tr(L"Process"), 150}, {util::Tr(L"PID"), 60}, {util::Tr(L"Handle"), 80}, {util::Tr(L"Object Address"), 140}, {util::Tr(L"Key"), 400}, {util::Tr(L"Access"), 300}, {util::Tr(L"Attributes"), 90}, {util::Tr(L"Native Name"), 400}});
+            if (!win32ui::SetupDialogList(state->list, &hooks, 0, {{util::Tr(L"Process"), 150}, {util::Tr(L"PID"), 60}, {util::Tr(L"Handle"), 80}, {util::Tr(L"Object Address"), 140}, {util::Tr(L"Key"), 400}, {util::Tr(L"Access"), 300}, {util::Tr(L"Attributes"), 90}, {util::Tr(L"Native Name"), 400}}))
+            {
+                win32ui::EndDialogWindow(dialog, -1);
+                return TRUE;
+            }
             SetWindowPos(state->status, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             win32ui::AnchorDialogControls(dialog, {
                                                       {IDC_KH_FILTER, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
