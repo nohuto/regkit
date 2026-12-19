@@ -300,14 +300,20 @@ void RunDecoder(HWND dialog, State* state)
         if (icon && state->entries.empty())
         {
             state->entries = value_format::MultiStringItems(request.data);
-            win32ui::FilterComboItems(combo, state->entries, 0, false);
+            std::vector<std::wstring> labels;
+            labels.reserve(state->entries.size());
+            for (size_t i = 0; i < state->entries.size(); ++i)
+            {
+                labels.push_back(std::to_wstring(i + 1));
+            }
+            win32ui::SetComboItems(combo, labels);
+            win32ui::SetComboIndex(combo, 0);
         }
         ShowWindow(GetDlgItem(dialog, IDC_DECODE_ENTRY_LABEL), icon ? SW_SHOW : SW_HIDE);
         ShowWindow(combo, icon ? SW_SHOW : SW_HIDE);
         if (icon)
         {
-            const auto selected = SendMessageW(combo, CB_GETCURSEL, 0, 0);
-            const auto entry = static_cast<size_t>(SendMessageW(combo, CB_GETITEMDATA, selected, 0));
+            const auto entry = static_cast<size_t>(SendMessageW(combo, CB_GETCURSEL, 0, 0));
             state->original = entry < state->entries.size() ? state->entries[entry] : L"";
         }
     }
@@ -431,6 +437,19 @@ void ConfigureIdentity(HWND dialog, const DecodeRequest& request)
     std::wstring summary = value_format::TypeName(request.type);
     summary.append(L", ").append(value_format::ByteCount(request.data.size()));
     SetDlgItemTextW(dialog, IDC_VALUE_BYTES, summary.c_str());
+}
+
+void LayoutPreview(HWND dialog, int, int, const win32ui::FontSet& fonts)
+{
+    const HWND panel = GetDlgItem(dialog, IDC_DECODE_PREVIEW);
+    RECT rect{};
+    if (win32ui::ChildRect(dialog, panel, &rect))
+    {
+        const int pixels = win32ui::Scale(kPreviewDip, fonts.dpi());
+        const int width = std::max<int>(pixels, rect.right - rect.left);
+        const int height = std::max<int>(pixels, rect.bottom - rect.top);
+        win32ui::Place(panel, rect.right - width, rect.top, width, height);
+    }
 }
 
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
@@ -560,7 +579,7 @@ void ShowValueDecoder(HWND owner, const DecodeRequest& request)
 {
     State state;
     state.request = &request;
-    win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_DECODE_VALUE), DialogProc, reinterpret_cast<LPARAM>(&state));
+    win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_DECODE_VALUE), DialogProc, reinterpret_cast<LPARAM>(&state), LayoutPreview);
 }
 
 }

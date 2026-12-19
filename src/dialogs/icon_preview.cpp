@@ -29,8 +29,11 @@ std::optional<IconLocation> ParseIconLocation(std::wstring_view text)
         const auto suffix = win32ui::TrimView(text.substr(comma + 1));
         const auto prefix = win32ui::TrimView(text.substr(0, comma));
         const auto name = prefix.substr(prefix.find_last_of(L"\\/") + 1);
+        const bool filename = win32ui::HasFileExtension(suffix, L".ico") || win32ui::HasFileExtension(suffix, L".dll") ||
+                              win32ui::HasFileExtension(suffix, L".exe") || win32ui::HasFileExtension(suffix, L".icl") ||
+                              win32ui::HasFileExtension(suffix, L".mun");
         if (suffix.find_first_of(L"\\/") == suffix.npos &&
-            (prefix.ends_with(L'"') || name.find(L'.') != name.npos || suffix.empty() || suffix.find_first_of(L"+-0123456789") == 0))
+            (prefix.ends_with(L'"') || (name.find(L'.') != name.npos && !filename) || suffix.empty() || suffix.find_first_of(L"+-0123456789") == 0))
         {
             const bool id = suffix.starts_with(L'-');
             const auto digits = suffix.substr(id ? 1 : 0);
@@ -94,7 +97,18 @@ std::wstring ResolveIconPath(const wchar_t* path, REGSAM view)
 
 bool IsPreviewFile(const std::wstring& file)
 {
-    if (!win32ui::IsDriveAbsolute(file) || GetDriveTypeW(file.substr(0, 3).c_str()) != DRIVE_FIXED)
+    if (!win32ui::IsDriveAbsolute(file))
+    {
+        return false;
+    }
+    wchar_t target[MAX_PATH];
+    if (!QueryDosDeviceW(file.substr(0, 2).c_str(), target, MAX_PATH))
+    {
+        return false;
+    }
+    constexpr std::wstring_view kDevice = L"\\Device\\";
+    const std::wstring_view root(target);
+    if (!root.starts_with(kDevice) || root.find(L'\\', kDevice.size()) != root.npos || GetDriveTypeW(file.substr(0, 3).c_str()) != DRIVE_FIXED)
     {
         return false;
     }
@@ -120,7 +134,7 @@ struct Resource
     ULONG_PTR type;
     ULONG_PTR name;
     ULONG_PTR language;
-    BYTE* data;
+    ULONG_PTR address;
     ULONG size;
     ULONG reserved;
 };
@@ -129,66 +143,103 @@ struct Resource
 win32ui::UniqueIcon LoadModuleIcon(const std::wstring& file, int selector, int pixels, bool* missing)
 {
     static const auto enumerate = win32ui::ImportProc<LONG(NTAPI*)(void*, ULONG_PTR*, ULONG, ULONG*, Resource*)>(L"ntdll.dll", "LdrEnumResources");
+    static const auto nt_header = win32ui::ImportProc<LONG(NTAPI*)(ULONG, void*, ULONGLONG, PIMAGE_NT_HEADERS*)>(L"ntdll.dll", "RtlImageNtHeaderEx");
+    static const auto rva_to_va = win32ui::ImportProc<BYTE*(NTAPI*)(PIMAGE_NT_HEADERS, void*, ULONG, PIMAGE_SECTION_HEADER*)>(L"ntdll.dll", "RtlImageRvaToVa");
     win32ui::UniqueFile input(CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr));
-    if (!input || !enumerate)
+    LARGE_INTEGER size{};
+    if (!input || !enumerate || !nt_header || !rva_to_va || !GetFileSizeEx(input.get(), &size))
     {
         return {};
     }
-    win32ui::UniqueHandle mapping(CreateFileMappingW(input.get(), nullptr, PAGE_READONLY | SEC_IMAGE, 0, 0, nullptr));
+    win32ui::UniqueHandle mapping(CreateFileMappingW(input.get(), nullptr, PAGE_READONLY, 0, 0, nullptr));
     win32ui::UniqueNative<void*, UnmapViewOfFile> module(mapping ? MapViewOfFile(mapping.get(), FILE_MAP_READ, 0, 0, 0) : nullptr);
-    if (!module)
+    PIMAGE_NT_HEADERS headers = nullptr;
+    if (!module || nt_header(0, module.get(), size.QuadPart, &headers) < 0)
     {
         return {};
     }
-    ULONG_PTR type = reinterpret_cast<ULONG_PTR>(RT_GROUP_ICON);
+    const auto length = static_cast<ULONGLONG>(size.QuadPart);
+    const auto sections = reinterpret_cast<ULONG_PTR>(IMAGE_FIRST_SECTION(headers)) - reinterpret_cast<ULONG_PTR>(module.get());
+    if (sections > length || headers->FileHeader.NumberOfSections > (length - sections) / sizeof(IMAGE_SECTION_HEADER))
+    {
+        return {};
+    }
+    // low bit marks a flat file, enumeration still returns the tagged base plus the rva
+    auto* datafile = static_cast<BYTE*>(module.get()) + 1;
+    ULONG_PTR path[] = {reinterpret_cast<ULONG_PTR>(RT_GROUP_ICON), selector < 0 ? static_cast<ULONG_PTR>(-selector) : 0, 0};
+    const ULONG depth = selector < 0 ? 2 : 1;
     ULONG count = 0;
-    const LONG status = enumerate(module.get(), &type, 1, &count, nullptr);
+    const LONG status = enumerate(datafile, path, depth, &count, nullptr);
     if (!count)
     {
         *missing = status == 0 || win32ui::Win32FromNtStatus(status) == ERROR_RESOURCE_DATA_NOT_FOUND;
         return {};
     }
     std::vector<Resource> groups(count);
-    if (enumerate(module.get(), &type, 1, &count, groups.data()) < 0)
+    if (enumerate(datafile, path, depth, &count, groups.data()) < 0)
     {
         return {};
     }
-    const auto mapped = [&](const Resource& resource) {
-        MEMORY_BASIC_INFORMATION region{};
-        return VirtualQuery(resource.data, &region, sizeof(region)) && region.AllocationBase == module.get() &&
-               region.State == MEM_COMMIT && !(region.Protect & (PAGE_NOACCESS | PAGE_GUARD)) &&
-               resource.size <= region.RegionSize - (resource.data - static_cast<BYTE*>(region.BaseAddress));
+    const auto mapped = [&](const Resource& resource) -> BYTE* {
+        const auto rva = static_cast<ULONG>(resource.address - reinterpret_cast<ULONG_PTR>(datafile));
+        auto* data = rva_to_va(headers, module.get(), rva, nullptr);
+        const auto offset = reinterpret_cast<ULONG_PTR>(data) - reinterpret_cast<ULONG_PTR>(module.get());
+        return data && offset <= length && resource.size <= length - offset ? data : nullptr;
     };
+    const LANGID preferred = GetThreadUILanguage();
+    const Resource* group = nullptr;
     ULONG_PTR previous = ~ULONG_PTR{};
-    for (const auto& group : groups)
+    int ordinal = -1;
+    for (const auto& item : groups)
     {
-        if (group.name == previous)
+        if (item.name != previous)
         {
-            continue;
+            if (group)
+            {
+                break;
+            }
+            previous = item.name;
+            ++ordinal;
         }
-        previous = group.name;
-        if (selector < 0 ? group.name != static_cast<ULONG_PTR>(-selector) : selector-- != 0)
+        if (ordinal >= selector && (!group || item.language == preferred))
         {
-            continue;
+            group = &item;
         }
-        // lookup takes no size, the directory has a six byte header and fourteen bytes per image
-        const auto* header = reinterpret_cast<const WORD*>(group.data);
-        if (!mapped(group) || group.size < 6 || header[0] || header[1] != 1 || !header[2] || header[2] > (group.size - 6) / 14)
-        {
-            return {};
-        }
-        const int id = LookupIconIdFromDirectoryEx(group.data, TRUE, pixels, pixels, LR_DEFAULTCOLOR);
-        ULONG_PTR path[] = {reinterpret_cast<ULONG_PTR>(RT_ICON), static_cast<ULONG_PTR>(id), group.language};
-        Resource image{};
-        count = 1;
-        if (!id || enumerate(module.get(), path, 3, &count, &image) < 0 || !count || !mapped(image))
-        {
-            return {};
-        }
-        return win32ui::UniqueIcon(CreateIconFromResourceEx(image.data, image.size, TRUE, 0x30000, pixels, pixels, LR_DEFAULTCOLOR));
     }
-    *missing = true;
-    return {};
+    if (!group)
+    {
+        *missing = true;
+        return {};
+    }
+    // lookup takes no size, the directory has a six byte header and fourteen bytes per image
+    auto* directory = mapped(*group);
+    const auto* header = reinterpret_cast<const WORD*>(directory);
+    if (!directory || group->size < 6 || header[0] || header[1] != 1 || !header[2] || header[2] > (group->size - 6) / 14)
+    {
+        return {};
+    }
+    const int id = LookupIconIdFromDirectoryEx(directory, TRUE, pixels, pixels, LR_DEFAULTCOLOR);
+    if (!id)
+    {
+        return {};
+    }
+    Resource image{};
+    path[0] = reinterpret_cast<ULONG_PTR>(RT_ICON);
+    path[1] = static_cast<ULONG_PTR>(id);
+    for (path[2] = group->language;; path[2] = 0)
+    {
+        count = 1;
+        if (enumerate(datafile, path, 3, &count, &image) >= 0 && count)
+        {
+            break;
+        }
+        if (!path[2])
+        {
+            return {};
+        }
+    }
+    auto* data = mapped(image);
+    return win32ui::UniqueIcon(data ? CreateIconFromResourceEx(data, image.size, TRUE, 0x30000, pixels, pixels, LR_DEFAULTCOLOR) : nullptr);
 }
 
 }

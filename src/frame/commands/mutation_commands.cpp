@@ -410,6 +410,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id, const ValueTarget* ta
     }
     const std::wstring path = registry_path::Build(node);
     const bool typed = command_id == cmd::kEditModify && value_format::HasTypedForm(entry.type, entry.data);
+    const REGSAM local_view = typed && !absent ? target->PreviewView() : 0;
     RegistryValue draft = entry;
     RegistryValue current;
     bool missing = false;
@@ -435,7 +436,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id, const ValueTarget* ta
             }
             else if (typed)
             {
-                accepted = editors::EditFlaggedValue(hwnd_, {draft.name, path, draft.type, draft.data, settings_.read_only, target->PreviewView()}, &draft.data);
+                accepted = editors::EditFlaggedValue(hwnd_, {draft.name, path, draft.type, draft.data, settings_.read_only, local_view}, &draft.data);
             }
             else
             {
@@ -723,7 +724,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id, const ValueTarg
     return true;
 }
 
-// keys the failed walk removed and the rollback couldnt put back go to Undo, a partial snapshot holds none
+// undo covers deleted keys that rollback could not restore, a partial snapshot holds none
 void MainWindow::Impl::RecoverFailedDelete(const RegistryNode& key, const changes::KeySnapshot& snapshot)
 {
     std::vector<std::pair<RegistryNode, changes::KeySnapshot>> lost;

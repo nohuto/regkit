@@ -980,7 +980,10 @@ bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, std::vecto
     state.data.assign(request.data.begin(), request.data.end());
     state.read_only = request.read_only;
 
-    state.local_view = request.local_view;
+    if (request.base_type == REG_SZ || request.base_type == REG_EXPAND_SZ || request.base_type == REG_MULTI_SZ)
+    {
+        state.local_view = request.local_view;
+    }
     int dialog_id = IDD_INPUT_BINARY;
     switch (request.base_type)
     {
