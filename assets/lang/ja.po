@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-18 17:33+0100\n"
-"PO-Revision-Date: 2026-12-18 17:36+0100\n"
+"POT-Creation-Date: 2026-12-19 17:10+0100\n"
+"PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: ja\n"
@@ -510,12 +510,64 @@ msgid "Enter a key path."
 msgstr "キー パスを入力してください。"
 
 #: dialogs/decoder_dialog.cpp
+msgid "Icon preview"
+msgstr "アイコンのプレビュー"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Original location"
+msgstr "元の場所"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Resolved file"
+msgstr "解決後のファイル パス"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Resource ID"
+msgstr "リソース ID"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Icon index"
+msgstr "アイコンのインデックス"
+
+#: dialogs/decoder_dialog.cpp
+msgid "This location is unavailable for preview."
+msgstr "この場所ではプレビューを表示できません。"
+
+#: dialogs/decoder_dialog.cpp
+msgid "The requested icon could not be loaded."
+msgstr "指定されたアイコンを読み込めませんでした。"
+
+#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+msgid "Icon previews are available for local registry values only."
+msgstr "アイコンのプレビューはローカル レジストリの値にのみ対応しています。"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Loading icon..."
+msgstr "アイコンを読み込み中..."
+
+#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+msgid "Invalid value data."
+msgstr "値のデータが無効です。"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Hex"
+msgstr ""
+
+#: dialogs/decoder_dialog.cpp
 msgid "Bytes shown"
 msgstr "表示バイト数"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Color"
+msgstr "色"
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "Property"
 msgstr "プロパティ"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Icon preview timed out."
+msgstr "アイコンのプレビューがタイムアウトしました。"
 
 #: dialogs/export_dialog.cpp win32/file_dialog.cpp
 msgid "Don't open"
@@ -643,7 +695,7 @@ msgstr ""
 msgid "Exclude Keys"
 msgstr "キーの除外"
 
-#: dialogs/query_dialog.cpp frame/commands/clipboard_commands.cpp
+#: dialogs/query_dialog.cpp
 msgid "Each line should include one key."
 msgstr "1 行につき 1 つのキーを指定してください。"
 
@@ -800,6 +852,12 @@ msgstr "ハイブのエクスポート時にレジストリ リンクを検証�
 msgid "Export"
 msgstr "エクスポート"
 
+#: dialogs/transfer_dialogs.cpp frame/commands/clipboard_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/commands/tools_commands.cpp
+#: frame/views/browse_view.cpp
+msgid "Failed to read value."
+msgstr "値を読み取れませんでした。"
+
 #: dialogs/transfer_dialogs.cpp
 msgid "No data to export."
 msgstr "エクスポートするデータがありません。"
@@ -833,63 +891,12 @@ msgid "Continue"
 msgstr "続行"
 
 #: dialogs/value_editor.cpp
-msgid "Invalid value data."
-msgstr "値のデータが無効です。"
-
-#: dialogs/value_editor.cpp
 msgid "This value has no data to edit as bits."
 msgstr "この値にはビットとして編集できるデータがありません。"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "New favorites imported"
-msgstr "インポートした新しいお気に入り"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "There are no new favorites to import."
-msgstr "インポートする新しいお気に入りはありません。"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Favorites Files (*.txt)"
-msgstr "お気に入りファイル (*.txt)"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
-#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
-msgid "All Files (*.*)"
-msgstr "すべてのファイル (*.*)"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Edit Favorites"
-msgstr "お気に入りの編集"
-
-#: frame/commands/clipboard_commands.cpp workspace/favorites.cpp
-msgid "Failed to save favorites."
-msgstr "お気に入りを保存できませんでした。"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to import favorites."
-msgstr "お気に入りをインポートできませんでした。"
-
-#: frame/commands/clipboard_commands.cpp workspace/favorites.cpp
-msgid "Failed to import RegEdit favorites."
-msgstr "RegEdit のお気に入りをインポートできませんでした。"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to export favorites."
-msgstr "お気に入りをエクスポートできませんでした。"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/commands/tools_commands.cpp
-msgid "Failed to read value."
-msgstr "値を読み取れませんでした。"
 
 #: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The source key couldn't be opened."
 msgstr "コピー元のキーを開けませんでした。"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to paste value."
-msgstr "値を貼り付けられませんでした。"
 
 #: frame/commands/clipboard_commands.cpp frame/tools/launch_bridge.cpp
 msgid "The key information couldn't be read."
@@ -898,6 +905,10 @@ msgstr "キーの情報を読み取れませんでした。"
 #: frame/commands/clipboard_commands.cpp
 msgid "Failed to paste key."
 msgstr "キーを貼り付けられませんでした。"
+
+#: frame/commands/clipboard_commands.cpp
+msgid "Failed to paste key. The partial key couldn't be removed."
+msgstr "キーを貼り付けられませんでした。部分的に作成されたキーを削除できませんでした。"
 
 #: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
@@ -985,7 +996,7 @@ msgstr "キー名のコピー(&C)"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key &Path"
-msgstr "キー パスのコピー(&P)"
+msgstr "キー パスのコピー(&Q)"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key Path &As"
@@ -1001,7 +1012,7 @@ msgstr "元のハイブで開く(&O)"
 
 #: frame/commands/context_menus.cpp
 msgid "On-Disk &Hive File"
-msgstr "ディスク上のハイブ ファイル(&H)"
+msgstr "ディスク上のハイブ ファイル(&J)"
 
 #: frame/commands/context_menus.cpp
 msgid "Expand All &Subkeys"
@@ -1074,15 +1085,19 @@ msgstr "既定に戻す(&T)"
 
 #: frame/commands/context_menus.cpp
 msgid "Co&py Value Name"
-msgstr "値の名前のコピー(&P)"
+msgstr "値の名前のコピー(&L)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Copy Value Data"
-msgstr "値のデータのコピー(&C)"
+msgstr "値のデータのコピー(&U)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Open Link"
 msgstr "リンクを開く(&O)"
+
+#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+msgid "&Paste"
+msgstr "貼り付け(&P)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
@@ -1134,7 +1149,99 @@ msgstr "キーを開く(&K)"
 
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open Key in New &Tab"
-msgstr "キーを新しいタブで開く(&T)"
+msgstr "キーを新しいタブで開く(&G)"
+
+#: frame/commands/favorites_commands.cpp frame/tools/launch_bridge.cpp
+msgid "32-bit view"
+msgstr "32 ビット ビュー"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Default view"
+msgstr "既定のビュー"
+
+#: frame/commands/favorites_commands.cpp workspace/favorites.cpp
+msgid "The favorite is unavailable in this registry view."
+msgstr "このレジストリ ビューでは、このお気に入りを使用できません。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Turn off Simple Mode in the View menu."
+msgstr "[表示] メニューの [シンプル モード] をオフにしてください。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "In a local tab, turn on Show Extra Root Keys in the View menu."
+msgstr "ローカル レジストリのタブで、[表示] メニューの [追加のルート キーを表示] をオンにしてください。"
+
+#: frame/commands/favorites_commands.cpp frame/search/compare_command.cpp
+#: frame/views/registry_sessions.cpp frame/window/message_routes.cpp
+#: launch/program.cpp
+msgid "Registry path not found."
+msgstr "レジストリ パスが見つかりません。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to save favorites."
+msgstr "お気に入りを保存できませんでした。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Add Current Key..."
+msgstr "現在のキーを追加..."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Label"
+msgstr "ラベル"
+
+#: frame/commands/favorites_commands.cpp frame/views/browse_view.cpp
+msgid "Path"
+msgstr "パス"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Registry view"
+msgstr "レジストリ ビュー"
+
+#: frame/commands/favorites_commands.cpp
+msgid "The dialog couldn't be opened."
+msgstr "ダイアログを開けませんでした。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Key found"
+msgstr "キーが見つかりました"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Favorites Files (*.txt)"
+msgstr "お気に入りファイル (*.txt)"
+
+#: frame/commands/favorites_commands.cpp frame/commands/file_view_commands.cpp
+#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
+#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+msgid "All Files (*.*)"
+msgstr "すべてのファイル (*.*)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to load favorites."
+msgstr "お気に入りを読み込めませんでした。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to import favorites."
+msgstr "お気に入りをインポートできませんでした。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to import RegEdit favorites."
+msgstr "RegEdit のお気に入りをインポートできませんでした。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "New favorites imported"
+msgstr "インポートした新しいお気に入り"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Duplicate favorites skipped"
+msgstr "重複のためスキップしたお気に入り"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Unsupported favorites skipped"
+msgstr "サポート対象外のためスキップしたお気に入り"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to export favorites."
+msgstr "お気に入りをエクスポートできませんでした。"
 
 #: frame/commands/file_view_commands.cpp
 msgid "Hive files can only be restored into the local registry, outside HKEY_CLASSES_ROOT."
@@ -1163,6 +1270,11 @@ msgstr "復元"
 #: frame/commands/file_view_commands.cpp
 msgid "The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."
 msgstr "キーは復元されましたが、新しい内容を保存できなかったため、元に戻した後にこの復元をやり直すことはできません。"
+
+#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
+#: frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "選択内容が変わりました。メニューを開き直して、もう一度選択してください。"
 
 #: frame/commands/file_view_commands.cpp
 msgid "RegKit Comment Files (*.jsonc)"
@@ -1265,6 +1377,10 @@ msgid "Created a volatile key, because its parent key is volatile."
 msgstr "親キーが揮発性のため、揮発性キーを作成しました。"
 
 #: frame/commands/mutation_commands.cpp
+msgid "Failed to paste value."
+msgstr "値を貼り付けられませんでした。"
+
+#: frame/commands/mutation_commands.cpp
 msgid "Failed to set value."
 msgstr "値を設定できませんでした。"
 
@@ -1292,10 +1408,6 @@ msgstr "値を更新できませんでした。"
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Value"
 msgstr "値の削除"
-
-#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
-msgid "The selection changed. Reopen the menu and choose again."
-msgstr "選択内容が変わりました。メニューを開き直して、もう一度選択してください。"
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
 msgid "The defaults changed. Reopen the menu and choose again."
@@ -1418,16 +1530,11 @@ msgstr "ネットワーク レジストリのパスが見つかりません。"
 msgid "Invalid registry path."
 msgstr "レジストリ パスが無効です。"
 
-#: frame/search/compare_command.cpp frame/views/registry_sessions.cpp
-#: frame/window/message_routes.cpp launch/program.cpp
-msgid "Registry path not found."
-msgstr "レジストリ パスが見つかりません。"
-
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
 msgstr "ハイブ ファイルを読み取れませんでした。"
 
-#: frame/search/compare_command.cpp frame/window/message_routes.cpp
+#: frame/search/compare_command.cpp
 msgid "Registry comparison failed."
 msgstr "レジストリの比較に失敗しました。"
 
@@ -1572,12 +1679,12 @@ msgid "Selected: %d"
 msgstr "選択数: %d"
 
 #: frame/search/search_window.cpp
-msgid "Starting key path wasn't found."
-msgstr "開始キーのパスが見つかりませんでした。"
-
-#: frame/search/search_window.cpp
 msgid "Select a starting key first."
 msgstr "先に開始キーを選択してください。"
+
+#: frame/search/search_window.cpp
+msgid "Starting key path wasn't found."
+msgstr "開始キーのパスが見つかりませんでした。"
 
 #: frame/search/search_window.cpp
 msgid "Too many search sources."
@@ -1637,10 +1744,9 @@ msgstr "既定値ファイルが見つかりません。"
 msgid "Default entries"
 msgstr "既定値の項目"
 
-#: frame/sources/parse_sessions.cpp frame/sources/source_lists.cpp
-#: frame/sources/source_lists.h frame/sources/trace_loading.cpp
-msgid "The file couldn't be read."
-msgstr "ファイルを読み取れませんでした。"
+#: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp ui/feedback.cpp
+msgid "RegKit couldn't save this file."
+msgstr "RegKit はこのファイルを保存できませんでした。"
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -1650,11 +1756,15 @@ msgstr "レジストリ ファイルが見つかりません。"
 msgid "Registry File"
 msgstr "レジストリ ファイル"
 
-#: frame/sources/source_lists.h
+#: frame/sources/source_detail.h
 msgid "RegKit couldn't load the selection tree."
 msgstr "RegKit は選択ツリーを読み込めませんでした。"
 
-#: frame/sources/trace_commands.cpp frame/sources/trace_loading.cpp
+#: frame/sources/source_detail.h frame/sources/source_lists.cpp
+msgid "The file couldn't be read."
+msgstr "ファイルを読み取れませんでした。"
+
+#: frame/sources/source_lists.cpp frame/sources/trace_commands.cpp
 msgid "Trace file not found."
 msgstr "Trace ファイルが見つかりません。"
 
@@ -1945,10 +2055,6 @@ msgid "Shared by both views"
 msgstr "両方のビューで共有"
 
 #: frame/tools/launch_bridge.cpp
-msgid "32-bit view"
-msgstr "32 ビット ビュー"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Virtualization flags"
 msgstr "仮想化フラグ"
 
@@ -2085,18 +2191,6 @@ msgid "The current session couldn't be saved for the restart."
 msgstr "再起動に向けて現在のセッションを保存できませんでした。"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Failed to find the settings file."
-msgstr "設定ファイルが見つかりませんでした。"
-
-#: frame/tools/launch_bridge.cpp
-msgid "The settings file couldn't be reset."
-msgstr "設定ファイルをリセットできませんでした。"
-
-#: frame/tools/launch_bridge.cpp
-msgid "One or more cache files couldn't be removed."
-msgstr "1 つ以上のキャッシュ ファイルを削除できませんでした。"
-
-#: frame/tools/launch_bridge.cpp
 msgid ""
 "Replacing RegEdit registers this executable for every account on the machine.\n"
 "\n"
@@ -2149,16 +2243,16 @@ msgid "The download is larger than RegKit accepts."
 msgstr "ダウンロードのサイズが RegKit の上限を超えています。"
 
 #: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr "このダウンロードのチェックサムがリリースで公開されていません。"
-
-#: frame/tools/update_checker.cpp
 msgid "The downloaded file doesn't match the release checksum."
 msgstr "ダウンロードしたファイルがリリースのチェックサムと一致しません。"
 
 #: frame/tools/update_checker.cpp
 msgid "The downloaded setup changed after RegKit verified it and wasn't started."
 msgstr "ダウンロードしたセットアップ ファイルが RegKit の検証後に変更されたため、起動しませんでした。"
+
+#: frame/tools/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr "このダウンロードのチェックサムがリリースで公開されていません。"
 
 #: frame/tools/update_checker.cpp
 msgid "The response didn't contain a release."
@@ -2272,10 +2366,6 @@ msgstr "変更前のデータ"
 #: frame/views/browse_view.cpp
 msgid "New Data"
 msgstr "変更後のデータ"
-
-#: frame/views/browse_view.cpp
-msgid "Path"
-msgstr "パス"
 
 #: frame/views/browse_view.cpp
 msgid "First Entry"
@@ -2446,10 +2536,6 @@ msgstr "キーの作成"
 msgid "Failed to create registry key."
 msgstr "レジストリ キーを作成できませんでした。"
 
-#: frame/views/tab_lists.cpp ui/feedback.cpp
-msgid "RegKit couldn't save this file."
-msgstr "RegKit はこのファイルを保存できませんでした。"
-
 #: frame/views/tab_lists.cpp
 msgid ""
 "The registry file has unsaved changes.\n"
@@ -2571,6 +2657,18 @@ msgid "The comments file couldn't be read, so comment changes won't be saved unt
 msgstr "コメント ファイルを読み取れなかったため、修正または削除するまでコメントの変更は保存されません。"
 
 #: frame/window/lifetime.cpp
+msgid "Failed to find the settings file."
+msgstr "設定ファイルが見つかりませんでした。"
+
+#: frame/window/lifetime.cpp
+msgid "The settings file couldn't be reset."
+msgstr "設定ファイルをリセットできませんでした。"
+
+#: frame/window/lifetime.cpp
+msgid "One or more cache files couldn't be removed."
+msgstr "1 つ以上のキャッシュ ファイルを削除できませんでした。"
+
+#: frame/window/lifetime.cpp
 msgid "The open tabs couldn't be saved for the next session."
 msgstr "次のセッションに向けて開いているタブを保存できませんでした。"
 
@@ -2685,10 +2783,6 @@ msgstr "値のデータ(&D)"
 #: frame/window/menu_bar.cpp
 msgid "Copy &Other"
 msgstr "その他のコピー(&O)"
-
-#: frame/window/menu_bar.cpp
-msgid "&Paste"
-msgstr "貼り付け(&P)"
 
 #: frame/window/menu_bar.cpp
 msgid "Select &All"
@@ -3141,6 +3235,10 @@ msgstr "参考資料(&S)"
 #: frame/window/menu_bar.cpp
 msgid "&Help"
 msgstr "ヘルプ(&H)"
+
+#: frame/window/menu_bar.cpp
+msgid "More Favorites..."
+msgstr "その他のお気に入り..."
 
 #: frame/window/message_routes.cpp
 msgid "RegKit is running with elevated rights and only opens local files handed to it by another instance."
@@ -4264,6 +4362,22 @@ msgstr "保存後に開く:"
 msgid "The file dialog failed."
 msgstr "ファイル ダイアログでエラーが発生しました。"
 
+#: workspace/favorites.cpp
+msgid "Unsupported favorite"
+msgstr "サポートされていないお気に入り"
+
+#: workspace/favorites.cpp
+msgid "Favorite paths cannot contain line breaks or null characters."
+msgstr "お気に入りのパスに改行や null 文字は使用できません。"
+
+#: workspace/favorites.cpp
+msgid "Favorite labels cannot contain tabs or line breaks."
+msgstr "お気に入りのラベルにタブや改行は使用できません。"
+
+#: workspace/favorites.cpp
+msgid "Favorites changed in another window."
+msgstr "別のウィンドウでお気に入りが変更されました。"
+
 #: win32ui/dialog/check_list.cpp
 msgid "Select All"
 msgstr "すべて選択"
@@ -4490,14 +4604,6 @@ msgid "Apply"
 msgstr "適用"
 
 #: win32ui/theme/preset_editor.cpp
-msgid "Color"
-msgstr "色"
-
-#: win32ui/theme/preset_editor.cpp
-msgid "Hex"
-msgstr ""
-
-#: win32ui/theme/preset_editor.cpp
 msgid " Copy"
 msgstr " コピー"
 
@@ -4576,6 +4682,34 @@ msgstr "フォーカス"
 #: ../resources/app.rc
 msgid "Key Handles"
 msgstr "キー ハンドル"
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorites"
+msgstr "お気に入りの編集"
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite..."
+msgstr "お気に入りの編集..."
+
+#: ../resources/editor_dialogs.rc
+msgid "Move Up"
+msgstr "上へ移動"
+
+#: ../resources/editor_dialogs.rc
+msgid "Move Down"
+msgstr "下へ移動"
+
+#: ../resources/editor_dialogs.rc
+msgid "Check Key"
+msgstr "キーの確認"
+
+#: ../resources/editor_dialogs.rc
+msgid "Go to Key"
+msgstr "キーへ移動"
+
+#: ../resources/editor_dialogs.rc
+msgid "Copy Key Path"
+msgstr "キー パスのコピー"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -4672,6 +4806,10 @@ msgstr "ビット..."
 #: ../resources/editor_dialogs.rc
 msgid "Value data:"
 msgstr "値のデータ:"
+
+#: ../resources/editor_dialogs.rc
+msgid "Preview"
+msgstr "プレビュー"
 
 #: ../resources/editor_dialogs.rc
 msgid "Strings (one per line):"
@@ -4796,6 +4934,10 @@ msgstr "エンコード:"
 #: ../resources/editor_dialogs.rc
 msgid "Interpret as:"
 msgstr "解釈形式:"
+
+#: ../resources/editor_dialogs.rc
+msgid "Entry:"
+msgstr "項目:"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Bits"

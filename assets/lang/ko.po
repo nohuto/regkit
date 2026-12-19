@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-18 17:33+0100\n"
-"PO-Revision-Date: 2026-12-18 17:36+0100\n"
+"POT-Creation-Date: 2026-12-19 17:10+0100\n"
+"PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: ko\n"
@@ -510,12 +510,64 @@ msgid "Enter a key path."
 msgstr "키 경로를 입력하세요."
 
 #: dialogs/decoder_dialog.cpp
+msgid "Icon preview"
+msgstr "아이콘 미리 보기"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Original location"
+msgstr "원래 위치"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Resolved file"
+msgstr "확인된 파일 경로"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Resource ID"
+msgstr "리소스 ID"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Icon index"
+msgstr "아이콘 인덱스"
+
+#: dialogs/decoder_dialog.cpp
+msgid "This location is unavailable for preview."
+msgstr "이 위치에서는 미리 보기를 사용할 수 없습니다."
+
+#: dialogs/decoder_dialog.cpp
+msgid "The requested icon could not be loaded."
+msgstr "요청한 아이콘을 로드하지 못했습니다."
+
+#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+msgid "Icon previews are available for local registry values only."
+msgstr "아이콘 미리 보기는 로컬 레지스트리 값에만 사용할 수 있습니다."
+
+#: dialogs/decoder_dialog.cpp
+msgid "Loading icon..."
+msgstr "아이콘 로드 중..."
+
+#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+msgid "Invalid value data."
+msgstr "값 데이터가 잘못되었습니다."
+
+#: dialogs/decoder_dialog.cpp
+msgid "Hex"
+msgstr ""
+
+#: dialogs/decoder_dialog.cpp
 msgid "Bytes shown"
 msgstr "표시된 바이트"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Color"
+msgstr "색"
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "Property"
 msgstr "속성"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Icon preview timed out."
+msgstr "아이콘 미리 보기 시간이 초과되었습니다."
 
 #: dialogs/export_dialog.cpp win32/file_dialog.cpp
 msgid "Don't open"
@@ -643,7 +695,7 @@ msgstr ""
 msgid "Exclude Keys"
 msgstr "키 제외"
 
-#: dialogs/query_dialog.cpp frame/commands/clipboard_commands.cpp
+#: dialogs/query_dialog.cpp
 msgid "Each line should include one key."
 msgstr "각 줄에 키를 하나씩 입력하세요."
 
@@ -800,6 +852,12 @@ msgstr "하이브를 내보낼 때는 레지스트리 링크를 확인할 수 �
 msgid "Export"
 msgstr "내보내기"
 
+#: dialogs/transfer_dialogs.cpp frame/commands/clipboard_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/commands/tools_commands.cpp
+#: frame/views/browse_view.cpp
+msgid "Failed to read value."
+msgstr "값을 읽지 못했습니다."
+
 #: dialogs/transfer_dialogs.cpp
 msgid "No data to export."
 msgstr "내보낼 데이터가 없습니다."
@@ -833,63 +891,12 @@ msgid "Continue"
 msgstr "계속"
 
 #: dialogs/value_editor.cpp
-msgid "Invalid value data."
-msgstr "값 데이터가 잘못되었습니다."
-
-#: dialogs/value_editor.cpp
 msgid "This value has no data to edit as bits."
 msgstr "이 값에는 비트로 편집할 데이터가 없습니다."
-
-#: frame/commands/clipboard_commands.cpp
-msgid "New favorites imported"
-msgstr "가져온 새 즐겨찾기"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "There are no new favorites to import."
-msgstr "가져올 새 즐겨찾기가 없습니다."
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Favorites Files (*.txt)"
-msgstr "즐겨찾기 파일 (*.txt)"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
-#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
-msgid "All Files (*.*)"
-msgstr "모든 파일 (*.*)"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Edit Favorites"
-msgstr "즐겨찾기 편집"
-
-#: frame/commands/clipboard_commands.cpp workspace/favorites.cpp
-msgid "Failed to save favorites."
-msgstr "즐겨찾기를 저장하지 못했습니다."
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to import favorites."
-msgstr "즐겨찾기를 가져오지 못했습니다."
-
-#: frame/commands/clipboard_commands.cpp workspace/favorites.cpp
-msgid "Failed to import RegEdit favorites."
-msgstr "RegEdit 즐겨찾기를 가져오지 못했습니다."
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to export favorites."
-msgstr "즐겨찾기를 내보내지 못했습니다."
-
-#: frame/commands/clipboard_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/commands/tools_commands.cpp
-msgid "Failed to read value."
-msgstr "값을 읽지 못했습니다."
 
 #: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The source key couldn't be opened."
 msgstr "원본 키를 열지 못했습니다."
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to paste value."
-msgstr "값을 붙여넣지 못했습니다."
 
 #: frame/commands/clipboard_commands.cpp frame/tools/launch_bridge.cpp
 msgid "The key information couldn't be read."
@@ -898,6 +905,10 @@ msgstr "키 정보를 읽지 못했습니다."
 #: frame/commands/clipboard_commands.cpp
 msgid "Failed to paste key."
 msgstr "키를 붙여넣지 못했습니다."
+
+#: frame/commands/clipboard_commands.cpp
+msgid "Failed to paste key. The partial key couldn't be removed."
+msgstr "키를 붙여넣지 못했습니다. 일부만 생성된 키를 제거하지 못했습니다."
 
 #: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
@@ -985,7 +996,7 @@ msgstr "키 이름 복사(&C)"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key &Path"
-msgstr "키 경로 복사(&P)"
+msgstr "키 경로 복사(&Q)"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key Path &As"
@@ -1001,7 +1012,7 @@ msgstr "원본 하이브에서 열기(&O)"
 
 #: frame/commands/context_menus.cpp
 msgid "On-Disk &Hive File"
-msgstr "디스크의 하이브 파일(&H)"
+msgstr "디스크의 하이브 파일(&J)"
 
 #: frame/commands/context_menus.cpp
 msgid "Expand All &Subkeys"
@@ -1074,15 +1085,19 @@ msgstr "기본값으로 초기화(&T)"
 
 #: frame/commands/context_menus.cpp
 msgid "Co&py Value Name"
-msgstr "값 이름 복사(&P)"
+msgstr "값 이름 복사(&L)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Copy Value Data"
-msgstr "값 데이터 복사(&C)"
+msgstr "값 데이터 복사(&U)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Open Link"
 msgstr "링크 열기(&O)"
+
+#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+msgid "&Paste"
+msgstr "붙여넣기(&P)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
@@ -1134,7 +1149,99 @@ msgstr "키 열기(&K)"
 
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open Key in New &Tab"
-msgstr "새 탭에서 키 열기(&T)"
+msgstr "새 탭에서 키 열기(&G)"
+
+#: frame/commands/favorites_commands.cpp frame/tools/launch_bridge.cpp
+msgid "32-bit view"
+msgstr "32비트 보기"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Default view"
+msgstr "기본 보기"
+
+#: frame/commands/favorites_commands.cpp workspace/favorites.cpp
+msgid "The favorite is unavailable in this registry view."
+msgstr "이 레지스트리 보기에서는 이 즐겨찾기를 사용할 수 없습니다."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Turn off Simple Mode in the View menu."
+msgstr "[보기] 메뉴에서 [단순 모드]를 끄세요."
+
+#: frame/commands/favorites_commands.cpp
+msgid "In a local tab, turn on Show Extra Root Keys in the View menu."
+msgstr "로컬 레지스트리 탭에서 [보기] 메뉴의 [추가 루트 키 표시]를 켜세요."
+
+#: frame/commands/favorites_commands.cpp frame/search/compare_command.cpp
+#: frame/views/registry_sessions.cpp frame/window/message_routes.cpp
+#: launch/program.cpp
+msgid "Registry path not found."
+msgstr "레지스트리 경로를 찾지 못했습니다."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to save favorites."
+msgstr "즐겨찾기를 저장하지 못했습니다."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Add Current Key..."
+msgstr "현재 키 추가..."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Label"
+msgstr "레이블"
+
+#: frame/commands/favorites_commands.cpp frame/views/browse_view.cpp
+msgid "Path"
+msgstr "경로"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Registry view"
+msgstr "레지스트리 보기"
+
+#: frame/commands/favorites_commands.cpp
+msgid "The dialog couldn't be opened."
+msgstr "대화 상자를 열지 못했습니다."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Key found"
+msgstr "키를 찾았습니다"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Favorites Files (*.txt)"
+msgstr "즐겨찾기 파일 (*.txt)"
+
+#: frame/commands/favorites_commands.cpp frame/commands/file_view_commands.cpp
+#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
+#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+msgid "All Files (*.*)"
+msgstr "모든 파일 (*.*)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to load favorites."
+msgstr "즐겨찾기를 로드하지 못했습니다."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to import favorites."
+msgstr "즐겨찾기를 가져오지 못했습니다."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to import RegEdit favorites."
+msgstr "RegEdit 즐겨찾기를 가져오지 못했습니다."
+
+#: frame/commands/favorites_commands.cpp
+msgid "New favorites imported"
+msgstr "가져온 새 즐겨찾기"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Duplicate favorites skipped"
+msgstr "중복되어 건너뛴 즐겨찾기"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Unsupported favorites skipped"
+msgstr "지원되지 않아 건너뛴 즐겨찾기"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to export favorites."
+msgstr "즐겨찾기를 내보내지 못했습니다."
 
 #: frame/commands/file_view_commands.cpp
 msgid "Hive files can only be restored into the local registry, outside HKEY_CLASSES_ROOT."
@@ -1163,6 +1270,11 @@ msgstr "복원"
 #: frame/commands/file_view_commands.cpp
 msgid "The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."
 msgstr "키를 복원했지만 새 내용을 저장하지 못했으므로 실행 취소한 후에는 이 복원을 다시 실행할 수 없습니다."
+
+#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
+#: frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "선택 항목이 변경되었습니다. 메뉴를 다시 열고 다시 선택하세요."
 
 #: frame/commands/file_view_commands.cpp
 msgid "RegKit Comment Files (*.jsonc)"
@@ -1265,6 +1377,10 @@ msgid "Created a volatile key, because its parent key is volatile."
 msgstr "부모 키가 휘발성이므로 휘발성 키를 만들었습니다."
 
 #: frame/commands/mutation_commands.cpp
+msgid "Failed to paste value."
+msgstr "값을 붙여넣지 못했습니다."
+
+#: frame/commands/mutation_commands.cpp
 msgid "Failed to set value."
 msgstr "값을 설정하지 못했습니다."
 
@@ -1292,10 +1408,6 @@ msgstr "값을 업데이트하지 못했습니다."
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Value"
 msgstr "값 삭제"
-
-#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
-msgid "The selection changed. Reopen the menu and choose again."
-msgstr "선택 항목이 변경되었습니다. 메뉴를 다시 열고 다시 선택하세요."
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
 msgid "The defaults changed. Reopen the menu and choose again."
@@ -1418,16 +1530,11 @@ msgstr "네트워크 레지스트리 경로를 찾지 못했습니다."
 msgid "Invalid registry path."
 msgstr "레지스트리 경로가 잘못되었습니다."
 
-#: frame/search/compare_command.cpp frame/views/registry_sessions.cpp
-#: frame/window/message_routes.cpp launch/program.cpp
-msgid "Registry path not found."
-msgstr "레지스트리 경로를 찾지 못했습니다."
-
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
 msgstr "하이브 파일을 읽지 못했습니다."
 
-#: frame/search/compare_command.cpp frame/window/message_routes.cpp
+#: frame/search/compare_command.cpp
 msgid "Registry comparison failed."
 msgstr "레지스트리 비교에 실패했습니다."
 
@@ -1572,12 +1679,12 @@ msgid "Selected: %d"
 msgstr "선택됨: %d"
 
 #: frame/search/search_window.cpp
-msgid "Starting key path wasn't found."
-msgstr "시작 키 경로를 찾지 못했습니다."
-
-#: frame/search/search_window.cpp
 msgid "Select a starting key first."
 msgstr "먼저 시작 키를 선택하세요."
+
+#: frame/search/search_window.cpp
+msgid "Starting key path wasn't found."
+msgstr "시작 키 경로를 찾지 못했습니다."
 
 #: frame/search/search_window.cpp
 msgid "Too many search sources."
@@ -1637,10 +1744,9 @@ msgstr "기본값 파일을 찾지 못했습니다."
 msgid "Default entries"
 msgstr "기본값 항목"
 
-#: frame/sources/parse_sessions.cpp frame/sources/source_lists.cpp
-#: frame/sources/source_lists.h frame/sources/trace_loading.cpp
-msgid "The file couldn't be read."
-msgstr "파일을 읽지 못했습니다."
+#: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp ui/feedback.cpp
+msgid "RegKit couldn't save this file."
+msgstr "RegKit에서 이 파일을 저장하지 못했습니다."
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -1650,11 +1756,15 @@ msgstr "레지스트리 파일을 찾지 못했습니다."
 msgid "Registry File"
 msgstr "레지스트리 파일"
 
-#: frame/sources/source_lists.h
+#: frame/sources/source_detail.h
 msgid "RegKit couldn't load the selection tree."
 msgstr "RegKit에서 선택 트리를 로드하지 못했습니다."
 
-#: frame/sources/trace_commands.cpp frame/sources/trace_loading.cpp
+#: frame/sources/source_detail.h frame/sources/source_lists.cpp
+msgid "The file couldn't be read."
+msgstr "파일을 읽지 못했습니다."
+
+#: frame/sources/source_lists.cpp frame/sources/trace_commands.cpp
 msgid "Trace file not found."
 msgstr "Trace 파일을 찾지 못했습니다."
 
@@ -1945,10 +2055,6 @@ msgid "Shared by both views"
 msgstr "두 보기에서 공유"
 
 #: frame/tools/launch_bridge.cpp
-msgid "32-bit view"
-msgstr "32비트 보기"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Virtualization flags"
 msgstr "가상화 플래그"
 
@@ -2085,18 +2191,6 @@ msgid "The current session couldn't be saved for the restart."
 msgstr "다시 시작하기 위해 현재 세션을 저장하지 못했습니다."
 
 #: frame/tools/launch_bridge.cpp
-msgid "Failed to find the settings file."
-msgstr "설정 파일을 찾지 못했습니다."
-
-#: frame/tools/launch_bridge.cpp
-msgid "The settings file couldn't be reset."
-msgstr "설정 파일을 초기화하지 못했습니다."
-
-#: frame/tools/launch_bridge.cpp
-msgid "One or more cache files couldn't be removed."
-msgstr "하나 이상의 캐시 파일을 제거하지 못했습니다."
-
-#: frame/tools/launch_bridge.cpp
 msgid ""
 "Replacing RegEdit registers this executable for every account on the machine.\n"
 "\n"
@@ -2149,16 +2243,16 @@ msgid "The download is larger than RegKit accepts."
 msgstr "다운로드 크기가 RegKit의 허용 범위를 초과합니다."
 
 #: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr "릴리스에 이 다운로드의 체크섬이 게시되지 않았습니다."
-
-#: frame/tools/update_checker.cpp
 msgid "The downloaded file doesn't match the release checksum."
 msgstr "다운로드한 파일이 릴리스 체크섬과 일치하지 않습니다."
 
 #: frame/tools/update_checker.cpp
 msgid "The downloaded setup changed after RegKit verified it and wasn't started."
 msgstr "다운로드한 설치 프로그램이 RegKit의 확인 이후 변경되어 실행되지 않았습니다."
+
+#: frame/tools/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr "릴리스에 이 다운로드의 체크섬이 게시되지 않았습니다."
 
 #: frame/tools/update_checker.cpp
 msgid "The response didn't contain a release."
@@ -2272,10 +2366,6 @@ msgstr "이전 데이터"
 #: frame/views/browse_view.cpp
 msgid "New Data"
 msgstr "새 데이터"
-
-#: frame/views/browse_view.cpp
-msgid "Path"
-msgstr "경로"
 
 #: frame/views/browse_view.cpp
 msgid "First Entry"
@@ -2446,10 +2536,6 @@ msgstr "키 만들기"
 msgid "Failed to create registry key."
 msgstr "레지스트리 키를 만들지 못했습니다."
 
-#: frame/views/tab_lists.cpp ui/feedback.cpp
-msgid "RegKit couldn't save this file."
-msgstr "RegKit에서 이 파일을 저장하지 못했습니다."
-
 #: frame/views/tab_lists.cpp
 msgid ""
 "The registry file has unsaved changes.\n"
@@ -2571,6 +2657,18 @@ msgid "The comments file couldn't be read, so comment changes won't be saved unt
 msgstr "메모 파일을 읽지 못했으므로 파일을 수정하거나 제거할 때까지 메모 변경 내용이 저장되지 않습니다."
 
 #: frame/window/lifetime.cpp
+msgid "Failed to find the settings file."
+msgstr "설정 파일을 찾지 못했습니다."
+
+#: frame/window/lifetime.cpp
+msgid "The settings file couldn't be reset."
+msgstr "설정 파일을 초기화하지 못했습니다."
+
+#: frame/window/lifetime.cpp
+msgid "One or more cache files couldn't be removed."
+msgstr "하나 이상의 캐시 파일을 제거하지 못했습니다."
+
+#: frame/window/lifetime.cpp
 msgid "The open tabs couldn't be saved for the next session."
 msgstr "다음 세션을 위한 열린 탭을 저장하지 못했습니다."
 
@@ -2685,10 +2783,6 @@ msgstr "값 데이터(&D)"
 #: frame/window/menu_bar.cpp
 msgid "Copy &Other"
 msgstr "기타 복사(&O)"
-
-#: frame/window/menu_bar.cpp
-msgid "&Paste"
-msgstr "붙여넣기(&P)"
 
 #: frame/window/menu_bar.cpp
 msgid "Select &All"
@@ -3141,6 +3235,10 @@ msgstr "자료(&S)"
 #: frame/window/menu_bar.cpp
 msgid "&Help"
 msgstr "도움말(&H)"
+
+#: frame/window/menu_bar.cpp
+msgid "More Favorites..."
+msgstr "즐겨찾기 더 보기..."
 
 #: frame/window/message_routes.cpp
 msgid "RegKit is running with elevated rights and only opens local files handed to it by another instance."
@@ -4264,6 +4362,22 @@ msgstr "저장 후 열기:"
 msgid "The file dialog failed."
 msgstr "파일 대화 상자가 실패했습니다."
 
+#: workspace/favorites.cpp
+msgid "Unsupported favorite"
+msgstr "지원되지 않는 즐겨찾기"
+
+#: workspace/favorites.cpp
+msgid "Favorite paths cannot contain line breaks or null characters."
+msgstr "즐겨찾기 경로에는 줄 바꿈이나 null 문자를 사용할 수 없습니다."
+
+#: workspace/favorites.cpp
+msgid "Favorite labels cannot contain tabs or line breaks."
+msgstr "즐겨찾기 레이블에는 탭이나 줄 바꿈을 사용할 수 없습니다."
+
+#: workspace/favorites.cpp
+msgid "Favorites changed in another window."
+msgstr "다른 창에서 즐겨찾기가 변경되었습니다."
+
 #: win32ui/dialog/check_list.cpp
 msgid "Select All"
 msgstr "모두 선택"
@@ -4490,14 +4604,6 @@ msgid "Apply"
 msgstr "적용"
 
 #: win32ui/theme/preset_editor.cpp
-msgid "Color"
-msgstr "색"
-
-#: win32ui/theme/preset_editor.cpp
-msgid "Hex"
-msgstr ""
-
-#: win32ui/theme/preset_editor.cpp
 msgid " Copy"
 msgstr " 복사본"
 
@@ -4576,6 +4682,34 @@ msgstr "포커스"
 #: ../resources/app.rc
 msgid "Key Handles"
 msgstr "키 핸들"
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorites"
+msgstr "즐겨찾기 편집"
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite..."
+msgstr "즐겨찾기 편집..."
+
+#: ../resources/editor_dialogs.rc
+msgid "Move Up"
+msgstr "위로 이동"
+
+#: ../resources/editor_dialogs.rc
+msgid "Move Down"
+msgstr "아래로 이동"
+
+#: ../resources/editor_dialogs.rc
+msgid "Check Key"
+msgstr "키 확인"
+
+#: ../resources/editor_dialogs.rc
+msgid "Go to Key"
+msgstr "키로 이동"
+
+#: ../resources/editor_dialogs.rc
+msgid "Copy Key Path"
+msgstr "키 경로 복사"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -4672,6 +4806,10 @@ msgstr "비트..."
 #: ../resources/editor_dialogs.rc
 msgid "Value data:"
 msgstr "값 데이터:"
+
+#: ../resources/editor_dialogs.rc
+msgid "Preview"
+msgstr "미리 보기"
 
 #: ../resources/editor_dialogs.rc
 msgid "Strings (one per line):"
@@ -4796,6 +4934,10 @@ msgstr "인코딩:"
 #: ../resources/editor_dialogs.rc
 msgid "Interpret as:"
 msgstr "해석 방식:"
+
+#: ../resources/editor_dialogs.rc
+msgid "Entry:"
+msgstr "항목:"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Bits"

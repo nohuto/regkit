@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-18 17:33+0100\n"
-"PO-Revision-Date: 2026-12-18 17:37+0100\n"
+"POT-Creation-Date: 2026-12-19 17:10+0100\n"
+"PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: fr\n"
@@ -510,12 +510,64 @@ msgid "Enter a key path."
 msgstr "Entrez un chemin de clé."
 
 #: dialogs/decoder_dialog.cpp
+msgid "Icon preview"
+msgstr "Aperçu de l'icône"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Original location"
+msgstr "Emplacement d'origine"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Resolved file"
+msgstr "Chemin résolu du fichier"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Resource ID"
+msgstr "ID de ressource"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Icon index"
+msgstr "Index de l'icône"
+
+#: dialogs/decoder_dialog.cpp
+msgid "This location is unavailable for preview."
+msgstr "L'aperçu n'est pas disponible pour cet emplacement."
+
+#: dialogs/decoder_dialog.cpp
+msgid "The requested icon could not be loaded."
+msgstr "Impossible de charger l'icône demandée."
+
+#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+msgid "Icon previews are available for local registry values only."
+msgstr "Aperçu d'icône réservé aux valeurs du Registre local."
+
+#: dialogs/decoder_dialog.cpp
+msgid "Loading icon..."
+msgstr "Chargement de l'icône..."
+
+#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+msgid "Invalid value data."
+msgstr "Données de valeur non valides."
+
+#: dialogs/decoder_dialog.cpp
+msgid "Hex"
+msgstr ""
+
+#: dialogs/decoder_dialog.cpp
 msgid "Bytes shown"
 msgstr "Octets affichés"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Color"
+msgstr "Couleur"
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "Property"
 msgstr "Propriété"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Icon preview timed out."
+msgstr "Le délai d'attente de l'aperçu de l'icône a expiré."
 
 #: dialogs/export_dialog.cpp win32/file_dialog.cpp
 msgid "Don't open"
@@ -643,7 +695,7 @@ msgstr ""
 msgid "Exclude Keys"
 msgstr "Exclure les clés"
 
-#: dialogs/query_dialog.cpp frame/commands/clipboard_commands.cpp
+#: dialogs/query_dialog.cpp
 msgid "Each line should include one key."
 msgstr "Chaque ligne doit contenir une clé."
 
@@ -800,6 +852,12 @@ msgstr "Impossible de vérifier un lien du Registre lors de l'exportation d'une 
 msgid "Export"
 msgstr "Exporter"
 
+#: dialogs/transfer_dialogs.cpp frame/commands/clipboard_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/commands/tools_commands.cpp
+#: frame/views/browse_view.cpp
+msgid "Failed to read value."
+msgstr "Échec de la lecture de la valeur."
+
 #: dialogs/transfer_dialogs.cpp
 msgid "No data to export."
 msgstr "Aucune donnée à exporter."
@@ -833,63 +891,12 @@ msgid "Continue"
 msgstr "Continuer"
 
 #: dialogs/value_editor.cpp
-msgid "Invalid value data."
-msgstr "Données de valeur non valides."
-
-#: dialogs/value_editor.cpp
 msgid "This value has no data to edit as bits."
 msgstr "Cette valeur ne contient aucune donnée à modifier sous forme de bits."
-
-#: frame/commands/clipboard_commands.cpp
-msgid "New favorites imported"
-msgstr "Nouveaux favoris importés"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "There are no new favorites to import."
-msgstr "Il n'y a aucun nouveau favori à importer."
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Favorites Files (*.txt)"
-msgstr "Fichiers de favoris (*.txt)"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
-#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
-msgid "All Files (*.*)"
-msgstr "Tous les fichiers (*.*)"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Edit Favorites"
-msgstr "Modifier les favoris"
-
-#: frame/commands/clipboard_commands.cpp workspace/favorites.cpp
-msgid "Failed to save favorites."
-msgstr "Échec de l'enregistrement des favoris."
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to import favorites."
-msgstr "Échec de l'importation des favoris."
-
-#: frame/commands/clipboard_commands.cpp workspace/favorites.cpp
-msgid "Failed to import RegEdit favorites."
-msgstr "Échec de l'importation des favoris RegEdit."
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to export favorites."
-msgstr "Échec de l'exportation des favoris."
-
-#: frame/commands/clipboard_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/commands/tools_commands.cpp
-msgid "Failed to read value."
-msgstr "Échec de la lecture de la valeur."
 
 #: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The source key couldn't be opened."
 msgstr "Impossible d'ouvrir la clé source."
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to paste value."
-msgstr "Échec du collage de la valeur."
 
 #: frame/commands/clipboard_commands.cpp frame/tools/launch_bridge.cpp
 msgid "The key information couldn't be read."
@@ -898,6 +905,10 @@ msgstr "Impossible de lire les informations sur la clé."
 #: frame/commands/clipboard_commands.cpp
 msgid "Failed to paste key."
 msgstr "Échec du collage de la clé."
+
+#: frame/commands/clipboard_commands.cpp
+msgid "Failed to paste key. The partial key couldn't be removed."
+msgstr "Échec du collage de la clé. Impossible de supprimer la clé incomplète."
 
 #: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
@@ -1001,7 +1012,7 @@ msgstr "&Ouvrir dans la ruche source"
 
 #: frame/commands/context_menus.cpp
 msgid "On-Disk &Hive File"
-msgstr "&Fichier de ruche sur disque"
+msgstr "Fichier de ruc&he sur disque"
 
 #: frame/commands/context_menus.cpp
 msgid "Expand All &Subkeys"
@@ -1074,15 +1085,19 @@ msgstr "Rétablir la valeur &par défaut"
 
 #: frame/commands/context_menus.cpp
 msgid "Co&py Value Name"
-msgstr "Copier &le nom de la valeur"
+msgstr "Copi&er le nom de la valeur"
 
 #: frame/commands/context_menus.cpp
 msgid "&Copy Value Data"
-msgstr "&Copier les données de la valeur"
+msgstr "Copier les &données de la valeur"
 
 #: frame/commands/context_menus.cpp
 msgid "&Open Link"
-msgstr "&Ouvrir le lien"
+msgstr "Ouvrir le l&ien"
+
+#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+msgid "&Paste"
+msgstr "C&oller"
 
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
@@ -1130,11 +1145,103 @@ msgstr "Ouvrir la seconde entrée &dans un nouvel onglet"
 
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open &Key"
-msgstr "&Ouvrir la clé"
+msgstr "Ouv&rir la clé"
 
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open Key in New &Tab"
 msgstr "Ouvrir la clé dans &un nouvel onglet"
+
+#: frame/commands/favorites_commands.cpp frame/tools/launch_bridge.cpp
+msgid "32-bit view"
+msgstr "Vue 32 bits"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Default view"
+msgstr "Vue par défaut"
+
+#: frame/commands/favorites_commands.cpp workspace/favorites.cpp
+msgid "The favorite is unavailable in this registry view."
+msgstr "Ce favori n'est pas disponible dans cette vue du Registre."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Turn off Simple Mode in the View menu."
+msgstr "Désactivez 'Mode simple' dans le menu 'Affichage'."
+
+#: frame/commands/favorites_commands.cpp
+msgid "In a local tab, turn on Show Extra Root Keys in the View menu."
+msgstr "Dans un onglet du Registre local, activez 'Afficher les clés racines supplémentaires' dans le menu 'Affichage'."
+
+#: frame/commands/favorites_commands.cpp frame/search/compare_command.cpp
+#: frame/views/registry_sessions.cpp frame/window/message_routes.cpp
+#: launch/program.cpp
+msgid "Registry path not found."
+msgstr "Chemin de Registre introuvable."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to save favorites."
+msgstr "Échec de l'enregistrement des favoris."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Add Current Key..."
+msgstr "Ajouter la clé actuelle..."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Label"
+msgstr "Libellé"
+
+#: frame/commands/favorites_commands.cpp frame/views/browse_view.cpp
+msgid "Path"
+msgstr "Chemin"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Registry view"
+msgstr "Vue du Registre"
+
+#: frame/commands/favorites_commands.cpp
+msgid "The dialog couldn't be opened."
+msgstr "Impossible d'ouvrir la boîte de dialogue."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Key found"
+msgstr "Clé trouvée"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Favorites Files (*.txt)"
+msgstr "Fichiers de favoris (*.txt)"
+
+#: frame/commands/favorites_commands.cpp frame/commands/file_view_commands.cpp
+#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
+#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+msgid "All Files (*.*)"
+msgstr "Tous les fichiers (*.*)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to load favorites."
+msgstr "Échec du chargement des favoris."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to import favorites."
+msgstr "Échec de l'importation des favoris."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to import RegEdit favorites."
+msgstr "Échec de l'importation des favoris RegEdit."
+
+#: frame/commands/favorites_commands.cpp
+msgid "New favorites imported"
+msgstr "Nouveaux favoris importés"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Duplicate favorites skipped"
+msgstr "Favoris en double ignorés"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Unsupported favorites skipped"
+msgstr "Favoris non pris en charge ignorés"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to export favorites."
+msgstr "Échec de l'exportation des favoris."
 
 #: frame/commands/file_view_commands.cpp
 msgid "Hive files can only be restored into the local registry, outside HKEY_CLASSES_ROOT."
@@ -1163,6 +1270,11 @@ msgstr "Restaurer"
 #: frame/commands/file_view_commands.cpp
 msgid "The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."
 msgstr "La clé a été restaurée, mais son nouveau contenu n'a pas pu être enregistré : cette restauration ne pourra donc pas être rétablie après une annulation."
+
+#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
+#: frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "La sélection a changé. Rouvrez le menu et refaites votre choix."
 
 #: frame/commands/file_view_commands.cpp
 msgid "RegKit Comment Files (*.jsonc)"
@@ -1265,6 +1377,10 @@ msgid "Created a volatile key, because its parent key is volatile."
 msgstr "Une clé volatile a été créée, car sa clé parente est volatile."
 
 #: frame/commands/mutation_commands.cpp
+msgid "Failed to paste value."
+msgstr "Échec du collage de la valeur."
+
+#: frame/commands/mutation_commands.cpp
 msgid "Failed to set value."
 msgstr "Échec de la définition de la valeur."
 
@@ -1292,10 +1408,6 @@ msgstr "Échec de la mise à jour de la valeur."
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Value"
 msgstr "Supprimer la valeur"
-
-#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
-msgid "The selection changed. Reopen the menu and choose again."
-msgstr "La sélection a changé. Rouvrez le menu et refaites votre choix."
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
 msgid "The defaults changed. Reopen the menu and choose again."
@@ -1418,16 +1530,11 @@ msgstr "Chemin de Registre distant introuvable."
 msgid "Invalid registry path."
 msgstr "Chemin de Registre non valide."
 
-#: frame/search/compare_command.cpp frame/views/registry_sessions.cpp
-#: frame/window/message_routes.cpp launch/program.cpp
-msgid "Registry path not found."
-msgstr "Chemin de Registre introuvable."
-
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
 msgstr "Échec de la lecture du fichier de ruche."
 
-#: frame/search/compare_command.cpp frame/window/message_routes.cpp
+#: frame/search/compare_command.cpp
 msgid "Registry comparison failed."
 msgstr "Échec de la comparaison des Registres."
 
@@ -1572,12 +1679,12 @@ msgid "Selected: %d"
 msgstr "Sélection : %d"
 
 #: frame/search/search_window.cpp
-msgid "Starting key path wasn't found."
-msgstr "Chemin de clé de départ introuvable."
-
-#: frame/search/search_window.cpp
 msgid "Select a starting key first."
 msgstr "Sélectionnez d'abord une clé de départ."
+
+#: frame/search/search_window.cpp
+msgid "Starting key path wasn't found."
+msgstr "Chemin de clé de départ introuvable."
 
 #: frame/search/search_window.cpp
 msgid "Too many search sources."
@@ -1637,10 +1744,9 @@ msgstr "Fichier de valeurs par défaut introuvable."
 msgid "Default entries"
 msgstr "Entrées de valeurs par défaut"
 
-#: frame/sources/parse_sessions.cpp frame/sources/source_lists.cpp
-#: frame/sources/source_lists.h frame/sources/trace_loading.cpp
-msgid "The file couldn't be read."
-msgstr "Impossible de lire le fichier."
+#: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp ui/feedback.cpp
+msgid "RegKit couldn't save this file."
+msgstr "RegKit n'a pas pu enregistrer ce fichier."
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -1650,11 +1756,15 @@ msgstr "Fichier de Registre introuvable."
 msgid "Registry File"
 msgstr "Fichier de Registre"
 
-#: frame/sources/source_lists.h
+#: frame/sources/source_detail.h
 msgid "RegKit couldn't load the selection tree."
 msgstr "RegKit n'a pas pu charger l'arborescence de sélection."
 
-#: frame/sources/trace_commands.cpp frame/sources/trace_loading.cpp
+#: frame/sources/source_detail.h frame/sources/source_lists.cpp
+msgid "The file couldn't be read."
+msgstr "Impossible de lire le fichier."
+
+#: frame/sources/source_lists.cpp frame/sources/trace_commands.cpp
 msgid "Trace file not found."
 msgstr "Fichier Trace introuvable."
 
@@ -1945,10 +2055,6 @@ msgid "Shared by both views"
 msgstr "Partagé par les deux vues"
 
 #: frame/tools/launch_bridge.cpp
-msgid "32-bit view"
-msgstr "Vue 32 bits"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Virtualization flags"
 msgstr "Indicateurs de virtualisation"
 
@@ -2085,18 +2191,6 @@ msgid "The current session couldn't be saved for the restart."
 msgstr "Impossible d'enregistrer la session actuelle pour le redémarrage."
 
 #: frame/tools/launch_bridge.cpp
-msgid "Failed to find the settings file."
-msgstr "Fichier de paramètres introuvable."
-
-#: frame/tools/launch_bridge.cpp
-msgid "The settings file couldn't be reset."
-msgstr "Impossible de réinitialiser le fichier de paramètres."
-
-#: frame/tools/launch_bridge.cpp
-msgid "One or more cache files couldn't be removed."
-msgstr "Impossible de supprimer un ou plusieurs fichiers de cache."
-
-#: frame/tools/launch_bridge.cpp
 msgid ""
 "Replacing RegEdit registers this executable for every account on the machine.\n"
 "\n"
@@ -2149,16 +2243,16 @@ msgid "The download is larger than RegKit accepts."
 msgstr "Le téléchargement dépasse la taille acceptée par RegKit."
 
 #: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr "Aucune somme de contrôle n'a été publiée pour ce téléchargement."
-
-#: frame/tools/update_checker.cpp
 msgid "The downloaded file doesn't match the release checksum."
 msgstr "Le fichier téléchargé ne correspond pas à la somme de contrôle publiée."
 
 #: frame/tools/update_checker.cpp
 msgid "The downloaded setup changed after RegKit verified it and wasn't started."
 msgstr "Le programme d'installation téléchargé a été modifié après sa vérification par RegKit et n'a pas été lancé."
+
+#: frame/tools/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr "Aucune somme de contrôle n'a été publiée pour ce téléchargement."
 
 #: frame/tools/update_checker.cpp
 msgid "The response didn't contain a release."
@@ -2272,10 +2366,6 @@ msgstr "Anciennes données"
 #: frame/views/browse_view.cpp
 msgid "New Data"
 msgstr "Nouvelles données"
-
-#: frame/views/browse_view.cpp
-msgid "Path"
-msgstr "Chemin"
 
 #: frame/views/browse_view.cpp
 msgid "First Entry"
@@ -2446,10 +2536,6 @@ msgstr "Créer une clé"
 msgid "Failed to create registry key."
 msgstr "Échec de la création de la clé de Registre."
 
-#: frame/views/tab_lists.cpp ui/feedback.cpp
-msgid "RegKit couldn't save this file."
-msgstr "RegKit n'a pas pu enregistrer ce fichier."
-
 #: frame/views/tab_lists.cpp
 msgid ""
 "The registry file has unsaved changes.\n"
@@ -2571,6 +2657,18 @@ msgid "The comments file couldn't be read, so comment changes won't be saved unt
 msgstr "Impossible de lire le fichier de commentaires, les modifications des commentaires ne seront donc pas enregistrées tant qu'il n'aura pas été corrigé ou supprimé."
 
 #: frame/window/lifetime.cpp
+msgid "Failed to find the settings file."
+msgstr "Fichier de paramètres introuvable."
+
+#: frame/window/lifetime.cpp
+msgid "The settings file couldn't be reset."
+msgstr "Impossible de réinitialiser le fichier de paramètres."
+
+#: frame/window/lifetime.cpp
+msgid "One or more cache files couldn't be removed."
+msgstr "Impossible de supprimer un ou plusieurs fichiers de cache."
+
+#: frame/window/lifetime.cpp
 msgid "The open tabs couldn't be saved for the next session."
 msgstr "Impossible d'enregistrer les onglets ouverts pour la prochaine session."
 
@@ -2685,10 +2783,6 @@ msgstr "&Données de la valeur"
 #: frame/window/menu_bar.cpp
 msgid "Copy &Other"
 msgstr "Autres &copies"
-
-#: frame/window/menu_bar.cpp
-msgid "&Paste"
-msgstr "C&oller"
 
 #: frame/window/menu_bar.cpp
 msgid "Select &All"
@@ -3141,6 +3235,10 @@ msgstr "&Recherche"
 #: frame/window/menu_bar.cpp
 msgid "&Help"
 msgstr "A&ide"
+
+#: frame/window/menu_bar.cpp
+msgid "More Favorites..."
+msgstr "Autres favoris..."
 
 #: frame/window/message_routes.cpp
 msgid "RegKit is running with elevated rights and only opens local files handed to it by another instance."
@@ -4264,6 +4362,22 @@ msgstr "Ouvrir après l'enregistrement :"
 msgid "The file dialog failed."
 msgstr "Échec de la boîte de dialogue de fichiers."
 
+#: workspace/favorites.cpp
+msgid "Unsupported favorite"
+msgstr "Favori non pris en charge"
+
+#: workspace/favorites.cpp
+msgid "Favorite paths cannot contain line breaks or null characters."
+msgstr "Les chemins des favoris ne peuvent pas contenir de sauts de ligne ni de caractères nuls."
+
+#: workspace/favorites.cpp
+msgid "Favorite labels cannot contain tabs or line breaks."
+msgstr "Les libellés des favoris ne peuvent pas contenir de tabulations ni de sauts de ligne."
+
+#: workspace/favorites.cpp
+msgid "Favorites changed in another window."
+msgstr "Les favoris ont été modifiés dans une autre fenêtre."
+
 #: win32ui/dialog/check_list.cpp
 msgid "Select All"
 msgstr "Sélectionner tout"
@@ -4490,14 +4604,6 @@ msgid "Apply"
 msgstr "Appliquer"
 
 #: win32ui/theme/preset_editor.cpp
-msgid "Color"
-msgstr "Couleur"
-
-#: win32ui/theme/preset_editor.cpp
-msgid "Hex"
-msgstr ""
-
-#: win32ui/theme/preset_editor.cpp
 msgid " Copy"
 msgstr " copie"
 
@@ -4576,6 +4682,34 @@ msgstr "Focus"
 #: ../resources/app.rc
 msgid "Key Handles"
 msgstr "Handles de clé"
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorites"
+msgstr "Modifier les favoris"
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite..."
+msgstr "Modifier le favori..."
+
+#: ../resources/editor_dialogs.rc
+msgid "Move Up"
+msgstr "Monter"
+
+#: ../resources/editor_dialogs.rc
+msgid "Move Down"
+msgstr "Descendre"
+
+#: ../resources/editor_dialogs.rc
+msgid "Check Key"
+msgstr "Vérifier la clé"
+
+#: ../resources/editor_dialogs.rc
+msgid "Go to Key"
+msgstr "Accéder à la clé"
+
+#: ../resources/editor_dialogs.rc
+msgid "Copy Key Path"
+msgstr "Copier le chemin de la clé"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -4672,6 +4806,10 @@ msgstr "Bits..."
 #: ../resources/editor_dialogs.rc
 msgid "Value data:"
 msgstr "Données de la valeur :"
+
+#: ../resources/editor_dialogs.rc
+msgid "Preview"
+msgstr "Aperçu"
 
 #: ../resources/editor_dialogs.rc
 msgid "Strings (one per line):"
@@ -4796,6 +4934,10 @@ msgstr "Encodage :"
 #: ../resources/editor_dialogs.rc
 msgid "Interpret as:"
 msgstr "Interpréter comme :"
+
+#: ../resources/editor_dialogs.rc
+msgid "Entry:"
+msgstr "Entrée :"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Bits"

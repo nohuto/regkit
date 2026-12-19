@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-18 17:33+0100\n"
-"PO-Revision-Date: 2026-12-18 17:37+0100\n"
+"POT-Creation-Date: 2026-12-19 17:10+0100\n"
+"PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
 "Language: ru\n"
@@ -513,12 +513,64 @@ msgid "Enter a key path."
 msgstr "Введите путь к разделу"
 
 #: dialogs/decoder_dialog.cpp
+msgid "Icon preview"
+msgstr "Просмотр значка"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Original location"
+msgstr "Исходное расположение"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Resolved file"
+msgstr "Итоговый путь к файлу"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Resource ID"
+msgstr "ID ресурса"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Icon index"
+msgstr "Индекс значка"
+
+#: dialogs/decoder_dialog.cpp
+msgid "This location is unavailable for preview."
+msgstr "Для этого расположения просмотр недоступен"
+
+#: dialogs/decoder_dialog.cpp
+msgid "The requested icon could not be loaded."
+msgstr "Не удалось загрузить запрошенный значок"
+
+#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+msgid "Icon previews are available for local registry values only."
+msgstr "Просмотр значков только для параметров локального реестра"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Loading icon..."
+msgstr "Загрузка значка..."
+
+#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+msgid "Invalid value data."
+msgstr "Недопустимое значение параметра"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Hex"
+msgstr ""
+
+#: dialogs/decoder_dialog.cpp
 msgid "Bytes shown"
 msgstr "Показано байт"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Color"
+msgstr "Цвет"
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "Property"
 msgstr "Свойство"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Icon preview timed out."
+msgstr "Истекло время ожидания просмотра значка"
 
 #: dialogs/export_dialog.cpp win32/file_dialog.cpp
 msgid "Don't open"
@@ -646,7 +698,7 @@ msgstr ""
 msgid "Exclude Keys"
 msgstr "Исключаемые разделы"
 
-#: dialogs/query_dialog.cpp frame/commands/clipboard_commands.cpp
+#: dialogs/query_dialog.cpp
 msgid "Each line should include one key."
 msgstr "В каждой строке указывается по одному разделу"
 
@@ -803,6 +855,12 @@ msgstr "При экспорте куста невозможно проверит
 msgid "Export"
 msgstr "Экспорт"
 
+#: dialogs/transfer_dialogs.cpp frame/commands/clipboard_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/commands/tools_commands.cpp
+#: frame/views/browse_view.cpp
+msgid "Failed to read value."
+msgstr "Не удалось прочитать данные параметра"
+
 #: dialogs/transfer_dialogs.cpp
 msgid "No data to export."
 msgstr "Отсутствуют данные для экспорта"
@@ -836,63 +894,12 @@ msgid "Continue"
 msgstr "Продолжить"
 
 #: dialogs/value_editor.cpp
-msgid "Invalid value data."
-msgstr "Недопустимое значение параметра"
-
-#: dialogs/value_editor.cpp
 msgid "This value has no data to edit as bits."
 msgstr "В данном параметре отсутствуют данные для изменения битовых полей"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "New favorites imported"
-msgstr "Импортировано новых записей избранного"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "There are no new favorites to import."
-msgstr "Отсутствуют новые записи избранного для импорта"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Favorites Files (*.txt)"
-msgstr "Файлы избранного (*.txt)"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
-#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
-msgid "All Files (*.*)"
-msgstr "Все файлы (*.*)"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Edit Favorites"
-msgstr "Редактирование избранного"
-
-#: frame/commands/clipboard_commands.cpp workspace/favorites.cpp
-msgid "Failed to save favorites."
-msgstr "Не удалось сохранить избранное"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to import favorites."
-msgstr "Не удалось импортировать избранное"
-
-#: frame/commands/clipboard_commands.cpp workspace/favorites.cpp
-msgid "Failed to import RegEdit favorites."
-msgstr "Не удалось импортировать избранное из RegEdit"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to export favorites."
-msgstr "Не удалось экспортировать избранное"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/commands/tools_commands.cpp
-msgid "Failed to read value."
-msgstr "Не удалось прочитать данные параметра"
 
 #: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The source key couldn't be opened."
 msgstr "Не удалось открыть исходный раздел"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to paste value."
-msgstr "Не удалось добавить параметр"
 
 #: frame/commands/clipboard_commands.cpp frame/tools/launch_bridge.cpp
 msgid "The key information couldn't be read."
@@ -901,6 +908,10 @@ msgstr "Не удалось получить свойства раздела"
 #: frame/commands/clipboard_commands.cpp
 msgid "Failed to paste key."
 msgstr "Не удалось добавить раздел"
+
+#: frame/commands/clipboard_commands.cpp
+msgid "Failed to paste key. The partial key couldn't be removed."
+msgstr "Не удалось вставить раздел. Не удалось удалить частично созданный раздел"
 
 #: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
@@ -1077,15 +1088,19 @@ msgstr "Сброс к начальному значени&ю"
 
 #: frame/commands/context_menus.cpp
 msgid "Co&py Value Name"
-msgstr "Копировать &наименование"
+msgstr "Ко&пировать наименование"
 
 #: frame/commands/context_menus.cpp
 msgid "&Copy Value Data"
-msgstr "&Копировать значение"
+msgstr "Копировать &значение"
 
 #: frame/commands/context_menus.cpp
 msgid "&Open Link"
 msgstr "&Открыть ссылку"
+
+#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+msgid "&Paste"
+msgstr "Вс&тавить"
 
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
@@ -1133,11 +1148,103 @@ msgstr "Показать &вторую запись в новой вкладке
 
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open &Key"
-msgstr "О&ткрыть раздел"
+msgstr "Открыть р&аздел"
 
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open Key in New &Tab"
-msgstr "&Открыть раздел в новой вкладке"
+msgstr "Открыть раздел &в новой вкладке"
+
+#: frame/commands/favorites_commands.cpp frame/tools/launch_bridge.cpp
+msgid "32-bit view"
+msgstr "32-разрядное представление"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Default view"
+msgstr "Представление по умолчанию"
+
+#: frame/commands/favorites_commands.cpp workspace/favorites.cpp
+msgid "The favorite is unavailable in this registry view."
+msgstr "Запись избранного недоступна в этом представлении реестра"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Turn off Simple Mode in the View menu."
+msgstr "В меню 'Вид' отключите 'Простой режим'"
+
+#: frame/commands/favorites_commands.cpp
+msgid "In a local tab, turn on Show Extra Root Keys in the View menu."
+msgstr "На вкладке локального реестра в меню 'Вид' включите 'Специальные разделы'"
+
+#: frame/commands/favorites_commands.cpp frame/search/compare_command.cpp
+#: frame/views/registry_sessions.cpp frame/window/message_routes.cpp
+#: launch/program.cpp
+msgid "Registry path not found."
+msgstr "Не удалось найти указанный раздел реестра"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to save favorites."
+msgstr "Не удалось сохранить избранное"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Add Current Key..."
+msgstr "Добавить текущий раздел..."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Label"
+msgstr "Метка"
+
+#: frame/commands/favorites_commands.cpp frame/views/browse_view.cpp
+msgid "Path"
+msgstr "Маршрут"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Registry view"
+msgstr "Представление реестра"
+
+#: frame/commands/favorites_commands.cpp
+msgid "The dialog couldn't be opened."
+msgstr "Не удалось открыть диалог"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Key found"
+msgstr "Раздел найден"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Favorites Files (*.txt)"
+msgstr "Файлы избранного (*.txt)"
+
+#: frame/commands/favorites_commands.cpp frame/commands/file_view_commands.cpp
+#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
+#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+msgid "All Files (*.*)"
+msgstr "Все файлы (*.*)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to load favorites."
+msgstr "Не удалось загрузить избранное"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to import favorites."
+msgstr "Не удалось импортировать избранное"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to import RegEdit favorites."
+msgstr "Не удалось импортировать избранное из RegEdit"
+
+#: frame/commands/favorites_commands.cpp
+msgid "New favorites imported"
+msgstr "Импортировано новых записей избранного"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Duplicate favorites skipped"
+msgstr "Пропущено повторяющихся записей избранного"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Unsupported favorites skipped"
+msgstr "Пропущено неподдерживаемых записей избранного"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to export favorites."
+msgstr "Не удалось экспортировать избранное"
 
 # Restorer: Check
 #: frame/commands/file_view_commands.cpp
@@ -1167,6 +1274,11 @@ msgstr "Восстановить"
 #: frame/commands/file_view_commands.cpp
 msgid "The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."
 msgstr "Раздел восстановлен, но его новое содержимое не удалось сохранить, поэтому после отмены это восстановление нельзя будет вернуть"
+
+#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
+#: frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "Выбор изменился. Снова откройте меню и повторите выбор."
 
 #: frame/commands/file_view_commands.cpp
 msgid "RegKit Comment Files (*.jsonc)"
@@ -1269,6 +1381,10 @@ msgid "Created a volatile key, because its parent key is volatile."
 msgstr "Создан временный раздел, так как родительский раздел является временным"
 
 #: frame/commands/mutation_commands.cpp
+msgid "Failed to paste value."
+msgstr "Не удалось добавить параметр"
+
+#: frame/commands/mutation_commands.cpp
 msgid "Failed to set value."
 msgstr "Не удалось задать значение параметра"
 
@@ -1296,10 +1412,6 @@ msgstr "Не удалось обновить параметр"
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Value"
 msgstr "Удаление параметра"
-
-#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
-msgid "The selection changed. Reopen the menu and choose again."
-msgstr "Выбор изменился. Снова откройте меню и повторите выбор."
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
 msgid "The defaults changed. Reopen the menu and choose again."
@@ -1423,16 +1535,11 @@ msgstr "Маршрут к удалённому реестру не найден"
 msgid "Invalid registry path."
 msgstr "Недопустимый маршрут реестра"
 
-#: frame/search/compare_command.cpp frame/views/registry_sessions.cpp
-#: frame/window/message_routes.cpp launch/program.cpp
-msgid "Registry path not found."
-msgstr "Не удалось найти указанный раздел реестра"
-
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
 msgstr "Не удалось прочитать файл куста реестра"
 
-#: frame/search/compare_command.cpp frame/window/message_routes.cpp
+#: frame/search/compare_command.cpp
 msgid "Registry comparison failed."
 msgstr "Не удалось сравнить реестры"
 
@@ -1577,12 +1684,12 @@ msgid "Selected: %d"
 msgstr "Выбрано: %d"
 
 #: frame/search/search_window.cpp
-msgid "Starting key path wasn't found."
-msgstr "Не найден начальный раздел маршрута"
-
-#: frame/search/search_window.cpp
 msgid "Select a starting key first."
 msgstr "Требуется указать начальный раздел"
+
+#: frame/search/search_window.cpp
+msgid "Starting key path wasn't found."
+msgstr "Не найден начальный раздел маршрута"
 
 #: frame/search/search_window.cpp
 msgid "Too many search sources."
@@ -1642,10 +1749,9 @@ msgstr "Файл значений пердустановок не найден"
 msgid "Default entries"
 msgstr "Записи значений предустановок"
 
-#: frame/sources/parse_sessions.cpp frame/sources/source_lists.cpp
-#: frame/sources/source_lists.h frame/sources/trace_loading.cpp
-msgid "The file couldn't be read."
-msgstr "Не удалось прочитать файл"
+#: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp ui/feedback.cpp
+msgid "RegKit couldn't save this file."
+msgstr "Программе RegKit не удалось сохранить этот файл"
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -1655,11 +1761,15 @@ msgstr "Файл реестра не найден"
 msgid "Registry File"
 msgstr "Файл реестра"
 
-#: frame/sources/source_lists.h
+#: frame/sources/source_detail.h
 msgid "RegKit couldn't load the selection tree."
 msgstr "Программе RegKit не удалось загрузить дерево выбора"
 
-#: frame/sources/trace_commands.cpp frame/sources/trace_loading.cpp
+#: frame/sources/source_detail.h frame/sources/source_lists.cpp
+msgid "The file couldn't be read."
+msgstr "Не удалось прочитать файл"
+
+#: frame/sources/source_lists.cpp frame/sources/trace_commands.cpp
 msgid "Trace file not found."
 msgstr "Файл Trace не найден"
 
@@ -1950,10 +2060,6 @@ msgid "Shared by both views"
 msgstr "Общий для обоих разрядностей"
 
 #: frame/tools/launch_bridge.cpp
-msgid "32-bit view"
-msgstr "32-разрядное представление"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Virtualization flags"
 msgstr "Флаги виртуализации"
 
@@ -2090,18 +2196,6 @@ msgid "The current session couldn't be saved for the restart."
 msgstr "Не удалось сохранить текущий сеанс для перезапуска"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Failed to find the settings file."
-msgstr "Не удалось найти файл настроек"
-
-#: frame/tools/launch_bridge.cpp
-msgid "The settings file couldn't be reset."
-msgstr "Не удалось очистить файл настроек"
-
-#: frame/tools/launch_bridge.cpp
-msgid "One or more cache files couldn't be removed."
-msgstr "Не удалось удалить один или несколько файлов кэша"
-
-#: frame/tools/launch_bridge.cpp
 msgid ""
 "Replacing RegEdit registers this executable for every account on the machine.\n"
 "\n"
@@ -2154,16 +2248,16 @@ msgid "The download is larger than RegKit accepts."
 msgstr "Размер загружаемого файла превышает допустимый для RegKit предел"
 
 #: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr "Для этого версии программы не опубликована контрольная сумма файла"
-
-#: frame/tools/update_checker.cpp
 msgid "The downloaded file doesn't match the release checksum."
 msgstr "Загруженная версия программы не соответствует контрольной сумме файла"
 
 #: frame/tools/update_checker.cpp
 msgid "The downloaded setup changed after RegKit verified it and wasn't started."
 msgstr "Запуск установщика отменён так как он был изменён уже после проверки программой RegKit"
+
+#: frame/tools/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr "Для этого версии программы не опубликована контрольная сумма файла"
 
 #: frame/tools/update_checker.cpp
 msgid "The response didn't contain a release."
@@ -2277,10 +2371,6 @@ msgstr "Старые данные"
 #: frame/views/browse_view.cpp
 msgid "New Data"
 msgstr "Новые данные"
-
-#: frame/views/browse_view.cpp
-msgid "Path"
-msgstr "Маршрут"
 
 #: frame/views/browse_view.cpp
 msgid "First Entry"
@@ -2451,10 +2541,6 @@ msgstr "Создать раздел"
 msgid "Failed to create registry key."
 msgstr "Не удалось создать раздел реестра"
 
-#: frame/views/tab_lists.cpp ui/feedback.cpp
-msgid "RegKit couldn't save this file."
-msgstr "Программе RegKit не удалось сохранить этот файл"
-
 #: frame/views/tab_lists.cpp
 msgid ""
 "The registry file has unsaved changes.\n"
@@ -2576,6 +2662,18 @@ msgid "The comments file couldn't be read, so comment changes won't be saved unt
 msgstr "Недоступно сохранение комментариев из‐за сбоя при считывании файла комментариев. Требуется исправить или удалить файл"
 
 #: frame/window/lifetime.cpp
+msgid "Failed to find the settings file."
+msgstr "Не удалось найти файл настроек"
+
+#: frame/window/lifetime.cpp
+msgid "The settings file couldn't be reset."
+msgstr "Не удалось очистить файл настроек"
+
+#: frame/window/lifetime.cpp
+msgid "One or more cache files couldn't be removed."
+msgstr "Не удалось удалить один или несколько файлов кэша"
+
+#: frame/window/lifetime.cpp
 msgid "The open tabs couldn't be saved for the next session."
 msgstr "Не удалось сохранить открытые вкладки для следующего сеанса"
 
@@ -2690,10 +2788,6 @@ msgstr "&Значение параметра"
 #: frame/window/menu_bar.cpp
 msgid "Copy &Other"
 msgstr "Про&чее копирование"
-
-#: frame/window/menu_bar.cpp
-msgid "&Paste"
-msgstr "Вс&тавить"
 
 #: frame/window/menu_bar.cpp
 msgid "Select &All"
@@ -3147,6 +3241,10 @@ msgstr "&Справочники"
 #: frame/window/menu_bar.cpp
 msgid "&Help"
 msgstr "Спра&вка"
+
+#: frame/window/menu_bar.cpp
+msgid "More Favorites..."
+msgstr "Другие записи избранного..."
 
 #: frame/window/message_routes.cpp
 msgid "RegKit is running with elevated rights and only opens local files handed to it by another instance."
@@ -4270,6 +4368,22 @@ msgstr "Открыть после сохранения:"
 msgid "The file dialog failed."
 msgstr "Ошибка диалога работы с файлами"
 
+#: workspace/favorites.cpp
+msgid "Unsupported favorite"
+msgstr "Неподдерживаемая запись избранного"
+
+#: workspace/favorites.cpp
+msgid "Favorite paths cannot contain line breaks or null characters."
+msgstr "Маршруты записей избранного не могут содержать переводы строк или нулевые символы"
+
+#: workspace/favorites.cpp
+msgid "Favorite labels cannot contain tabs or line breaks."
+msgstr "Метки записей избранного не могут содержать символы табуляции или переводы строк"
+
+#: workspace/favorites.cpp
+msgid "Favorites changed in another window."
+msgstr "Избранное изменено в другом окне"
+
 #: win32ui/dialog/check_list.cpp
 msgid "Select All"
 msgstr "Выделить все"
@@ -4496,14 +4610,6 @@ msgid "Apply"
 msgstr "Применить"
 
 #: win32ui/theme/preset_editor.cpp
-msgid "Color"
-msgstr "Цвет"
-
-#: win32ui/theme/preset_editor.cpp
-msgid "Hex"
-msgstr ""
-
-#: win32ui/theme/preset_editor.cpp
 msgid " Copy"
 msgstr " копия"
 
@@ -4582,6 +4688,34 @@ msgstr "Выбранного элемента"
 #: ../resources/app.rc
 msgid "Key Handles"
 msgstr "Дескрипторы раздела"
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorites"
+msgstr "Редактирование избранного"
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite..."
+msgstr "Правка записи избранного..."
+
+#: ../resources/editor_dialogs.rc
+msgid "Move Up"
+msgstr "Переместить вверх"
+
+#: ../resources/editor_dialogs.rc
+msgid "Move Down"
+msgstr "Переместить вниз"
+
+#: ../resources/editor_dialogs.rc
+msgid "Check Key"
+msgstr "Проверить раздел"
+
+#: ../resources/editor_dialogs.rc
+msgid "Go to Key"
+msgstr "Перейти к разделу"
+
+#: ../resources/editor_dialogs.rc
+msgid "Copy Key Path"
+msgstr "Копировать маршрут раздела"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -4678,6 +4812,10 @@ msgstr "Биты..."
 #: ../resources/editor_dialogs.rc
 msgid "Value data:"
 msgstr "Значение параметра:"
+
+#: ../resources/editor_dialogs.rc
+msgid "Preview"
+msgstr "Просмотр"
 
 #: ../resources/editor_dialogs.rc
 msgid "Strings (one per line):"
@@ -4802,6 +4940,10 @@ msgstr "Кодирование:"
 #: ../resources/editor_dialogs.rc
 msgid "Interpret as:"
 msgstr "Интерпретация:"
+
+#: ../resources/editor_dialogs.rc
+msgid "Entry:"
+msgstr "Запись:"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Bits"

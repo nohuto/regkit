@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-18 17:33+0100\n"
-"PO-Revision-Date: 2026-12-18 17:36+0100\n"
+"POT-Creation-Date: 2026-12-19 17:10+0100\n"
+"PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
 "Language: zh-CN\n"
@@ -510,12 +510,64 @@ msgid "Enter a key path."
 msgstr "输入项路径。"
 
 #: dialogs/decoder_dialog.cpp
+msgid "Icon preview"
+msgstr "图标预览"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Original location"
+msgstr "原始位置"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Resolved file"
+msgstr "解析后的文件路径"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Resource ID"
+msgstr "资源 ID"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Icon index"
+msgstr "图标索引"
+
+#: dialogs/decoder_dialog.cpp
+msgid "This location is unavailable for preview."
+msgstr "此位置不支持预览。"
+
+#: dialogs/decoder_dialog.cpp
+msgid "The requested icon could not be loaded."
+msgstr "无法加载请求的图标。"
+
+#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+msgid "Icon previews are available for local registry values only."
+msgstr "仅本地注册表值支持图标预览。"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Loading icon..."
+msgstr "正在加载图标..."
+
+#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+msgid "Invalid value data."
+msgstr "值数据无效。"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Hex"
+msgstr ""
+
+#: dialogs/decoder_dialog.cpp
 msgid "Bytes shown"
 msgstr "显示的字节数"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Color"
+msgstr "颜色"
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "Property"
 msgstr "属性"
+
+#: dialogs/decoder_dialog.cpp
+msgid "Icon preview timed out."
+msgstr "图标预览超时。"
 
 #: dialogs/export_dialog.cpp win32/file_dialog.cpp
 msgid "Don't open"
@@ -643,7 +695,7 @@ msgstr ""
 msgid "Exclude Keys"
 msgstr "排除项"
 
-#: dialogs/query_dialog.cpp frame/commands/clipboard_commands.cpp
+#: dialogs/query_dialog.cpp
 msgid "Each line should include one key."
 msgstr "每行应包含一个项。"
 
@@ -800,6 +852,12 @@ msgstr "导出配置单元时无法验证注册表链接。"
 msgid "Export"
 msgstr "导出"
 
+#: dialogs/transfer_dialogs.cpp frame/commands/clipboard_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/commands/tools_commands.cpp
+#: frame/views/browse_view.cpp
+msgid "Failed to read value."
+msgstr "无法读取值。"
+
 #: dialogs/transfer_dialogs.cpp
 msgid "No data to export."
 msgstr "没有可导出的数据。"
@@ -833,63 +891,12 @@ msgid "Continue"
 msgstr "继续"
 
 #: dialogs/value_editor.cpp
-msgid "Invalid value data."
-msgstr "值数据无效。"
-
-#: dialogs/value_editor.cpp
 msgid "This value has no data to edit as bits."
 msgstr "此值没有可按位编辑的数据。"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "New favorites imported"
-msgstr "已导入的新收藏夹项"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "There are no new favorites to import."
-msgstr "没有可导入的新收藏夹项。"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Favorites Files (*.txt)"
-msgstr "收藏夹文件 (*.txt)"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/file_view_commands.cpp
-#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
-msgid "All Files (*.*)"
-msgstr "所有文件 (*.*)"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Edit Favorites"
-msgstr "编辑收藏夹"
-
-#: frame/commands/clipboard_commands.cpp workspace/favorites.cpp
-msgid "Failed to save favorites."
-msgstr "无法保存收藏夹。"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to import favorites."
-msgstr "无法导入收藏夹。"
-
-#: frame/commands/clipboard_commands.cpp workspace/favorites.cpp
-msgid "Failed to import RegEdit favorites."
-msgstr "无法导入 RegEdit 收藏夹。"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to export favorites."
-msgstr "无法导出收藏夹。"
-
-#: frame/commands/clipboard_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/commands/tools_commands.cpp
-msgid "Failed to read value."
-msgstr "无法读取值。"
 
 #: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The source key couldn't be opened."
 msgstr "无法打开源项。"
-
-#: frame/commands/clipboard_commands.cpp
-msgid "Failed to paste value."
-msgstr "无法粘贴值。"
 
 #: frame/commands/clipboard_commands.cpp frame/tools/launch_bridge.cpp
 msgid "The key information couldn't be read."
@@ -898,6 +905,10 @@ msgstr "无法读取项信息。"
 #: frame/commands/clipboard_commands.cpp
 msgid "Failed to paste key."
 msgstr "无法粘贴项。"
+
+#: frame/commands/clipboard_commands.cpp
+msgid "Failed to paste key. The partial key couldn't be removed."
+msgstr "无法粘贴项。无法移除未完全创建的项。"
 
 #: frame/commands/clipboard_commands.cpp frame/window/notifications.cpp
 msgid "The value was copied to the new name but the old name couldn't be removed. Both names now exist."
@@ -985,7 +996,7 @@ msgstr "复制项名称(&C)"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key &Path"
-msgstr "复制项路径(&P)"
+msgstr "复制项路径(&Q)"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key Path &As"
@@ -1001,7 +1012,7 @@ msgstr "在源配置单元中打开(&O)"
 
 #: frame/commands/context_menus.cpp
 msgid "On-Disk &Hive File"
-msgstr "磁盘上的配置单元文件(&H)"
+msgstr "磁盘上的配置单元文件(&J)"
 
 #: frame/commands/context_menus.cpp
 msgid "Expand All &Subkeys"
@@ -1074,15 +1085,19 @@ msgstr "重置为默认值(&T)"
 
 #: frame/commands/context_menus.cpp
 msgid "Co&py Value Name"
-msgstr "复制值名称(&P)"
+msgstr "复制值名称(&L)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Copy Value Data"
-msgstr "复制值数据(&C)"
+msgstr "复制值数据(&U)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Open Link"
 msgstr "打开链接(&O)"
+
+#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+msgid "&Paste"
+msgstr "粘贴(&P)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
@@ -1134,7 +1149,99 @@ msgstr "打开项(&K)"
 
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open Key in New &Tab"
-msgstr "在新选项卡中打开项(&T)"
+msgstr "在新选项卡中打开项(&G)"
+
+#: frame/commands/favorites_commands.cpp frame/tools/launch_bridge.cpp
+msgid "32-bit view"
+msgstr "32 位视图"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Default view"
+msgstr "默认视图"
+
+#: frame/commands/favorites_commands.cpp workspace/favorites.cpp
+msgid "The favorite is unavailable in this registry view."
+msgstr "在此注册表视图中无法使用该收藏项。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Turn off Simple Mode in the View menu."
+msgstr "在[查看]菜单中关闭[简单模式]。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "In a local tab, turn on Show Extra Root Keys in the View menu."
+msgstr "在本地注册表选项卡中，启用[查看]菜单中的[显示额外根项]。"
+
+#: frame/commands/favorites_commands.cpp frame/search/compare_command.cpp
+#: frame/views/registry_sessions.cpp frame/window/message_routes.cpp
+#: launch/program.cpp
+msgid "Registry path not found."
+msgstr "找不到注册表路径。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to save favorites."
+msgstr "无法保存收藏夹。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Add Current Key..."
+msgstr "添加当前项..."
+
+#: frame/commands/favorites_commands.cpp
+msgid "Label"
+msgstr "标签"
+
+#: frame/commands/favorites_commands.cpp frame/views/browse_view.cpp
+msgid "Path"
+msgstr "路径"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Registry view"
+msgstr "注册表视图"
+
+#: frame/commands/favorites_commands.cpp
+msgid "The dialog couldn't be opened."
+msgstr "无法打开对话框。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Key found"
+msgstr "已找到项"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Favorites Files (*.txt)"
+msgstr "收藏夹文件 (*.txt)"
+
+#: frame/commands/favorites_commands.cpp frame/commands/file_view_commands.cpp
+#: frame/detail/file_detail.h frame/sources/trace_commands.cpp
+#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+msgid "All Files (*.*)"
+msgstr "所有文件 (*.*)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to load favorites."
+msgstr "无法加载收藏夹。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to import favorites."
+msgstr "无法导入收藏夹。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to import RegEdit favorites."
+msgstr "无法导入 RegEdit 收藏夹。"
+
+#: frame/commands/favorites_commands.cpp
+msgid "New favorites imported"
+msgstr "已导入的新收藏夹项"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Duplicate favorites skipped"
+msgstr "已跳过的重复收藏项"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Unsupported favorites skipped"
+msgstr "已跳过的不受支持的收藏项"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Failed to export favorites."
+msgstr "无法导出收藏夹。"
 
 #: frame/commands/file_view_commands.cpp
 msgid "Hive files can only be restored into the local registry, outside HKEY_CLASSES_ROOT."
@@ -1163,6 +1270,11 @@ msgstr "还原"
 #: frame/commands/file_view_commands.cpp
 msgid "The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."
 msgstr "项已还原，但无法保存其新内容，因此撤消后无法重做此还原。"
+
+#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
+#: frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "所选内容已更改。请重新打开菜单并再次选择。"
 
 #: frame/commands/file_view_commands.cpp
 msgid "RegKit Comment Files (*.jsonc)"
@@ -1265,6 +1377,10 @@ msgid "Created a volatile key, because its parent key is volatile."
 msgstr "已创建易失性项，因为其父项是易失性的。"
 
 #: frame/commands/mutation_commands.cpp
+msgid "Failed to paste value."
+msgstr "无法粘贴值。"
+
+#: frame/commands/mutation_commands.cpp
 msgid "Failed to set value."
 msgstr "无法设置值。"
 
@@ -1292,10 +1408,6 @@ msgstr "无法更新值。"
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Value"
 msgstr "删除值"
-
-#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
-msgid "The selection changed. Reopen the menu and choose again."
-msgstr "所选内容已更改。请重新打开菜单并再次选择。"
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
 msgid "The defaults changed. Reopen the menu and choose again."
@@ -1418,16 +1530,11 @@ msgstr "找不到网络注册表路径。"
 msgid "Invalid registry path."
 msgstr "注册表路径无效。"
 
-#: frame/search/compare_command.cpp frame/views/registry_sessions.cpp
-#: frame/window/message_routes.cpp launch/program.cpp
-msgid "Registry path not found."
-msgstr "找不到注册表路径。"
-
 #: frame/search/compare_command.cpp
 msgid "Failed to read the hive file."
 msgstr "无法读取配置单元文件。"
 
-#: frame/search/compare_command.cpp frame/window/message_routes.cpp
+#: frame/search/compare_command.cpp
 msgid "Registry comparison failed."
 msgstr "注册表比较失败。"
 
@@ -1572,12 +1679,12 @@ msgid "Selected: %d"
 msgstr "已选: %d"
 
 #: frame/search/search_window.cpp
-msgid "Starting key path wasn't found."
-msgstr "找不到起始项路径。"
-
-#: frame/search/search_window.cpp
 msgid "Select a starting key first."
 msgstr "请先选择起始项。"
+
+#: frame/search/search_window.cpp
+msgid "Starting key path wasn't found."
+msgstr "找不到起始项路径。"
 
 #: frame/search/search_window.cpp
 msgid "Too many search sources."
@@ -1637,10 +1744,9 @@ msgstr "找不到默认值文件。"
 msgid "Default entries"
 msgstr "默认值条目"
 
-#: frame/sources/parse_sessions.cpp frame/sources/source_lists.cpp
-#: frame/sources/source_lists.h frame/sources/trace_loading.cpp
-msgid "The file couldn't be read."
-msgstr "无法读取文件。"
+#: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp ui/feedback.cpp
+msgid "RegKit couldn't save this file."
+msgstr "RegKit 无法保存此文件。"
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -1650,11 +1756,15 @@ msgstr "找不到注册表文件。"
 msgid "Registry File"
 msgstr "注册表文件"
 
-#: frame/sources/source_lists.h
+#: frame/sources/source_detail.h
 msgid "RegKit couldn't load the selection tree."
 msgstr "RegKit 无法加载选择树。"
 
-#: frame/sources/trace_commands.cpp frame/sources/trace_loading.cpp
+#: frame/sources/source_detail.h frame/sources/source_lists.cpp
+msgid "The file couldn't be read."
+msgstr "无法读取文件。"
+
+#: frame/sources/source_lists.cpp frame/sources/trace_commands.cpp
 msgid "Trace file not found."
 msgstr "找不到 Trace 文件。"
 
@@ -1945,10 +2055,6 @@ msgid "Shared by both views"
 msgstr "两个视图共享"
 
 #: frame/tools/launch_bridge.cpp
-msgid "32-bit view"
-msgstr "32 位视图"
-
-#: frame/tools/launch_bridge.cpp
 msgid "Virtualization flags"
 msgstr "虚拟化标志"
 
@@ -2085,18 +2191,6 @@ msgid "The current session couldn't be saved for the restart."
 msgstr "无法保存当前会话以供重启。"
 
 #: frame/tools/launch_bridge.cpp
-msgid "Failed to find the settings file."
-msgstr "找不到设置文件。"
-
-#: frame/tools/launch_bridge.cpp
-msgid "The settings file couldn't be reset."
-msgstr "无法重置设置文件。"
-
-#: frame/tools/launch_bridge.cpp
-msgid "One or more cache files couldn't be removed."
-msgstr "无法移除一个或多个缓存文件。"
-
-#: frame/tools/launch_bridge.cpp
 msgid ""
 "Replacing RegEdit registers this executable for every account on the machine.\n"
 "\n"
@@ -2149,16 +2243,16 @@ msgid "The download is larger than RegKit accepts."
 msgstr "下载文件超出 RegKit 接受的大小。"
 
 #: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr "此版本未提供该下载文件的校验和。"
-
-#: frame/tools/update_checker.cpp
 msgid "The downloaded file doesn't match the release checksum."
 msgstr "下载文件与此版本的校验和不匹配。"
 
 #: frame/tools/update_checker.cpp
 msgid "The downloaded setup changed after RegKit verified it and wasn't started."
 msgstr "下载的安装程序在 RegKit 验证后发生了变化，因此未启动。"
+
+#: frame/tools/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr "此版本未提供该下载文件的校验和。"
 
 #: frame/tools/update_checker.cpp
 msgid "The response didn't contain a release."
@@ -2272,10 +2366,6 @@ msgstr "旧数据"
 #: frame/views/browse_view.cpp
 msgid "New Data"
 msgstr "新数据"
-
-#: frame/views/browse_view.cpp
-msgid "Path"
-msgstr "路径"
 
 #: frame/views/browse_view.cpp
 msgid "First Entry"
@@ -2446,10 +2536,6 @@ msgstr "创建项"
 msgid "Failed to create registry key."
 msgstr "无法创建注册表项。"
 
-#: frame/views/tab_lists.cpp ui/feedback.cpp
-msgid "RegKit couldn't save this file."
-msgstr "RegKit 无法保存此文件。"
-
 #: frame/views/tab_lists.cpp
 msgid ""
 "The registry file has unsaved changes.\n"
@@ -2571,6 +2657,18 @@ msgid "The comments file couldn't be read, so comment changes won't be saved unt
 msgstr "无法读取注释文件，在修复或移除该文件之前，注释更改不会保存。"
 
 #: frame/window/lifetime.cpp
+msgid "Failed to find the settings file."
+msgstr "找不到设置文件。"
+
+#: frame/window/lifetime.cpp
+msgid "The settings file couldn't be reset."
+msgstr "无法重置设置文件。"
+
+#: frame/window/lifetime.cpp
+msgid "One or more cache files couldn't be removed."
+msgstr "无法移除一个或多个缓存文件。"
+
+#: frame/window/lifetime.cpp
 msgid "The open tabs couldn't be saved for the next session."
 msgstr "无法保存打开的选项卡以供下次会话使用。"
 
@@ -2685,10 +2783,6 @@ msgstr "值数据(&D)"
 #: frame/window/menu_bar.cpp
 msgid "Copy &Other"
 msgstr "复制其他内容(&O)"
-
-#: frame/window/menu_bar.cpp
-msgid "&Paste"
-msgstr "粘贴(&P)"
 
 #: frame/window/menu_bar.cpp
 msgid "Select &All"
@@ -3141,6 +3235,10 @@ msgstr "研究(&S)"
 #: frame/window/menu_bar.cpp
 msgid "&Help"
 msgstr "帮助(&H)"
+
+#: frame/window/menu_bar.cpp
+msgid "More Favorites..."
+msgstr "更多收藏项..."
 
 #: frame/window/message_routes.cpp
 msgid "RegKit is running with elevated rights and only opens local files handed to it by another instance."
@@ -4264,6 +4362,22 @@ msgstr "保存后打开:"
 msgid "The file dialog failed."
 msgstr "文件对话框失败。"
 
+#: workspace/favorites.cpp
+msgid "Unsupported favorite"
+msgstr "不受支持的收藏项"
+
+#: workspace/favorites.cpp
+msgid "Favorite paths cannot contain line breaks or null characters."
+msgstr "收藏项路径不能包含换行符或空字符。"
+
+#: workspace/favorites.cpp
+msgid "Favorite labels cannot contain tabs or line breaks."
+msgstr "收藏项标签不能包含制表符或换行符。"
+
+#: workspace/favorites.cpp
+msgid "Favorites changed in another window."
+msgstr "收藏夹已在另一个窗口中更改。"
+
 #: win32ui/dialog/check_list.cpp
 msgid "Select All"
 msgstr "全选"
@@ -4490,14 +4604,6 @@ msgid "Apply"
 msgstr "应用"
 
 #: win32ui/theme/preset_editor.cpp
-msgid "Color"
-msgstr "颜色"
-
-#: win32ui/theme/preset_editor.cpp
-msgid "Hex"
-msgstr ""
-
-#: win32ui/theme/preset_editor.cpp
 msgid " Copy"
 msgstr " 副本"
 
@@ -4576,6 +4682,34 @@ msgstr "焦点"
 #: ../resources/app.rc
 msgid "Key Handles"
 msgstr "项句柄"
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorites"
+msgstr "编辑收藏夹"
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite..."
+msgstr "编辑收藏项..."
+
+#: ../resources/editor_dialogs.rc
+msgid "Move Up"
+msgstr "上移"
+
+#: ../resources/editor_dialogs.rc
+msgid "Move Down"
+msgstr "下移"
+
+#: ../resources/editor_dialogs.rc
+msgid "Check Key"
+msgstr "检查项"
+
+#: ../resources/editor_dialogs.rc
+msgid "Go to Key"
+msgstr "转到项"
+
+#: ../resources/editor_dialogs.rc
+msgid "Copy Key Path"
+msgstr "复制项路径"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -4672,6 +4806,10 @@ msgstr "位..."
 #: ../resources/editor_dialogs.rc
 msgid "Value data:"
 msgstr "值数据:"
+
+#: ../resources/editor_dialogs.rc
+msgid "Preview"
+msgstr "预览"
 
 #: ../resources/editor_dialogs.rc
 msgid "Strings (one per line):"
@@ -4796,6 +4934,10 @@ msgstr "编码:"
 #: ../resources/editor_dialogs.rc
 msgid "Interpret as:"
 msgstr "解释为:"
+
+#: ../resources/editor_dialogs.rc
+msgid "Entry:"
+msgstr "条目:"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Bits"
