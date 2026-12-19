@@ -3,7 +3,7 @@
 
 #include "frame/window_impl.h"
 
-#include "dialogs/decoder_dialog.h"
+#include "frame/commands/command_ids.h"
 #include "frame/detail/draw_detail.h"
 #include "ui/feedback.h"
 #include "win32/translation.h"
@@ -493,6 +493,10 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         return 0;
     case frame::message_id::kStatusUpdate:
         status_update_pending_ = false;
+        if (auto* tab = ShownSearchTab(); tab && tab->sort_dirty && !tab->run && !ListView_GetEditControl(search_results_list_))
+        {
+            SortSearchTabResults(tab);
+        }
         UpdateStatus();
         return 0;
     case frame::message_id::kRegistryChanged:
@@ -602,12 +606,20 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
                     edit = TreeView_EditLabel(control, item);
                 }
             }
+            else if (control == search_results_list_)
+            {
+                if (auto target = std::exchange(search_rename_, {}))
+                {
+                    HandleMenuCommand(cmd::kEditRename, &*target);
+                    edit = ListView_GetEditControl(control);
+                }
+            }
             else if (control == browse_.values().hwnd())
             {
                 StartPendingValueListRename();
                 edit = ListView_GetEditControl(control);
             }
-            if (edit)
+            if (edit && !retry_rename_text_.empty())
             {
                 SetWindowTextW(edit, retry_rename_text_.c_str());
                 SendMessageW(edit, EM_SETSEL, 0, -1);
@@ -729,29 +741,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
 {
     switch (message)
     {
-    case editors::kQueryPreviewView:
-        {
-            const int index = tab_ ? TabCtrl_GetCurSel(tab_) : -1;
-            if (!IsTabKind(index, TabEntry::Kind::kRegistry) || !session_ || session_->mode != RegistryMode::kLocal)
-            {
-                return 0;
-            }
-            const auto& tab = tabs_[static_cast<size_t>(index)];
-            if (tab.session != session_ || tab.tree != &browse_.tree() || tab.registry_mode != RegistryMode::kLocal)
-            {
-                return 0;
-            }
-            const auto target = MainValueTarget();
-            if (!target || target->node.simulated || target->values.size() != 1 || target->values.front().missing || target->values.front().simulated)
-            {
-                return 0;
-            }
-            if (std::ranges::find(session_->roots, target->node.root, &RegistryRootEntry::root) == session_->roots.end())
-            {
-                return 0;
-            }
-            return ViewOf(target->node);
-        }
     case WM_COMMAND:
         {
             const int id = LOWORD(wparam);

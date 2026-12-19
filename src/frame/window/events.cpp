@@ -369,7 +369,7 @@ LRESULT CALLBACK MainWindow::Impl::FilterEditProc(HWND hwnd, UINT message, WPARA
 LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR ref_data)
 {
     auto* self = reinterpret_cast<MainWindow::Impl*>(ref_data);
-    if (self && InSendMessage() &&
+    if (self && InSendMessage() && !self->IsSearchTabSelected() &&
         (message == WM_CHAR || message == WM_KEYDOWN || message == WM_SETFOCUS || message == LVM_GETITEMCOUNT ||
          message == LVM_FINDITEMW || message == LVM_GETITEMTEXTW || message == LVM_GETITEMW))
     {
@@ -386,6 +386,20 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
         }
     }
 
+    if (self && hwnd == self->search_results_list_ && message == WM_KEYDOWN && wparam == VK_RETURN)
+    {
+        int row = ListView_GetNextItem(hwnd, -1, LVNI_FOCUSED | LVNI_SELECTED);
+        if (row < 0)
+        {
+            row = ListView_GetNextItem(hwnd, -1, LVNI_SELECTED);
+        }
+        const auto* hit = self->SearchResultAt(row);
+        if (hit && hit->kind == search::ResultKind::kValue)
+        {
+            self->HandleMenuCommand(cmd::kEditModify);
+            return 0;
+        }
+    }
     if (message == WM_KEYDOWN && wparam == VK_RETURN && self && hwnd == self->browse_.values().hwnd())
     {
         self->value_activate_from_key_ = true;
@@ -393,6 +407,15 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
     if (message == WM_SETFOCUS && self)
     {
         self->last_focus_ = hwnd;
+    }
+    if (self && hwnd == self->search_results_list_ && self->search_rename_ && (message == WM_SIZE || message == WM_SETFONT))
+    {
+        const LRESULT result = DefSubclassProc(hwnd, message, wparam, lparam);
+        if (HWND edit = ListView_GetEditControl(hwnd))
+        {
+            SetWindowPos(edit, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+        }
+        return result;
     }
     if (message == WM_CTLCOLOREDIT)
     {

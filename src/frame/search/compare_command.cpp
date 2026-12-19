@@ -422,7 +422,18 @@ const MainWindow::Impl::TabEntry* MainWindow::Impl::SearchSourceTab(const Search
     if (!binding)
     {
         const int slot = FindSourceTab(tab.sources[index], true);
-        return slot < 0 ? nullptr : &tabs_[static_cast<size_t>(slot)];
+        if (slot < 0)
+        {
+            return nullptr;
+        }
+        const auto& owner = tabs_[static_cast<size_t>(slot)];
+        const auto& paths = owner.session->offline_root_paths;
+        // folder mount labels depend on discovery order
+        if (owner.registry_mode == RegistryMode::kOffline && (paths.size() != 1 || !win32ui::EqualsInsensitive(paths.front(), owner.offline_path)))
+        {
+            return nullptr;
+        }
+        return &owner;
     }
     const auto session = binding->lock();
     if (!session)

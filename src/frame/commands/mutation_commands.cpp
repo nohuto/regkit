@@ -132,7 +132,7 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id, const ValueTarget* 
     case cmd::kEditBits:
         return HandleModifyCommand(command_id, target);
     case cmd::kEditRename:
-        return HandleRenameCommand();
+        return HandleRenameCommand(target);
     case cmd::kEditDelete:
         return HandleDeleteCommand(target);
     default:
@@ -327,6 +327,10 @@ void MainWindow::Impl::CreateValue(const ValueTarget& target, RegistryValue valu
     changes::UndoOperation op;
     op.type = changes::UndoOperation::Type::kCreateValue;
     op.node = node;
+    if (!target.tab_id)
+    {
+        UpdateSearchValue(target, value, true);
+    }
     op.new_value = paste ? std::move(value) : value;
     PushUndo(std::move(op), &target);
     if (!target.tab_id || paste)
@@ -334,7 +338,7 @@ void MainWindow::Impl::CreateValue(const ValueTarget& target, RegistryValue valu
         RefreshValueTarget(target);
         return;
     }
-    // a running load misses the new value and cancelling it hides the rest, a new load has both
+    // a running load can miss the new value and cancelling it hides the rest
     ScheduleValueListRename(rowkind::kValue, value.name);
     if (value_list_loading_)
     {
@@ -431,7 +435,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id, const ValueTarget* ta
             }
             else if (typed)
             {
-                accepted = editors::EditFlaggedValue(hwnd_, {draft.name, path, draft.type, draft.data, settings_.read_only}, &draft.data);
+                accepted = editors::EditFlaggedValue(hwnd_, {draft.name, path, draft.type, draft.data, settings_.read_only, target->PreviewView()}, &draft.data);
             }
             else
             {
@@ -522,6 +526,10 @@ void MainWindow::Impl::CommitValueEdit(const ValueTarget& target, RegistryValue 
             draft.name = op.old_value.name;
         }
     }
+    if (!target.tab_id)
+    {
+        UpdateSearchValue(target, draft, false);
+    }
     op.new_value = std::move(draft);
     if (!reset)
     {
@@ -576,8 +584,18 @@ std::vector<changes::CommentTarget> MainWindow::Impl::CommentTargets(const Value
     return targets;
 }
 
-bool MainWindow::Impl::HandleRenameCommand()
+bool MainWindow::Impl::HandleRenameCommand(const ValueTarget* target)
 {
+    if (target && !target->tab_id)
+    {
+        const auto* tab = ShownSearchTab();
+        if (!tab || tab->generation != target->generation || search_rename_ || ListView_GetEditControl(search_results_list_))
+        {
+            return true;
+        }
+        StartPendingValueListRename(target);
+        return true;
+    }
     if (!EnsureWritable() || !browse_.current_node())
     {
         return true;

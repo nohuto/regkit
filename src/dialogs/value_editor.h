@@ -34,6 +34,7 @@ struct FlaggedValueRequest
     DWORD base_type = REG_SZ;
     std::span<const BYTE> data;
     bool read_only = false;
+    REGSAM local_view = 0;
 };
 
 struct BitsRequest

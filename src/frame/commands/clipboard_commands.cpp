@@ -151,7 +151,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
                 }
                 return true;
             };
-            const bool find = target && !target->tab_id;
+            const bool find = target ? !target->tab_id : IsSearchTabSelected();
             HWND focus = find ? search_results_list_ : GetFocus();
             if (!find && focus == browse_.tree().hwnd() && browse_.current_node())
             {
@@ -184,13 +184,17 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
                     }
                     if (find || list == browse_.values().hwnd())
                     {
-                        if (selected == 1)
+                        if (selected == 1 && (!find || target))
                         {
                             capture_row(target ? nullptr : SelectedValueRow(browse_.values()));
                         }
                         else
                         {
                             clear_clipboard();
+                        }
+                        if (find)
+                        {
+                            UpdateToolbarStates();
                         }
                     }
                     return true;

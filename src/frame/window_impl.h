@@ -161,6 +161,7 @@ class MainWindow::Impl
         kSetup,
     };
     struct TabEntry;
+    struct ValueTarget;
     struct SearchTab;
     struct SearchTabLoadPayload;
     struct StartupCachePayload : win32ui::PostedPayload
@@ -294,7 +295,7 @@ class MainWindow::Impl
     void RefreshHistory();
     void ScheduleValueListRename(LPARAM kind, std::wstring_view name);
     void RetryRename(HWND control, const wchar_t* text);
-    void StartPendingValueListRename();
+    void StartPendingValueListRename(const ValueTarget* target = nullptr);
     bool CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, SearchTab* search_tab, bool* out_remote);
     void StartSearch(const SearchDialogResult& options);
     void StartReplace(const search::ReplaceOptions& options);
@@ -398,7 +399,7 @@ class MainWindow::Impl
     bool CommandEnabled(int command, CommandState* state);
     bool CommandChecked(int command) const;
     static std::wstring CommandTooltipText(int command_id);
-    struct ValueTarget;
+    bool ValueCommandEnabled(int command, const ValueTarget* target);
     bool HandleMenuCommand(int command_id, const ValueTarget* target = nullptr);
     bool HandleDynamicCommand(int command_id);
     bool HandleFileCommand(int command_id, const ValueTarget* target);
@@ -420,7 +421,9 @@ class MainWindow::Impl
     void CreateValue(const ValueTarget& target, RegistryValue value, bool paste);
     bool HandleModifyCommand(int command_id, const ValueTarget* target);
     void CommitValueEdit(const ValueTarget& target, RegistryValue draft, RegistryValue* previous, int command_id, bool trace);
-    bool HandleRenameCommand();
+    bool HandleRenameCommand(const ValueTarget* target);
+    bool CommitValueRename(const ValueTarget& target, const wchar_t* text, int index);
+    void UpdateSearchValue(const ValueTarget& target, const RegistryValue& value, bool append);
     bool HandleDeleteCommand(const ValueTarget* target);
     LONG DeleteValues(const ValueTarget& target, std::span<RegistryValue> entries, bool reset = false);
     void RefreshValueTarget(const ValueTarget& target);
@@ -441,6 +444,7 @@ class MainWindow::Impl
     void ShowTreeContextMenu(HTREEITEM item, POINT screen_pt);
     bool CanOpenHiveFile(const RegistryNode& node);
     void ShowValueContextMenu(int index, POINT screen_pt);
+    int TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTarget* target);
     void ShowHistoryContextMenu(int index, POINT screen_pt);
     void ShowSearchResultContextMenu(int index, POINT screen_pt);
     void DrawPanelButton(const DRAWITEMSTRUCT* info);
@@ -541,7 +545,7 @@ class MainWindow::Impl
     std::vector<frame::SourceLists::DefaultValueChoice> CollectDefaultChoices(const ValueTarget& target, bool for_menu = false) const;
     bool HandleResetDefaultCommand(int command_id, const ValueTarget& target);
     static HMENU BuildResetDefaultMenu(const std::vector<frame::SourceLists::DefaultValueChoice>& choices);
-    void RefreshResetDefaultMenu(HMENU menu, CommandState* state, const ValueTarget* target = nullptr);
+    bool RefreshResetDefaultMenu(HMENU menu, const ValueTarget* target);
     static std::wstring TreeStatePath();
     void StartTreeStateWorker();
     void MarkTreeStateDirty();
@@ -596,6 +600,9 @@ class MainWindow::Impl
         search::Source source;
         uint64_t generation = 0;
         std::vector<Item> values;
+
+        REGSAM PreviewView() const;
+        std::wstring ExportPath() const;
     };
     struct ResetMenu
     {
@@ -614,7 +621,7 @@ class MainWindow::Impl
     static bool ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, std::wstring_view path, RegistryNode* node);
     static bool ResolveSearchNode(const search::Source& source, const search::Result& row, const std::vector<RegistryRootEntry>& roots, RegistryNode* node);
     std::vector<std::vector<RegistryRootEntry>> SearchSourceRoots(const SearchTab& tab, SourceHold* hold);
-    bool SearchPreviewNode(SearchTab& tab, int index, const std::vector<std::vector<RegistryRootEntry>>& roots, RegistryNode* node);
+    bool BindPreviewSources(SearchTab& tab, const std::vector<std::shared_ptr<RegistrySession>>& sessions);
     bool KeyPathExists(const std::wstring& path, RegistryNode* node) const;
 
     HINSTANCE instance_ = nullptr;
@@ -710,6 +717,7 @@ class MainWindow::Impl
     std::wstring pending_value_list_name_;
     // a rejected rename reopens label editing with this text, a tree retry needs this key still selected
     std::wstring retry_rename_text_;
+    std::optional<ValueTarget> search_rename_;
     RegistryNode retry_rename_key_;
     std::wstring appended_value_name_;
     HWND last_focus_ = nullptr;
@@ -885,9 +893,12 @@ class MainWindow::Impl
         HWND hwnd = nullptr;
     };
     win32ui::LatestTask<ValuePreviewTask> value_preview_loader_;
+    struct SearchPreviewPayload;
+    struct SearchSortPayload;
     struct SearchPreviewRequest
     {
         int index = 0;
+        size_t source = 0;
         uint64_t row_id = 0;
         RegistryNode node;
         std::wstring value_name;

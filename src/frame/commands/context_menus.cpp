@@ -211,6 +211,73 @@ bool MainWindow::Impl::CanOpenHiveFile(const RegistryNode& node)
     return !LookupHivePath(node, &is_root).empty() && is_root && !is_current_user_root;
 }
 
+int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTarget* target)
+{
+    const auto flags = [&](int command) { return ValueCommandEnabled(command, target) ? MF_STRING : MF_STRING | MF_GRAYED; };
+    win32ui::AppendMenuItem(menu, flags(cmd::kEditModify), cmd::kEditModify, util::Tr(L"&Modify..."), L"Enter");
+    frame::AppendCommand(menu, flags(cmd::kEditModifyBinary), cmd::kEditModifyBinary, util::Tr(L"Modify &Binary Data..."));
+    frame::AppendCommand(menu, flags(cmd::kEditChangeType), cmd::kEditChangeType, util::Tr(L"C&hange Data Type..."));
+    frame::AppendCommand(menu, flags(cmd::kEditBits), cmd::kEditBits, util::Tr(L"Edit Bit&s..."));
+    frame::AppendCommand(menu, flags(cmd::kEditDecodeValue), cmd::kEditDecodeValue, util::Tr(L"Decode &Value..."));
+    frame::AppendCommand(menu, flags(cmd::kEditModifyComment), cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
+    frame::AppendCommand(menu, MF_STRING, cmd::kEditResetDefault, util::Tr(L"Reset &to Default"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    frame::AppendCommand(menu, flags(cmd::kEditCopyValueName), cmd::kEditCopyValueName, util::Tr(L"Co&py Value Name"));
+    frame::AppendCommand(menu, flags(cmd::kEditCopyValueData), cmd::kEditCopyValueData, util::Tr(L"&Copy Value Data"));
+    std::vector<std::wstring> links;
+    if (ValueCommandEnabled(cmd::kEditCopyValueName, target))
+    {
+        const auto& row = target->values.front();
+        const changes::CommentTarget comment{CommentKeyPath(target->node), row.name, row.type, row.data_size, false, CommentSource(target->source, target->node.root)};
+        std::wstring text = changes::ResolveComment(value_comments_, default_comments_, comment).rule.text;
+        RegistryValue entry;
+        if ((row.type == REG_SZ || row.type == REG_EXPAND_SZ || row.type == REG_MULTI_SZ) && GetValueEntry(target->node, row.name, &entry))
+        {
+            text = value_format::DisplayData(entry.type, entry.data.data(), static_cast<DWORD>(entry.data.size())) + L'\n' + text;
+        }
+        links = FindLinks(text);
+    }
+    if (links.size() == 1)
+    {
+        AppendMenuW(menu, MF_STRING, cmd::kOpenLinkBase, util::Tr(L"&Open Link"));
+    }
+    else if (!links.empty())
+    {
+        HMENU link_menu = CreatePopupMenu();
+        for (size_t link = 0; link < links.size(); ++link)
+        {
+            AppendMenuW(link_menu, MF_STRING, cmd::kOpenLinkBase + link, win32ui::MenuName(links[link], 96).c_str());
+        }
+        AppendSubmenu(menu, link_menu, util::Tr(L"&Open Link"));
+    }
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    bool can_export = ValueCommandEnabled(cmd::kFileExport, target);
+    if (!target && !IsSearchTabSelected() && browse_.current_node() && !browse_.current_node()->simulated)
+    {
+        can_export = std::ranges::any_of(SelectedListRows(browse_.values()), [](const ListRow* row) { return !row->missing; });
+    }
+    frame::AppendCommand(menu, can_export ? MF_STRING : MF_GRAYED, cmd::kFileExport, util::Tr(L"&Export..."));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    frame::AppendCommand(menu, flags(cmd::kEditRename), cmd::kEditRename, util::Tr(L"Re&name"));
+    frame::AppendCommand(menu, flags(cmd::kEditDelete), cmd::kEditDelete, util::Tr(L"&Delete"));
+    if (IsSearchTabSelected())
+    {
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendSubmenu(menu, BuildNewMenu(true), util::Tr(L"Ne&w"), flags(cmd::kNewString));
+        frame::AppendCommand(menu, flags(cmd::kEditPaste), cmd::kEditPaste, util::Tr(L"&Paste"));
+        frame::AppendCommand(menu, flags(cmd::kEditPermissions), cmd::kEditPermissions, util::Tr(L"Perm&issions..."));
+    }
+    ApplySimpleMode(menu);
+    RefreshResetDefaultMenu(menu, target);
+    const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
+    if (command >= cmd::kOpenLinkBase && command < cmd::kOpenLinkBase + static_cast<int>(links.size()))
+    {
+        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, links[command - cmd::kOpenLinkBase].c_str()));
+        return 0;
+    }
+    return command;
+}
+
 void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
 {
     if (!browse_.values().hwnd())
@@ -225,7 +292,16 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     SetFocus(browse_.values().hwnd());
 
     HMENU menu = CreatePopupMenu();
-    std::vector<std::wstring> links;
+    if (row && row->kind == rowkind::kValue)
+    {
+        const auto target = MainValueTarget();
+        const int command = TrackValueMenu(menu, screen_pt, target ? &*target : nullptr);
+        if (command)
+        {
+            HandleMenuCommand(command, target ? &*target : nullptr);
+        }
+        return;
+    }
     if (row && row->kind == rowkind::kKey)
     {
         KeyMenu key;
@@ -242,70 +318,6 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
             key.hive_file = CanOpenHiveFile(row->extra.empty() ? *browse_.current_node() : ChildNode(*browse_.current_node(), row->extra));
         }
         AppendKeyMenu(menu, key);
-    }
-    else if (row && row->kind == rowkind::kValue)
-    {
-        const std::vector<const ListRow*> selected_rows = SelectedListRows(browse_.values());
-        const bool all_values = !selected_rows.empty() &&
-                                std::all_of(selected_rows.begin(), selected_rows.end(), [](const ListRow* selected) {
-                                    return selected->kind == rowkind::kValue && !selected->simulated;
-                                });
-        const bool single_value = all_values && selected_rows.size() == 1;
-        const bool has_data = std::any_of(selected_rows.begin(), selected_rows.end(), [](const ListRow* selected) {
-            return !selected->missing;
-        });
-        bool can_rename = !settings_.read_only && single_value && has_data && !selected_rows.front()->extra.empty();
-        bool can_delete = !settings_.read_only && all_values && has_data;
-        bool can_comment = !CommentTargets().empty();
-        bool can_export = !row->simulated && browse_.current_node() && !browse_.current_node()->simulated && has_data;
-        UINT rename_flags = MF_STRING | (can_rename ? 0 : MF_GRAYED);
-        UINT inspect_flags = MF_STRING | (single_value ? 0 : MF_GRAYED);
-        UINT delete_flags = MF_STRING | (can_delete ? 0 : MF_GRAYED);
-        UINT single_flags = MF_STRING | (single_value ? 0 : MF_GRAYED);
-        UINT data_flags = MF_STRING | (single_value && has_data ? 0 : MF_GRAYED);
-        UINT export_flags = MF_STRING | (can_export ? 0 : MF_GRAYED);
-        UINT comment_flags = MF_STRING | (can_comment ? 0 : MF_GRAYED);
-        win32ui::AppendMenuItem(menu, inspect_flags, cmd::kEditModify, util::Tr(L"&Modify..."), L"Enter");
-        frame::AppendCommand(menu, inspect_flags, cmd::kEditModifyBinary, util::Tr(L"Modify &Binary Data..."));
-        frame::AppendCommand(menu, data_flags, cmd::kEditChangeType, util::Tr(L"C&hange Data Type..."));
-        frame::AppendCommand(menu, data_flags, cmd::kEditBits, util::Tr(L"Edit Bit&s..."));
-        frame::AppendCommand(menu, data_flags, cmd::kEditDecodeValue, util::Tr(L"Decode &Value..."));
-        frame::AppendCommand(menu, comment_flags, cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
-        frame::AppendCommand(menu, MF_STRING, cmd::kEditResetDefault, util::Tr(L"Reset &to Default"));
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        frame::AppendCommand(menu, single_flags, cmd::kEditCopyValueName, util::Tr(L"Co&py Value Name"));
-        frame::AppendCommand(menu, data_flags, cmd::kEditCopyValueData, util::Tr(L"&Copy Value Data"));
-        if (single_value && browse_.current_node())
-        {
-            std::wstring text = changes::ResolveComment(value_comments_, default_comments_, {CommentKeyPath(*browse_.current_node()), row->extra, row->value_type, row->value_data_size, false, CommentSource(CurrentTabSource())})
-                                    .rule.text;
-            RegistryValue entry;
-            if ((row->value_type == REG_SZ || row->value_type == REG_EXPAND_SZ || row->value_type == REG_MULTI_SZ) &&
-                GetValueEntry(*browse_.current_node(), row->extra, &entry))
-            {
-                text = value_format::DisplayData(entry.type, entry.data.data(), static_cast<DWORD>(entry.data.size())) +
-                       L'\n' + text;
-            }
-            links = FindLinks(text);
-        }
-        if (links.size() == 1)
-        {
-            AppendMenuW(menu, MF_STRING, cmd::kOpenLinkBase, util::Tr(L"&Open Link"));
-        }
-        else if (!links.empty())
-        {
-            HMENU link_menu = CreatePopupMenu();
-            for (size_t link = 0; link < links.size(); ++link)
-            {
-                AppendMenuW(link_menu, MF_STRING, cmd::kOpenLinkBase + link, win32ui::MenuName(links[link], 96).c_str());
-            }
-            AppendSubmenu(menu, link_menu, util::Tr(L"&Open Link"));
-        }
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        frame::AppendCommand(menu, export_flags, cmd::kFileExport, util::Tr(L"&Export..."));
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        frame::AppendCommand(menu, rename_flags, cmd::kEditRename, util::Tr(L"Re&name"));
-        frame::AppendCommand(menu, delete_flags, cmd::kEditDelete, util::Tr(L"&Delete"));
     }
     else
     {
@@ -343,24 +355,10 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     }
     ApplySimpleMode(menu);
 
-    const auto target = row && row->kind == rowkind::kValue ? MainValueTarget() : std::nullopt;
     const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
-
-    if (command >= cmd::kOpenLinkBase && command < cmd::kOpenLinkBase + static_cast<int>(links.size()))
+    if (command != 0)
     {
-        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, links[command - cmd::kOpenLinkBase].c_str()));
-    }
-    else if (command != 0)
-    {
-        if (target && command == cmd::kEditRename)
-        {
-            const auto* selected = SelectedValueRow(browse_.values());
-            if (!selected || selected->kind != rowkind::kValue || target->values.size() != 1 || selected->extra != target->values.front().name)
-            {
-                return;
-            }
-        }
-        HandleMenuCommand(command, target ? &*target : nullptr);
+        HandleMenuCommand(command);
     }
 }
 
@@ -501,7 +499,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         return;
     }
     const bool find_value = !compare_row && !is_key_row && !trace_row;
-    const auto target = find_value ? SearchValueTarget(search_tab, {&index, 1}) : std::nullopt;
+    const auto target = find_value ? SearchValueTarget(search_tab, win32ui::SelectedListItems(search_results_list_)) : std::nullopt;
     search::Source target_source = row_source;
     std::wstring target_path = key_path;
     RegistryNode node;
@@ -513,7 +511,6 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         source_index = second_side ? 1 : 0;
     }
     const int slot = FindSourceTab(target_source);
-    auto owner = target ? target->session.lock() : nullptr;
     bool node_ok = target.has_value();
     if (target)
     {
@@ -521,10 +518,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
     else if (!find_value)
     {
-        if (slot >= 0)
-        {
-            owner = tabs_[static_cast<size_t>(slot)].session;
-        }
+        const auto owner = slot >= 0 ? tabs_[static_cast<size_t>(slot)].session : nullptr;
         auto path = target_path;
         if (owner && target_source.kind == search::Source::Kind::kOffline)
         {
@@ -548,7 +542,6 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     bool can_modify = !settings_.read_only;
     bool can_rename = key_exists && can_modify && (is_key_row ? !node.subkey.empty() : !row_value_name.empty());
     bool can_delete = key_exists && can_modify && (!is_key_row || !node.subkey.empty());
-    bool can_export = key_exists;
     bool can_permissions = key_exists && can_modify && target_source.kind != search::Source::Kind::kRegFile;
     bool can_open_hive = key_exists && CanOpenHiveFile(node);
 
@@ -558,17 +551,9 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         kSearchOpenKeyNewTab = 51001,
         kSearchOpenSecondKey = 51019,
         kSearchOpenSecondKeyNewTab = 51020,
-        kSearchModify = 51002,
-        kSearchModifyBinary = 51003,
-        kSearchModifyComment = 51004,
-        kSearchDecodeValue = 51021,
         kSearchCopyKeyName = 51005,
         kSearchCopyKeyPath = 51006,
-        kSearchPermissions = 51007,
         kSearchOpenHive = 51008,
-        kSearchExport = 51009,
-        kSearchRename = 51010,
-        kSearchDelete = 51011,
     };
 
     HMENU menu = CreatePopupMenu();
@@ -586,16 +571,16 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     else
     {
         const UINT open_flags = MF_STRING | (slot < 0 ? MF_GRAYED : 0);
-        win32ui::AppendMenuItem(menu, open_flags, kSearchOpenKey, util::Tr(L"Open &Key"), SearchResultOpensInNewTab() ? nullptr : L"Enter");
+        win32ui::AppendMenuItem(menu, open_flags, kSearchOpenKey, util::Tr(L"Open &Key"), find_value || SearchResultOpensInNewTab() ? nullptr : L"Enter");
         win32ui::AppendMenuItem(menu, MF_STRING, kSearchOpenKeyNewTab, util::Tr(L"Open Key in New &Tab"), L"Ctrl+Shift+G");
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    if (!is_key_row)
+    if (!is_key_row && !find_value)
     {
-        AppendMenuW(menu, MF_STRING, kSearchModify, util::Tr(L"&Modify..."));
-        AppendMenuW(menu, MF_STRING, kSearchModifyBinary, util::Tr(L"Modify &Binary Data..."));
-        AppendMenuW(menu, MF_STRING | (trace_row ? MF_GRAYED : 0), kSearchDecodeValue, util::Tr(L"Decode &Value..."));
-        AppendMenuW(menu, MF_STRING, kSearchModifyComment, util::Tr(L"Modif&y Comment..."));
+        AppendMenuW(menu, MF_STRING, cmd::kEditModify, util::Tr(L"&Modify..."));
+        AppendMenuW(menu, MF_STRING, cmd::kEditModifyBinary, util::Tr(L"Modify &Binary Data..."));
+        AppendMenuW(menu, MF_STRING | (trace_row ? MF_GRAYED : 0), cmd::kEditDecodeValue, util::Tr(L"Decode &Value..."));
+        AppendMenuW(menu, MF_STRING, cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     }
     AppendMenuW(menu, MF_STRING, kSearchCopyKeyName, util::Tr(L"&Copy Key Name"));
@@ -604,18 +589,21 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     UINT open_hive_flags = MF_STRING | (can_open_hive ? 0 : MF_GRAYED);
     AppendMenuW(menu, open_hive_flags, kSearchOpenHive, util::Tr(L"On-Disk &Hive File"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    UINT export_flags = MF_STRING | (can_export ? 0 : MF_GRAYED);
-    AppendMenuW(menu, export_flags, kSearchExport, util::Tr(L"&Export..."));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    UINT rename_flags = MF_STRING | (can_rename ? 0 : MF_GRAYED);
-    UINT delete_flags = MF_STRING | (can_delete ? 0 : MF_GRAYED);
-    AppendMenuW(menu, rename_flags, kSearchRename, util::Tr(L"Re&name"));
-    AppendMenuW(menu, delete_flags, kSearchDelete, util::Tr(L"&Delete"));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    UINT permissions_flags = MF_STRING | (can_permissions ? 0 : MF_GRAYED);
-    AppendMenuW(menu, permissions_flags, kSearchPermissions, util::Tr(L"Perm&issions..."));
-
-    const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
+    int command;
+    if (find_value)
+    {
+        command = TrackValueMenu(menu, screen_pt, target ? &*target : nullptr);
+    }
+    else
+    {
+        AppendMenuW(menu, MF_STRING | (key_exists ? 0 : MF_GRAYED), cmd::kFileExport, util::Tr(L"&Export..."));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING | (can_rename ? 0 : MF_GRAYED), cmd::kEditRename, util::Tr(L"Re&name"));
+        AppendMenuW(menu, MF_STRING | (can_delete ? 0 : MF_GRAYED), cmd::kEditDelete, util::Tr(L"&Delete"));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING | (can_permissions ? 0 : MF_GRAYED), cmd::kEditPermissions, util::Tr(L"Perm&issions..."));
+        command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
+    }
     if (command == 0)
     {
         return;
@@ -635,64 +623,6 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         }
         HandleMenuCommand(command);
     };
-    auto run_on_value = [&](int command) {
-        if (find_value)
-        {
-            if (!target)
-            {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
-                return;
-            }
-            if (command != cmd::kEditRename)
-            {
-                HandleMenuCommand(command, &*target);
-                return;
-            }
-            if (!EnsureSameTarget(*target) || !RegistryStore::QueryValue(node, row_value_name, nullptr))
-            {
-                return;
-            }
-            const auto source = std::ranges::find(tabs_, owner, &TabEntry::session);
-            if (source == tabs_.end() || !ActivateTabIndex(static_cast<int>(source - tabs_.begin())) || session_ != owner ||
-                !SelectTreePath(registry_path::Build(node)) || !browse_.current_node() || !SameNode(node, *browse_.current_node()))
-            {
-                return;
-            }
-            SelectValueWhenReady(row_value_name);
-        }
-        else
-        {
-            RegistryValue value;
-            // a compared value gone since then would be created by Modify
-            if (is_key_row || (compare_row && !RegistryStore::QueryValue(node, row_value_name, &value)) || !open_key(false))
-            {
-                return;
-            }
-        }
-        if (browse_.SelectValue(row_value_name))
-        {
-            if (browse_.values().hwnd())
-            {
-                SetFocus(browse_.values().hwnd());
-            }
-            HandleMenuCommand(command);
-            return;
-        }
-        if (pending_value_ && value_list_loading_)
-        {
-            pending_value_->command = command;
-        }
-    };
-    auto run_on_target = [&](int command) {
-        if (is_key_row)
-        {
-            run_on_key(command);
-        }
-        else
-        {
-            run_on_value(command);
-        }
-    };
 
     switch (command)
     {
@@ -711,18 +641,6 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     case kSearchOpenSecondKey:
     case kSearchOpenSecondKeyNewTab:
         OpenSourceEntry(second_source, second_key_path, row_value_name, command == kSearchOpenSecondKeyNewTab || SearchResultOpensInNewTab(), !is_key_row);
-        return;
-    case kSearchModify:
-        run_on_value(cmd::kEditModify);
-        return;
-    case kSearchModifyBinary:
-        run_on_value(cmd::kEditModifyBinary);
-        return;
-    case kSearchModifyComment:
-        run_on_value(cmd::kEditModifyComment);
-        return;
-    case kSearchDecodeValue:
-        run_on_value(cmd::kEditDecodeValue);
         return;
     case kSearchCopyKeyName:
         {
@@ -755,42 +673,36 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     case cmd::kEditCopyKeyPathNativeResolved:
         CopyKeyPathAs(command, node, key_path);
         return;
-    case kSearchPermissions:
-        if (can_permissions && target)
-        {
-            HandleMenuCommand(cmd::kEditPermissions, &*target);
-        }
-        else if (can_permissions)
-        {
-            run_on_key(cmd::kEditPermissions);
-        }
-        return;
     case kSearchOpenHive:
         if (can_open_hive)
         {
             run_on_key(cmd::kOptionsHiveFileDir);
         }
         return;
-    case kSearchExport:
-        if (can_export)
+    }
+    if (target)
+    {
+        HandleMenuCommand(command, &*target);
+    }
+    else if (find_value)
+    {
+        return;
+    }
+    else if (is_key_row || command == cmd::kEditPermissions)
+    {
+        run_on_key(command);
+    }
+    else if ((!compare_row || RegistryStore::QueryValue(node, row_value_name, nullptr)) && open_key(false))
+    {
+        if (browse_.SelectValue(row_value_name))
         {
-            run_on_target(cmd::kFileExport);
+            SetFocus(browse_.values().hwnd());
+            HandleMenuCommand(command);
         }
-        return;
-    case kSearchRename:
-        if (can_rename)
+        else if (pending_value_ && value_list_loading_)
         {
-            run_on_target(cmd::kEditRename);
+            pending_value_->command = command;
         }
-        return;
-    case kSearchDelete:
-        if (can_delete)
-        {
-            run_on_target(cmd::kEditDelete);
-        }
-        return;
-    default:
-        return;
     }
 }
 

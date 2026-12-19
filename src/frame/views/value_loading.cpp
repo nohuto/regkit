@@ -64,19 +64,6 @@ struct SearchPreviewItem
     std::wstring preview;
 };
 
-struct SearchPreviewPayload : win32ui::PostedPayload
-{
-    uint64_t generation = 0;
-    std::vector<SearchPreviewItem> items;
-};
-
-struct SearchSortPayload : win32ui::PostedPayload
-{
-    uint64_t generation = 0;
-    uint64_t sort_revision = 0;
-    std::vector<search::Result> rows;
-};
-
 std::wstring ValuePreview(const RegistryValue& value)
 {
     DWORD type = value.type;
@@ -683,7 +670,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             }
             if (auto pending = std::exchange(pending_value_, std::nullopt); pending && browse_.current_node())
             {
-                if (browse_.SelectValue(pending->name) && pending->command != 0)
+                if (browse_.SelectValue(pending->name) && pending->command != 0 && !IsSearchTabSelected())
                 {
                     FocusPane(browse_.values().hwnd());
                     HandleMenuCommand(pending->command);
@@ -696,6 +683,21 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
     }
 }
 
+struct MainWindow::Impl::SearchPreviewPayload : win32ui::PostedPayload
+{
+    uint64_t generation = 0;
+    std::vector<SearchPreviewItem> items;
+    std::vector<std::shared_ptr<RegistrySession>> sessions;
+};
+
+struct MainWindow::Impl::SearchSortPayload : win32ui::PostedPayload
+{
+    uint64_t generation = 0;
+    uint64_t sort_revision = 0;
+    std::vector<search::Result> rows;
+    std::vector<std::shared_ptr<RegistrySession>> sessions;
+};
+
 void MainWindow::Impl::StartSearchPreviewWorker()
 {
     if (search_preview_loader_.running())
@@ -705,6 +707,7 @@ void MainWindow::Impl::StartSearchPreviewWorker()
     search_preview_loader_.Start(L"SearchPreviewThread", [](std::unique_ptr<SearchPreviewTask> task, const std::atomic_bool& stopping) {
         auto payload = std::make_unique<SearchPreviewPayload>();
         payload->generation = task->generation;
+        payload->sessions.resize(task->hold.sessions.size());
         payload->items.reserve(task->requests.size());
         for (const auto& request : task->requests)
         {
@@ -720,6 +723,7 @@ void MainWindow::Impl::StartSearchPreviewWorker()
             {
                 continue;
             }
+            payload->sessions[request.source] = task->hold.sessions[request.source];
             item.type = entry.type;
             item.data_size = static_cast<DWORD>(entry.data.size());
             item.preview = ValuePreview(entry);
@@ -741,7 +745,7 @@ void MainWindow::Impl::ApplySearchPreviewPayload(LPARAM lparam)
         return;
     }
     const auto found = std::find_if(search_tabs_.begin(), search_tabs_.end(), [&](const SearchTab& tab) { return tab.generation == owned->generation; });
-    if (found == search_tabs_.end())
+    if (found == search_tabs_.end() || !BindPreviewSources(*found, owned->sessions))
     {
         return;
     }
@@ -769,6 +773,10 @@ void MainWindow::Impl::ApplySearchPreviewPayload(LPARAM lparam)
             continue;
         }
         search::Result& row = tab.results[static_cast<size_t>(index)];
+        if (row.data_state != search::DataState::kNotLoaded)
+        {
+            continue;
+        }
         row.data_text = std::move(item.preview);
         row.type = item.type;
         row.data_size = item.data_size;
@@ -780,6 +788,71 @@ void MainWindow::Impl::ApplySearchPreviewPayload(LPARAM lparam)
     {
         ListView_RedrawItems(search_results_list_, first, last);
     }
+}
+
+void MainWindow::Impl::UpdateSearchValue(const ValueTarget& target, const RegistryValue& value, bool append)
+{
+    const auto tab = std::ranges::find(search_tabs_, target.generation, &SearchTab::generation);
+    if (tab == search_tabs_.end())
+    {
+        return;
+    }
+    const auto hit = std::ranges::find(tab->results, target.values.front().row_id, &search::Result::row_id);
+    if (hit == tab->results.end())
+    {
+        return;
+    }
+    ++tab->sort_revision;
+    tab->sort_dirty = true;
+    if (append)
+    {
+        search::Result row;
+        row.source = hit->source;
+        row.key_path = hit->key_path;
+        row.raw_subkey = hit->raw_subkey;
+        row.row_id = tab->next_row_id++;
+        tab->results.push_back(std::move(row));
+        tab->max_results = 0;
+    }
+    auto& row = append ? tab->results.back() : *hit;
+    row.value_name = value.name;
+    row.type = value.type;
+    row.data_size = static_cast<DWORD>(value.data.size());
+    row.data_text = ValuePreview(value);
+    row.data_state = search::DataState::kLoaded;
+    row.match_field = search::MatchField::kNone;
+    row.match_length = 0;
+    KeyInfo info;
+    if (RegistryStore::QueryKeyInfo(target.node, &info))
+    {
+        row.modified = info.last_write;
+    }
+    if (ShownSearchTab() != &*tab)
+    {
+        return;
+    }
+    if (append)
+    {
+        search_rename_ = ValueTarget{target.session, 0, target.node, target.source, target.generation, {{row.value_name, row.type, row.data_size, row.row_id}}};
+        UpdateSearchResultsView();
+        RetryRename(search_results_list_, L"");
+    }
+    else if (!ListView_GetEditControl(search_results_list_))
+    {
+        SortSearchTabResults(&*tab);
+    }
+}
+
+REGSAM MainWindow::Impl::ValueTarget::PreviewView() const
+{
+    const auto owner = session.lock();
+    if (source.kind != search::Source::Kind::kLocal || !owner || owner->mode != RegistryMode::kLocal ||
+        node.simulated || values.size() != 1 || values.front().missing || values.front().simulated ||
+        std::ranges::find(owner->roots, node.root, &RegistryRootEntry::root) == owner->roots.end())
+    {
+        return 0;
+    }
+    return ViewOf(node);
 }
 
 std::optional<MainWindow::Impl::ValueTarget> MainWindow::Impl::MainValueTarget(int command_id) const
@@ -840,11 +913,12 @@ HKEY MainWindow::Impl::SourceHold::Hold(HKEY root)
 std::vector<std::vector<RegistryRootEntry>> MainWindow::Impl::SearchSourceRoots(const SearchTab& tab, SourceHold* hold)
 {
     std::vector<std::vector<RegistryRootEntry>> roots(tab.sources.size());
+    hold->sessions.resize(tab.sources.size());
     for (size_t i = 0; i < tab.sources.size(); ++i)
     {
         if (const auto* owner = SearchSourceTab(tab, i))
         {
-            hold->sessions.push_back(owner->session);
+            hold->sessions[i] = owner->session;
             roots[i] = owner->session->roots;
             if (owner->kind == TabEntry::Kind::kRegFile)
             {
@@ -854,22 +928,39 @@ std::vector<std::vector<RegistryRootEntry>> MainWindow::Impl::SearchSourceRoots(
                 }
             }
         }
+        else if (i < tab.source_sessions.size() && tab.source_sessions[i] && tab.source_sessions[i]->lock() == local_session_)
+        {
+            hold->sessions[i] = local_session_;
+            roots[i] = local_session_->roots;
+        }
     }
     return roots;
 }
 
-bool MainWindow::Impl::SearchPreviewNode(SearchTab& tab, int index, const std::vector<std::vector<RegistryRootEntry>>& roots, RegistryNode* node)
+bool MainWindow::Impl::BindPreviewSources(SearchTab& tab, const std::vector<std::shared_ptr<RegistrySession>>& sessions)
 {
-    const auto& row = tab.results[index];
-    if (row.source >= tab.sources.size() || roots[row.source].empty())
+    for (size_t i = 0; i < sessions.size(); ++i)
     {
-        return false;
+        if (!sessions[i])
+        {
+            continue;
+        }
+        auto& binding = tab.source_sessions[i];
+        if (!binding)
+        {
+            const auto* owner = SearchSourceTab(tab, i);
+            if (!owner || owner->session != sessions[i])
+            {
+                return false;
+            }
+            binding = sessions[i];
+        }
+        else if (binding->lock() != sessions[i])
+        {
+            return false;
+        }
     }
-    if (!tab.source_sessions[row.source] && !SearchValueTarget(tab, {&index, 1}))
-    {
-        return false;
-    }
-    return ResolveSearchNode(tab.sources[row.source], row, roots[row.source], node);
+    return true;
 }
 
 void MainWindow::Impl::QueueSearchPreviews(int first, int last)
@@ -890,13 +981,12 @@ void MainWindow::Impl::QueueSearchPreviews(int first, int last)
             continue;
         }
         SearchPreviewRequest request;
-        if (!SearchPreviewNode(*tab, i, source_roots, &request.node))
+        if (row.source >= source_roots.size() || !ResolveSearchNode(tab->sources[row.source], row, source_roots[row.source], &request.node))
         {
-            row.data_text.clear();
-            row.data_state = search::DataState::kLoaded;
             continue;
         }
         request.index = i;
+        request.source = row.source;
         request.row_id = row.row_id;
         request.value_name = row.value_name;
         task->requests.push_back(std::move(request));
@@ -918,6 +1008,8 @@ void MainWindow::Impl::StartSearchSortWorker()
         return;
     }
     search_sort_loader_.Start(L"SearchSortThread", [](std::unique_ptr<SearchSortTask> task, const std::atomic_bool& stopping) {
+        auto payload = std::make_unique<SearchSortPayload>();
+        payload->sessions.resize(task->hold.sessions.size());
         for (size_t i = 0; i < task->rows.size(); ++i)
         {
             if (stopping.load())
@@ -925,17 +1017,17 @@ void MainWindow::Impl::StartSearchSortWorker()
                 return;
             }
             search::Result& row = task->rows[i];
-            if (row.data_state != search::DataState::kNotLoaded)
+            if (row.data_state != search::DataState::kNotLoaded || !task->nodes[i].root)
+            {
+                continue;
+            }
+            RegistryValue entry;
+            if (!RegistryStore::QueryValue(task->nodes[i], row.value_name, &entry))
             {
                 continue;
             }
             row.data_state = search::DataState::kLoaded;
-            RegistryValue entry;
-            if (!RegistryStore::QueryValue(task->nodes[i], row.value_name, &entry))
-            {
-                row.data_text.clear();
-                continue;
-            }
+            payload->sessions[row.source] = task->hold.sessions[row.source];
             row.type = entry.type;
             row.data_size = static_cast<DWORD>(entry.data.size());
             row.data_text = ValuePreview(entry);
@@ -945,7 +1037,6 @@ void MainWindow::Impl::StartSearchSortWorker()
             return;
         }
         search::SortResults(&task->rows, task->column, task->ascending, task->earlier, task->sources);
-        auto payload = std::make_unique<SearchSortPayload>();
         payload->generation = task->generation;
         payload->sort_revision = task->sort_revision;
         payload->rows = std::move(task->rows);
@@ -964,11 +1055,18 @@ void MainWindow::Impl::ApplySearchSortPayload(LPARAM lparam)
         return;
     }
     const auto found = std::find_if(search_tabs_.begin(), search_tabs_.end(), [&](const SearchTab& tab) { return tab.generation == owned->generation; });
-    if (found == search_tabs_.end() || found->results.size() != owned->rows.size() || found->sort_revision != owned->sort_revision)
+    if (found == search_tabs_.end() || found->results.size() != owned->rows.size() || found->sort_revision != owned->sort_revision ||
+        !BindPreviewSources(*found, owned->sessions))
     {
         return;
     }
-    ApplySortedSearchRows(&*found, std::move(owned->rows), ShownSearchTab() == &*found);
+    const bool shown = ShownSearchTab() == &*found;
+    if (shown && ListView_GetEditControl(search_results_list_))
+    {
+        found->sort_dirty = true;
+        return;
+    }
+    ApplySortedSearchRows(&*found, std::move(owned->rows), shown);
 }
 
 void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const win32ui::SortKeys& earlier)
@@ -983,9 +1081,11 @@ void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const win32ui::SortKeys& 
     const auto source_roots = SearchSourceRoots(*tab, &task->hold);
     for (size_t i = 0; i < task->rows.size(); ++i)
     {
-        if (task->rows[i].data_state == search::DataState::kNotLoaded && !SearchPreviewNode(*tab, static_cast<int>(i), source_roots, &task->nodes[i]))
+        const auto& row = task->rows[i];
+        if (row.data_state == search::DataState::kNotLoaded && row.source < source_roots.size() &&
+            !ResolveSearchNode(tab->sources[row.source], row, source_roots[row.source], &task->nodes[i]))
         {
-            task->rows[i].data_state = search::DataState::kLoaded;
+            task->nodes[i] = {};
         }
     }
     StartSearchSortWorker();

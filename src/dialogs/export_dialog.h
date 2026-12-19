@@ -8,6 +8,7 @@
 
 #include <windows.h>
 
+#include <functional>
 #include <string>
 
 namespace regkit::editors
@@ -22,6 +23,7 @@ struct ExportRequest
     bool overwrite = false;
     regfile::Format format = regfile::Format::kReg;
     win32::OpenAfter open_after = win32::OpenAfter::kNone;
+    std::function<bool()> validate;
 };
 
 bool ChooseExport(HWND owner, ExportRequest* request);

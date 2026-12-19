@@ -228,6 +228,11 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
     {
         return;
     }
+    if (ShownSearchTab() == tab && ListView_GetEditControl(search_results_list_))
+    {
+        tab->sort_dirty = true;
+        return;
+    }
     tab->sort_dirty = false;
     if (tab->is_compare && tab->sort_column < 0)
     {
@@ -458,13 +463,12 @@ void MainWindow::Impl::UpdateTabText(const std::wstring& text)
     InvalidateRect(tab_, nullptr, FALSE);
 }
 
-// session_ remains on the last registry tab while a search tab is shown
 void MainWindow::Impl::MarkOfflineDirty()
 {
     MarkSessionDirty(*session_);
 }
 
-// target .reg tab or hive, which may differ from the visible tab when changes arrive
+// the visible tab can differ from the owner of the change
 void MainWindow::Impl::MarkSessionDirty(RegistrySession& session)
 {
     for (TabEntry& entry : tabs_)
@@ -589,7 +593,7 @@ void MainWindow::Impl::CloseTab(int tab_index)
         return;
     }
     const std::shared_ptr<RegistrySession> closing = tabs_[static_cast<size_t>(tab_index)].session;
-    // closing the tab releases its hive/.reg roots, commit replace changes before the save prompt
+    // the save prompt needs pending replace changes
     if (replace_result_pending_ && closing && closing != local_session_ && replace_target_.lock() == closing)
     {
         StopReplace();

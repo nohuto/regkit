@@ -172,7 +172,7 @@ bool PublishExport(HWND owner, const ExportRequest& request, HKEY key, const std
     if (*error == ERROR_ALREADY_EXISTS || *error == ERROR_FILE_EXISTS)
     {
         *error = ERROR_SUCCESS;
-        if (ui::ConfirmOverwrite(owner, request.path))
+        if (ui::ConfirmOverwrite(owner, request.path) && (!request.validate || request.validate()))
         {
             if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             {

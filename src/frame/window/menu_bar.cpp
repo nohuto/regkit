@@ -122,13 +122,6 @@ constexpr int kSelectionCommands[] = {
     cmd::kEditPermissions,
     cmd::kEditKeyInfo,
     cmd::kEditModifyComment,
-    cmd::kEditModify,
-    cmd::kEditModifyBinary,
-    cmd::kEditCopyValueName,
-    cmd::kEditChangeType,
-    cmd::kEditDecodeValue,
-    cmd::kEditBits,
-    cmd::kEditCopyValueData,
     cmd::kFileLoadHive,
     cmd::kFileUnloadHive,
     cmd::kOptionsHiveFileDir,
@@ -136,6 +129,47 @@ constexpr int kSelectionCommands[] = {
     cmd::kEditCopyKeyPathNative,
     cmd::kEditCopyKeyPathNativeResolved,
 };
+
+constexpr int kBrowseOnly[] = {
+    cmd::kEditUndo,
+    cmd::kEditRedo,
+    cmd::kEditReplace,
+    cmd::kNewKey,
+    cmd::kNewVolatileKey,
+    cmd::kNewSymbolicLink,
+    cmd::kCreateSimulatedKey,
+    cmd::kFileImport,
+    cmd::kFileLoadHive,
+    cmd::kFileUnloadHive,
+    cmd::kFileSave,
+    cmd::kFileSaveOfflineHive,
+    cmd::kEditKeyInfo,
+    cmd::kEditOpenSourceHive,
+    cmd::kOptionsHiveFileDir,
+};
+
+bool IsValueCommand(int command)
+{
+    constexpr int kCommands[] = {
+        cmd::kEditModify,
+        cmd::kEditModifyBinary,
+        cmd::kEditChangeType,
+        cmd::kEditBits,
+        cmd::kEditDecodeValue,
+        cmd::kEditModifyComment,
+        cmd::kEditResetDefault,
+        cmd::kEditCopyValueName,
+        cmd::kEditCopyValueData,
+        cmd::kEditRename,
+        cmd::kEditDelete,
+        cmd::kEditCopy,
+        cmd::kEditPaste,
+        cmd::kEditPermissions,
+        cmd::kFileExport,
+    };
+    return (command >= cmd::kNewString && command <= cmd::kNewExpandString) ||
+           (command >= cmd::kResetDefaultBase && command <= cmd::kResetDefaultMax) || std::ranges::find(kCommands, command) != std::end(kCommands);
+}
 
 }
 
@@ -522,14 +556,75 @@ void MainWindow::Impl::ApplySimpleMode(HMENU menu) const
 struct MainWindow::Impl::CommandState
 {
     Impl* window = nullptr;
+    SearchTab* search = window->ShownSearchTab();
+    std::optional<ValueTarget> selection = search ? window->SearchValueTarget(*search, win32ui::SelectedListItems(window->search_results_list_)) : std::nullopt;
     std::optional<CacheAvailability> cache;
     bool reset_enabled = false;
     bool row_known = false;
     const ListRow* row = nullptr;
 };
 
+bool MainWindow::Impl::ValueCommandEnabled(int command, const ValueTarget* target)
+{
+    if (command == cmd::kEditCopy)
+    {
+        return target || ListView_GetSelectedCount(search_results_list_) > 0;
+    }
+    if (!target || target->values.empty())
+    {
+        return false;
+    }
+    const auto& values = target->values;
+    const bool single = values.size() == 1 && !values.front().simulated;
+    const bool data = single && !values.front().missing;
+    const bool idle = target->tab_id || !SearchTabByGeneration(target->generation);
+    const bool writable = idle && !settings_.read_only;
+    switch (command)
+    {
+    case cmd::kEditModify:
+    case cmd::kEditModifyBinary:
+        return single && (idle || settings_.read_only);
+    case cmd::kEditBits:
+    case cmd::kEditChangeType:
+        return data && idle;
+    case cmd::kEditDecodeValue:
+    case cmd::kEditCopyValueData:
+        return data;
+    case cmd::kEditCopyValueName:
+        return single;
+    case cmd::kEditModifyComment:
+        return idle;
+    case cmd::kEditRename:
+        return writable && data && !values.front().name.empty();
+    case cmd::kEditResetDefault:
+        return writable && single;
+    case cmd::kEditDelete:
+        return writable && std::ranges::none_of(values, &ValueTarget::Item::simulated) && !std::ranges::all_of(values, &ValueTarget::Item::missing);
+    case cmd::kEditPermissions:
+        return writable && !RegistryStore::IsVirtualRoot(target->node.root);
+    case cmd::kEditPaste:
+        return writable && clipboard_.value.has_value();
+    case cmd::kFileExport:
+        return !target->node.simulated && !(values.size() == 1 && values.front().simulated) &&
+               !std::ranges::all_of(values, &ValueTarget::Item::missing) && (target->tab_id || !target->ExportPath().empty());
+    default:
+        return writable;
+    }
+}
+
 bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
 {
+    if (state->search)
+    {
+        if (std::ranges::find(kBrowseOnly, command) != std::end(kBrowseOnly))
+        {
+            return false;
+        }
+        if (IsValueCommand(command) && command != cmd::kEditResetDefault)
+        {
+            return ValueCommandEnabled(command, state->selection ? &*state->selection : nullptr);
+        }
+    }
     const RegistryNode* node = browse_.current_node();
     const bool writable = !settings_.read_only;
     const RegistryMode mode = session_->mode;
@@ -818,11 +913,20 @@ bool MainWindow::Impl::CommandChecked(int command) const
 
 void MainWindow::Impl::UpdateMenuState(HMENU menu)
 {
+    const bool bar = win32ui::MenuContains(GetMenu(hwnd_), menu);
+    if (!bar)
+    {
+        CheckMenuItem(menu, cmd::kViewGridLines, MF_BYCOMMAND | (settings_.show_value_grid ? MF_CHECKED : MF_UNCHECKED));
+        if (IsSearchTabSelected() || GetMenuState(menu, cmd::kEditModify, MF_BYCOMMAND) != static_cast<UINT>(-1))
+        {
+            return;
+        }
+    }
     CommandState state{this};
     FillBitfieldMenu(menu);
-    RefreshResetDefaultMenu(menu, &state);
-    if (win32ui::MenuContains(GetMenu(hwnd_), menu))
+    if (bar)
     {
+        state.reset_enabled = RefreshResetDefaultMenu(menu, state.selection ? &*state.selection : nullptr);
         FillMenuLists(menu);
         const win32ui::MenuHooks hooks = {
             &state,
@@ -840,7 +944,6 @@ void MainWindow::Impl::UpdateMenuState(HMENU menu)
         }
         return;
     }
-    CheckMenuItem(menu, cmd::kViewGridLines, MF_BYCOMMAND | (settings_.show_value_grid ? MF_CHECKED : MF_UNCHECKED));
     for (const int command : kSelectionCommands)
     {
         if (GetMenuState(menu, static_cast<UINT>(command), MF_BYCOMMAND) != static_cast<UINT>(-1))
@@ -919,27 +1022,37 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
 bool MainWindow::Impl::HandleMenuCommand(int command_id, const ValueTarget* target)
 {
     const bool reset = command_id == cmd::kEditResetDefault || (command_id >= cmd::kResetDefaultBase && command_id <= cmd::kResetDefaultMax);
-    std::optional<ValueTarget> main;
-    if (!target && (reset || (command_id >= cmd::kNewString && command_id <= cmd::kNewExpandString) ||
-                    command_id == cmd::kEditModify || command_id == cmd::kEditModifyBinary || command_id == cmd::kEditChangeType ||
-                    command_id == cmd::kEditBits || command_id == cmd::kEditModifyComment || command_id == cmd::kEditDelete ||
-                    command_id == cmd::kEditCopy || command_id == cmd::kEditCopyValueName || command_id == cmd::kEditCopyValueData ||
-                    command_id == cmd::kEditPaste || command_id == cmd::kEditDecodeValue || command_id == cmd::kEditPermissions || command_id == cmd::kFileExport))
-    {
-        main = MainValueTarget(command_id);
-        target = main ? &*main : nullptr;
-    }
-    const auto owner = target ? target->session.lock() : nullptr;
-    if (target && !main && (!owner || !EnsureSameTarget(*target)))
+    auto* search = ShownSearchTab();
+    if (search && std::ranges::find(kBrowseOnly, command_id) != std::end(kBrowseOnly))
     {
         return true;
     }
-    if (target && !target->tab_id)
+    std::optional<ValueTarget> selection;
+    if (!target && IsValueCommand(command_id) && (search || command_id != cmd::kEditRename))
     {
-        const bool inspect = settings_.read_only && (command_id == cmd::kEditModify || command_id == cmd::kEditModifyBinary);
-        if (!inspect && SearchTabByGeneration(target->generation) && command_id != cmd::kEditCopy && command_id != cmd::kEditCopyValueName &&
-            command_id != cmd::kEditCopyValueData && command_id != cmd::kEditDecodeValue && command_id != cmd::kFileExport)
+        selection = search ? SearchValueTarget(*search, win32ui::SelectedListItems(search_results_list_)) : MainValueTarget(command_id);
+        target = selection ? &*selection : nullptr;
+        if (search && !target)
         {
+            return command_id != cmd::kEditCopy || HandleClipboardCommand(command_id, nullptr);
+        }
+    }
+    const auto owner = target ? target->session.lock() : nullptr;
+    if (target && !selection && (!owner || !EnsureSameTarget(*target)))
+    {
+        return true;
+    }
+    if (target && !target->tab_id && !ValueCommandEnabled(command_id, target))
+    {
+        return true;
+    }
+    if (target && target->tab_id && !selection && (reset || command_id == cmd::kEditRename))
+    {
+        selection = MainValueTarget();
+        if (!selection || selection->values.size() != 1 || selection->values.front().simulated || target->values.size() != 1 ||
+            selection->values.front().name != target->values.front().name)
+        {
+            ui::ShowError(hwnd_, util::Tr(L"The selection changed. Reopen the menu and choose again."));
             return true;
         }
     }
@@ -978,7 +1091,7 @@ HMENU MainWindow::Impl::BuildResetDefaultMenu(const std::vector<frame::SourceLis
     return menu;
 }
 
-void MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, CommandState* state, const ValueTarget* target)
+bool MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, const ValueTarget* target)
 {
     const int count = GetMenuItemCount(menu);
     for (int position = 0; position < count; ++position)
@@ -998,7 +1111,7 @@ void MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, CommandState* state, 
             {
                 target = &*main;
             }
-            if (target && target->values.size() == 1 && !target->values.front().simulated)
+            if (ValueCommandEnabled(cmd::kEditResetDefault, target))
             {
                 reset_menu_ = {*target, CollectDefaultChoices(*target, true)};
             }
@@ -1011,14 +1124,12 @@ void MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, CommandState* state, 
         if ((choices.size() < 2 || submenu) && SetMenuItemInfoW(menu, position, TRUE, &item))
         {
             submenu.release();
-            state->reset_enabled = !choices.empty();
+            return !choices.empty();
         }
-        else
-        {
-            reset_menu_ = {};
-        }
-        return;
+        reset_menu_ = {};
+        return false;
     }
+    return false;
 }
 
 }

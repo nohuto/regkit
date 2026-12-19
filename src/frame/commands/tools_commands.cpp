@@ -105,7 +105,6 @@ bool MainWindow::Impl::HandleToolsCommand(int command_id, const ValueTarget* tar
             {
                 return true;
             }
-            const auto view = target->tab_id ? static_cast<REGSAM>(SendMessageW(hwnd_, editors::kQueryPreviewView, 0, 0)) : 0;
             RegistryValue entry;
             if (!RegistryStore::QueryValue(target->node, target->values.front().name, &entry))
             {
@@ -117,7 +116,7 @@ bool MainWindow::Impl::HandleToolsCommand(int command_id, const ValueTarget* tar
             request.key_path = registry_path::Build(target->node);
             request.type = entry.type;
             request.data = std::move(entry.data);
-            if (view)
+            if (const REGSAM view = target->PreviewView())
             {
                 request.local_view = view;
             }

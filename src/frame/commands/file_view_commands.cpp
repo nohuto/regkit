@@ -31,6 +31,19 @@ namespace regkit
 {
 using namespace command_detail;
 
+std::wstring MainWindow::Impl::ValueTarget::ExportPath() const
+{
+    constexpr std::wstring_view kInvalid(L"\0\r\n", 3);
+    const std::wstring_view root = source.kind == search::Source::Kind::kRemote ? registry_path::LeafView(node.root_name) : std::wstring_view(node.root_name);
+    std::wstring path;
+    if (!regfile::NormalizeKeyPath(registry_path::JoinSubkey(root, node.subkey), &path) || path.find_first_of(kInvalid) != std::wstring::npos ||
+        std::ranges::any_of(values, [&](const Item& item) { return item.name.find_first_of(kInvalid) != std::wstring::npos; }))
+    {
+        return {};
+    }
+    return path;
+}
+
 void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
 {
     if (!browse_.current_node())
@@ -339,7 +352,12 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
                     dedupe(selected_keys);
                     size_t key_count = 0;
                     size_t value_count = 0;
-                    if (ExportRegFileSelection(hwnd_, node, selected_values, selected_keys, &key_count, &value_count, &error, &saved_path, &open_after))
+                    std::function<bool()> validate;
+                    if (find)
+                    {
+                        validate = [this, target] { return EnsureSameTarget(*target); };
+                    }
+                    if (ExportRegFileSelection(hwnd_, node, selected_values, selected_keys, &key_count, &value_count, &error, &saved_path, &open_after, find ? target->ExportPath() : std::wstring(), std::move(validate)))
                     {
                         entry.action = L"Export registry selection";
                         entry.old_data = std::to_wstring(key_count) + L" keys, " + std::to_wstring(value_count) + L" values";

@@ -4,13 +4,16 @@
 #include "frame/window_impl.h"
 
 #include "frame/detail/draw_detail.h"
+#include "registry/registry_path.h"
 #include "trace/trace_paths.h"
+#include "ui/feedback.h"
 #include "win32/translation.h"
 
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/list_view/sort.h>
 #include <win32ui/window.h>
 
+#include <algorithm>
 #include <functional>
 #include <iterator>
 
@@ -368,13 +371,81 @@ void MainWindow::Impl::ScheduleValueListRename(LPARAM kind, std::wstring_view na
 
 void MainWindow::Impl::RetryRename(HWND control, const wchar_t* text)
 {
-    // the control keeps the edit open until the notification returns
+    // a rejected edit stays open until the notification returns
     retry_rename_text_ = text;
     PostMessageW(hwnd_, frame::message_id::kRetryRename, reinterpret_cast<WPARAM>(control), 0);
 }
 
-void MainWindow::Impl::StartPendingValueListRename()
+namespace
 {
+
+LRESULT CALLBACK ValueEditProc(HWND edit, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR)
+{
+    if (message == WM_WINDOWPOSCHANGING)
+    {
+        HWND list = GetParent(edit);
+        RECT cell;
+        RECT row;
+        if (win32ui::ListColumnRect(list, 1, &cell) && ListView_GetItemRect(list, static_cast<int>(id), &row, LVIR_BOUNDS))
+        {
+            auto* pos = reinterpret_cast<WINDOWPOS*>(lparam);
+            pos->flags &= ~(SWP_NOMOVE | SWP_NOSIZE);
+            pos->x = cell.left;
+            pos->y = row.top;
+            pos->cx = cell.right - cell.left;
+            pos->cy = row.bottom - row.top;
+        }
+    }
+    return DefSubclassProc(edit, message, wparam, lparam);
+}
+
+}
+
+void MainWindow::Impl::StartPendingValueListRename(const ValueTarget* target)
+{
+    if (target)
+    {
+        const auto& rows = ShownSearchTab()->results;
+        const auto& value = target->values.front();
+        const auto hit = std::ranges::find(rows, value.row_id, &search::Result::row_id);
+        if (hit == rows.end() || !RegistryStore::QueryValue(target->node, value.name, nullptr))
+        {
+            ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
+            return;
+        }
+        const int index = static_cast<int>(hit - rows.begin());
+        const HWND list = search_results_list_;
+        if (!search_columns_.items[1].visible)
+        {
+            search_columns_.items[1].visible = true;
+            ApplySearchColumns(nullptr, false);
+        }
+        SetFocus(list);
+        win32ui::SelectOnlyListRow(list, index);
+        RECT cell;
+        RECT client;
+        if (!win32ui::ListColumnRect(list, 1, &cell) || cell.right <= cell.left || !GetClientRect(list, &client))
+        {
+            return;
+        }
+        const int scroll = cell.left < 0 ? cell.left : std::min(cell.left, cell.right - client.right);
+        if (cell.left < 0 || cell.right > client.right)
+        {
+            ListView_Scroll(list, scroll, 0);
+        }
+        search_rename_ = *target;
+        const HWND edit = ListView_EditLabel(list, index);
+        if (!edit || !SetWindowSubclass(edit, ValueEditProc, index, 0))
+        {
+            search_rename_.reset();
+            ListView_CancelEditLabel(list);
+            return;
+        }
+        SetWindowTextW(edit, registry_path::DisplayName(value.name).c_str());
+        SendMessageW(edit, EM_SETSEL, 0, -1);
+        SetWindowPos(edit, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+        return;
+    }
     if (pending_value_list_name_.empty() || !browse_.values().hwnd())
     {
         return;

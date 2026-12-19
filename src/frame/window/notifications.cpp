@@ -29,12 +29,6 @@ using namespace window_detail;
 namespace
 {
 
-bool ValueNameExists(const RegistryNode& node, const std::wstring& name)
-{
-    RegistryValue entry;
-    return RegistryStore::QueryValue(node, name, &entry);
-}
-
 bool KeyNameExists(const RegistryNode& parent, const std::wstring& name)
 {
     KeyInfo info = {};
@@ -439,6 +433,105 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
     return 0;
 }
 
+bool MainWindow::Impl::CommitValueRename(const ValueTarget& target, const wchar_t* text, int index)
+{
+    const auto owner = target.session.lock();
+    if (!text || !owner || !ValueCommandEnabled(cmd::kEditRename, &target) || !EnsureSameTarget(target))
+    {
+        return false;
+    }
+    const auto& old_name = target.values.front().name;
+    const auto new_name = registry_path::RawName(text);
+    if (new_name.empty() || new_name == old_name)
+    {
+        return false;
+    }
+    const auto& node = target.node;
+    bool both_names_left = false;
+    const LONG status = RegistryStore::RenameValue(node, old_name, new_name, &both_names_left);
+    if (status == ERROR_ALREADY_EXISTS)
+    {
+        const std::wstring attempted(text);
+        ReportNameTaken(hwnd_, util::Tr(L"A value with this name already exists:"), util::Tr(L"Rename Value"), new_name);
+        if (target.tab_id)
+        {
+            ScheduleValueListRename(rowkind::kValue, old_name);
+        }
+        else
+        {
+            search_rename_ = target;
+        }
+        RetryRename(target.tab_id ? browse_.values().hwnd() : search_results_list_, attempted.c_str());
+        return false;
+    }
+    if (status != ERROR_SUCCESS)
+    {
+        if (both_names_left)
+        {
+            MarkSessionDirty(*owner);
+            if (!target.tab_id)
+            {
+                RegistryValue original;
+                RegistryValue copy;
+                const bool copied = RegistryStore::QueryValue(node, new_name, &copy);
+                if (RegistryStore::QueryValue(node, old_name, &original))
+                {
+                    UpdateSearchValue(target, original, false);
+                }
+                else if (copied)
+                {
+                    UpdateSearchValue(target, copy, false);
+                }
+            }
+            RefreshValueTarget(target);
+            ui::ShowError(hwnd_, util::TrError(L"The value was copied to the new name but the old name couldn't be removed. Both names now exist.", status));
+        }
+        else
+        {
+            ui::ShowError(hwnd_, util::TrError(L"Failed to rename value.", status));
+        }
+        return false;
+    }
+    AppendValueHistoryEntry(L"Rename value " + old_name, old_name, new_name, node, new_name, HistoryEntry::RevertKind::kNone, nullptr, &target.source);
+    MarkSessionDirty(*owner);
+    changes::UndoOperation op;
+    op.type = changes::UndoOperation::Type::kRenameValue;
+    op.node = node;
+    op.name = old_name;
+    op.new_name = new_name;
+    PushUndo(std::move(op), &target);
+    if (!target.tab_id)
+    {
+        RegistryValue value;
+        if (RegistryStore::QueryValue(node, new_name, &value))
+        {
+            UpdateSearchValue(target, value, false);
+        }
+        RefreshValueTarget(target);
+    }
+    else if (win32ui::EqualsInsensitive(old_name, appended_value_name_))
+    {
+        if (ListRow* updated = browse_.values().MutableRowAt(index))
+        {
+            updated->name = registry_path::DisplayName(new_name);
+            updated->extra = new_name;
+            browse_.values().InvalidateFilterCache(updated);
+            browse_.values().RefreshFilter();
+            ListView_RedrawItems(browse_.values().hwnd(), index, index);
+            browse_.SelectValue(new_name);
+        }
+        appended_value_name_.clear();
+    }
+    else
+    {
+        UpdateValueListForNode(browse_.current_node());
+        retained_value_name_ = new_name;
+        retained_value_link_ = false;
+        retained_value_key_path_ = registry_path::Build(node);
+    }
+    return true;
+}
+
 LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
 {
     if (header->code == LVN_ODCACHEHINT)
@@ -508,12 +601,23 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         {
             return TRUE;
         }
-        const ListRow* row = browse_.values().RowAt(disp->item.iItem);
-        if (!row || row->extra.empty() || (row->kind != rowkind::kValue && row->kind != rowkind::kKey))
+        if (header->hwndFrom == search_results_list_)
         {
-            return TRUE;
+            const auto* hit = SearchResultAt(disp->item.iItem);
+            if (!search_rename_ || !hit || search_rename_->generation != ShownSearchTab()->generation || hit->row_id != search_rename_->values.front().row_id)
+            {
+                return TRUE;
+            }
         }
-        HWND edit = ListView_GetEditControl(browse_.values().hwnd());
+        else
+        {
+            const ListRow* row = browse_.values().RowAt(disp->item.iItem);
+            if (!row || row->extra.empty() || (row->kind != rowkind::kValue && row->kind != rowkind::kKey))
+            {
+                return TRUE;
+            }
+        }
+        HWND edit = ListView_GetEditControl(header->hwndFrom);
         if (edit)
         {
             win32ui::ApplyThemeToWindow(edit);
@@ -523,12 +627,19 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
     }
     if (header->code == LVN_ENDLABELEDITW)
     {
-        if (settings_.read_only)
+        auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
+        if (header->hwndFrom == search_results_list_)
         {
+            auto target = std::exchange(search_rename_, {});
+            const auto* tab = ShownSearchTab();
+            if (target && tab && tab->generation == target->generation)
+            {
+                CommitValueRename(*target, disp->item.pszText, disp->item.iItem);
+                PostMessageW(hwnd_, frame::message_id::kStatusUpdate, 0, 0);
+            }
             return FALSE;
         }
-        auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
-        if (!disp || !disp->item.pszText || !browse_.current_node())
+        if (settings_.read_only || !disp->item.pszText || !browse_.current_node())
         {
             return FALSE;
         }
@@ -537,88 +648,41 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         {
             return FALSE;
         }
-        std::wstring new_name = registry_path::RawName(disp->item.pszText);
-        std::wstring old_name = row->extra;
-        if (new_name.empty() || new_name == old_name)
+        if (row->kind == rowkind::kValue)
+        {
+            const auto target = MainValueTarget();
+            return target && target->values.size() == 1 && target->values.front().name == row->extra &&
+                   CommitValueRename(*target, disp->item.pszText, disp->item.iItem);
+        }
+        const std::wstring new_name = registry_path::RawName(disp->item.pszText);
+        const std::wstring old_name = row->extra;
+        if (new_name.empty() || new_name == old_name || new_name.find(L'\\') != std::wstring::npos)
         {
             return FALSE;
         }
-        const bool key = row->kind == rowkind::kKey;
-        if (key && new_name.find(L'\\') != std::wstring::npos)
+        if (!win32ui::EqualsInsensitive(new_name, old_name) && KeyNameExists(*browse_.current_node(), new_name))
         {
-            return FALSE;
-        }
-        if (!win32ui::EqualsInsensitive(new_name, old_name) &&
-            (key ? KeyNameExists(*browse_.current_node(), new_name) : ValueNameExists(*browse_.current_node(), new_name)))
-        {
-            const wchar_t* message = key ? util::Tr(L"A key with this name already exists:") : util::Tr(L"A value with this name already exists:");
-            ReportNameTaken(hwnd_, message, key ? util::Tr(L"Rename Key") : util::Tr(L"Rename Value"), new_name);
-            ScheduleValueListRename(key ? rowkind::kKey : rowkind::kValue, old_name);
+            ReportNameTaken(hwnd_, util::Tr(L"A key with this name already exists:"), util::Tr(L"Rename Key"), new_name);
+            ScheduleValueListRename(rowkind::kKey, old_name);
             RetryRename(browse_.values().hwnd(), disp->item.pszText);
             return FALSE;
         }
-        if (key)
+        const LONG status = RegistryStore::RenameKey(ChildNode(*browse_.current_node(), old_name), new_name);
+        if (status != ERROR_SUCCESS)
         {
-            const LONG status = RegistryStore::RenameKey(ChildNode(*browse_.current_node(), old_name), new_name);
-            if (status != ERROR_SUCCESS)
-            {
-                ui::ShowError(hwnd_, util::TrError(L"Failed to rename key.", status));
-                return FALSE;
-            }
-            AppendHistoryEntry(L"Rename key " + registry_path::DisplayName(old_name), registry_path::DisplayName(old_name), registry_path::DisplayName(new_name));
+            ui::ShowError(hwnd_, util::TrError(L"Failed to rename key.", status));
+            return FALSE;
         }
-        else
-        {
-            bool both_names_left = false;
-            const LONG status = RegistryStore::RenameValue(*browse_.current_node(), old_name, new_name, &both_names_left);
-            if (status != ERROR_SUCCESS)
-            {
-                if (both_names_left)
-                {
-                    MarkOfflineDirty();
-                    UpdateValueListForNode(browse_.current_node());
-                    ui::ShowError(hwnd_, util::TrError(L"The value was copied to the new name but the old name couldn't be removed. Both names now exist.", status));
-                }
-                else
-                {
-                    ui::ShowError(hwnd_, util::TrError(L"Failed to rename value.", status));
-                }
-                return FALSE;
-            }
-            AppendValueHistoryEntry(L"Rename value " + old_name, old_name, new_name, *browse_.current_node(), new_name, HistoryEntry::RevertKind::kNone);
-        }
+        AppendHistoryEntry(L"Rename key " + registry_path::DisplayName(old_name), registry_path::DisplayName(old_name), registry_path::DisplayName(new_name));
         MarkOfflineDirty();
         changes::UndoOperation op;
-        op.type = key ? changes::UndoOperation::Type::kRenameKey : changes::UndoOperation::Type::kRenameValue;
+        op.type = changes::UndoOperation::Type::kRenameKey;
         op.node = *browse_.current_node();
         op.name = old_name;
         op.new_name = new_name;
         PushUndo(std::move(op));
-        if (key)
-        {
-            RefreshTreeSelection();
-            UpdateValueListForNode(browse_.current_node());
-            return TRUE;
-        }
-        if (win32ui::EqualsInsensitive(old_name, appended_value_name_))
-        {
-            ListRow* updated = browse_.values().MutableRowAt(disp->item.iItem);
-            if (updated)
-            {
-                updated->name = new_name;
-                updated->extra = new_name;
-                browse_.values().InvalidateFilterCache(updated);
-                browse_.values().RefreshFilter();
-                ListView_RedrawItems(browse_.values().hwnd(), disp->item.iItem, disp->item.iItem);
-                browse_.SelectValue(new_name);
-            }
-            appended_value_name_.clear();
-            return TRUE;
-        }
+        RefreshTreeSelection();
         UpdateValueListForNode(browse_.current_node());
-        retained_value_name_ = new_name;
-        retained_value_link_ = false;
-        retained_value_key_path_ = registry_path::Build(*browse_.current_node());
         return TRUE;
     }
     if (header->code == LVN_ITEMCHANGED || header->code == LVN_ODSTATECHANGED)
@@ -626,7 +690,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         const auto changed = [](const auto* info) { return (info->uOldState ^ info->uNewState) & LVIS_SELECTED; };
         const bool selected = header->code == LVN_ITEMCHANGED ? changed(reinterpret_cast<NMLISTVIEW*>(lparam)) != 0
                                                               : changed(reinterpret_cast<NMLVODSTATECHANGE*>(lparam)) != 0;
-        if (!updating_value_list_ && selected && !status_update_pending_ &&
+        if ((header->hwndFrom == search_results_list_ || !updating_value_list_) && selected && !status_update_pending_ &&
             PostMessageW(hwnd_, frame::message_id::kStatusUpdate, 0, 0))
         {
             status_update_pending_ = true;
@@ -886,6 +950,10 @@ LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam
 
 LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
 {
+    if (header->code == LVN_BEGINLABELEDITW || header->code == LVN_ENDLABELEDITW || header->code == LVN_ITEMCHANGED || header->code == LVN_ODSTATECHANGED)
+    {
+        return HandleValueNotification(header, lparam);
+    }
     if (header->code == LVN_ODCACHEHINT)
     {
         auto* hint = reinterpret_cast<NMLVCACHEHINT*>(lparam);

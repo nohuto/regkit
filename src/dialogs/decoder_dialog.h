@@ -12,8 +12,6 @@
 namespace regkit::editors
 {
 
-constexpr UINT kQueryPreviewView = WM_APP + 51;
-
 struct DecodeRequest
 {
     std::wstring value_name;

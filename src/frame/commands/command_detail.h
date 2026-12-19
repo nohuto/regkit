@@ -80,20 +80,26 @@ inline HMENU BuildCopyKeyPathMenu(bool powershell_drive)
     AppendMenuW(menu, MF_STRING, cmd::kEditCopyKeyPathNativeResolved, util::Tr(L"Native (&Resolved)"));
     return menu;
 }
-inline HMENU BuildNewMenu()
+inline HMENU BuildNewMenu(bool values_only = false)
 {
     HMENU menu = CreatePopupMenu();
-    frame::AppendCommand(menu, MF_STRING, cmd::kNewKey, util::Tr(L"&Key"));
-    AppendMenuW(menu, MF_STRING, cmd::kNewVolatileKey, util::Tr(L"&Volatile Key"));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    if (!values_only)
+    {
+        frame::AppendCommand(menu, MF_STRING, cmd::kNewKey, util::Tr(L"&Key"));
+        AppendMenuW(menu, MF_STRING, cmd::kNewVolatileKey, util::Tr(L"&Volatile Key"));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    }
     AppendMenuW(menu, MF_STRING, cmd::kNewString, util::Tr(L"&String Value"));
     AppendMenuW(menu, MF_STRING, cmd::kNewBinary, util::Tr(L"&Binary Value"));
     AppendMenuW(menu, MF_STRING, cmd::kNewDword, util::Tr(L"&DWORD (32-bit) Value"));
     AppendMenuW(menu, MF_STRING, cmd::kNewQword, util::Tr(L"&QWORD (64-bit) Value"));
     AppendMenuW(menu, MF_STRING, cmd::kNewMultiString, util::Tr(L"&Multi-String Value"));
     AppendMenuW(menu, MF_STRING, cmd::kNewExpandString, util::Tr(L"&Expandable String Value"));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, cmd::kNewSymbolicLink, util::Tr(L"Symbolic &Link"));
+    if (!values_only)
+    {
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING, cmd::kNewSymbolicLink, util::Tr(L"Symbolic &Link"));
+    }
     return menu;
 }
 

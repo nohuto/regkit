@@ -278,7 +278,7 @@ bool ExportRegFile(HWND owner, const RegistryNode& node, bool allow_hive, std::w
     return true;
 }
 
-bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vector<std::wstring>& value_names, const std::vector<std::wstring>& subkey_names, size_t* key_count, size_t* value_count, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after)
+bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vector<std::wstring>& value_names, const std::vector<std::wstring>& subkey_names, size_t* key_count, size_t* value_count, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after, const std::wstring& value_path, std::function<bool()> validate)
 {
     const std::wstring first_name =
         !value_names.empty() ? (value_names.front().empty() ? L"Default" : value_names.front()) : subkey_names.front();
@@ -302,11 +302,27 @@ bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vec
     std::vector<regfile::Operation> operations;
     std::vector<std::wstring> skipped;
     const bool roots = !base.root && base.root_name.empty() && base.subkey.empty();
-    if ((!roots || !value_names.empty()) && !ValidateExportKey(base, error))
+    if (validate)
     {
-        return false;
+        if (value_path.empty() || !validate())
+        {
+            return false;
+        }
+        options.validate = std::move(validate);
+        operations.push_back({regfile::Operation::Kind::kKey, value_path});
+        for (const auto& name : value_names)
+        {
+            RegistryValue value;
+            if (!RegistryStore::QueryValue(base, name, &value))
+            {
+                *error = util::Tr(L"Failed to read value.");
+                return false;
+            }
+            operations.push_back({regfile::Operation::Kind::kValue, value_path, std::move(value)});
+        }
     }
-    if (!value_names.empty() && !ReadExport(base, false, value_names, &operations, &skipped, error))
+    else if (((!roots || !value_names.empty()) && !ValidateExportKey(base, error)) ||
+             (!value_names.empty() && !ReadExport(base, false, value_names, &operations, &skipped, error)))
     {
         return false;
     }
@@ -345,7 +361,7 @@ bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vec
     }
     std::vector<size_t> omitted;
     const std::wstring text = regfile::RenderOperations(options.format, operations, true, &skipped, &omitted);
-    if (!skipped.empty() && !ui::ConfirmConversionSkips(owner, skipped, util::Tr(L"Export")))
+    if (!skipped.empty() && (!ui::ConfirmConversionSkips(owner, skipped, util::Tr(L"Export")) || (options.validate && !options.validate())))
     {
         return false;
     }
