@@ -120,14 +120,14 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
     if (command_id >= cmd::kDefaultBundledBase && command_id <= cmd::kDefaultBundledMax)
     {
         size_t index = static_cast<size_t>(command_id - cmd::kDefaultBundledBase);
-        if (index < bundled_defaults_.size())
+        if (index < sources_.bundled_defaults().size())
         {
-            const auto& entry = bundled_defaults_[index];
-            if (RemoveDefaultByPath(entry.path))
+            const auto& entry = sources_.bundled_defaults()[index];
+            if (FinishSourceChange(sources_.RemoveDefaultByPath(hwnd_, entry.path)))
             {
                 return true;
             }
-            AddDefaultFromFile(entry.label, entry.path);
+            FinishSourceChange(sources_.AddDefaultFromFile(hwnd_, entry.label, entry.path));
             return true;
         }
     }
@@ -144,20 +144,20 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
             {
                 label = recent_default ? L"Default" : L"Trace";
             }
-            if (recent_default ? RemoveDefaultByPath(path) : RemoveTraceByPath(path))
+            if (FinishSourceChange(recent_default ? sources_.RemoveDefaultByPath(hwnd_, path) : sources_.RemoveTraceByPath(hwnd_, path)))
             {
                 return true;
             }
-            if (recent_default && AddDefaultFromFile(label, path))
+            if (recent_default && FinishSourceChange(sources_.AddDefaultFromFile(hwnd_, label, path)))
             {
                 recent_default_paths_.Add(win32ui::TrimWhitespace(path));
                 SaveSettings();
             }
-            else if (!recent_default && AddTraceFromFile(label, path))
+            else if (!recent_default && FinishSourceChange(sources_.AddTraceFromFile(hwnd_, label, path)))
             {
                 recent_trace_paths_.Add(win32ui::TrimWhitespace(path));
                 SaveSettings();
-                SaveActiveTraces();
+                sources_.SaveActiveTraces(hwnd_);
             }
             return true;
         }
@@ -686,37 +686,37 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
     switch (command_id)
     {
     case cmd::kTraceLoad23H2:
-        if (RemoveTraceByLabel(L"23H2"))
+        if (FinishSourceChange(sources_.RemoveTraceByLabel(hwnd_, L"23H2")))
         {
             return true;
         }
-        LoadBundledTrace(L"23H2");
+        FinishSourceChange(sources_.LoadBundledTrace(hwnd_, L"23H2"));
         return true;
     case cmd::kTraceLoad24H2:
-        if (RemoveTraceByLabel(L"24H2"))
+        if (FinishSourceChange(sources_.RemoveTraceByLabel(hwnd_, L"24H2")))
         {
             return true;
         }
-        LoadBundledTrace(L"24H2");
+        FinishSourceChange(sources_.LoadBundledTrace(hwnd_, L"24H2"));
         return true;
     case cmd::kTraceLoad25H2:
-        if (RemoveTraceByLabel(L"25H2"))
+        if (FinishSourceChange(sources_.RemoveTraceByLabel(hwnd_, L"25H2")))
         {
             return true;
         }
-        LoadBundledTrace(L"25H2");
+        FinishSourceChange(sources_.LoadBundledTrace(hwnd_, L"25H2"));
         return true;
     case cmd::kTraceLoadCustom:
         LoadTraceFromPrompt();
         return true;
     case cmd::kTraceClear:
-        ClearTrace();
+        FinishSourceChange(sources_.ClearTrace(hwnd_));
         return true;
     case cmd::kDefaultLoadCustom:
         LoadDefaultFromPrompt();
         return true;
     case cmd::kDefaultClear:
-        ClearDefaults();
+        FinishSourceChange(sources_.ClearDefaults(hwnd_));
         return true;
     case cmd::kTraceClearRecent:
     case cmd::kDefaultClearRecent:
@@ -733,8 +733,8 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
     case cmd::kDefaultEditActive:
         {
             std::vector<std::wstring> active;
-            active.reserve(active_defaults_.size());
-            std::ranges::transform(active_defaults_, std::back_inserter(active), &ActiveDefault::source_path);
+            active.reserve(sources_.defaults().size());
+            std::ranges::transform(sources_.defaults(), std::back_inserter(active), &frame::SourceLists::ActiveDefault::source_path);
             std::wstring content = win32ui::JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Defaults"), .label = util::Tr(L"One default path per line."), .multiline = true}, &content) == 0)
             {
@@ -745,8 +745,8 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
     case cmd::kTraceEditActive:
         {
             std::vector<std::wstring> active;
-            active.reserve(active_traces_.size());
-            std::ranges::transform(active_traces_, std::back_inserter(active), &ActiveTrace::source_path);
+            active.reserve(sources_.traces().size());
+            std::ranges::transform(sources_.traces(), std::back_inserter(active), &frame::SourceLists::ActiveTrace::source_path);
             std::wstring content = win32ui::JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Traces"), .label = util::Tr(L"One trace path per line."), .multiline = true}, &content) == 0)
             {

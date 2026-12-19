@@ -606,7 +606,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
 
     bool want_registry = options.search_standard_hives || options.search_registry_root ||
                          options.search_offline_hives || options.search_reg_files || options.search_remote_registry;
-    bool want_trace = options.search_trace_values && !active_traces_.empty() && !anomalies;
+    bool want_trace = options.search_trace_values && !sources_.traces().empty() && !anomalies;
     std::wstring registry_scope_path;
     std::wstring scope_path;
     if (options.scope == SearchScope::kCurrentKey)
@@ -692,9 +692,9 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
             return changes::ResolveComment(comments->first, comments->second, {registry_path::JoinSubkey(prefix, node.subkey), name ? *name : std::wstring(), type, size, !name, root}).rule.text;
         };
     }
-    if (options.search_default_data && !active_defaults_.empty() && !anomalies)
+    if (options.search_default_data && !sources_.defaults().empty() && !anomalies)
     {
-        criteria.default_text = [defaults = active_defaults_](const std::wstring& path, const std::wstring& name) {
+        criteria.default_text = [defaults = sources_.defaults()](const std::wstring& path, const std::wstring& name) {
             thread_local std::wstring last_path;
             thread_local std::wstring key_lower;
             if (path != last_path)
@@ -810,7 +810,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
 
     criteria.remote = options.scope == SearchScope::kEntireRegistry ? remote_nodes : session_->mode == RegistryMode::kRemote;
 
-    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = active_traces_, trace_paths = std::move(trace_paths), scope_lower = win32ui::ToLower(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
+    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = sources_.traces(), trace_paths = std::move(trace_paths), scope_lower = win32ui::ToLower(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
         auto should_stop = [&]() { return cancel.load(); };
 
         // a lost wake up can strand a producer waiting for queue space

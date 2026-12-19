@@ -6,7 +6,7 @@
 #include "defaults/default_data.h"
 #include "defaults/default_loader.h"
 #include "frame/commands/command_ids.h"
-#include "frame/sources/source_lists.h"
+#include "frame/sources/source_detail.h"
 #include "frame/sources/source_worker.h"
 #include "trace/trace_data.h"
 #include "trace/trace_paths.h"
@@ -16,17 +16,18 @@
 #include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 
+#include <algorithm>
 #include <shared_mutex>
 
 namespace regkit
 {
 using namespace window_detail;
 
-bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::wstring& path)
+frame::SourceLists::Refresh frame::SourceLists::AddDefaultFromFile(HWND hwnd, const std::wstring& label, const std::wstring& path)
 {
     if (path.empty())
     {
-        return false;
+        return Refresh::kNone;
     }
     std::wstring source = path;
     std::wstring use_label = label;
@@ -43,8 +44,8 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
         }
         else
         {
-            ui::ShowError(hwnd_, util::Tr(L"Default file not found."));
-            return false;
+            ui::ShowError(hwnd, util::Tr(L"Default file not found."));
+            return Refresh::kNone;
         }
     }
     if (use_label.empty())
@@ -60,13 +61,13 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
     {
         if (win32ui::EqualsInsensitive(defaults.source_path, source))
         {
-            return false;
+            return Refresh::kNone;
         }
     }
     std::wstring source_lower = win32ui::ToLower(source);
     if (default_parse_sessions_.find(source_lower) != default_parse_sessions_.end())
     {
-        return false;
+        return Refresh::kNone;
     }
 
     auto session = std::make_unique<DefaultParseSession>();
@@ -74,14 +75,12 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
     session->source_lower = source_lower;
     session->data = std::make_shared<defaults::Data>();
     const wchar_t* title = util::Tr(L"Default entries");
-    if (!RegisterSource(hwnd_, use_label, title, std::move(session), default_parse_sessions_, active_defaults_, [this](DefaultParseSession* pending) { return StartDefaultParseThread(pending); }))
+    if (!RegisterSource(hwnd, use_label, title, std::move(session), default_parse_sessions_, active_defaults_, [hwnd](DefaultParseSession* pending) { return StartDefaultParseThread(hwnd, pending); }))
     {
-        return false;
+        return Refresh::kNone;
     }
-    SaveActiveDefaults();
-    UpdateValueListForNode(browse_.current_node());
-    SaveSettings();
-    return true;
+    SaveActiveDefaults(hwnd);
+    return Refresh::kValuesAndSettings;
 }
 
 bool MainWindow::Impl::LoadDefaultFromPrompt()
@@ -96,7 +95,7 @@ bool MainWindow::Impl::LoadDefaultFromPrompt()
     {
         label = L"Custom";
     }
-    if (!AddDefaultFromFile(label, path))
+    if (!FinishSourceChange(sources_.AddDefaultFromFile(hwnd_, label, path)))
     {
         return false;
     }
@@ -105,17 +104,16 @@ bool MainWindow::Impl::LoadDefaultFromPrompt()
     return true;
 }
 
-void MainWindow::Impl::ClearDefaults()
+frame::SourceLists::Refresh frame::SourceLists::ClearDefaults(HWND hwnd)
 {
     default_load_session_.Cancel();
     StopSessions(default_parse_sessions_);
     active_defaults_.clear();
-    SaveActiveDefaults();
-    UpdateValueListForNode(browse_.current_node());
-    SaveSettings();
+    SaveActiveDefaults(hwnd);
+    return Refresh::kValuesAndSettings;
 }
 
-std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefaultChoices(
+std::vector<frame::SourceLists::DefaultValueChoice> frame::SourceLists::CollectDefaultChoices(
     const RegistryNode* node,
     const std::wstring& value_name,
     size_t limit,
@@ -129,6 +127,10 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
     std::unordered_map<std::wstring, size_t> counts;
     for (const auto& defaults : active_defaults_)
     {
+        if (choices.size() == limit)
+        {
+            break;
+        }
         if (!defaults.data || !defaults.selection)
         {
             continue;
@@ -162,10 +164,6 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
         sources.push_back(&defaults);
         ++counts[win32ui::ToLower(choice.label)];
         choices.push_back(std::move(choice));
-        if (choices.size() == limit)
-        {
-            break;
-        }
     }
     for (size_t i = 0; i < choices.size(); ++i)
     {
@@ -183,7 +181,7 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
     return choices;
 }
 
-std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefaultChoices(
+std::vector<frame::SourceLists::DefaultValueChoice> MainWindow::Impl::CollectDefaultChoices(
     const std::wstring& value_name,
     bool for_menu
 ) const
@@ -193,8 +191,8 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
     {
         return {};
     }
-    auto choices = CollectDefaultChoices(node, value_name, cmd::kResetDefaultMax - cmd::kResetDefaultBase + 1, for_menu);
-    if (!for_menu && !std::ranges::equal(reset_menu_.choices, choices, [](const DefaultValueChoice& shown, const DefaultValueChoice& current) {
+    auto choices = sources_.CollectDefaultChoices(node, value_name, cmd::kResetDefaultMax - cmd::kResetDefaultBase + 1, for_menu);
+    if (!for_menu && !std::ranges::equal(reset_menu_.choices, choices, [](const frame::SourceLists::DefaultValueChoice& shown, const frame::SourceLists::DefaultValueChoice& current) {
             return shown.source.lock() == current.source.lock() && shown.label == current.label &&
                    shown.present == current.present && shown.type == current.type && (!shown.parsing || shown.data == current.data);
         }))

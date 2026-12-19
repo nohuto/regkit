@@ -403,7 +403,13 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
         return 0;
     case frame::message_id::kTraceLoadReady:
     case frame::message_id::kDefaultLoadReady:
-        ApplySourceLoadReady(message, lparam);
+        sources_.ApplyLoad(
+            message,
+            lparam,
+            hwnd_,
+            [this](const std::wstring& path, const std::wstring& reason) { ReportFileError(path, reason); },
+            [this](frame::SourceLists::Refresh refresh) { FinishSourceChange(refresh); }
+        );
         return 0;
     case frame::message_id::kDeferredStartup:
         RunDeferredStartup(static_cast<int>(wparam));
@@ -427,6 +433,26 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
     default:
         return std::nullopt;
     }
+}
+
+std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, WPARAM, LPARAM lparam)
+{
+    if (message != frame::message_id::kTraceParseBatch)
+    {
+        return std::nullopt;
+    }
+    FinishSourceChange(sources_.ApplyTraceParseBatch(lparam, hwnd_, browse_));
+    return 0;
+}
+
+std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message, WPARAM, LPARAM lparam)
+{
+    if (message != frame::message_id::kDefaultParseBatch)
+    {
+        return std::nullopt;
+    }
+    FinishSourceChange(sources_.ApplyDefaultParseBatch(lparam, hwnd_, browse_));
+    return 0;
 }
 
 std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPARAM wparam, LPARAM lparam)

@@ -379,8 +379,8 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id)
             workspace::DialogFields last(&state, false);
             SearchDialogFields(last, &options);
             SearchSources sources;
-            sources.traces = !settings_.simple_mode && HasActiveTraces();
-            sources.defaults = !settings_.simple_mode && !active_defaults_.empty();
+            sources.traces = !settings_.simple_mode && !sources_.traces().empty();
+            sources.defaults = !settings_.simple_mode && !sources_.defaults().empty();
             sources.registry_root = !settings_.simple_mode && registry_root_.get() != nullptr;
             sources.anomalies = !settings_.simple_mode;
             sources.offline = session_->mode == RegistryMode::kOffline && !session_->roots.empty();

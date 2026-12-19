@@ -388,7 +388,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id)
             return true;
         }
         const ListRow& row = *rows.front();
-        if (change_type || !HasActiveTraces() || (!row.type.empty() && row.type != L"TRACE"))
+        if (change_type || sources_.traces().empty() || (!row.type.empty() && row.type != L"TRACE"))
         {
             ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
             return true;
@@ -600,7 +600,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
         return true;
     }
     const std::wstring name = rows.front()->extra;
-    const std::vector<DefaultValueChoice> choices = CollectDefaultChoices(name);
+    const std::vector<frame::SourceLists::DefaultValueChoice> choices = CollectDefaultChoices(name);
     size_t index = 0;
     if (command_id != cmd::kEditResetDefault)
     {
@@ -610,7 +610,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id)
     {
         return true;
     }
-    const DefaultValueChoice& choice = choices[index];
+    const frame::SourceLists::DefaultValueChoice& choice = choices[index];
     const std::wstring display_name = name.empty() ? L"(Default)" : name;
     const RegistryNode node = *browse_.current_node();
     const RegistrySession* session = session_.get();

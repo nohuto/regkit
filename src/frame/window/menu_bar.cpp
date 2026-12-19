@@ -23,10 +23,8 @@
 #include <win32ui/theme/palette.h>
 
 #include <algorithm>
-#include <filesystem>
 #include <optional>
 #include <string_view>
-#include <utility>
 
 namespace regkit
 {
@@ -224,9 +222,9 @@ void FillBitfieldMenu(HMENU menu)
 
 void MainWindow::Impl::BuildMenus()
 {
-    if (deferred_startup_complete_ && !bundled_defaults_loaded_)
+    if (deferred_startup_complete_ && !sources_.bundled_defaults_loaded())
     {
-        RefreshBundledDefaultsCache();
+        sources_.RefreshBundledDefaultsCache();
     }
     HMENU menu = CreateMenu();
     const auto append_menu = frame::AppendCommand;
@@ -442,13 +440,14 @@ void MainWindow::Impl::BuildMenus()
     append_menu(trace_menu, MF_STRING, cmd::kTraceGuide, util::Tr(L"&Guide"));
 
     HMENU default_menu = CreatePopupMenu();
-    for (size_t i = 0; i < bundled_defaults_.size();)
+    const auto& bundled_defaults = sources_.bundled_defaults();
+    for (size_t i = 0; i < bundled_defaults.size();)
     {
-        const std::wstring& group = bundled_defaults_[i].group;
+        const std::wstring& group = bundled_defaults[i].group;
         HMENU bundled_menu = CreatePopupMenu();
-        for (; i < bundled_defaults_.size() && bundled_defaults_[i].group == group; ++i)
+        for (; i < bundled_defaults.size() && bundled_defaults[i].group == group; ++i)
         {
-            append_menu(bundled_menu, MF_STRING, cmd::kDefaultBundledBase + static_cast<int>(i), win32ui::MenuName(bundled_defaults_[i].label).c_str());
+            append_menu(bundled_menu, MF_STRING, cmd::kDefaultBundledBase + static_cast<int>(i), win32ui::MenuName(bundled_defaults[i].label).c_str());
         }
         AppendSubmenu(default_menu, bundled_menu, win32ui::MenuName(group).c_str());
     }
@@ -628,15 +627,15 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kFileSaveOfflineHive:
         return mode == RegistryMode::kOffline && session_->roots.size() == 1;
     case cmd::kViewSimulatedKeys:
-        return HasActiveTraces();
+        return !sources_.traces().empty();
     case cmd::kViewExtraHives:
         return mode == RegistryMode::kLocal;
     case cmd::kWindowNew:
         return !settings_.single_instance;
     case cmd::kTraceClear:
-        return !active_traces_.empty();
+        return !sources_.traces().empty();
     case cmd::kDefaultClear:
-        return !active_defaults_.empty();
+        return !sources_.defaults().empty();
     case cmd::kTraceEditRecent:
     case cmd::kTraceClearRecent:
         return any_path(recent_trace_paths_.items(), cmd::kTraceRecentMax - cmd::kTraceRecentBase + 1);
@@ -691,7 +690,7 @@ bool MainWindow::Impl::CommandChecked(int command) const
 {
     const RegistryMode mode = session_->mode;
     auto label_active = [&](const wchar_t* label) {
-        return std::ranges::any_of(active_traces_, [label](const auto& trace) { return win32ui::EqualsInsensitive(trace.label, label); });
+        return std::ranges::any_of(sources_.traces(), [label](const auto& trace) { return win32ui::EqualsInsensitive(trace.label, label); });
     };
     auto path_active = [](const auto& sources, const std::wstring& path) {
         const auto full = win32ui::FullPath(path.c_str());
@@ -710,17 +709,17 @@ bool MainWindow::Impl::CommandChecked(int command) const
     if (command >= cmd::kTraceRecentBase && command <= cmd::kTraceRecentMax)
     {
         const size_t index = static_cast<size_t>(command - cmd::kTraceRecentBase);
-        return index < recent_trace_paths_.items().size() && path_active(active_traces_, recent_trace_paths_.items()[index]);
+        return index < recent_trace_paths_.items().size() && path_active(sources_.traces(), recent_trace_paths_.items()[index]);
     }
     if (command >= cmd::kDefaultBundledBase && command <= cmd::kDefaultBundledMax)
     {
         const size_t index = static_cast<size_t>(command - cmd::kDefaultBundledBase);
-        return index < bundled_defaults_.size() && path_active(active_defaults_, bundled_defaults_[index].path);
+        return index < sources_.bundled_defaults().size() && path_active(sources_.defaults(), sources_.bundled_defaults()[index].path);
     }
     if (command >= cmd::kDefaultRecentBase && command <= cmd::kDefaultRecentMax)
     {
         const size_t index = static_cast<size_t>(command - cmd::kDefaultRecentBase);
-        return index < recent_default_paths_.items().size() && path_active(active_defaults_, recent_default_paths_.items()[index]);
+        return index < recent_default_paths_.items().size() && path_active(sources_.defaults(), recent_default_paths_.items()[index]);
     }
     const int kinds = settings_.save_tab_kinds;
     switch (command)
@@ -919,63 +918,6 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
     }
 }
 
-void MainWindow::Impl::RefreshBundledDefaultsCache()
-{
-    std::wstring module_dir = win32ui::ModuleDirectory();
-    if (module_dir.empty())
-    {
-        return;
-    }
-    std::wstring assets = win32ui::JoinPath(module_dir, L"assets");
-    std::wstring defaults_dir = win32ui::JoinPath(assets, L"defaults");
-    std::error_code error;
-    const auto options = std::filesystem::directory_options::skip_permission_denied;
-    const std::filesystem::directory_iterator end;
-    std::vector<BundledDefault> entries;
-    for (std::filesystem::directory_iterator folder(defaults_dir, options, error); folder != end; folder.increment(error))
-    {
-        if (!folder->is_directory(error))
-        {
-            if (error)
-            {
-                return;
-            }
-            continue;
-        }
-        for (std::filesystem::directory_iterator file(folder->path(), options, error); file != end; file.increment(error))
-        {
-            if (file->is_regular_file(error) && win32ui::EqualsInsensitive(file->path().extension().c_str(), L".reg"))
-            {
-                entries.push_back({folder->path().filename().wstring(), file->path().stem().wstring(), file->path().wstring()});
-            }
-            if (error)
-            {
-                return;
-            }
-        }
-        if (error)
-        {
-            return;
-        }
-    }
-    if (error)
-    {
-        return;
-    }
-
-    std::sort(entries.begin(), entries.end(), [](const BundledDefault& left, const BundledDefault& right) {
-        const int group = win32ui::CompareInsensitive(left.group, right.group);
-        return group != 0 ? group < 0 : win32ui::CompareInsensitive(left.label, right.label) < 0;
-    });
-    constexpr size_t kLimit = cmd::kDefaultBundledMax - cmd::kDefaultBundledBase + 1;
-    if (entries.size() > kLimit)
-    {
-        entries.resize(kLimit);
-    }
-    bundled_defaults_ = std::move(entries);
-    bundled_defaults_loaded_ = true;
-}
-
 bool MainWindow::Impl::HandleMenuCommand(int command_id)
 {
     if (command_id == cmd::kEditResetDefault || (command_id >= cmd::kResetDefaultBase && command_id <= cmd::kResetDefaultMax))
@@ -997,7 +939,7 @@ bool MainWindow::Impl::HandleMenuCommand(int command_id)
            HandleMutationCommand(command_id) || HandleToolsCommand(command_id);
 }
 
-HMENU MainWindow::Impl::BuildResetDefaultMenu(const std::vector<DefaultValueChoice>& choices)
+HMENU MainWindow::Impl::BuildResetDefaultMenu(const std::vector<frame::SourceLists::DefaultValueChoice>& choices)
 {
     HMENU menu = CreatePopupMenu();
     for (size_t i = 0; i < choices.size(); ++i)
@@ -1026,7 +968,7 @@ void MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, CommandState* state)
         }
         reset_menu_ = {};
         const RegistryNode* node = browse_.current_node();
-        if (node && settings_.default_reset_enabled && !settings_.read_only && !active_defaults_.empty())
+        if (node && settings_.default_reset_enabled && !settings_.read_only && !sources_.defaults().empty())
         {
             const auto rows = SelectedListRows(browse_.values());
             if (rows.size() == 1 && rows.front()->kind == rowkind::kValue && !rows.front()->simulated)

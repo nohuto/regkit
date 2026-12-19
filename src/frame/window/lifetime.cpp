@@ -672,11 +672,9 @@ void MainWindow::Impl::OnDestroy()
     startup_cache_session_.CancelAndJoin();
     StopReplace();
     compare_session_.CancelAndJoin();
-    StopSessions(trace_parse_sessions_);
-    StopSessions(default_parse_sessions_);
+    sources_.StopParsing();
     StopSessions(reg_file_parse_sessions_);
-    trace_load_session_.CancelAndJoin();
-    default_load_session_.CancelAndJoin();
+    sources_.StopLoading();
     value_loader_.Stop();
     value_preview_loader_.Stop();
     search_preview_loader_.Stop();

@@ -3,7 +3,7 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/sources/source_lists.h"
+#include "frame/sources/source_detail.h"
 #include "frame/sources/source_worker.h"
 #include "trace/trace_data.h"
 #include "trace/trace_paths.h"
@@ -19,13 +19,13 @@ namespace regkit
 {
 using namespace window_detail;
 
-bool MainWindow::Impl::AllowTraceSimulation(const RegistryNode& node) const
+bool frame::SourceLists::AllowTraceSimulation(const RegistryNode& node, bool show_simulated_keys) const
 {
     if (active_traces_.empty())
     {
         return false;
     }
-    if (!settings_.show_simulated_keys)
+    if (!show_simulated_keys)
     {
         return false;
     }
@@ -36,7 +36,7 @@ bool MainWindow::Impl::AllowTraceSimulation(const RegistryNode& node) const
     return true;
 }
 
-std::wstring MainWindow::Impl::SourceLookupPath(const RegistryNode& node)
+std::wstring frame::SourceLists::SourceLookupPath(const RegistryNode& node)
 {
     const std::wstring current = RegistryStore::OfflineControlSet(node);
     if (current.empty() || !registry_path::HasComponentPrefix(node.subkey, current))
@@ -48,7 +48,7 @@ std::wstring MainWindow::Impl::SourceLookupPath(const RegistryNode& node)
     return registry_path::Build(lookup);
 }
 
-void MainWindow::Impl::CollectTraceChildren(const std::vector<ActiveTrace>& traces, const std::wstring& key_lower, const std::unordered_set<std::wstring>& existing_lower, std::vector<std::wstring>* out)
+void frame::SourceLists::CollectTraceChildren(const std::vector<ActiveTrace>& traces, const std::wstring& key_lower, const std::unordered_set<std::wstring>& existing_lower, std::vector<std::wstring>* out)
 {
     std::unordered_set<std::wstring> seen;
     for (const auto& trace : traces)
@@ -91,19 +91,19 @@ void MainWindow::Impl::AppendTraceChildren(const RegistryNode& node, const std::
     {
         return;
     }
-    if (!AllowTraceSimulation(node))
+    if (!sources_.AllowTraceSimulation(node, settings_.show_simulated_keys))
     {
         return;
     }
-    const std::wstring key_lower = trace::LookupPathLower(SourceLookupPath(node), true);
+    const std::wstring key_lower = trace::LookupPathLower(frame::SourceLists::SourceLookupPath(node), true);
     if (key_lower.empty())
     {
         return;
     }
-    CollectTraceChildren(active_traces_, key_lower, existing_lower, out);
+    frame::SourceLists::CollectTraceChildren(sources_.traces(), key_lower, existing_lower, out);
 }
 
-std::wstring MainWindow::Impl::ResolveBundledTracePath(std::wstring_view label)
+std::wstring frame::SourceLists::ResolveBundledTracePath(std::wstring_view label)
 {
     std::wstring file = win32ui::TrimWhitespace(label);
     if (file.empty())
@@ -124,17 +124,17 @@ std::wstring MainWindow::Impl::ResolveBundledTracePath(std::wstring_view label)
     return win32ui::JoinPath(win32ui::JoinPath(assets, L"records"), file);
 }
 
-bool MainWindow::Impl::LoadBundledTrace(const std::wstring& label)
+frame::SourceLists::Refresh frame::SourceLists::LoadBundledTrace(HWND hwnd, const std::wstring& label)
 {
     std::wstring path = ResolveBundledTracePath(label);
     if (path.empty())
     {
-        return false;
+        return Refresh::kNone;
     }
-    return AddTraceFromFile(label, path);
+    return AddTraceFromFile(hwnd, label, path);
 }
 
-std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& label, const std::vector<BundledDefault>& catalog)
+std::wstring frame::SourceLists::ResolveBundledDefaultPath(const std::wstring& label, const std::vector<BundledDefault>& catalog)
 {
     std::wstring file = win32ui::TrimWhitespace(label);
     if (file.empty())
@@ -183,12 +183,12 @@ std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& lab
     return found.empty() ? direct : found;
 }
 
-bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::wstring& path)
+frame::SourceLists::Refresh frame::SourceLists::AddTraceFromFile(HWND hwnd, const std::wstring& label, const std::wstring& path)
 {
     std::wstring source = win32ui::TrimWhitespace(path);
     if (source.empty())
     {
-        return false;
+        return Refresh::kNone;
     }
     std::wstring use_label = label;
     if (!win32ui::IsFile(source.c_str()))
@@ -205,8 +205,8 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
         }
         else
         {
-            ui::ShowError(hwnd_, util::Tr(L"Trace file not found."));
-            return false;
+            ui::ShowError(hwnd, util::Tr(L"Trace file not found."));
+            return Refresh::kNone;
         }
     }
     if (use_label.empty())
@@ -222,13 +222,13 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
     {
         if (win32ui::EqualsInsensitive(trace.source_path, source))
         {
-            return true;
+            return Refresh::kAlreadyActive;
         }
     }
     std::wstring source_lower = win32ui::ToLower(source);
     if (trace_parse_sessions_.find(source_lower) != trace_parse_sessions_.end())
     {
-        return true;
+        return Refresh::kAlreadyActive;
     }
 
     auto session = std::make_unique<TraceParseSession>();
@@ -237,16 +237,13 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
     session->source_lower = source_lower;
     session->data = std::make_shared<trace::Data>();
     const wchar_t* title = util::Tr(L"Trace entries");
-    if (!RegisterSource(hwnd_, use_label, title, std::move(session), trace_parse_sessions_, active_traces_, [this](TraceParseSession* pending) { return StartTraceParseThread(pending); }))
+    if (!RegisterSource(hwnd, use_label, title, std::move(session), trace_parse_sessions_, active_traces_, [hwnd](TraceParseSession* pending) { return StartTraceParseThread(hwnd, pending); }))
     {
-        return false;
+        return Refresh::kNone;
     }
-    SaveActiveTraces();
-    SaveTraceSettings();
-    RefreshTreeSelection();
-    UpdateValueListForNode(browse_.current_node());
-    SaveSettings();
-    return true;
+    SaveActiveTraces(hwnd);
+    SaveTraceSettings(hwnd);
+    return Refresh::kTreeValuesAndSettings;
 }
 
 bool MainWindow::Impl::LoadTraceFromPrompt()
@@ -262,7 +259,7 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
     {
         label = L"Custom";
     }
-    if (!AddTraceFromFile(label, path))
+    if (!FinishSourceChange(sources_.AddTraceFromFile(hwnd_, label, path)))
     {
         return false;
     }
@@ -271,16 +268,37 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
     return true;
 }
 
-void MainWindow::Impl::ClearTrace()
+frame::SourceLists::Refresh frame::SourceLists::ClearTrace(HWND hwnd)
 {
     trace_load_session_.Cancel();
     StopSessions(trace_parse_sessions_);
     active_traces_.clear();
-    SaveActiveTraces();
-    SaveTraceSettings();
-    RefreshTreeSelection();
+    SaveActiveTraces(hwnd);
+    SaveTraceSettings(hwnd);
+    return Refresh::kTreeValuesAndSettings;
+}
+
+bool MainWindow::Impl::FinishSourceChange(frame::SourceLists::Refresh refresh)
+{
+    using Refresh = frame::SourceLists::Refresh;
+    if (refresh == Refresh::kNone)
+    {
+        return false;
+    }
+    if (refresh == Refresh::kAlreadyActive)
+    {
+        return true;
+    }
+    if (refresh == Refresh::kTreeAndValues || refresh == Refresh::kTreeValuesAndSettings)
+    {
+        RefreshTreeSelection();
+    }
     UpdateValueListForNode(browse_.current_node());
-    SaveSettings();
+    if (refresh == Refresh::kValuesAndSettings || refresh == Refresh::kTreeValuesAndSettings)
+    {
+        SaveSettings();
+    }
+    return true;
 }
 
 }

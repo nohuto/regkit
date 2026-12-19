@@ -143,7 +143,7 @@ void MainWindow::Impl::StartValueListWorker()
         if (task->show_simulated_keys && (subkeys_readable || node.simulated) &&
             !task->trace_data_list.empty() && !win32ui::EqualsInsensitive(node.root_name, L"REGISTRY"))
         {
-            CollectTraceChildren(task->trace_data_list, task->trace_path_lower, existing_keys, &simulated_subkeys);
+            frame::SourceLists::CollectTraceChildren(task->trace_data_list, task->trace_path_lower, existing_keys, &simulated_subkeys);
         }
         payload->key_count = static_cast<int>(subkeys.size() + simulated_subkeys.size());
         payload->rows.reserve((task->show_keys_in_list ? subkeys.size() + simulated_subkeys.size() : 0) + 16);

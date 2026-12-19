@@ -283,12 +283,12 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
 
     RegistryNode snapshot = *node;
     RecordNavigation(registry_path::Build(snapshot));
-    const std::wstring lookup_path = SourceLookupPath(snapshot);
+    const std::wstring lookup_path = frame::SourceLists::SourceLookupPath(snapshot);
     std::wstring trace_path_lower = trace::LookupPathLower(lookup_path, true);
     std::wstring default_path_lower = trace::LookupPathLower(lookup_path, false);
     bool is_reg_file = IsRegFileTabSelected();
-    auto trace_data_list = is_reg_file ? std::vector<ActiveTrace>() : active_traces_;
-    auto default_data_list = is_reg_file ? std::vector<ActiveDefault>() : active_defaults_;
+    auto trace_data_list = is_reg_file ? std::vector<frame::SourceLists::ActiveTrace>() : sources_.traces();
+    auto default_data_list = is_reg_file ? std::vector<frame::SourceLists::ActiveDefault>() : sources_.defaults();
     bool show_simulated_keys = settings_.show_simulated_keys && !is_reg_file;
     constexpr size_t kDateColumn = static_cast<size_t>(kValueColDate);
     bool include_dates = browse_.columns().SortsBy(static_cast<int>(kDateColumn));
