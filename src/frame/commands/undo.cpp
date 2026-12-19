@@ -15,6 +15,7 @@
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -23,17 +24,18 @@ namespace regkit
 
 using namespace window_detail;
 
-void MainWindow::Impl::PushUndo(changes::UndoOperation operation)
+void MainWindow::Impl::PushUndo(changes::UndoOperation operation, const ValueTarget* target)
 {
     std::vector<changes::UndoOperation> steps;
     steps.push_back(std::move(operation));
-    PushUndo(std::move(steps));
+    PushUndo(std::move(steps), target);
 }
 
-void MainWindow::Impl::PushUndo(std::vector<changes::UndoOperation> steps)
+void MainWindow::Impl::PushUndo(std::vector<changes::UndoOperation> steps, const ValueTarget* target)
 {
-    UpdateComments(steps, CurrentTabSource(), true);
-    session_->undo.Push(std::move(steps));
+    const auto session = target ? target->session.lock() : session_;
+    UpdateComments(steps, target ? target->source : CurrentTabSource(), true);
+    session->undo.Push(std::move(steps));
     UpdateToolbarStates();
 }
 
@@ -165,7 +167,7 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
         return RegistryStore::RenameValue(operation.node, redo ? operation.name : operation.new_name, redo ? operation.new_name : operation.name, rename_left_both_names);
     case Type::kGroup:
         {
-            // the steps after a failed one may depend on it
+            // later steps may depend on the failed one
             const size_t count = operation.steps.size();
             size_t index = replayed ? *replayed : 0;
             LONG status = ERROR_SUCCESS;
@@ -468,6 +470,45 @@ bool MainWindow::Impl::SameNode(const RegistryNode& left, const RegistryNode& ri
         return false;
     }
     return win32ui::EqualsInsensitive(left.root_name, right.root_name);
+}
+
+bool MainWindow::Impl::EnsureSameTarget(const ValueTarget& target)
+{
+    const auto session = target.session.lock();
+    if (target.tab_id)
+    {
+        const size_t index = tab_ ? TabCtrl_GetCurSel(tab_) : -1;
+        if (index < tabs_.size() && tabs_[index].id == target.tab_id && tabs_[index].session == session)
+        {
+            return EnsureSameTarget(session.get(), tabs_[index].tree, &target.node);
+        }
+    }
+    else if (const auto tab = std::ranges::find(search_tabs_, target.generation, &SearchTab::generation); session && tab != search_tabs_.end())
+    {
+        std::unordered_map<uint64_t, size_t> selected;
+        for (size_t i = 0; i < target.values.size(); ++i)
+        {
+            selected.emplace(target.values[i].row_id, i);
+        }
+        std::vector<int> rows(target.values.size(), -1);
+        for (size_t i = 0; i < tab->results.size() && !selected.empty(); ++i)
+        {
+            const auto found = selected.find(tab->results[i].row_id);
+            if (found != selected.end())
+            {
+                rows[found->second] = static_cast<int>(i);
+                selected.erase(found);
+            }
+        }
+        const auto current = SearchValueTarget(*tab, rows);
+        if (current && current->session.lock() == session && search::SameSource(current->source, target.source) &&
+            SameNode(current->node, target.node) && std::ranges::equal(current->values, target.values, {}, &ValueTarget::Item::name, &ValueTarget::Item::name))
+        {
+            return true;
+        }
+    }
+    ui::ShowError(hwnd_, util::Tr(L"The selected key changed while the dialog was open. Nothing was changed."));
+    return false;
 }
 
 // a modal loop can switch tabs or follow a handoff, local tabs share one session but not their tree

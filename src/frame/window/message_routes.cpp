@@ -3,6 +3,7 @@
 
 #include "frame/window_impl.h"
 
+#include "dialogs/decoder_dialog.h"
 #include "frame/detail/draw_detail.h"
 #include "ui/feedback.h"
 #include "win32/translation.h"
@@ -728,6 +729,29 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
 {
     switch (message)
     {
+    case editors::kQueryPreviewView:
+        {
+            const int index = tab_ ? TabCtrl_GetCurSel(tab_) : -1;
+            if (!IsTabKind(index, TabEntry::Kind::kRegistry) || !session_ || session_->mode != RegistryMode::kLocal)
+            {
+                return 0;
+            }
+            const auto& tab = tabs_[static_cast<size_t>(index)];
+            if (tab.session != session_ || tab.tree != &browse_.tree() || tab.registry_mode != RegistryMode::kLocal)
+            {
+                return 0;
+            }
+            const auto target = MainValueTarget();
+            if (!target || target->node.simulated || target->values.size() != 1 || target->values.front().missing || target->values.front().simulated)
+            {
+                return 0;
+            }
+            if (std::ranges::find(session_->roots, target->node.root, &RegistryRootEntry::root) == session_->roots.end())
+            {
+                return 0;
+            }
+            return ViewOf(target->node);
+        }
     case WM_COMMAND:
         {
             const int id = LOWORD(wparam);

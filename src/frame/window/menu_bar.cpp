@@ -916,25 +916,51 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
     }
 }
 
-bool MainWindow::Impl::HandleMenuCommand(int command_id)
+bool MainWindow::Impl::HandleMenuCommand(int command_id, const ValueTarget* target)
 {
-    if (command_id == cmd::kEditResetDefault || (command_id >= cmd::kResetDefaultBase && command_id <= cmd::kResetDefaultMax))
+    const bool reset = command_id == cmd::kEditResetDefault || (command_id >= cmd::kResetDefaultBase && command_id <= cmd::kResetDefaultMax);
+    std::optional<ValueTarget> main;
+    if (!target && (reset || (command_id >= cmd::kNewString && command_id <= cmd::kNewExpandString) ||
+                    command_id == cmd::kEditModify || command_id == cmd::kEditModifyBinary || command_id == cmd::kEditChangeType ||
+                    command_id == cmd::kEditBits || command_id == cmd::kEditModifyComment || command_id == cmd::kEditDelete ||
+                    command_id == cmd::kEditCopy || command_id == cmd::kEditCopyValueName || command_id == cmd::kEditCopyValueData ||
+                    command_id == cmd::kEditPaste || command_id == cmd::kEditDecodeValue || command_id == cmd::kEditPermissions || command_id == cmd::kFileExport))
     {
-        const auto rows = SelectedListRows(browse_.values());
-        if (reset_menu_.session.lock() != session_ || reset_menu_.tree != &browse_.tree() ||
-            !browse_.current_node() || !SameNode(reset_menu_.node, *browse_.current_node()) ||
-            rows.size() != 1 || rows.front()->kind != rowkind::kValue || rows.front()->simulated ||
-            rows.front()->extra != reset_menu_.name || (command_id == cmd::kEditResetDefault) != (reset_menu_.choices.size() == 1))
+        main = MainValueTarget(command_id);
+        target = main ? &*main : nullptr;
+    }
+    const auto owner = target ? target->session.lock() : nullptr;
+    if (target && !main && (!owner || !EnsureSameTarget(*target)))
+    {
+        return true;
+    }
+    if (target && !target->tab_id)
+    {
+        const bool inspect = settings_.read_only && (command_id == cmd::kEditModify || command_id == cmd::kEditModifyBinary);
+        if (!inspect && SearchTabByGeneration(target->generation) && command_id != cmd::kEditCopy && command_id != cmd::kEditCopyValueName &&
+            command_id != cmd::kEditCopyValueData && command_id != cmd::kEditDecodeValue && command_id != cmd::kFileExport)
+        {
+            return true;
+        }
+    }
+    if (reset)
+    {
+        const auto& shown = reset_menu_.target;
+        if (!target || shown.session.lock() != owner || shown.tab_id != target->tab_id ||
+            !SameNode(shown.node, target->node) || shown.generation != target->generation || (!target->tab_id && !search::SameSource(shown.source, target->source)) ||
+            target->values.size() != 1 || target->values.front().simulated || shown.values.empty() ||
+            target->values.front().row_id != shown.values.front().row_id || target->values.front().name != shown.values.front().name ||
+            (command_id == cmd::kEditResetDefault) != (reset_menu_.choices.size() == 1))
         {
             ui::ShowError(hwnd_, util::Tr(L"The selection changed. Reopen the menu and choose again."));
             return true;
         }
     }
-    return HandleDynamicCommand(command_id) || HandleFileCommand(command_id) || HandleViewCommand(command_id) ||
+    return HandleDynamicCommand(command_id) || HandleFileCommand(command_id, target) || HandleViewCommand(command_id) ||
            HandleTraceDefaultCommand(command_id) || HandleWorkspaceAppearanceCommand(command_id) ||
-           HandleClipboardCommand(command_id) || HandleEditToolsCommand(command_id) ||
-           HandleChangeHistoryCommand(command_id) || HandleRegistryNavigationCommand(command_id) ||
-           HandleMutationCommand(command_id) || HandleToolsCommand(command_id);
+           HandleClipboardCommand(command_id, target) || HandleEditToolsCommand(command_id, target) ||
+           HandleChangeHistoryCommand(command_id, target) || HandleRegistryNavigationCommand(command_id) ||
+           HandleMutationCommand(command_id, target) || HandleToolsCommand(command_id, target);
 }
 
 HMENU MainWindow::Impl::BuildResetDefaultMenu(const std::vector<frame::SourceLists::DefaultValueChoice>& choices)
@@ -952,7 +978,7 @@ HMENU MainWindow::Impl::BuildResetDefaultMenu(const std::vector<frame::SourceLis
     return menu;
 }
 
-void MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, CommandState* state)
+void MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, CommandState* state, const ValueTarget* target)
 {
     const int count = GetMenuItemCount(menu);
     for (int position = 0; position < count; ++position)
@@ -965,14 +991,16 @@ void MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, CommandState* state)
             continue;
         }
         reset_menu_ = {};
-        const RegistryNode* node = browse_.current_node();
-        if (node && settings_.default_reset_enabled && !settings_.read_only && !sources_.defaults().empty())
+        if (settings_.default_reset_enabled && !settings_.read_only && !sources_.defaults().empty())
         {
-            const auto rows = SelectedListRows(browse_.values());
-            if (rows.size() == 1 && rows.front()->kind == rowkind::kValue && !rows.front()->simulated)
+            const auto main = target ? std::nullopt : MainValueTarget();
+            if (main)
             {
-                const auto& name = rows.front()->extra;
-                reset_menu_ = {session_, &browse_.tree(), *node, name, CollectDefaultChoices(name, true)};
+                target = &*main;
+            }
+            if (target && target->values.size() == 1 && !target->values.front().simulated)
+            {
+                reset_menu_ = {*target, CollectDefaultChoices(*target, true)};
             }
         }
         const auto& choices = reset_menu_.choices;

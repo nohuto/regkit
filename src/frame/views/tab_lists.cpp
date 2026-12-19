@@ -559,6 +559,24 @@ bool MainWindow::Impl::CanCloseTab(int tab_index) const
     return std::count_if(tabs_.begin(), tabs_.end(), [](const TabEntry& entry) { return entry.kind == TabEntry::Kind::kRegistry; }) > 1;
 }
 
+void MainWindow::Impl::RetireLocalBindings()
+{
+    if (std::ranges::find(tabs_, local_session_, &TabEntry::session) != tabs_.end())
+    {
+        return;
+    }
+    for (auto& tab : search_tabs_)
+    {
+        for (auto& binding : tab.source_sessions)
+        {
+            if (binding && binding->lock() == local_session_)
+            {
+                binding->reset();
+            }
+        }
+    }
+}
+
 void MainWindow::Impl::CloseTab(int tab_index)
 {
     if (!CanCloseTab(tab_index))
@@ -605,6 +623,10 @@ void MainWindow::Impl::CloseTab(int tab_index)
     const int previous_index = TabCtrl_GetCurSel(tab_);
     TabEntry closed = std::move(tabs_[static_cast<size_t>(tab_index)]);
     tabs_.erase(tabs_.begin() + tab_index);
+    if (closing == local_session_)
+    {
+        RetireLocalBindings();
+    }
     SelectTabAfterClose(tab_index, previous_index);
     if (closed.tree && std::none_of(tabs_.begin(), tabs_.end(), [&](const TabEntry& tab) { return tab.tree == closed.tree; }))
     {

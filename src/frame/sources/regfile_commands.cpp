@@ -181,9 +181,12 @@ std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry)
         }
     };
 
-    for (const auto& root : entry.reg_file_roots)
+    if (entry.session)
     {
-        append_key(*root.data->root, root.data->root->name);
+        for (const auto& data : entry.session->reg_file_data)
+        {
+            append_key(*data->root, data->root->name);
+        }
     }
     return std::move(writer).Finish();
 }
@@ -194,12 +197,6 @@ void MainWindow::Impl::ReleaseRegFileRoots(TabEntry* entry)
     {
         return;
     }
-    for (const auto& root : entry->reg_file_roots)
-    {
-        RegistryStore::UnregisterVirtualRoot(root.root);
-    }
-    entry->reg_file_roots.clear();
-    // clear undo and hidden tree references, released roots would reach the live registry
     entry->session.reset();
     if (entry->tree && entry->tree != &browse_.tree())
     {
@@ -304,20 +301,20 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
     }
 
     ReleaseRegFileRoots(&entry);
-    std::vector<TabEntry::RegFileRoot> roots;
+    entry.session = std::make_shared<RegistrySession>();
+    auto& roots = entry.session->roots;
     roots.reserve(owned->roots.size());
+    entry.session->reg_file_data.reserve(owned->roots.size());
     for (auto& parsed : owned->roots)
     {
-        TabEntry::RegFileRoot root;
-        root.data = std::move(parsed);
-        root.root = RegistryStore::RegisterVirtualRoot(root.data);
-        if (root.root)
+        if (const HKEY root = RegistryStore::RegisterVirtualRoot(parsed))
         {
-            roots.push_back(std::move(root));
+            const auto& name = parsed->root->name;
+            roots.push_back({root, name, name});
+            entry.session->reg_file_data.push_back(std::move(parsed));
         }
     }
-    entry.reg_file_roots = std::move(roots);
-    if (!session->selected_path.empty() && !entry.reg_file_roots.empty())
+    if (!session->selected_path.empty() && !roots.empty())
     {
         entry.selected_path = std::move(session->selected_path);
         entry.selected_values = std::move(session->selected_values);

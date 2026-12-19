@@ -209,7 +209,10 @@ bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const
         }
         return false;
     }
-    *out = value->second;
+    if (out)
+    {
+        *out = value->second;
+    }
     return true;
 }
 

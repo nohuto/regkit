@@ -118,6 +118,7 @@ class MainWindow::Impl
         std::wstring offline_root_name;
         bool offline_dirty = false;
         std::vector<RegistryRootEntry> roots;
+        std::vector<std::shared_ptr<VirtualRegistryData>> reg_file_data;
         changes::UndoStack undo;
     };
     // background readers can outlive their tabs
@@ -363,6 +364,7 @@ class MainWindow::Impl
     bool OpenSelectedSearchResult();
     RegistrySession* CurrentTabSession();
     void ShowSession(const std::shared_ptr<RegistrySession>& session);
+    void RetireLocalBindings();
     void UpdateToolbarStates();
     void NavigateToAddress();
     void PromptMissingPath(const std::wstring& path);
@@ -396,37 +398,43 @@ class MainWindow::Impl
     bool CommandEnabled(int command, CommandState* state);
     bool CommandChecked(int command) const;
     static std::wstring CommandTooltipText(int command_id);
-    bool HandleMenuCommand(int command_id);
+    struct ValueTarget;
+    bool HandleMenuCommand(int command_id, const ValueTarget* target = nullptr);
     bool HandleDynamicCommand(int command_id);
-    bool HandleFileCommand(int command_id);
+    bool HandleFileCommand(int command_id, const ValueTarget* target);
     bool HandleViewCommand(int command_id);
     bool HandleTraceDefaultCommand(int command_id);
     bool HandleWorkspaceAppearanceCommand(int command_id);
     bool HandleWindowAppearanceCommand(int command_id);
     bool HandleLaunchHelpCommand(int command_id);
     bool HandleFavoritesCommand(int command_id);
-    bool HandleClipboardCommand(int command_id);
+    bool HandleClipboardCommand(int command_id, const ValueTarget* target);
+    bool CaptureValueForPaste(const ValueTarget& target);
     void CaptureKeyForPaste(const RegistryNode& node);
-    bool HandleEditToolsCommand(int command_id);
-    bool HandleChangeHistoryCommand(int command_id);
+    bool HandleEditToolsCommand(int command_id, const ValueTarget* target);
+    bool HandleChangeHistoryCommand(int command_id, const ValueTarget* target);
     bool HandleRegistryNavigationCommand(int command_id);
-    bool HandleMutationCommand(int command_id);
-    bool HandleToolsCommand(int command_id);
-    bool HandleCreateCommand(int command_id);
-    bool HandleModifyCommand(int command_id);
+    bool HandleMutationCommand(int command_id, const ValueTarget* target);
+    bool HandleToolsCommand(int command_id, const ValueTarget* target);
+    bool HandleCreateCommand(int command_id, const ValueTarget* destination);
+    void CreateValue(const ValueTarget& target, RegistryValue value, bool paste);
+    bool HandleModifyCommand(int command_id, const ValueTarget* target);
+    void CommitValueEdit(const ValueTarget& target, RegistryValue draft, RegistryValue* previous, int command_id, bool trace);
     bool HandleRenameCommand();
-    bool HandleDeleteCommand();
+    bool HandleDeleteCommand(const ValueTarget* target);
+    LONG DeleteValues(const ValueTarget& target, std::span<RegistryValue> entries, bool reset = false);
+    void RefreshValueTarget(const ValueTarget& target);
     bool EnsureWritable();
     bool ShowsRegFile() const;
     void ApplySimpleMode(HMENU menu) const;
     ui::ColumnSet* ColumnSetFor(HWND list);
     void OnListColumnsChanged(HWND list);
     void AppendHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data);
-    void AppendHistoryEntry(HistoryEntry entry);
+    void AppendHistoryEntry(HistoryEntry entry, const search::Source* source = nullptr);
     void AppendHistoryEntries(std::vector<HistoryEntry> entries, const std::optional<search::Source>& source);
     std::optional<search::Source> HistorySource() const;
     static HistoryEntry ValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value = nullptr);
-    void AppendValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value = nullptr);
+    void AppendValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value = nullptr, const search::Source* source = nullptr);
     bool PrepareHistoryRevert(const HistoryEntry& entry, HistoryEntry* prepared) const;
     bool OpenHistoryTarget(const HistoryEntry& entry);
     bool RevertHistoryEntry(const HistoryEntry& entry);
@@ -437,7 +445,7 @@ class MainWindow::Impl
     void ShowSearchResultContextMenu(int index, POINT screen_pt);
     void DrawPanelButton(const DRAWITEMSTRUCT* info);
     void ClearValueFilter(bool focus_values);
-    void ShowPermissionsDialog(const RegistryNode& node);
+    void ShowPermissionsDialog(const RegistryNode& node, const ValueTarget* target);
     void ShowKeyInfoDialog(const RegistryNode& node);
     bool ShowResourceList(const RegistryValue& value);
     RegistryNode SelectedKeyNode() const;
@@ -483,6 +491,7 @@ class MainWindow::Impl
     static std::wstring OfflineTreePrefix(const RegistrySession& session);
     bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row = false, bool accept_pending = false);
     int FindSourceTab(const search::Source& source, bool unique = false) const;
+    const TabEntry* SearchSourceTab(const SearchTab& tab, size_t index) const;
     void AppendHistoryCache(const std::vector<HistoryEntry>& entries);
     static bool HistoryStaysInMemory();
     static std::wstring HistoryCachePath();
@@ -511,8 +520,8 @@ class MainWindow::Impl
     static std::wstring CommentsPath();
     static std::wstring CommentKeyPath(const RegistryNode& node);
     changes::CommentRoot CommentSource(const search::Source& source, HKEY root = nullptr) const;
-    bool EditComments(const std::vector<changes::CommentTarget>& targets);
-    std::vector<changes::CommentTarget> CommentTargets();
+    bool EditComments(const std::vector<changes::CommentTarget>& targets, const ValueTarget* selection);
+    std::vector<changes::CommentTarget> CommentTargets(const ValueTarget* target = nullptr);
     bool PublishRestartSession();
     bool LaunchRestart();
     void FinishHandover();
@@ -529,19 +538,10 @@ class MainWindow::Impl
     bool ExportRegFileTab(int tab_index, std::wstring* path, win32::OpenAfter* open_after);
     static std::wstring BuildRegFileContent(const TabEntry& entry);
     void ReleaseRegFileRoots(TabEntry* entry);
-    struct ResetMenu
-    {
-        std::weak_ptr<RegistrySession> session;
-        const RegistryTree* tree = nullptr;
-        RegistryNode node;
-        std::wstring name;
-        std::vector<frame::SourceLists::DefaultValueChoice> choices;
-    };
-    ResetMenu reset_menu_;
-    std::vector<frame::SourceLists::DefaultValueChoice> CollectDefaultChoices(const std::wstring& value_name, bool for_menu = false) const;
-    bool HandleResetDefaultCommand(int command_id);
+    std::vector<frame::SourceLists::DefaultValueChoice> CollectDefaultChoices(const ValueTarget& target, bool for_menu = false) const;
+    bool HandleResetDefaultCommand(int command_id, const ValueTarget& target);
     static HMENU BuildResetDefaultMenu(const std::vector<frame::SourceLists::DefaultValueChoice>& choices);
-    void RefreshResetDefaultMenu(HMENU menu, CommandState* state);
+    void RefreshResetDefaultMenu(HMENU menu, CommandState* state, const ValueTarget* target = nullptr);
     static std::wstring TreeStatePath();
     void StartTreeStateWorker();
     void MarkTreeStateDirty();
@@ -567,8 +567,8 @@ class MainWindow::Impl
         std::shared_ptr<changes::KeySnapshot> key_snapshot;
     };
 
-    void PushUndo(changes::UndoOperation operation);
-    void PushUndo(std::vector<changes::UndoOperation> steps);
+    void PushUndo(changes::UndoOperation operation, const ValueTarget* target = nullptr);
+    void PushUndo(std::vector<changes::UndoOperation> steps, const ValueTarget* target = nullptr);
     void RecoverFailedDelete(const RegistryNode& key, const changes::KeySnapshot& snapshot);
     enum class ReplayResult
     {
@@ -591,22 +591,30 @@ class MainWindow::Impl
             bool can_materialize = false;
         };
         std::weak_ptr<RegistrySession> session;
-        const RegistryTree* tree = nullptr;
+        uint64_t tab_id = 0;
         RegistryNode node;
         search::Source source;
         uint64_t generation = 0;
         std::vector<Item> values;
     };
-    std::optional<ValueTarget> MainValueTarget() const;
+    struct ResetMenu
+    {
+        ValueTarget target;
+        std::vector<frame::SourceLists::DefaultValueChoice> choices;
+    };
+    ResetMenu reset_menu_;
+    std::optional<ValueTarget> MainValueTarget(int command_id = 0) const;
     std::optional<ValueTarget> SearchValueTarget(SearchTab& tab, std::span<const int> rows);
     bool SameNode(const RegistryNode& left, const RegistryNode& right) const;
+    bool EnsureSameTarget(const ValueTarget& target);
     bool EnsureSameTarget(const RegistrySession* session, const RegistryTree* tree, const RegistryNode* node);
     static LONG MakeUniqueValueName(const RegistryNode& node, std::wstring* name);
     std::optional<std::wstring> MakeUniqueKeyName(const RegistryNode& node, std::wstring_view base) const;
     bool ResolvePathToNode(std::wstring_view path, RegistryNode* node) const;
     static bool ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, std::wstring_view path, RegistryNode* node);
-    static std::vector<RegistryRootEntry> SearchSourceRoots(const TabEntry& entry, SourceHold* hold = nullptr);
+    static bool ResolveSearchNode(const search::Source& source, const search::Result& row, const std::vector<RegistryRootEntry>& roots, RegistryNode* node);
     std::vector<std::vector<RegistryRootEntry>> SearchSourceRoots(const SearchTab& tab, SourceHold* hold);
+    bool SearchPreviewNode(SearchTab& tab, int index, const std::vector<std::vector<RegistryRootEntry>>& roots, RegistryNode* node);
     bool KeyPathExists(const std::wstring& path, RegistryNode* node) const;
 
     HINSTANCE instance_ = nullptr;
@@ -778,7 +786,7 @@ class MainWindow::Impl
         bool is_compare = false;
         search::compare::RowFilter compare_filter = search::compare::RowFilter::kDifferences;
         std::vector<search::Source> sources;
-        std::unordered_map<uint16_t, std::weak_ptr<RegistrySession>> source_sessions;
+        std::vector<std::optional<std::weak_ptr<RegistrySession>>> source_sessions;
         uint64_t max_results = 0;
         std::shared_ptr<SearchRun> run;
         uint64_t duration_ms = 0;
@@ -815,15 +823,10 @@ class MainWindow::Impl
         std::vector<std::wstring> expanded_paths;
         std::shared_ptr<RegistrySession> session;
         RegistryTree* tree = nullptr;
+        uint64_t id = 0;
         std::wstring reg_file_path;
         std::wstring reg_file_label;
         std::wstring reg_file_session_key;
-        struct RegFileRoot
-        {
-            HKEY root = nullptr;
-            std::shared_ptr<VirtualRegistryData> data;
-        };
-        std::vector<RegFileRoot> reg_file_roots;
         bool reg_file_dirty = false;
         bool reg_file_loading = false;
     };
@@ -831,6 +834,7 @@ class MainWindow::Impl
 
     HWND search_results_list_ = nullptr;
     std::vector<TabEntry> tabs_;
+    uint64_t next_tab_id_ = 0;
     std::vector<std::pair<std::wstring, DWORD>> pending_remote_services_;
     std::vector<SearchTab> search_tabs_;
     bool search_preview_request_posted_ = false;

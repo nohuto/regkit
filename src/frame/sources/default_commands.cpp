@@ -182,16 +182,11 @@ std::vector<frame::SourceLists::DefaultValueChoice> frame::SourceLists::CollectD
 }
 
 std::vector<frame::SourceLists::DefaultValueChoice> MainWindow::Impl::CollectDefaultChoices(
-    const std::wstring& value_name,
+    const ValueTarget& target,
     bool for_menu
 ) const
 {
-    const RegistryNode* node = browse_.current_node();
-    if (!node)
-    {
-        return {};
-    }
-    auto choices = sources_.CollectDefaultChoices(node, value_name, cmd::kResetDefaultMax - cmd::kResetDefaultBase + 1, for_menu);
+    auto choices = sources_.CollectDefaultChoices(&target.node, target.values.front().name, cmd::kResetDefaultMax - cmd::kResetDefaultBase + 1, for_menu);
     if (!for_menu && !std::ranges::equal(reset_menu_.choices, choices, [](const frame::SourceLists::DefaultValueChoice& shown, const frame::SourceLists::DefaultValueChoice& current) {
             return shown.source.lock() == current.source.lock() && shown.label == current.label &&
                    shown.present == current.present && shown.type == current.type && (!shown.parsing || shown.data == current.data);

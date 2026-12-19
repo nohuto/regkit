@@ -20,6 +20,7 @@
 #include <exception>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string_view>
 #include <thread>
@@ -847,10 +848,15 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
 
                 const RegistryNode& node = entry.node;
                 std::wstring display_path;
+                std::shared_ptr<const std::wstring> raw_subkey;
                 auto path_text = [&]() -> const std::wstring& {
                     if (display_path.empty())
                     {
                         display_path = registry_path::Build(node);
+                        if (display_path.find(registry_path::kNullSymbol) != std::wstring::npos)
+                        {
+                            raw_subkey = std::make_shared<const std::wstring>(node.subkey);
+                        }
                     }
                     return display_path;
                 };
@@ -955,6 +961,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     Result result;
                     result.source = entry.source;
                     result.key_path = path_text();
+                    result.raw_subkey = raw_subkey;
                     result.value_name = value.name;
                     result.type = value.type;
                     result.data_size = data_size;
@@ -1072,6 +1079,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                         Result result;
                         result.source = entry.source;
                         result.key_path = path_text();
+                        result.raw_subkey = raw_subkey;
                         result.kind = ResultKind::kKey;
                         result.data_state = DataState::kNotApplicable;
                         result.data_text = std::move(key_anomaly);

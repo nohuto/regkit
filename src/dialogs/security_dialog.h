@@ -5,11 +5,13 @@
 
 #include <windows.h>
 
+#include <functional>
+
 namespace regkit
 {
 
 struct RegistryNode;
 
-bool ShowRegistryPermissions(HWND owner, const RegistryNode& node);
+bool ShowRegistryPermissions(HWND owner, const RegistryNode& node, const std::function<bool()>& can_apply = {});
 
 }

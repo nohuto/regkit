@@ -7,6 +7,7 @@ regkit_add_library(regkit_dialogs
     decoder_dialog.cpp
     export_dialog.cpp
     hive_dialog.cpp
+    icon_preview.cpp
     query_dialog.cpp
     query_prompts.cpp
     replace_dialog.cpp

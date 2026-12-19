@@ -27,10 +27,12 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cwchar>
 #include <iterator>
 #include <memory>
 #include <mutex>
 #include <span>
+#include <type_traits>
 #include <utility>
 
 namespace regkit::editors
@@ -59,12 +61,14 @@ struct Preview : win32ui::PostedPayload
     int pixels = 0;
     std::wstring file;
     win32ui::UniqueIcon icon;
+    std::unique_ptr<Preview> next;
 };
 
+// callbacks can outlive static destructors, the worker owns both jobs
+static_assert(std::is_trivially_destructible_v<std::mutex>);
 std::mutex preview_mutex;
 UINT_PTR preview_generation = 0;
-bool preview_running = false;
-std::unique_ptr<Preview> pending;
+Preview* active = nullptr;
 
 struct State
 {
@@ -75,7 +79,10 @@ struct State
     TransformId transform = TransformId::kNone;
     std::wstring output;
     win32ui::UniqueFont mono_font;
+    int icon_index = CB_ERR;
     std::wstring original;
+    std::vector<std::wstring> entries;
+    std::optional<COLORREF> color;
     std::optional<IconLocation> location;
     UINT_PTR generation = 0;
     std::unique_ptr<Preview> cached;
@@ -163,21 +170,26 @@ void ShowPreview(HWND dialog, State* state, const wchar_t* reason)
     ShowWindow(GetDlgItem(dialog, IDC_DECODE_PREVIEW), reason ? SW_HIDE : SW_SHOW);
 }
 
-void CALLBACK LoadPreview(PTP_CALLBACK_INSTANCE, void*)
+void CALLBACK LoadPreview(PTP_CALLBACK_INSTANCE, void* context)
 {
     std::unique_lock lock(preview_mutex);
-    while (pending)
+    std::unique_ptr<Preview> job(static_cast<Preview*>(context));
+    while (job)
     {
-        auto job = std::move(pending);
-        lock.unlock();
-        job->icon = LoadPreviewIcon(job->location, job->pixels, &job->file);
-        lock.lock();
-        if (job->generation == preview_generation && GetTickCount64() < job->deadline)
+        if (job->dialog && GetTickCount64() < job->deadline)
+        {
+            lock.unlock();
+            job->icon = LoadPreviewIcon(job->location, job->pixels, &job->file);
+            lock.lock();
+        }
+        auto next = std::move(job->next);
+        if (job->dialog && GetTickCount64() < job->deadline)
         {
             win32ui::PostPayload(job->dialog, kIconReady, job->generation, job);
         }
+        job = std::move(next);
+        active = job.get();
     }
-    preview_running = false;
 }
 
 void CancelPreview(HWND dialog, State* state)
@@ -186,10 +198,13 @@ void CancelPreview(HWND dialog, State* state)
     {
         KillTimer(dialog, state->generation);
         std::lock_guard lock(preview_mutex);
-        if (state->generation == preview_generation)
+        if (active && active->generation == state->generation)
         {
-            ++preview_generation;
-            pending.reset();
+            active->dialog = nullptr;
+        }
+        else if (active && active->next && active->next->generation == state->generation)
+        {
+            active->next.reset();
         }
         state->generation = 0;
     }
@@ -199,7 +214,7 @@ void CancelPreview(HWND dialog, State* state)
 void ApplyPreview(HWND dialog, State* state, WPARAM generation, LPARAM payload)
 {
     auto job = win32ui::TakePayload<Preview>(payload);
-    if (generation != state->generation)
+    if (generation != state->generation || GetTickCount64() >= job->deadline)
     {
         return;
     }
@@ -246,11 +261,21 @@ void StartPreview(HWND dialog, State* state)
     {
         std::lock_guard lock(preview_mutex);
         job->generation = ++preview_generation;
-        if (preview_running || TrySubmitThreadpoolCallback(LoadPreview, nullptr, nullptr))
+        if (active)
         {
-            preview_running = true;
+            auto& pending = active->next;
+            if (pending)
+            {
+                pending->file = std::move(pending->location.path);
+                win32ui::PostPayload(pending->dialog, kIconReady, pending->generation, pending);
+            }
             state->generation = job->generation;
             pending = std::move(job);
+        }
+        else if (TrySubmitThreadpoolCallback(LoadPreview, job.get(), nullptr))
+        {
+            state->generation = job->generation;
+            active = job.release();
         }
     }
     if (!state->generation || !SetTimer(dialog, state->generation, kPreviewTimeout, nullptr))
@@ -265,13 +290,51 @@ void StartPreview(HWND dialog, State* state)
 void RunDecoder(HWND dialog, State* state)
 {
     CancelPreview(dialog, state);
+    state->color.reset();
     const int index = static_cast<int>(SendDlgItemMessageW(dialog, IDC_DECODE_FORMAT, CB_GETCURSEL, 0, 0));
-    if (index == static_cast<int>(state->decoders.size()))
+    const auto& request = *state->request;
+    const bool icon = index >= 0 && index == state->icon_index;
+    if (request.type == REG_MULTI_SZ)
+    {
+        const HWND combo = GetDlgItem(dialog, IDC_DECODE_ENTRY);
+        if (icon && state->entries.empty())
+        {
+            state->entries = value_format::MultiStringItems(request.data);
+            win32ui::FilterComboItems(combo, state->entries, 0, false);
+        }
+        ShowWindow(GetDlgItem(dialog, IDC_DECODE_ENTRY_LABEL), icon ? SW_SHOW : SW_HIDE);
+        ShowWindow(combo, icon ? SW_SHOW : SW_HIDE);
+        if (icon)
+        {
+            const auto selected = SendMessageW(combo, CB_GETCURSEL, 0, 0);
+            const auto entry = static_cast<size_t>(SendMessageW(combo, CB_GETITEMDATA, selected, 0));
+            state->original = entry < state->entries.size() ? state->entries[entry] : L"";
+        }
+    }
+    if (icon)
     {
         StartPreview(dialog, state);
         return;
     }
-    if (index < 0 || static_cast<size_t>(index) >= state->decoders.size())
+    if (index >= static_cast<int>(state->decoders.size()))
+    {
+        state->color = PreviewColor(request.type, request.data);
+        if (!state->color)
+        {
+            ShowOutput(dialog, state, util::Tr(L"Invalid value data."));
+            return;
+        }
+        const COLORREF color = *state->color;
+        wchar_t rgb[12];
+        wchar_t hex[8];
+        swprintf_s(rgb, L"%u %u %u", GetRValue(color), GetGValue(color), GetBValue(color));
+        swprintf_s(hex, L"#%02X%02X%02X", GetRValue(color), GetGValue(color), GetBValue(color));
+        const std::vector<value_decoder::Field> fields = {{L"RGB", rgb}, {util::Tr(L"Hex"), hex}};
+        ShowOutput(dialog, state, FieldsText(fields), &fields);
+        ShowWindow(GetDlgItem(dialog, IDC_DECODE_PREVIEW), SW_SHOW);
+        return;
+    }
+    if (index < 0)
     {
         return;
     }
@@ -301,7 +364,7 @@ void RunDecoder(HWND dialog, State* state)
     ShowOutput(dialog, state, std::move(text));
 }
 
-void RebuildDecoders(HWND dialog, State* state)
+void RebuildDecoders(HWND dialog, State* state, bool preview_icon = false)
 {
     const std::vector<BYTE>& bytes = Bytes(*state);
     state->decoders = value_decoder::AvailableDecoders(bytes.data(), bytes.size());
@@ -311,9 +374,25 @@ void RebuildDecoders(HWND dialog, State* state)
         wanted = value_decoder::Suggest(state->request->key_path, state->request->value_name, state->request->type, bytes.size());
     }
     FillCombo(dialog, IDC_DECODE_FORMAT, state->decoders, IndexOfDecoder(state->decoders, wanted));
-    if (state->transform == TransformId::kNone && GetDlgItem(dialog, IDC_DECODE_PREVIEW))
+    state->icon_index = CB_ERR;
+    if (state->transform == TransformId::kNone)
     {
-        SendDlgItemMessageW(dialog, IDC_DECODE_FORMAT, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(util::Tr(L"Icon preview")));
+        const DWORD type = state->request->type;
+        const HWND combo = GetDlgItem(dialog, IDC_DECODE_FORMAT);
+        if (((type == REG_SZ || type == REG_EXPAND_SZ) && value_format::DecodeString(bytes, &state->original)) ||
+            (type == REG_MULTI_SZ && value_format::HasTypedForm(type, bytes)))
+        {
+            state->icon_index = static_cast<int>(SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(util::Tr(L"Icon preview"))));
+            if (preview_icon)
+            {
+                win32ui::SetComboIndex(combo, state->icon_index);
+            }
+        }
+        if (state->request->local_view && (type == REG_SZ || type == REG_DWORD))
+        {
+            const auto* label = type == REG_DWORD ? L"COLORREF" : util::Tr(L"Color");
+            SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
+        }
     }
     RunDecoder(dialog, state);
 }
@@ -374,17 +453,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         state->transforms = value_decoder::AvailableTransforms(state->request->type, state->request->data);
         FillCombo(dialog, IDC_DECODE_ENCODING, state->transforms, 0);
         win32ui::FitDialogText(dialog);
-        const DWORD type = state->request->type;
-        if ((type == REG_SZ || type == REG_EXPAND_SZ) && value_format::DecodeString(state->request->data, &state->original))
-        {
-            const HWND preview = win32ui::CreateControl(dialog, WC_STATICW, L"", SS_OWNERDRAW, IDC_DECODE_PREVIEW);
-            RECT encoding = {};
-            RECT output = {};
-            win32ui::ChildRect(dialog, GetDlgItem(dialog, IDC_DECODE_ENCODING), &encoding);
-            win32ui::ChildRect(dialog, GetDlgItem(dialog, IDC_DECODE_FIELDS), &output);
-            const int size = win32ui::Scale(kPreviewDip, win32ui::WindowDpi(dialog));
-            win32ui::Place(preview, output.right - size, encoding.top, size, size);
-        }
         win32ui::SetMonoFont(dialog, {IDC_EDIT}, nullptr, &state->mono_font);
         if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_DECODE_FIELDS), nullptr, 0, {{util::Tr(L"Property"), 140}, {util::Tr(L"Value"), 200}}))
         {
@@ -402,7 +470,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
                                                   {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                               });
-        RebuildDecoders(dialog, state);
+        RebuildDecoders(dialog, state, state->request->preview_icon);
         return TRUE;
     }
     if (!state)
@@ -420,17 +488,24 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         ShowPreview(dialog, state, util::Tr(L"Icon preview timed out."));
         return TRUE;
     }
-    if (message == WM_DRAWITEM && wparam == IDC_DECODE_PREVIEW && state->cached)
+    if (message == WM_DRAWITEM && wparam == IDC_DECODE_PREVIEW)
     {
         const auto* item = reinterpret_cast<DRAWITEMSTRUCT*>(lparam);
-        win32ui::PaintIconPreview(item->hDC, item->rcItem, state->cached->icon.get(), win32ui::ThemeBrush(win32ui::ThemeFill::kPanel));
+        if (state->color)
+        {
+            win32ui::PaintColorSwatch(item->hDC, item->rcItem, *state->color);
+        }
+        else if (state->cached)
+        {
+            win32ui::PaintIconPreview(item->hDC, item->rcItem, state->cached->icon.get(), win32ui::ThemeBrush(win32ui::ThemeFill::kPanel));
+        }
         return TRUE;
     }
-    if (message == kDpiChanged && SendDlgItemMessageW(dialog, IDC_DECODE_FORMAT, CB_GETCURSEL, 0, 0) == static_cast<LRESULT>(state->decoders.size()))
+    if (message == kDpiChanged && state->icon_index >= 0 && SendDlgItemMessageW(dialog, IDC_DECODE_FORMAT, CB_GETCURSEL, 0, 0) == state->icon_index)
     {
         RunDecoder(dialog, state);
     }
-    if (state->cached && (message == WM_THEMECHANGED || message == WM_SYSCOLORCHANGE || message == WM_SETTINGCHANGE))
+    if ((state->cached || state->color) && (message == WM_THEMECHANGED || message == WM_SYSCOLORCHANGE || message == WM_SETTINGCHANGE))
     {
         InvalidateRect(GetDlgItem(dialog, IDC_DECODE_PREVIEW), nullptr, FALSE);
     }
@@ -460,7 +535,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             ApplyTransform(dialog, state);
             return TRUE;
         }
-        if (id == IDC_DECODE_FORMAT)
+        if (id == IDC_DECODE_FORMAT || id == IDC_DECODE_ENTRY)
         {
             RunDecoder(dialog, state);
             return TRUE;

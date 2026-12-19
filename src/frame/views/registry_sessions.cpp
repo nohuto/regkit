@@ -24,6 +24,7 @@
 #include <win32ui/window.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace regkit
 {
@@ -62,6 +63,13 @@ bool SaveHiveAtomically(HKEY root, const std::wstring& path, std::wstring* error
 
 MainWindow::Impl::RegistrySession::~RegistrySession()
 {
+    if (!reg_file_data.empty())
+    {
+        for (const auto& entry : roots)
+        {
+            RegistryStore::UnregisterVirtualRoot(entry.root);
+        }
+    }
     if (mode != RegistryMode::kOffline)
     {
         return;
@@ -89,7 +97,11 @@ void MainWindow::Impl::ShowSession(const std::shared_ptr<RegistrySession>& sessi
     const int index = CurrentRegistryTabIndex();
     if (index >= 0 && static_cast<size_t>(index) < tabs_.size())
     {
-        tabs_[static_cast<size_t>(index)].session = session;
+        auto& current = tabs_[static_cast<size_t>(index)].session;
+        if (std::exchange(current, session) == local_session_ && session != local_session_)
+        {
+            RetireLocalBindings();
+        }
     }
     const bool shown = session_ == session && !browse_.roots().empty();
     session_ = session;
@@ -367,7 +379,7 @@ void MainWindow::Impl::RestoreRegistryTabState(int index)
         return;
     }
     ExpandTreePaths(entry.expanded_paths);
-    if (entry.pending_history_target && !entry.reg_file_roots.empty())
+    if (entry.pending_history_target && !session_->reg_file_data.empty())
     {
         entry.pending_history_target = false;
         std::wstring nearest;
@@ -416,6 +428,7 @@ bool MainWindow::Impl::ActivateTabTree(int index)
         {
             ConfigureTree(*entry.tree);
         }
+        entry.id = ++next_tab_id_;
         entry.tree->synced_revision = RegistryStore::KeyRevision();
     }
     RegistryTree& previous = browse_.tree();

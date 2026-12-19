@@ -224,10 +224,6 @@ bool RegistryStore::QueryValue(const RegistryNode& node, const std::wstring& val
     {
         *missing = false;
     }
-    if (!out)
-    {
-        return false;
-    }
     return Dispatch(
         node,
         [&](const VirtualRegistryData& data) {

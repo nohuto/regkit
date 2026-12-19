@@ -56,8 +56,8 @@ bool SelfRelativeCopy(PSECURITY_DESCRIPTOR descriptor, std::vector<BYTE>* copy)
 class RegistrySecurityInformation : public ISecurityInformation, public IEffectivePermission
 {
   public:
-    RegistrySecurityInformation(const RegistryNode& node, std::wstring object_name, bool audits)
-        : node_(node), object_name_(std::move(object_name)), audits_(audits)
+    RegistrySecurityInformation(const RegistryNode& node, std::wstring object_name, bool audits, const std::function<bool()>& can_apply)
+        : node_(node), object_name_(std::move(object_name)), audits_(audits), can_apply_(can_apply)
     {
     }
 
@@ -213,6 +213,10 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
         {
             return E_POINTER;
         }
+        if (can_apply_ && !can_apply_())
+        {
+            return E_ACCESSDENIED;
+        }
         if (!key_)
         {
             std::vector<BYTE> descriptor;
@@ -347,7 +351,6 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
     HRESULT STDMETHODCALLTYPE GetEffectivePermission(const GUID*, PSID user, LPCWSTR, PSECURITY_DESCRIPTOR descriptor, POBJECT_TYPE_LIST* object_types, ULONG* object_type_count, PACCESS_MASK* granted_list, ULONG* granted_count) override
     {
         static OBJECT_TYPE_LIST default_types[] = {{ACCESS_OBJECT_GUID, 0, const_cast<GUID*>(&GUID_NULL)}};
-        // on failure, page reports that Windows cannot calculate effective permissions
         const std::optional<ACCESS_MASK> access = key_access::ForSid(descriptor, user);
         if (!access)
         {
@@ -372,13 +375,14 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
     std::wstring object_name_;
     REGSAM granted_ = WRITE_DAC | WRITE_OWNER | ACCESS_SYSTEM_SECURITY;
     bool audits_ = false;
+    const std::function<bool()>& can_apply_;
     bool changed_ = false;
     LONG references_ = 1;
 };
 
 }
 
-bool ShowRegistryPermissions(HWND owner, const RegistryNode& node)
+bool ShowRegistryPermissions(HWND owner, const RegistryNode& node, const std::function<bool()>& can_apply)
 {
     std::wstring path = registry_path::Build(node);
     if (path.empty())
@@ -389,7 +393,7 @@ bool ShowRegistryPermissions(HWND owner, const RegistryNode& node)
     const win32ui::PrivilegeScope privilege({SE_TAKE_OWNERSHIP_NAME});
     const win32ui::PrivilegeScope restore({SE_RESTORE_NAME});
     const win32ui::PrivilegeScope audit({SE_SECURITY_NAME});
-    RegistrySecurityInformation info(node, path, audit.held());
+    RegistrySecurityInformation info(node, path, audit.held(), can_apply);
     DWORD error = RegistryStore::IsOfflineRoot(node.root) ? ERROR_SUCCESS : info.Open();
     if (error == ERROR_SUCCESS)
     {

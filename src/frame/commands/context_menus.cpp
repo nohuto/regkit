@@ -343,6 +343,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     }
     ApplySimpleMode(menu);
 
+    const auto target = row && row->kind == rowkind::kValue ? MainValueTarget() : std::nullopt;
     const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
 
     if (command >= cmd::kOpenLinkBase && command < cmd::kOpenLinkBase + static_cast<int>(links.size()))
@@ -351,7 +352,15 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     }
     else if (command != 0)
     {
-        HandleMenuCommand(command);
+        if (target && command == cmd::kEditRename)
+        {
+            const auto* selected = SelectedValueRow(browse_.values());
+            if (!selected || selected->kind != rowkind::kValue || target->values.size() != 1 || selected->extra != target->values.front().name)
+            {
+                return;
+            }
+        }
+        HandleMenuCommand(command, target ? &*target : nullptr);
     }
 }
 
@@ -437,7 +446,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         return;
     }
 
-    const SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
+    SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
     std::wstring key_path;
     std::wstring first_key_path;
     std::wstring second_key_path;
@@ -491,16 +500,8 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     {
         return;
     }
-    SourceHold hold;
-    const auto source_roots = SearchSourceRoots(search_tab, &hold);
-    const auto resolve = [&](size_t index, std::wstring path, RegistryNode* out) {
-        const int tab = index < search_tab.sources.size() && search_tab.sources[index].kind == search::Source::Kind::kOffline ? FindSourceTab(search_tab.sources[index]) : -1;
-        if (tab >= 0 && tabs_[static_cast<size_t>(tab)].session)
-        {
-            path = OfflineSourcePath(*tabs_[static_cast<size_t>(tab)].session, std::move(path), search_tab.sources[index].name);
-        }
-        return ResolvePathInRoots(source_roots[std::min(index, source_roots.size() - 1)], path, out);
-    };
+    const bool find_value = !compare_row && !is_key_row && !trace_row;
+    const auto target = find_value ? SearchValueTarget(search_tab, {&index, 1}) : std::nullopt;
     search::Source target_source = row_source;
     std::wstring target_path = key_path;
     RegistryNode node;
@@ -511,9 +512,39 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         target_path = second_side ? second_key_path : first_key_path;
         source_index = second_side ? 1 : 0;
     }
-    bool node_ok = resolve(source_index, target_path, &node);
+    const int slot = FindSourceTab(target_source);
+    auto owner = target ? target->session.lock() : nullptr;
+    bool node_ok = target.has_value();
+    if (target)
+    {
+        node = target->node;
+    }
+    else if (!find_value)
+    {
+        if (slot >= 0)
+        {
+            owner = tabs_[static_cast<size_t>(slot)].session;
+        }
+        auto path = target_path;
+        if (owner && target_source.kind == search::Source::Kind::kOffline)
+        {
+            path = OfflineSourcePath(*owner, std::move(path), target_source.name);
+        }
+        if (source_index >= search_tab.sources.size())
+        {
+            node_ok = ResolvePathInRoots(browse_.roots(), path, &node);
+        }
+        else if (target_source.kind == search::Source::Kind::kLocal)
+        {
+            node_ok = ResolvePathInRoots(LocalRoots(target_source.view), path, &node);
+        }
+        else if (owner)
+        {
+            node_ok = ResolvePathInRoots(owner->roots, path, &node);
+        }
+    }
     KeyInfo info = {};
-    bool key_exists = FindSourceTab(target_source) >= 0 && node_ok && RegistryStore::QueryKeyInfo(node, &info);
+    bool key_exists = target || (slot >= 0 && node_ok && RegistryStore::QueryKeyInfo(node, &info));
     bool can_modify = !settings_.read_only;
     bool can_rename = key_exists && can_modify && (is_key_row ? !node.subkey.empty() : !row_value_name.empty());
     bool can_delete = key_exists && can_modify && (!is_key_row || !node.subkey.empty());
@@ -554,7 +585,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
     else
     {
-        const UINT open_flags = MF_STRING | (FindSourceTab(row_source) < 0 ? MF_GRAYED : 0);
+        const UINT open_flags = MF_STRING | (slot < 0 ? MF_GRAYED : 0);
         win32ui::AppendMenuItem(menu, open_flags, kSearchOpenKey, util::Tr(L"Open &Key"), SearchResultOpensInNewTab() ? nullptr : L"Enter");
         win32ui::AppendMenuItem(menu, MF_STRING, kSearchOpenKeyNewTab, util::Tr(L"Open Key in New &Tab"), L"Ctrl+Shift+G");
     }
@@ -605,11 +636,38 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         HandleMenuCommand(command);
     };
     auto run_on_value = [&](int command) {
-        RegistryValue value;
-        // a compared value gone since then would be created by Modify
-        if (is_key_row || (compare_row && !RegistryStore::QueryValue(node, row_value_name, &value)) || !open_key(false))
+        if (find_value)
         {
-            return;
+            if (!target)
+            {
+                ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
+                return;
+            }
+            if (command != cmd::kEditRename)
+            {
+                HandleMenuCommand(command, &*target);
+                return;
+            }
+            if (!EnsureSameTarget(*target) || !RegistryStore::QueryValue(node, row_value_name, nullptr))
+            {
+                return;
+            }
+            const auto source = std::ranges::find(tabs_, owner, &TabEntry::session);
+            if (source == tabs_.end() || !ActivateTabIndex(static_cast<int>(source - tabs_.begin())) || session_ != owner ||
+                !SelectTreePath(registry_path::Build(node)) || !browse_.current_node() || !SameNode(node, *browse_.current_node()))
+            {
+                return;
+            }
+            SelectValueWhenReady(row_value_name);
+        }
+        else
+        {
+            RegistryValue value;
+            // a compared value gone since then would be created by Modify
+            if (is_key_row || (compare_row && !RegistryStore::QueryValue(node, row_value_name, &value)) || !open_key(false))
+            {
+                return;
+            }
         }
         if (browse_.SelectValue(row_value_name))
         {
@@ -698,7 +756,11 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         CopyKeyPathAs(command, node, key_path);
         return;
     case kSearchPermissions:
-        if (can_permissions)
+        if (can_permissions && target)
+        {
+            HandleMenuCommand(cmd::kEditPermissions, &*target);
+        }
+        else if (can_permissions)
         {
             run_on_key(cmd::kEditPermissions);
         }

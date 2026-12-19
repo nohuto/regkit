@@ -61,7 +61,7 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
     {
         return;
     }
-    // the prompt named the selected key, a link put there since is refused, not followed
+    // refuse links added after confirmation so the restore stays on the selected key
     const win32ui::UniqueFile file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr));
     std::wstring native_name;
     const LONG status = file ? RestoreKeyCopy(node.root, node.subkey, ViewOf(node), file.get(), &native_name) : static_cast<LONG>(GetLastError());
@@ -168,7 +168,7 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
     return false;
 }
 
-bool MainWindow::Impl::HandleFileCommand(int command_id)
+bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* target)
 {
     static constexpr std::pair<int, CacheKind> kClearCache[] = {
         {cmd::kFileClearCacheAll, CacheKind::kAll},
@@ -264,7 +264,8 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
         }
     case cmd::kFileExport:
         {
-            if (IsRegFileTabSelected())
+            const bool find = target && !target->tab_id;
+            if (!find && IsRegFileTabSelected())
             {
                 int tab_index = TabCtrl_GetCurSel(tab_);
                 std::wstring path;
@@ -280,11 +281,11 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 }
                 return true;
             }
-            if (!browse_.current_node())
+            if (!target && !browse_.current_node())
             {
                 return true;
             }
-            const RegistryNode node = *browse_.current_node();
+            const RegistryNode node = target ? target->node : *browse_.current_node();
             const std::wstring path = registry_path::Build(node);
             std::wstring error;
             std::wstring saved_path;
@@ -294,7 +295,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 if (!entry.action.empty())
                 {
                     entry.key_path = path;
-                    AppendHistoryEntry(std::move(entry));
+                    AppendHistoryEntry(std::move(entry), target ? &target->source : nullptr);
                     OpenSavedFile(saved_path, open_after);
                 }
                 else if (!error.empty())
@@ -303,19 +304,29 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 }
                 return true;
             };
-            if (browse_.values().hwnd() && GetFocus() == browse_.values().hwnd())
+            if (find || (browse_.values().hwnd() && GetFocus() == browse_.values().hwnd()))
             {
                 std::vector<std::wstring> selected_values;
                 std::vector<std::wstring> selected_keys;
-                for (const ListRow* row : SelectedListRows(browse_.values()))
+                if (target)
                 {
-                    if (row->kind == rowkind::kValue)
+                    for (const auto& value : target->values)
                     {
-                        selected_values.push_back(row->extra);
+                        selected_values.push_back(value.name);
                     }
-                    else if (row->kind == rowkind::kKey)
+                }
+                else
+                {
+                    for (const ListRow* row : SelectedListRows(browse_.values()))
                     {
-                        selected_keys.push_back(row->extra);
+                        if (row->kind == rowkind::kValue)
+                        {
+                            selected_values.push_back(row->extra);
+                        }
+                        else if (row->kind == rowkind::kKey)
+                        {
+                            selected_keys.push_back(row->extra);
+                        }
                     }
                 }
                 if (!selected_values.empty() || !selected_keys.empty())

@@ -44,7 +44,20 @@ void MainWindow::Impl::CaptureKeyForPaste(const RegistryNode& node)
     clipboard_.key_snapshot = std::move(snapshot);
 }
 
-bool MainWindow::Impl::HandleClipboardCommand(int command_id)
+bool MainWindow::Impl::CaptureValueForPaste(const ValueTarget& target)
+{
+    RegistryValue value;
+    bool absent = false;
+    if (!GetValueEntry(target.node, target.values.front().name, &value, &absent) || (absent && !target.tab_id))
+    {
+        return false;
+    }
+    clipboard_.source_parent = target.node;
+    clipboard_.value = std::move(value);
+    return true;
+}
+
+bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget* target)
 {
     switch (command_id)
     {
@@ -68,32 +81,23 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
         }
     case cmd::kEditCopyValueName:
         {
-            const std::vector<const ListRow*> selected_rows = SelectedListRows(browse_.values());
-            if (selected_rows.size() != 1 || selected_rows.front()->kind != rowkind::kValue)
+            if (!target || target->values.size() != 1)
             {
                 return true;
             }
-            const ListRow* row = selected_rows.front();
-            ui::CopyText(hwnd_, row->extra.empty() ? L"(Default)" : registry_path::DisplayName(row->extra));
+            const auto& name = target->values.front().name;
+            ui::CopyText(hwnd_, name.empty() ? L"(Default)" : registry_path::DisplayName(name));
             return true;
         }
     case cmd::kEditCopyValueData:
         {
-            if (!browse_.current_node())
-            {
-                return true;
-            }
-            const ListRow* row = SelectedValueRow(browse_.values());
-            if (!row || row->kind != rowkind::kValue)
-            {
-                return true;
-            }
-            if (row->simulated)
+            if (!target || target->values.size() != 1 || target->values.front().simulated)
             {
                 return true;
             }
             RegistryValue entry;
-            if (!GetValueEntry(*browse_.current_node(), row->extra, &entry))
+            bool absent = false;
+            if (!GetValueEntry(target->node, target->values.front().name, &entry, &absent) || (absent && !target->tab_id))
             {
                 ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
                 return true;
@@ -132,28 +136,24 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
                 key_copy_session_.Cancel();
                 clipboard_ = {};
             };
-            const auto capture_row = [this, &clear_clipboard](const ListRow* row) {
-                const RegistryNode& node = *browse_.current_node();
+            const auto capture_row = [this, target, &clear_clipboard](const ListRow* row) {
                 clear_clipboard();
-                if (row && row->kind == rowkind::kValue)
+                if (target && target->values.size() == 1)
                 {
-                    RegistryValue value;
-                    if (!GetValueEntry(node, row->extra, &value))
-                    {
-                        return false;
-                    }
-                    clipboard_.value = std::move(value);
+                    return CaptureValueForPaste(*target);
                 }
-                else if (row && row->kind == rowkind::kKey)
+                if (row && row->kind == rowkind::kKey && browse_.current_node())
                 {
+                    const RegistryNode& node = *browse_.current_node();
                     CaptureKeyForPaste(ChildNode(node, row->extra));
                     clipboard_.name = row->extra;
+                    clipboard_.source_parent = node;
                 }
-                clipboard_.source_parent = node;
                 return true;
             };
-            HWND focus = GetFocus();
-            if (focus == browse_.tree().hwnd() && browse_.current_node())
+            const bool find = target && !target->tab_id;
+            HWND focus = find ? search_results_list_ : GetFocus();
+            if (!find && focus == browse_.tree().hwnd() && browse_.current_node())
             {
                 const RegistryNode& node = *browse_.current_node();
                 if (node.subkey.empty())
@@ -182,18 +182,21 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
                     {
                         ui::CopyText(hwnd_, text);
                     }
-                    if (list == browse_.values().hwnd())
+                    if (find || list == browse_.values().hwnd())
                     {
-                        clear_clipboard();
-                        if (selected == 1 && browse_.current_node())
+                        if (selected == 1)
                         {
-                            capture_row(SelectedValueRow(browse_.values()));
+                            capture_row(target ? nullptr : SelectedValueRow(browse_.values()));
+                        }
+                        else
+                        {
+                            clear_clipboard();
                         }
                     }
                     return true;
                 }
             }
-            if (!browse_.current_node())
+            if (find || !browse_.current_node())
             {
                 return true;
             }
@@ -212,7 +215,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id)
     }
 }
 
-bool MainWindow::Impl::HandleEditToolsCommand(int command_id)
+bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget* target)
 {
     switch (command_id)
     {
@@ -230,12 +233,15 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id)
         {
             return true;
         }
-        if (browse_.current_node())
+        if (target || browse_.current_node())
         {
-            const RegistryNode node = SelectedKeyNode();
+            const RegistryNode node = target ? target->node : SelectedKeyNode();
             if (command_id == cmd::kEditPermissions)
             {
-                ShowPermissionsDialog(node);
+                if (!target || target->tab_id || !RegistryStore::IsVirtualRoot(node.root))
+                {
+                    ShowPermissionsDialog(node, target);
+                }
             }
             else if (command_id == cmd::kEditKeyInfo)
             {
@@ -266,7 +272,7 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id)
             sources.anomalies = !settings_.simple_mode;
             sources.offline = session_->mode == RegistryMode::kOffline && !session_->roots.empty();
             sources.reg_files = std::any_of(tabs_.begin(), tabs_.end(), [](const TabEntry& tab) {
-                return tab.kind == TabEntry::Kind::kRegFile && !tab.reg_file_roots.empty();
+                return tab.kind == TabEntry::Kind::kRegFile && tab.session && !tab.session->roots.empty();
             });
             sources.remote = static_cast<bool>(session_->remote_hklm);
             sources.extra_hives = settings_.show_extra_hives;
@@ -285,7 +291,7 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id)
     }
 }
 
-bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
+bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTarget* target)
 {
     switch (command_id)
     {
@@ -295,50 +301,17 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id)
             {
                 return true;
             }
-            if (!browse_.current_node())
+            if (target && clipboard_.value)
             {
-                return true;
-            }
-            if (clipboard_.value)
-            {
-                bool same_parent = SameNode(*browse_.current_node(), clipboard_.source_parent);
                 RegistryValue new_value = *clipboard_.value;
-                std::wstring& base_name = new_value.name;
-                if (same_parent)
+                if (SameNode(target->node, clipboard_.source_parent))
                 {
-                    if (base_name.empty())
-                    {
-                        base_name = L"Default - Copy";
-                    }
-                    else
-                    {
-                        base_name += L" - Copy";
-                    }
+                    new_value.name = new_value.name.empty() ? L"Default - Copy" : new_value.name + L" - Copy";
                 }
-                LONG status = MakeUniqueValueName(*browse_.current_node(), &new_value.name);
-                if (status == ERROR_SUCCESS)
-                {
-                    status = RegistryStore::SetValue(*browse_.current_node(), new_value.name, new_value.type, new_value.data);
-                }
-                if (status != ERROR_SUCCESS)
-                {
-                    ui::ShowError(hwnd_, util::TrError(L"Failed to paste value.", status));
-                }
-                else
-                {
-                    std::wstring data_text = value_format::Data(new_value.type, new_value.data.data(), static_cast<DWORD>(new_value.data.size()));
-                    AppendValueHistoryEntry(L"Create value " + new_value.name, L"", data_text, *browse_.current_node(), new_value.name, HistoryEntry::RevertKind::kDeleteValue);
-                    MarkOfflineDirty();
-                    changes::UndoOperation op;
-                    op.type = changes::UndoOperation::Type::kCreateValue;
-                    op.node = *browse_.current_node();
-                    op.new_value = std::move(new_value);
-                    PushUndo(std::move(op));
-                    UpdateValueListForNode(browse_.current_node());
-                }
+                CreateValue(*target, std::move(new_value), true);
                 return true;
             }
-            if (clipboard_.key_snapshot)
+            if (clipboard_.key_snapshot && (!target || target->tab_id) && browse_.current_node())
             {
                 key_copy_session_.Join();
                 if (!clipboard_.key_snapshot->complete)

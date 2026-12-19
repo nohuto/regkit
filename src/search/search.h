@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -170,6 +171,7 @@ struct Result
     MatchField match_field = MatchField::kNone;
     ResultKind kind = ResultKind::kValue;
     DataState data_state = DataState::kNotApplicable;
+    std::shared_ptr<const std::wstring> raw_subkey;
 };
 
 bool IsExcludedPath(const std::wstring& path, const std::vector<std::wstring>& excludes);

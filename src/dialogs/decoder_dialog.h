@@ -12,6 +12,8 @@
 namespace regkit::editors
 {
 
+constexpr UINT kQueryPreviewView = WM_APP + 51;
+
 struct DecodeRequest
 {
     std::wstring value_name;
@@ -19,6 +21,7 @@ struct DecodeRequest
     DWORD type = REG_NONE;
     std::vector<BYTE> data;
     std::optional<REGSAM> local_view;
+    bool preview_icon = false;
 };
 
 void ShowValueDecoder(HWND owner, const DecodeRequest& request);

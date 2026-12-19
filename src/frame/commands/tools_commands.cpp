@@ -22,7 +22,7 @@ namespace regkit
 {
 using namespace command_detail;
 
-bool MainWindow::Impl::HandleToolsCommand(int command_id)
+bool MainWindow::Impl::HandleToolsCommand(int command_id, const ValueTarget* target)
 {
     if (command_id >= cmd::kToolsBitfieldFileBase && command_id <= cmd::kToolsBitfieldFileMax)
     {
@@ -101,31 +101,25 @@ bool MainWindow::Impl::HandleToolsCommand(int command_id)
         return true;
     case cmd::kEditDecodeValue:
         {
-            const RegistryNode* node = browse_.current_node();
-            if (!node)
+            if (!target || target->values.size() != 1)
             {
                 return true;
             }
-            const std::vector<const ListRow*> selected_rows = SelectedListRows(browse_.values());
-            if (selected_rows.size() != 1 || selected_rows.front()->kind != rowkind::kValue)
-            {
-                return true;
-            }
-            const search::Source source = CurrentTabSource();
+            const auto view = target->tab_id ? static_cast<REGSAM>(SendMessageW(hwnd_, editors::kQueryPreviewView, 0, 0)) : 0;
             RegistryValue entry;
-            if (!RegistryStore::QueryValue(*node, selected_rows.front()->extra, &entry))
+            if (!RegistryStore::QueryValue(target->node, target->values.front().name, &entry))
             {
                 ui::ShowError(hwnd_, util::Tr(L"Failed to read value."));
                 return true;
             }
             editors::DecodeRequest request;
             request.value_name = entry.name;
-            request.key_path = registry_path::Build(*node);
+            request.key_path = registry_path::Build(target->node);
             request.type = entry.type;
             request.data = std::move(entry.data);
-            if (source.kind == search::Source::Kind::kLocal)
+            if (view)
             {
-                request.local_view = source.view;
+                request.local_view = view;
             }
             editors::ShowValueDecoder(hwnd_, request);
             return true;

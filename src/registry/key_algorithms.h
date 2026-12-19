@@ -369,7 +369,12 @@ bool QueryValue(const Key& key, const std::wstring& value_name, RegistryValue* o
 {
     DWORD type = 0;
     std::vector<BYTE> data;
-    const LONG status = ReadValue(key, value_name, &type, &data);
+    DWORD size = 0;
+    const LONG status = out ? ReadValue(key, value_name, &type, &data) : key.GetValue(value_name, &type, nullptr, &size);
+    if (!out && (status == ERROR_SUCCESS || status == ERROR_MORE_DATA))
+    {
+        return true;
+    }
     if (status != ERROR_SUCCESS)
     {
         if (missing && status == ERROR_FILE_NOT_FOUND)

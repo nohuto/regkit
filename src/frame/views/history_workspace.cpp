@@ -190,16 +190,16 @@ HistoryEntry MainWindow::Impl::ValueHistoryEntry(const std::wstring& action, con
     return entry;
 }
 
-void MainWindow::Impl::AppendValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value)
+void MainWindow::Impl::AppendValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value, const search::Source* source)
 {
-    AppendHistoryEntry(ValueHistoryEntry(action, old_data, new_data, node, value_name, revert_kind, revert_value));
+    AppendHistoryEntry(ValueHistoryEntry(action, old_data, new_data, node, value_name, revert_kind, revert_value), source);
 }
 
-void MainWindow::Impl::AppendHistoryEntry(HistoryEntry entry)
+void MainWindow::Impl::AppendHistoryEntry(HistoryEntry entry, const search::Source* source)
 {
     std::vector<HistoryEntry> entries;
     entries.push_back(std::move(entry));
-    AppendHistoryEntries(std::move(entries), HistorySource());
+    AppendHistoryEntries(std::move(entries), source ? *source : HistorySource());
 }
 
 std::optional<search::Source> MainWindow::Impl::HistorySource() const
@@ -777,6 +777,7 @@ void MainWindow::Impl::LoadTabs()
                     }
                     search_tab.sources.push_back(std::move(source));
                 }
+                search_tab.source_sessions.resize(search_tab.sources.size());
                 TCITEMW item = {};
                 item.mask = TCIF_TEXT;
                 item.pszText = search_tab.label.data();
@@ -1248,7 +1249,7 @@ bool MainWindow::Impl::ApplyValueComments(std::vector<ListRow>* rows) const
     return changed;
 }
 
-bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& targets)
+bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& targets, const ValueTarget* selection)
 {
     if (targets.empty())
     {
@@ -1279,7 +1280,7 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
     request.text = same_text ? shown.rule.text : std::wstring();
     request.scope.key_path = registry_path::DisplayName(first.mounted_path.empty() ? first.path : first.mounted_path);
     const auto selected_path = request.scope.key_path;
-    const auto session = session_;
+    const auto session = selection ? selection->session.lock() : session_;
     if (broad)
     {
         request.scope.rule = true;
@@ -1301,6 +1302,10 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
     editors::CommentResult result;
     while (editors::EditComment(hwnd_, request, &result))
     {
+        if (selection && !EnsureSameTarget(*selection))
+        {
+            return false;
+        }
         auto saved = value_comments_;
         const std::wstring text = win32ui::IsBlank(result.text) ? std::wstring() : result.text;
         for (const changes::CommentTarget& target : targets)
@@ -1361,7 +1366,14 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
         }
         if (SaveComments(saved))
         {
-            RefreshValueListComments();
+            if (selection && !selection->tab_id)
+            {
+                RefreshValueTarget(*selection);
+            }
+            else
+            {
+                RefreshValueListComments();
+            }
             return true;
         }
         value_comments_ = std::move(saved);

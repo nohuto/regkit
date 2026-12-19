@@ -10,7 +10,6 @@
 #include "frame/detail/file_detail.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
-#include "registry/virtual_registry.h"
 #include "search/replace.h"
 #include "trace/trace_data.h"
 #include "trace/trace_paths.h"
@@ -345,7 +344,7 @@ bool MainWindow::Impl::SyncRegFileTabSelection(bool opening)
         }
         return false;
     }
-    const bool parse = !opening && entry.reg_file_roots.empty() && !entry.reg_file_path.empty() && !entry.reg_file_loading;
+    const bool parse = !opening && (!entry.session || entry.session->roots.empty()) && !entry.reg_file_path.empty() && !entry.reg_file_loading;
     if (opening || parse)
     {
         entry.reg_file_loading = true;
@@ -356,7 +355,6 @@ bool MainWindow::Impl::SyncRegFileTabSelection(bool opening)
     }
     session_ = entry.session;
     UpdateToolbarStates();
-    session_->roots = SearchSourceRoots(entry);
     const auto& roots = session_->roots;
     const bool shown = !fresh && roots.size() == browse_.roots().size() &&
                        std::equal(roots.begin(), roots.end(), browse_.roots().begin(), [](const auto& left, const auto& right) { return left.root == right.root; });
@@ -444,15 +442,24 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             return 0;
         }
         sources.push_back(wanted);
+        sessions.emplace_back();
         return static_cast<uint16_t>(sources.size() - 1);
     };
     if (options.scope == SearchScope::kCurrentKey)
     {
-        const uint16_t source = source_index(CurrentTabSource());
-        sessions[source] = session_;
-        if (!registry_scope_path.empty())
+        const auto owner = std::ranges::find(tabs_, &browse_.tree(), &TabEntry::tree);
+        if (owner == tabs_.end() || owner->session != session_)
         {
-            RegistryNode node;
+            ui::ShowError(hwnd_, util::Tr(L"Select a starting key first."));
+            return false;
+        }
+        RegistryNode node;
+        if (browse_.current_node() && (registry_scope_path.empty() || registry_scope_path == registry_path::Build(*browse_.current_node())))
+        {
+            node = *browse_.current_node();
+        }
+        else if (!registry_scope_path.empty())
+        {
             if (!ResolvePathToNode(registry_scope_path, &node))
             {
                 const std::wstring normalized = NormalizeRegistryPath(registry_scope_path);
@@ -462,23 +469,26 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                     return false;
                 }
             }
-            start_nodes.push_back({node, source});
-        }
-        else if (browse_.current_node())
-        {
-            start_nodes.push_back({*browse_.current_node(), source});
         }
         else
         {
             ui::ShowError(hwnd_, util::Tr(L"Select a starting key first."));
             return false;
         }
+        const auto source = TabSource(*owner);
+        if (node.view != source.view)
+        {
+            ui::ShowError(hwnd_, util::Tr(L"Starting key path wasn't found."));
+            return false;
+        }
+        const uint16_t index = source_index(source);
+        sessions[index] = owner->session;
+        start_nodes.push_back({std::move(node), index});
     }
     else
     {
-        sessions[0] = local_session_;
         std::unordered_set<std::wstring> seen;
-        auto add_root = [&](const RegistryRootEntry& entry, uint16_t source) {
+        auto add_root = [&](const RegistryRootEntry& entry, uint16_t source, const std::shared_ptr<RegistrySession>& session) {
             std::wstring key = win32ui::ToLower(entry.path_name.empty() ? entry.display_name : entry.path_name);
             if (key.empty())
             {
@@ -494,6 +504,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             node.view = entry.view;
             node.root_name = entry.path_name;
             start_nodes.push_back({std::move(node), source});
+            sessions[source] = session;
         };
 
         std::vector<RegistryRootEntry> local_roots = RegistryStore::DefaultRoots(settings_.show_extra_hives);
@@ -507,7 +518,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 });
                 if (root != local_roots.end())
                 {
-                    add_root(*root, 0);
+                    add_root(*root, 0, local_session_);
                 }
             }
             if (start_nodes.empty())
@@ -516,7 +527,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 {
                     if (root.group == RegistryRootGroup::kStandard)
                     {
-                        add_root(root, 0);
+                        add_root(root, 0, local_session_);
                     }
                 }
             }
@@ -526,7 +537,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             const auto root = std::ranges::find(local_roots, RegistryRootGroup::kReal, &RegistryRootEntry::group);
             if (root != local_roots.end())
             {
-                add_root(*root, 0);
+                add_root(*root, 0, local_session_);
             }
         }
         if (options.search_offline_hives && session_->mode == RegistryMode::kOffline && !session_->roots.empty())
@@ -535,17 +546,16 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 return tab.kind == TabEntry::Kind::kRegistry && tab.registry_mode == RegistryMode::kOffline && tab.session == session_;
             });
             const uint16_t source = source_index(found == tabs_.end() ? search::Source{search::Source::Kind::kOffline} : TabSource(*found));
-            sessions[source] = session_;
             for (const auto& entry : session_->roots)
             {
-                add_root(entry, source);
+                add_root(entry, source, session_);
             }
         }
         if (options.search_reg_files)
         {
-            for (auto& tab : tabs_)
+            for (const auto& tab : tabs_)
             {
-                if (tab.kind != TabEntry::Kind::kRegFile || tab.reg_file_roots.empty())
+                if (tab.kind != TabEntry::Kind::kRegFile || !tab.session || tab.session->roots.empty())
                 {
                     continue;
                 }
@@ -555,15 +565,9 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                     ui::ShowError(hwnd_, util::Tr(L"Too many search sources."));
                     return false;
                 }
-                if (!tab.session)
+                for (const auto& root : tab.session->roots)
                 {
-                    tab.session = std::make_shared<RegistrySession>();
-                }
-                sessions[source] = tab.session;
-                for (const auto& root : tab.reg_file_roots)
-                {
-                    const auto& name = root.data->root->name;
-                    add_root({root.root, name, name}, source);
+                    add_root(root, source, tab.session);
                 }
             }
         }
@@ -575,11 +579,10 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 ui::ShowError(hwnd_, util::Tr(L"Too many search sources."));
                 return false;
             }
-            sessions[source] = session_;
             remote_nodes = true;
             for (const auto& root : session_->roots)
             {
-                add_root(root, source);
+                add_root(root, source, session_);
             }
         }
     }
@@ -634,6 +637,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     std::vector<search::StartNode> start_nodes;
     SearchTab created;
     created.sources.emplace_back();
+    created.source_sessions.emplace_back();
     bool remote_nodes = false;
     if (want_registry && !CollectSearchStartNodes(options, registry_scope_path, &start_nodes, &created, &remote_nodes))
     {

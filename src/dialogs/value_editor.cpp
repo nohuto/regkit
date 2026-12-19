@@ -5,6 +5,7 @@
 
 #include "dialogs/binary_editor.h"
 #include "dialogs/bitfield_editor.h"
+#include "dialogs/decoder_dialog.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "resource.h"
@@ -58,6 +59,7 @@ struct TraceValueDialogState
 struct ExtendedValueDialogState
 {
     DWORD base_type = REG_SZ;
+    REGSAM local_view = 0;
     std::wstring value_name;
     std::wstring key_path;
     std::wstring initial_text;
@@ -774,10 +776,22 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
             }
             if (IsMultilineEdit(dlg, IDC_EDIT))
             {
+                if (state->base_type != REG_LINK)
+                {
+                    ShowWindow(GetDlgItem(dlg, IDC_VALUE_PREVIEW), SW_SHOW);
+                    EnableWindow(GetDlgItem(dlg, IDC_VALUE_PREVIEW), state->local_view != 0);
+                    if (!state->local_view)
+                    {
+                        SetDlgItemTextW(dlg, IDC_PREVIEW_REASON, util::Tr(L"Icon previews are available for local registry values only."));
+                        ShowWindow(GetDlgItem(dlg, IDC_PREVIEW_REASON), SW_SHOW);
+                    }
+                }
                 win32ui::AnchorDialogControls(dlg, {
                                                        {IDC_VALUE_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                        {IDC_LABEL, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                        {IDC_EDIT, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
+                                                       {IDC_VALUE_PREVIEW, win32ui::kAnchorRight | win32ui::kAnchorTop},
+                                                       {IDC_PREVIEW_REASON, win32ui::kAnchorLeft | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                        {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                        {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    });
@@ -797,6 +811,16 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
             {
                 switch (id)
                 {
+                case IDC_VALUE_PREVIEW:
+                    {
+                        if (state->local_view)
+                        {
+                            const auto text = win32ui::DialogItemText(dlg, IDC_EDIT);
+                            auto data = state->base_type == REG_MULTI_SZ ? value_format::MultiStringData(text) : value_format::StringData(text);
+                            ShowValueDecoder(dlg, {state->value_name, state->key_path, state->base_type, std::move(data), state->local_view, true});
+                        }
+                        return TRUE;
+                    }
                 case IDC_BITS:
                     RunBitfieldEditor(dlg, state->value_name, state->key_path, IDC_EDIT, state->number_base, state->base_type == REG_QWORD ? 64u : 32u, state->read_only);
                     return TRUE;
@@ -956,6 +980,10 @@ bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, std::vecto
     state.data.assign(request.data.begin(), request.data.end());
     state.read_only = request.read_only;
 
+    if (request.base_type == REG_SZ || request.base_type == REG_EXPAND_SZ || request.base_type == REG_MULTI_SZ)
+    {
+        state.local_view = static_cast<REGSAM>(SendMessageW(owner, kQueryPreviewView, 0, 0));
+    }
     int dialog_id = IDD_INPUT_BINARY;
     switch (request.base_type)
     {

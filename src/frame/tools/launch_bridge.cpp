@@ -32,11 +32,12 @@ namespace regkit
 {
 using namespace window_detail;
 
-void MainWindow::Impl::ShowPermissionsDialog(const RegistryNode& node)
+void MainWindow::Impl::ShowPermissionsDialog(const RegistryNode& node, const ValueTarget* target)
 {
-    if (ShowRegistryPermissions(hwnd_, node))
+    const auto session = target ? target->session.lock() : session_;
+    if (ShowRegistryPermissions(hwnd_, node, [this, target] { return !target || (!settings_.read_only && EnsureSameTarget(*target)); }))
     {
-        MarkOfflineDirty();
+        MarkSessionDirty(*session);
     }
 }
 

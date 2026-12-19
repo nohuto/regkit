@@ -412,38 +412,89 @@ int MainWindow::Impl::FindSourceTab(const search::Source& source, bool unique) c
     return found;
 }
 
+const MainWindow::Impl::TabEntry* MainWindow::Impl::SearchSourceTab(const SearchTab& tab, size_t index) const
+{
+    if (index >= tab.source_sessions.size())
+    {
+        return nullptr;
+    }
+    const auto& binding = tab.source_sessions[index];
+    if (!binding)
+    {
+        const int slot = FindSourceTab(tab.sources[index], true);
+        return slot < 0 ? nullptr : &tabs_[static_cast<size_t>(slot)];
+    }
+    const auto session = binding->lock();
+    if (!session)
+    {
+        return nullptr;
+    }
+    const auto owner = std::ranges::find(tabs_, session, &TabEntry::session);
+    return owner == tabs_.end() ? nullptr : &*owner;
+}
+
+bool MainWindow::Impl::ResolveSearchNode(const search::Source& source, const search::Result& row, const std::vector<RegistryRootEntry>& roots, RegistryNode* node)
+{
+    std::wstring_view path = row.key_path;
+    if (!row.raw_subkey && path.find(registry_path::kNullSymbol) != std::wstring_view::npos)
+    {
+        return false;
+    }
+    const bool offline = source.kind == search::Source::Kind::kOffline;
+    const bool mounted = offline && (registry_path::HasComponentPrefix(path, L"HKEY_USERS") || registry_path::HasComponentPrefix(path, L"HKEY_LOCAL_MACHINE"));
+    if (mounted)
+    {
+        const size_t slash = path.find(L'\\');
+        if (slash == std::wstring_view::npos)
+        {
+            return false;
+        }
+        path.remove_prefix(slash + 1);
+    }
+    for (const auto& root : roots)
+    {
+        std::wstring_view prefix = offline ? root.display_name : root.path_name;
+        std::wstring file;
+        if (offline && !mounted && roots.size() == 1 && !registry_path::HasComponentPrefix(path, prefix))
+        {
+            file = win32ui::FileName(source.name);
+            prefix = file;
+        }
+        if (prefix.empty() || !registry_path::HasComponentPrefix(path, prefix))
+        {
+            continue;
+        }
+        if (node->root || !root.root || root.view != source.view)
+        {
+            return false;
+        }
+        node->root = root.root;
+        node->root_name = root.path_name;
+        node->view = root.view;
+        node->subkey = row.raw_subkey ? *row.raw_subkey : path.substr(std::min(path.size(), prefix.size() + 1));
+    }
+    return node->root != nullptr;
+}
+
 std::optional<MainWindow::Impl::ValueTarget> MainWindow::Impl::SearchValueTarget(SearchTab& tab, std::span<const int> rows)
 {
     if (tab.is_compare || rows.empty() || static_cast<size_t>(rows.front()) >= tab.results.size())
     {
         return {};
     }
-    const uint16_t index = tab.results[rows.front()].source;
-    if (index >= tab.sources.size())
+    const auto& first = tab.results[rows.front()];
+    const auto* owner = SearchSourceTab(tab, first.source);
+    if (!owner || first.kind != search::ResultKind::kValue)
     {
         return {};
     }
-    const auto binding = tab.source_sessions.find(index);
-    const bool restored = binding == tab.source_sessions.end();
-    auto owner = tabs_.end();
-    if (restored)
-    {
-        const int slot = FindSourceTab(tab.sources[index], true);
-        if (slot >= 0)
-        {
-            owner = tabs_.begin() + slot;
-        }
-    }
-    else if (const auto session = binding->second.lock())
-    {
-        owner = std::ranges::find(tabs_, session, &TabEntry::session);
-    }
-    if (owner == tabs_.end())
+    ValueTarget target{owner->session, 0, {}, TabSource(*owner), tab.generation};
+    auto& binding = tab.source_sessions[first.source];
+    if (!ResolveSearchNode(tab.sources[first.source], first, owner->session->roots, &target.node) || (binding && !RegistryStore::KeyExists(target.node)))
     {
         return {};
     }
-    ValueTarget target{owner->session, nullptr, {}, TabSource(*owner), tab.generation};
-    const auto roots = SearchSourceRoots(*owner);
+    target.values.reserve(rows.size());
     for (const size_t i : rows)
     {
         if (i >= tab.results.size())
@@ -451,25 +502,18 @@ std::optional<MainWindow::Impl::ValueTarget> MainWindow::Impl::SearchValueTarget
             return {};
         }
         const auto& row = tab.results[i];
-        if (row.kind != search::ResultKind::kValue || row.source != index)
+        if (row.kind != search::ResultKind::kValue || row.source != first.source || !win32ui::EqualsInsensitive(row.key_path, first.key_path) ||
+            (row.raw_subkey != first.raw_subkey && (!row.raw_subkey || !first.raw_subkey || *row.raw_subkey != *first.raw_subkey)))
         {
             return {};
         }
-        RegistryNode node;
-        const auto& path = target.source.kind == search::Source::Kind::kOffline ? OfflineSourcePath(*owner->session, row.key_path, target.source.name) : row.key_path;
-        if (!ResolvePathInRoots(roots, path, &node) || (!target.values.empty() && !SameNode(target.node, node)))
+        if (!binding && !RegistryStore::QueryValue(target.node, row.value_name, nullptr))
         {
             return {};
         }
-        RegistryValue value;
-        if (restored && !RegistryStore::QueryValue(node, row.value_name, &value))
-        {
-            return {};
-        }
-        target.node = std::move(node);
         target.values.push_back({row.value_name, row.type, row.data_size, row.row_id});
     }
-    tab.source_sessions.try_emplace(index, owner->session);
+    binding = owner->session;
     return target;
 }
 
@@ -531,7 +575,7 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
             return false;
         }
         auto& entry = tabs_[static_cast<size_t>(index)];
-        if (entry.reg_file_roots.empty())
+        if (entry.session->roots.empty())
         {
             const auto pending = reg_file_parse_sessions_.find(expected);
             if (pending == reg_file_parse_sessions_.end())
