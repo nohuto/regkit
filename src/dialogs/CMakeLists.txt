@@ -21,6 +21,7 @@ target_include_directories(regkit_dialogs PRIVATE
 )
 target_link_libraries(regkit_dialogs PRIVATE
     regkit_browse
+    regkit_workspace
     regkit_search
     regkit_trace
     regkit_regfile
@@ -29,6 +30,4 @@ target_link_libraries(regkit_dialogs PRIVATE
     regkit_ui
     regkit_win32
     aclui
-    comctl32
-    uxtheme
 )

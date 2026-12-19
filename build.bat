@@ -27,8 +27,11 @@ exit /b %errorlevel%
 
 :portable
 for /f "delims=" %%v in ('powershell -NoProfile -Command "(Get-Item '%~1\Release\regkit.exe').VersionInfo.FileVersion"') do set "VERSION=%%v"
+set "ZIP=build\dist\RegKit-Portable-%VERSION%-%~2.zip"
+if exist "%~1\Release\regkit.exe.sig" del "%~1\Release\regkit.exe.sig"
+if exist "%ZIP%.sig" del "%ZIP%.sig"
 powershell -NoProfile -ExecutionPolicy Bypass -File sign.ps1 "%~1\Release\regkit.exe" || exit /b 1
 if not exist build\dist mkdir build\dist
-tar -a -cf "build\dist\RegKit-Portable-%VERSION%-%~2.zip" --exclude=*.pdb -C "%~1\Release" * || exit /b 1
-powershell -NoProfile -ExecutionPolicy Bypass -File sign.ps1 "build\dist\RegKit-Portable-%VERSION%-%~2.zip"
+"%SystemRoot%\System32\tar.exe" -a -cf "%ZIP%" --exclude=*.pdb -C "%~1\Release" * || exit /b 1
+powershell -NoProfile -ExecutionPolicy Bypass -File sign.ps1 "%ZIP%"
 exit /b %errorlevel%

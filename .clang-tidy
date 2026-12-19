@@ -16,6 +16,6 @@ Checks: >
   modernize-use-override,
   modernize-use-starts-ends-with
 CheckOptions: {}
-HeaderFilterRegex: '[\\/]src[\\/]'
-ExcludeHeaderFilterRegex: '[\\/]_deps[\\/]'
+HeaderFilterRegex: '(^|[\\/])src[\\/]'
+ExcludeHeaderFilterRegex: '(^|[\\/])(_deps|redist)[\\/]'
 WarningsAsErrors: ''

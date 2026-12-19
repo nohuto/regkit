@@ -59,8 +59,9 @@ target_link_libraries(regkit_frame PRIVATE
     regkit_regfile
     regkit_records
     regkit_registry
+    regkit_work
     regkit_win32
     comctl32
-    shlwapi
+    dwmapi
     uxtheme
 )

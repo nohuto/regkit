@@ -5,6 +5,11 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT ProgramDatabase)
 
+string(TOLOWER "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" REGKIT_OFFREG_ARCH)
+if (NOT REGKIT_OFFREG_ARCH MATCHES "^(x86|x64)$")
+    message(FATAL_ERROR "RegKit requires the x86 or x64 Offreg redistributable.")
+endif()
+
 include(FetchContent)
 FetchContent_Declare(win32ui
     GIT_REPOSITORY https://github.com/nohuto/win32-ui.git
@@ -24,41 +29,46 @@ include(cmake/RegKitTarget.cmake)
 include(cmake/VerifyTargetGraph.cmake)
 
 add_subdirectory(redist/pcre2)
+set(REGKIT_LAYERS win32 records work ui registry regfile search trace defaults changes workspace browse dialogs frame cli launch)
 add_subdirectory(src)
 
 add_executable(RegKit WIN32
     src/launch/program.cpp
     resources/app.rc
 )
-target_link_libraries(RegKit PRIVATE regkit_compile_settings)
-target_include_directories(RegKit PRIVATE
-    "${PROJECT_SOURCE_DIR}/resources"
-)
+if (MSVC)
+    target_link_options(RegKit PRIVATE "/MANIFEST:NO")
+    if (NOT CMAKE_CXX_FLAGS MATCHES "/fsanitize=address")
+        target_link_options(RegKit PRIVATE "/DEPENDENTLOADFLAG:0x800")
+    else()
+        cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH msvc_bin)
+        file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/run-asan.bat"
+            CONTENT "@echo off\nsetlocal\nset \"PATH=$<SHELL_PATH:${msvc_bin}>;%PATH%\"\n%*\n"
+            NEWLINE_STYLE CRLF
+        )
+    endif()
+endif()
+target_include_directories(RegKit PRIVATE "${PROJECT_SOURCE_DIR}/resources")
 target_link_libraries(RegKit PRIVATE
+    regkit_compile_settings
     regkit_frame
     regkit_cli
-    regkit_dialogs
+    regkit_workspace
+    regkit_regfile
+    regkit_registry
     regkit_ui
     regkit_win32
-    comctl32
 )
 set_target_properties(RegKit PROPERTIES OUTPUT_NAME "regkit")
-
 set_property(TARGET RegKit PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 
-if (CMAKE_SYSTEM_PROCESSOR MATCHES "^([Aa][Rr][Mm]64|aarch64)$")
-    set(REGKIT_OFFREG_ARCH arm64)
-elseif (CMAKE_SIZEOF_VOID_P EQUAL 4)
-    set(REGKIT_OFFREG_ARCH x86)
-else()
-    set(REGKIT_OFFREG_ARCH x64)
-endif()
 set(REGKIT_OFFREG_DLL "${PROJECT_SOURCE_DIR}/redist/offreg/${REGKIT_OFFREG_ARCH}/offreg.dll")
 if (NOT EXISTS "${REGKIT_OFFREG_DLL}")
     message(FATAL_ERROR "Missing ${REGKIT_OFFREG_DLL}. Offline Registry requires the Microsoft offreg.dll redistributable for this architecture.")
 endif()
 
 add_custom_target(regkit_assets
+    COMMAND ${CMAKE_COMMAND} "-Doutput=$<TARGET_FILE_DIR:RegKit>/assets" -P "${PROJECT_SOURCE_DIR}/cmake/StageAssets.cmake"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${REGKIT_OFFREG_DLL}"
         "$<TARGET_FILE_DIR:RegKit>/offreg.dll"
@@ -66,46 +76,12 @@ add_custom_target(regkit_assets
         "${PROJECT_SOURCE_DIR}/redist/pcre2/LICENCE.md"
         "$<TARGET_FILE_DIR:RegKit>/licences/PCRE2-LICENCE.md"
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:RegKit>/assets/records"
-    COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:RegKit>/assets/icons"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:RegKit>/assets/icons"
-    COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:RegKit>/assets/defaults"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:RegKit>/assets/defaults"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${PROJECT_SOURCE_DIR}/assets/records/23H2.txt"
-        "$<TARGET_FILE_DIR:RegKit>/assets/records/23H2.txt"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${PROJECT_SOURCE_DIR}/assets/records/24H2.txt"
-        "$<TARGET_FILE_DIR:RegKit>/assets/records/24H2.txt"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${PROJECT_SOURCE_DIR}/assets/records/25H2.txt"
-        "$<TARGET_FILE_DIR:RegKit>/assets/records/25H2.txt"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${PROJECT_SOURCE_DIR}/assets/icons"
-        "$<TARGET_FILE_DIR:RegKit>/assets/icons"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${PROJECT_SOURCE_DIR}/assets/defaults"
-        "$<TARGET_FILE_DIR:RegKit>/assets/defaults"
-    COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:RegKit>/assets/bitfields"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${PROJECT_SOURCE_DIR}/assets/bitfields"
-        "$<TARGET_FILE_DIR:RegKit>/assets/bitfields"
-    COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:RegKit>/assets/lang"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${PROJECT_SOURCE_DIR}/assets/lang"
-        "$<TARGET_FILE_DIR:RegKit>/assets/lang"
-    COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:RegKit>/assets/lang/regkit.pot"
-    COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:RegKit>/assets/comments"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${PROJECT_SOURCE_DIR}/assets/comments"
-        "$<TARGET_FILE_DIR:RegKit>/assets/comments"
+        records/23H2.txt records/24H2.txt records/25H2.txt
+        "$<TARGET_FILE_DIR:RegKit>/assets/records"
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/assets"
+    VERBATIM
 )
 add_dependencies(RegKit regkit_assets)
 
-if (MSVC)
-    target_link_options(RegKit PRIVATE "/MANIFEST:NO")
-    if (NOT CMAKE_CXX_FLAGS MATCHES "/fsanitize=address")
-        target_link_options(RegKit PRIVATE "/DEPENDENTLOADFLAG:0x800")
-    endif()
-endif()
-
-regkit_verify_layers(win32 records work ui registry regfile search trace defaults changes workspace browse dialogs frame cli launch)
+regkit_verify_layers(${REGKIT_LAYERS})

@@ -8,5 +8,6 @@ regkit_add_library(regkit_workspace
 )
 target_link_libraries(regkit_workspace PRIVATE
     regkit_records
+    regkit_registry
     regkit_win32
 )
