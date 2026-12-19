@@ -300,7 +300,6 @@ class MainWindow::Impl
     SearchTab* ShownSearchTab();
     void StartSearchPreviewWorker();
     void StartValueListWorker();
-    void StopValueListWorker();
     void StartTraceLoadWorker(const std::wstring* edit = nullptr);
     bool StartTraceParseThread(TraceParseSession* session);
     void StartDefaultLoadWorker(const std::wstring* edit = nullptr);

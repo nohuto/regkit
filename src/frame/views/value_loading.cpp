@@ -939,13 +939,4 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
     });
 }
 
-void MainWindow::Impl::StopValueListWorker()
-{
-    value_loader_.Stop();
-    value_preview_loader_.Stop();
-    search_preview_loader_.Stop();
-    search_sort_loader_.Stop();
-    search_tab_loader_.Stop();
-}
-
 }

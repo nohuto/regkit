@@ -677,7 +677,11 @@ void MainWindow::Impl::OnDestroy()
     StopSessions(reg_file_parse_sessions_);
     trace_load_session_.CancelAndJoin();
     default_load_session_.CancelAndJoin();
-    StopValueListWorker();
+    value_loader_.Stop();
+    value_preview_loader_.Stop();
+    search_preview_loader_.Stop();
+    search_sort_loader_.Stop();
+    search_tab_loader_.Stop();
     const bool clearing_tree_state = close_.cache == CacheKind::kAll || close_.cache == CacheKind::kTreeState;
     tree_state_saver_.Stop();
     workspace::TreeState state;
