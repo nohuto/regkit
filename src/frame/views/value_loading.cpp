@@ -23,6 +23,8 @@
 #include <win32ui/system/strings.h>
 #include <win32ui/system/worker.h>
 
+#include <commctrl.h>
+
 #include <algorithm>
 #include <cstdint>
 #include <optional>
@@ -72,7 +74,7 @@ void MainWindow::Impl::StartValueListWorker()
     {
         return;
     }
-    auto build = [this](ValueListTask* task, const std::atomic_bool& stopping) {
+    auto build = [&generation = value_list_generation_](ValueListTask* task, const std::atomic_bool& stopping) {
         auto& payload = task->payload;
         const std::wstring parent_native = win32ui::ToLower(registry_path::BuildNative(task->snapshot));
         const bool children_may_be_hives = task->hive_list && !parent_native.empty() &&
@@ -350,7 +352,7 @@ void MainWindow::Impl::StartValueListWorker()
             }
             payload->rows.emplace_back(std::move(row));
             ++payload->value_count;
-            return !stopping.load() && task->generation == value_list_generation_.load();
+            return !stopping.load() && task->generation == generation.load();
         };
         std::wstring link_target;
         RegistryStore::KeyEnumResult listed;
@@ -441,8 +443,8 @@ void MainWindow::Impl::StartValueListWorker()
             SortValueRows(&payload->rows, task->sort_column, task->sort_ascending, task->sort_earlier);
         }
     };
-    value_loader_.Start(L"ValueListThread", [this, build](std::unique_ptr<ValueListTask> task, const std::atomic_bool& stopping) {
-        if (stopping.load() || task->generation != value_list_generation_.load())
+    value_loader_.Start(L"ValueListThread", [&generation = value_list_generation_, build](std::unique_ptr<ValueListTask> task, const std::atomic_bool& stopping) {
+        if (stopping.load() || task->generation != generation.load())
         {
             return;
         }
@@ -458,7 +460,7 @@ void MainWindow::Impl::StartValueListWorker()
         }
         payload->generation = task->generation;
         // a full queue can refuse the completion
-        while (!stopping.load() && task->generation == value_list_generation_.load() &&
+        while (!stopping.load() && task->generation == generation.load() &&
                !win32ui::PostPayload(task->hwnd, frame::message_id::kValueListReady, static_cast<WPARAM>(task->generation), payload))
         {
             Sleep(50);
@@ -472,8 +474,8 @@ void MainWindow::Impl::StartValuePreviewWorker()
     {
         return;
     }
-    value_preview_loader_.Start(L"ValuePreviewThread", [this](std::unique_ptr<ValuePreviewTask> task, const std::atomic_bool& stopping) {
-        if (task->generation != value_list_generation_.load())
+    value_preview_loader_.Start(L"ValuePreviewThread", [&generation = value_list_generation_](std::unique_ptr<ValuePreviewTask> task, const std::atomic_bool& stopping) {
+        if (task->generation != generation.load())
         {
             return;
         }
@@ -482,7 +484,7 @@ void MainWindow::Impl::StartValuePreviewWorker()
         payload->items.reserve(task->rows.size());
         for (auto& [index, name] : task->rows)
         {
-            if (stopping.load() || task->generation != value_list_generation_.load())
+            if (stopping.load() || task->generation != generation.load())
             {
                 return;
             }
@@ -499,7 +501,7 @@ void MainWindow::Impl::StartValuePreviewWorker()
             item.preview = ValuePreview(entry);
             payload->items.push_back(std::move(item));
         }
-        if (stopping.load() || task->generation != value_list_generation_.load())
+        if (stopping.load() || task->generation != generation.load())
         {
             return;
         }
