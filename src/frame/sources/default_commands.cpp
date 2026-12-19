@@ -116,16 +116,13 @@ void MainWindow::Impl::ClearDefaults()
 }
 
 std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefaultChoices(
+    const RegistryNode* node,
     const std::wstring& value_name,
+    size_t limit,
     bool for_menu
 ) const
 {
     std::vector<DefaultValueChoice> choices;
-    const RegistryNode* node = browse_.current_node();
-    if (!node)
-    {
-        return choices;
-    }
     const std::wstring key_lower = trace::LookupPathLower(SourceLookupPath(*node), false);
     const std::wstring value_lower = win32ui::ToLower(value_name);
     std::vector<const ActiveDefault*> sources;
@@ -165,7 +162,7 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
         sources.push_back(&defaults);
         ++counts[win32ui::ToLower(choice.label)];
         choices.push_back(std::move(choice));
-        if (choices.size() == cmd::kResetDefaultMax - cmd::kResetDefaultBase + 1)
+        if (choices.size() == limit)
         {
             break;
         }
@@ -183,6 +180,20 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
             label += L" - " + (repeated ? source : name);
         }
     }
+    return choices;
+}
+
+std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefaultChoices(
+    const std::wstring& value_name,
+    bool for_menu
+) const
+{
+    const RegistryNode* node = browse_.current_node();
+    if (!node)
+    {
+        return {};
+    }
+    auto choices = CollectDefaultChoices(node, value_name, cmd::kResetDefaultMax - cmd::kResetDefaultBase + 1, for_menu);
     if (!for_menu && !std::ranges::equal(reset_menu_.choices, choices, [](const DefaultValueChoice& shown, const DefaultValueChoice& current) {
             return shown.source.lock() == current.source.lock() && shown.label == current.label &&
                    shown.present == current.present && shown.type == current.type && (!shown.parsing || shown.data == current.data);

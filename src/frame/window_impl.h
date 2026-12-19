@@ -578,6 +578,7 @@ class MainWindow::Impl
         std::vector<DefaultValueChoice> choices;
     };
     ResetMenu reset_menu_;
+    std::vector<DefaultValueChoice> CollectDefaultChoices(const RegistryNode* node, const std::wstring& value_name, size_t limit, bool for_menu) const;
     std::vector<DefaultValueChoice> CollectDefaultChoices(const std::wstring& value_name, bool for_menu = false) const;
     bool HandleResetDefaultCommand(int command_id);
     static HMENU BuildResetDefaultMenu(const std::vector<DefaultValueChoice>& choices);
