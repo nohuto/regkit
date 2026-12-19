@@ -113,7 +113,6 @@ constexpr int kSimpleModeHidden[] = {
     cmd::kOptionsIconSetClassic,
     cmd::kOptionsIconSetPhosphor,
     cmd::kOptionsIconSetCustom,
-    cmd::kFavoritesEdit,
     cmd::kFavoritesImport,
     cmd::kFavoritesImportRegEdit,
     cmd::kFavoritesExport,

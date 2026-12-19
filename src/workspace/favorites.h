@@ -6,7 +6,6 @@
 #include <windows.h>
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace regkit::workspace
@@ -18,8 +17,9 @@ struct Favorite
     std::wstring label;
     REGSAM view = 0;
 
-    bool operator==(const Favorite& other) const;
-    std::wstring Line() const;
+    bool operator==(const Favorite&) const = default;
+    bool SameTarget(const Favorite& other) const;
+    bool Validate(std::wstring* error);
 };
 
 struct FavoriteImport
@@ -33,8 +33,8 @@ class FavoritesStore
 {
   public:
     static bool Load(std::vector<Favorite>* favorites, std::wstring* error);
-    static bool Save(const std::vector<Favorite>& original, std::wstring_view content, std::wstring* error);
-    static bool Add(Favorite favorite, std::wstring* error);
+    static bool Save(const std::vector<Favorite>& original, const std::vector<Favorite>& edited, std::wstring* error);
+    static bool Add(Favorite favorite, const Favorite* original, std::wstring* error);
     static bool Remove(Favorite favorite, std::wstring* error);
     static bool ImportFromFile(const std::wstring& path, FavoriteImport* imported, std::wstring* error);
     static bool ExportToFile(const std::wstring& path, std::wstring* error);

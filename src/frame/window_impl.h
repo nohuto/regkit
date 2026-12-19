@@ -386,6 +386,7 @@ class MainWindow::Impl
     bool LoadTraceFromPrompt();
     bool LoadDefaultFromPrompt();
     const RegistryNode* FavoriteNode() const;
+    void GoToFavorite(const workspace::Favorite& favorite);
     std::wstring RefreshFavoritesCache();
     void FillMenuLists(HMENU menu);
     void BuildMenus();
@@ -504,7 +505,6 @@ class MainWindow::Impl
     bool SaveComments(const changes::ValueComments& previous, std::span<CommentMutation> mutations = {});
     void UpdateComments(std::span<changes::UndoOperation> steps, search::Source source, bool redo);
     bool ImportCommentsFromFile(const std::wstring& path, size_t* imported, std::wstring* error);
-    void ShowFavoritesImported(size_t imported);
     void RefreshValueListComments();
     bool ApplyValueComments(std::vector<ListRow>* rows) const;
     static std::wstring CommentsPath();

@@ -1,6 +1,7 @@
 regkit_add_library(regkit_frame
     commands/clipboard_commands.cpp
     commands/context_menus.cpp
+    commands/favorites_commands.cpp
     commands/file_view_commands.cpp
     commands/mutation_commands.cpp
     commands/tools_commands.cpp
