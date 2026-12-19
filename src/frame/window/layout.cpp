@@ -7,7 +7,6 @@
 #include "frame/detail/draw_detail.h"
 #include "frame/detail/file_detail.h"
 #include "registry/hive_files.h"
-#include "registry/key_algorithms.h"
 #include "registry/registry_path.h"
 #include "resource.h"
 #include "ui/feedback.h"
@@ -18,7 +17,6 @@
 #include <win32ui/dialog/edit.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/gdi/icon_loader.h>
-#include <win32ui/handle_owner.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
@@ -27,7 +25,6 @@
 #include <win32ui/window_metrics.h>
 
 #include <algorithm>
-#include <unordered_map>
 #include <utility>
 
 namespace regkit
@@ -266,8 +263,6 @@ void MainWindow::Impl::ApplyTabSelection(int index)
     }
 }
 
-constexpr DWORD kMaxHiveValueBytes = 64 * 1024;
-
 void MainWindow::Impl::ResetHiveListCache()
 {
     hive_list_.reset();
@@ -292,42 +287,7 @@ void MainWindow::Impl::EnsureHiveListLoaded()
     {
         return;
     }
-    win32ui::UniqueHKey hive_key;
-    if (RegOpenKeyExW(hklm, L"SYSTEM\\CurrentControlSet\\Control\\hivelist", 0, KEY_READ, hive_key.put()) !=
-        ERROR_SUCCESS)
-    {
-        return;
-    }
-    auto hives = std::make_shared<std::unordered_map<std::wstring, std::wstring>>();
-    const bool loaded = registry_backend::EnumerateKey(
-        registry_backend::RegistryKeyHandle(std::move(hive_key)),
-        true,
-        true,
-        false,
-        nullptr,
-        [&](const ValueInfo& value, const BYTE* data, DWORD size) {
-            if (!data || size == 0 || value.name.empty() || (value.type != REG_SZ && value.type != REG_EXPAND_SZ))
-            {
-                return true;
-            }
-            std::wstring path(reinterpret_cast<const wchar_t*>(data), size / sizeof(wchar_t));
-            while (!path.empty() && path.back() == L'\0')
-            {
-                path.pop_back();
-            }
-            path = NormalizeHiveFilePath(path);
-            if (path.empty())
-            {
-                return true;
-            }
-            hives->emplace(win32ui::ToLower(value.name), std::move(path));
-            return true;
-        },
-        nullptr,
-        kMaxHiveValueBytes,
-        nullptr
-    );
-    if (loaded)
+    if (auto hives = ReadHiveList(hklm))
     {
         hive_list_ = std::move(hives);
     }
@@ -391,16 +351,7 @@ int MainWindow::Impl::KeyIconIndex(const RegistryNode& node)
     {
         return kSymlinkIconIndex;
     }
-    bool hive_root = false;
-    std::wstring hive_path = LookupHivePath(node, &hive_root);
-    if (!hive_path.empty() && hive_root && node.subkey.empty())
-    {
-        if (node.root == HKEY_CURRENT_USER || win32ui::EqualsInsensitive(node.root_name, L"HKEY_CURRENT_USER"))
-        {
-            hive_root = false;
-        }
-    }
-    if (!hive_path.empty() && hive_root)
+    if (CanOpenHiveFile(node))
     {
         return denied ? kDatabaseDeniedIconIndex : kDatabaseIconIndex;
     }

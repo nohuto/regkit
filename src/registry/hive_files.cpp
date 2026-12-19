@@ -3,6 +3,7 @@
 
 #include "registry/hive_files.h"
 
+#include "registry/key_algorithms.h"
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
 
@@ -20,6 +21,8 @@ namespace regkit
 
 namespace
 {
+
+constexpr DWORD kMaxHiveValueBytes = 64 * 1024;
 
 std::wstring ResolveDevicePath(const std::wstring& path)
 {
@@ -200,6 +203,46 @@ std::wstring NormalizeHiveFilePath(const std::wstring& raw_path)
     }
     path = ResolveDevicePath(path);
     return path;
+}
+
+std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> ReadHiveList(HKEY hklm)
+{
+    win32ui::UniqueHKey hive_key;
+    if (RegOpenKeyExW(hklm, L"SYSTEM\\CurrentControlSet\\Control\\hivelist", 0, KEY_READ, hive_key.put()) !=
+        ERROR_SUCCESS)
+    {
+        return {};
+    }
+    auto hives = std::make_shared<std::unordered_map<std::wstring, std::wstring>>();
+    const bool loaded = registry_backend::EnumerateKey(
+        registry_backend::RegistryKeyHandle(std::move(hive_key)),
+        true,
+        true,
+        false,
+        nullptr,
+        [&](const ValueInfo& value, const BYTE* data, DWORD size) {
+            if (!data || size == 0 || value.name.empty() || (value.type != REG_SZ && value.type != REG_EXPAND_SZ))
+            {
+                return true;
+            }
+            std::wstring path(reinterpret_cast<const wchar_t*>(data), size / sizeof(wchar_t));
+            while (!path.empty() && path.back() == L'\0')
+            {
+                path.pop_back();
+            }
+            path = NormalizeHiveFilePath(path);
+            if (path.empty())
+            {
+                return true;
+            }
+            hives->emplace(win32ui::ToLower(value.name), std::move(path));
+            return true;
+        },
+        nullptr,
+        kMaxHiveValueBytes,
+        nullptr
+    );
+    return loaded ? std::move(hives) : nullptr;
 }
 
 void CollectOfflineHivesInFolder(const std::wstring& folder, std::vector<OfflineHiveCandidate>* out)
