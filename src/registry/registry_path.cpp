@@ -620,8 +620,23 @@ bool ResolveJumpTarget(std::wstring_view target, const std::function<std::wstrin
         {
             continue;
         }
-        std::wstring name = RawName(std::wstring_view(normalized).substr(slash + 1));
-        if (RegistryStore::QueryValue(node, name, &value, &missing) || !missing)
+        std::wstring name = normalized.substr(slash + 1);
+        bool found = RegistryStore::QueryValue(node, name, &value, &missing) || !missing;
+        if (name.find(kNullSymbol) != std::wstring::npos)
+        {
+            std::wstring raw = RawName(name);
+            if (RegistryStore::QueryValue(node, raw, &value, &missing) || !missing)
+            {
+                if (found)
+                {
+                    key_path->clear();
+                    return false;
+                }
+                name = std::move(raw);
+                found = true;
+            }
+        }
+        if (found)
         {
             *key_path = normalized.substr(0, slash);
             *value_name = std::move(name);

@@ -386,7 +386,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             workspace::DialogFields last(&state, false);
             ReplaceDialogFields(last, &options);
             const std::optional<RegistryNode> selected = browse_.current_node() ? std::optional<RegistryNode>(*browse_.current_node()) : std::nullopt;
-            if (selected && (options.start_key.empty() || options.start_key == registry_path::Build(*selected)))
+            if (selected && (options.start_key.empty() || (options.start_key == registry_path::Build(*selected) && options.start_node.subkey == selected->subkey)))
             {
                 options.start_key = registry_path::Build(*selected);
                 options.start_node = *selected;

@@ -28,6 +28,10 @@ using namespace window_detail;
 
 void MainWindow::Impl::PushUndo(changes::UndoOperation operation, const ValueTarget* target)
 {
+    if (operation.type == changes::UndoOperation::Type::kRenameKey)
+    {
+        ReconcileSearchOperations({session_, 0, {}, CurrentTabSource()}, {&operation, 1}, true);
+    }
     std::vector<changes::UndoOperation> steps;
     steps.push_back(std::move(operation));
     PushUndo(std::move(steps), target);
@@ -429,21 +433,13 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         const auto members = group ? std::span(operation.steps) : std::span(&operation, 1);
         const size_t end = group ? steps : (*error == ERROR_SUCCESS ? 1 : 0);
         const auto completed = members.subspan(redo ? start : members.size() - end, end - start);
+        for (auto& step : completed)
+        {
+            step.timestamp = changes::NextChangeTimestamp();
+        }
         UpdateComments(completed, source, redo);
         const bool partial_rename = *left_both_names || !temporary->empty();
         changed = changed || partial_rename;
-        for (size_t i = start; i < end; ++i)
-        {
-            const auto& op = members[redo ? i : members.size() - 1 - i];
-            if (op.type == Type::kRenameValue)
-            {
-                auto history_source = source;
-                history_source.view = op.node.view;
-                const auto& old_name = redo ? op.name : op.new_name;
-                const auto& name = redo ? op.new_name : op.name;
-                AppendValueHistoryEntry(L"Rename value " + old_name, old_name, name, op.node, name, HistoryEntry::RevertKind::kNone, nullptr, &history_source);
-            }
-        }
         ReconcileSearchOperations({session_, 0, {}, source}, completed, redo);
         if (partial_rename && !search_tabs_.empty())
         {

@@ -5,6 +5,7 @@
 
 #include "records/escaped_fields.h"
 #include "registry/registry_path.h"
+#include "registry/registry_store.h"
 #include "win32/file_text.h"
 
 #include <win32ui/list_view/sort.h>
@@ -18,7 +19,19 @@
 #include <unordered_set>
 #include <utility>
 
-namespace regkit::changes
+namespace regkit
+{
+
+void HistoryEntry::SetKey(const RegistryNode& node)
+{
+    key_path = registry_path::Build(node);
+    if (key_path.find(registry_path::kNullSymbol) != std::wstring::npos)
+    {
+        raw_subkey = node.subkey;
+    }
+}
+
+namespace changes
 {
 namespace
 {
@@ -73,55 +86,6 @@ void Trim(std::vector<HistoryEntry>* entries, size_t maximum)
     });
 }
 
-void Stamp(HistoryEntry* entry)
-{
-    if (!entry || (entry->timestamp != 0 && !entry->time_text.empty()))
-    {
-        return;
-    }
-    SYSTEMTIME local = {};
-    GetLocalTime(&local);
-    FILETIME now = {};
-    GetSystemTimeAsFileTime(&now);
-    // changes within one clock tick need distinct timestamps for replay
-    static uint64_t last = 0;
-    last = std::max<uint64_t>(win32ui::FileTimeTicks(now), last + 1);
-    entry->timestamp = last;
-    entry->time_text = win32ui::FormatDateTime(local);
-}
-
-void InvalidateRenamedKeys(std::span<HistoryEntry> entries, std::span<const HistoryEntry> changes)
-{
-    for (const auto& rename : changes)
-    {
-        if (!win32ui::StartsWithInsensitive(rename.action, L"Rename key"))
-        {
-            continue;
-        }
-        // tree renames record the renamed key, list renames record its parent
-        const auto parent = rename.action == L"Rename key" ? registry_path::Parent(rename.key_path) : rename.key_path;
-        const auto from = registry_path::JoinSubkey(parent, rename.old_data);
-        const auto to = registry_path::JoinSubkey(parent, rename.new_data);
-        for (auto& entry : entries)
-        {
-            if (entry.revert_kind == HistoryEntry::RevertKind::kNone || entry.timestamp >= rename.timestamp)
-            {
-                continue;
-            }
-            if (rename.source_kind >= 0 && (rename.source_kind != entry.source_kind || rename.source_view != entry.source_view ||
-                                            !win32ui::EqualsInsensitive(rename.source_name, entry.source_name) ||
-                                            (!rename.source_instance.empty() && !entry.source_instance.empty() && rename.source_instance != entry.source_instance)))
-            {
-                continue;
-            }
-            if (registry_path::HasComponentPrefix(entry.key_path, from) || registry_path::HasComponentPrefix(entry.key_path, to))
-            {
-                entry.revert_kind = HistoryEntry::RevertKind::kNone;
-            }
-        }
-    }
-}
-
 void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)
 {
     uint64_t kind = 0;
@@ -149,16 +113,91 @@ std::wstring SerializeHistory(std::span<const HistoryEntry> entries)
     return lines;
 }
 
+bool ChangesTarget(const HistoryEntry& entry, const HistoryEntry& other)
+{
+    const std::wstring_view action = other.action;
+    const auto below = [&](std::wstring_view key) {
+        return registry_path::HasComponentPrefix(entry.key_path, key);
+    };
+    if (!other.raw_subkey.empty() && !entry.raw_subkey.empty())
+    {
+        const auto raw = action == L"Rename key" ? registry_path::Parent(other.raw_subkey) : other.raw_subkey;
+        if (!raw.empty() && !registry_path::HasComponentPrefix(entry.raw_subkey, raw))
+        {
+            return false;
+        }
+    }
+    if (action.starts_with(L"Rename key"))
+    {
+        // tree renames record the renamed key, list renames record its parent
+        const auto parent = action == L"Rename key" ? registry_path::Parent(other.key_path) : other.key_path;
+        return below(registry_path::JoinSubkey(parent, other.old_data)) || below(registry_path::JoinSubkey(parent, other.new_data));
+    }
+    if (!below(other.key_path))
+    {
+        return false;
+    }
+    if (action.starts_with(L"Delete key "))
+    {
+        return win32ui::EqualsInsensitive(registry_path::LeafView(other.key_path), other.old_data) ||
+               below(registry_path::JoinSubkey(other.key_path, other.old_data));
+    }
+    for (std::wstring_view prefix : {L"Create key ", L"Create volatile key ", L"Create symbolic link "})
+    {
+        if (action.starts_with(prefix))
+        {
+            return below(registry_path::JoinSubkey(other.key_path, action.substr(prefix.size())));
+        }
+    }
+    if (action.starts_with(L"Restore key from hive file ") || action == L"Unload hive")
+    {
+        return true;
+    }
+    if (other.key_path.size() != entry.key_path.size())
+    {
+        return false;
+    }
+    const bool same_value = win32ui::EqualsInsensitive(other.value_name, entry.value_name);
+    if (action.starts_with(L"Rename value "))
+    {
+        if (other.revert_value.name.empty())
+        {
+            return same_value || win32ui::EqualsInsensitive(other.old_data, registry_path::DisplayName(entry.value_name));
+        }
+        return same_value || win32ui::EqualsInsensitive(other.revert_value.name, entry.value_name);
+    }
+    return same_value && (other.revert_kind == HistoryEntry::RevertKind::kDeleteValue || action.starts_with(L"Create value ") ||
+                          action.starts_with(L"Delete value ") || (action.starts_with(L"Revert: ") && (other.old_data.empty() || other.new_data.empty())));
+}
+
+}
+
+uint64_t NextChangeTimestamp()
+{
+    FILETIME now = {};
+    GetSystemTimeAsFileTime(&now);
+    // changes within one clock tick need distinct timestamps for replay
+    static uint64_t last = 0;
+    last = std::max<uint64_t>(win32ui::FileTimeTicks(now), last + 1);
+    return last;
 }
 
 std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entries, size_t maximum)
 {
     for (HistoryEntry& entry : entries)
     {
-        Stamp(&entry);
+        if (!entry.timestamp)
+        {
+            entry.timestamp = NextChangeTimestamp();
+        }
+        if (entry.time_text.empty())
+        {
+            SYSTEMTIME local = {};
+            GetLocalTime(&local);
+            entry.time_text = win32ui::FormatDateTime(local);
+        }
     }
     entries_.insert(entries_.end(), entries.begin(), entries.end());
-    InvalidateRenamedKeys(entries_, entries);
     Trim(&entries_, maximum);
     return entries;
 }
@@ -166,10 +205,15 @@ std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entrie
 void ChangeHistory::Replace(std::vector<HistoryEntry> entries, size_t maximum)
 {
     Trim(&entries, maximum);
-    InvalidateRenamedKeys(entries, entries);
+    RestoreIdentities(entries);
+    entries_ = std::move(entries);
+}
+
+void ChangeHistory::RestoreIdentities(std::vector<HistoryEntry>& entries) const
+{
     // only matching live rows can supply identities absent from the shared file
-    std::unordered_map<uint64_t, HistoryEntry*> live;
-    for (auto& entry : entries_)
+    std::unordered_map<uint64_t, const HistoryEntry*> live;
+    for (const auto& entry : entries_)
     {
         if (!entry.source_instance.empty() || !entry.raw_subkey.empty())
         {
@@ -181,10 +225,37 @@ void ChangeHistory::Replace(std::vector<HistoryEntry> entries, size_t maximum)
         const auto found = live.find(entry.timestamp);
         if (found != live.end() && SerializeHistory({found->second, 1}) == SerializeHistory({&entry, 1}))
         {
-            entry = std::move(*found->second);
+            entry.source_instance = found->second->source_instance;
+            entry.raw_subkey = found->second->raw_subkey;
         }
     }
-    entries_ = std::move(entries);
+}
+
+bool ChangeHistory::CanRevert(const HistoryEntry& entry, std::vector<HistoryEntry>* shared) const
+{
+    const auto selected = SerializeHistory({&entry, 1});
+    const auto unchanged = [&](const std::vector<HistoryEntry>& rows, bool append_order) {
+        bool found = false;
+        for (const auto& row : rows)
+        {
+            if (row.timestamp == entry.timestamp && SerializeHistory({&row, 1}) == selected)
+            {
+                found = true;
+                continue;
+            }
+            // only the shared file preserves append order across processes
+            if ((row.timestamp >= entry.timestamp || (append_order && found)) && ChangesTarget(entry, row))
+            {
+                return false;
+            }
+        }
+        return found;
+    };
+    if (shared && !entry.raw_subkey.empty())
+    {
+        RestoreIdentities(*shared);
+    }
+    return unchanged(entries_, false) && (!shared || unchanged(*shared, true));
 }
 
 void ChangeHistory::Sort(int column, bool ascending, const win32ui::SortKeys& earlier)
@@ -263,18 +334,13 @@ DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry
     entries.insert(entries.end(), appended.begin(), appended.end());
     if (!removed.empty())
     {
-        // a key rename can disable revert between reading and removing a row
-        const auto identity = [](HistoryEntry entry) {
-            entry.revert_kind = HistoryEntry::RevertKind::kNone;
-            return SerializeHistory({&entry, 1});
-        };
         std::unordered_multiset<std::wstring> selected;
         for (const auto& entry : removed)
         {
-            selected.insert(identity(entry));
+            selected.insert(SerializeHistory({&entry, 1}));
         }
         std::erase_if(entries, [&](const HistoryEntry& entry) {
-            const auto found = selected.find(identity(entry));
+            const auto found = selected.find(SerializeHistory({&entry, 1}));
             if (found == selected.end())
             {
                 return false;
@@ -283,8 +349,6 @@ DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry
             return true;
         });
     }
-    InvalidateRenamedKeys(entries, appended);
-    InvalidateRenamedKeys(entries, removed);
     if (entries.empty())
     {
         if (!DeleteFileW(path.c_str()))
@@ -330,4 +394,5 @@ DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry
     return ERROR_SUCCESS;
 }
 
+}
 }

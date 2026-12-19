@@ -406,9 +406,8 @@ void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
     HMENU menu = CreatePopupMenu();
     if (entry)
     {
-        HistoryEntry prepared_revert;
         AppendMenuW(menu, MF_STRING | (entry->key_path.empty() ? MF_GRAYED : 0), cmd::kHistoryOpenTarget, util::Tr(L"&Open Entry"));
-        AppendMenuW(menu, MF_STRING | (missing_rename || PrepareHistoryRevert(*entry, &prepared_revert) ? 0 : MF_GRAYED), cmd::kHistoryRevert, util::Tr(L"R&evert"));
+        AppendMenuW(menu, MF_STRING | (PrepareHistoryRevert(*entry) ? 0 : MF_GRAYED), cmd::kHistoryRevert, util::Tr(L"R&evert"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, cmd::kEditCopyKey, util::Tr(L"&Copy"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -423,7 +422,7 @@ void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
 
     const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
 
-    if (missing_rename && (command == cmd::kHistoryOpenTarget || command == cmd::kHistoryRevert))
+    if (missing_rename && command == cmd::kHistoryOpenTarget)
     {
         ui::ShowError(hwnd_, util::Tr(L"The key couldn't be found."));
     }

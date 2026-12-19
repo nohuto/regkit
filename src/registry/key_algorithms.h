@@ -289,6 +289,10 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
         for (DWORD index = 0; index < info.subkey_count; ++index)
         {
             DWORD name_length = 0;
+            if (out_info && out_info->value_revision)
+            {
+                out_info->observed_revision = out_info->value_revision->load();
+            }
             const LONG result = EnumKeyName(key, index, &name, &name_length);
             if (result != ERROR_SUCCESS)
             {

@@ -32,6 +32,26 @@ namespace regkit
 
 using namespace window_detail;
 
+namespace
+{
+
+bool RestoreScopeSubkey(RegistryNode* node, const std::wstring& subkey)
+{
+    const std::wstring display = registry_path::DisplayName(node->subkey);
+    if (display.find(registry_path::kNullSymbol) == std::wstring::npos)
+    {
+        return true;
+    }
+    if (registry_path::DisplayName(subkey) != display)
+    {
+        return false;
+    }
+    node->subkey = subkey;
+    return true;
+}
+
+}
+
 std::vector<std::wstring> MainWindow::Impl::RegistryPathContexts() const
 {
     std::vector<std::wstring> contexts = {TreeRootLabel()};
@@ -482,6 +502,11 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                     ui::ShowError(hwnd_, util::Tr(L"Starting key path wasn't found."));
                     return false;
                 }
+            }
+            if (!RestoreScopeSubkey(&node, options.start_node.subkey))
+            {
+                ui::ShowError(hwnd_, util::Tr(L"Select a starting key first."));
+                return false;
             }
         }
         else
@@ -1330,6 +1355,11 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
             ui::ShowError(hwnd_, util::Tr(L"Starting key path wasn't found."));
             return;
         }
+        if (!RestoreScopeSubkey(&start, options.start_node.subkey))
+        {
+            ui::ShowError(hwnd_, util::Tr(L"Select a starting key first."));
+            return;
+        }
     }
     else
     {
@@ -1590,7 +1620,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                 change.history.action = L"Rename key " + leaf;
                 change.history.old_data = leaf;
                 change.history.new_data = rename.second;
-                change.history.key_path = registry_path::Build(parent);
+                change.history.SetKey(parent);
                 committed_write(RegistryStore::RenameKey(rename.first, rename.second, &payload->temporary_key));
                 if (!payload->temporary_key.empty())
                 {
@@ -1663,6 +1693,8 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
     const auto session = payload->session.lock();
     for (auto& change : payload->changes)
     {
+        change.undo.timestamp = changes::NextChangeTimestamp();
+        change.history.timestamp = change.undo.timestamp;
         steps.push_back(std::move(change.undo));
         history.push_back(std::move(change.history));
     }
@@ -1710,7 +1742,7 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
         }
         SetStatusMessage(summary);
     }
-    if (show_failures && (payload->failures > 0 || payload->rejected > 0))
+    if (!payload->temporary_key.empty() || (show_failures && (payload->failures > 0 || payload->rejected > 0)))
     {
         std::wstring message = util::TrDetail(L"Replace finished with some failures.", util::TrLabel(L"Replaced", std::to_wstring(payload->changes.size()))) + L"\n" +
                                util::TrLabel(L"Failed", std::to_wstring(payload->failures));

@@ -23,6 +23,8 @@
 #include <win32ui/system/process_token.h>
 #include <win32ui/system/strings.h>
 
+#include <sddl.h>
+
 #include <algorithm>
 #include <iterator>
 #include <numeric>
@@ -782,7 +784,7 @@ int CmdCopy(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    const auto copy_path = [](const KeyRef& key) {
+    const auto copy_path = [&](const KeyRef& key) {
         std::wstring root = registry_path::BuildNative({key.hive});
         if (root.empty())
         {
@@ -792,7 +794,18 @@ int CmdCopy(const std::vector<std::wstring>& args)
         constexpr std::wstring_view kClasses = L"_Classes";
         if (key.hive == HKEY_USERS && !parts.empty() && win32ui::StartsWithInsensitive(parts.front(), L"S-1-") && win32ui::EndsWithInsensitive(parts.front(), kClasses))
         {
-            parts.front().replace(parts.front().size() - kClasses.size(), kClasses.size(), L"\\Software\\Classes");
+            const std::wstring user = parts.front().substr(0, parts.front().size() - kClasses.size());
+            win32ui::UniqueLocal<PSID> sid;
+            if (ConvertStringSidToSidW(user.c_str(), sid.put()))
+            {
+                const RegistryNode classes{key.root, user + L"\\Software\\Classes", {}, options.view};
+                std::wstring target;
+                RegistryStore::QuerySymbolicLinkTarget(classes, &target);
+                if (win32ui::EqualsInsensitive(target, registry_path::JoinSubkey(root, parts.front())))
+                {
+                    parts.front() = classes.subkey;
+                }
+            }
         }
         return registry_path::JoinSubkey(root, registry_path::Join(parts));
     };

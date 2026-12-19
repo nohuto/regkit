@@ -657,7 +657,6 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
     if (msg == WM_INITDIALOG)
     {
         state = reinterpret_cast<SearchDialogState*>(lparam);
-        SetWindowLongPtrW(hwnd, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         state->dialog = hwnd;
         const std::wstring time_format = win32ui::DateTimePattern();
         for (const int id : {IDC_FIND_MODIFIED_FROM, IDC_FIND_MODIFIED_TO})
@@ -687,6 +686,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
         ));
         SetDlgItemTextW(hwnd, IDC_FIND_LIMIT_EDIT, L"1000");
         LoadInitialState(state);
+        SetWindowLongPtrW(hwnd, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         UpdateDialogEnableState(state);
         if (!state->sources.anomalies)
         {
@@ -846,6 +846,12 @@ void SearchDialogFields(workspace::DialogFields& fields, SearchDialogResult* res
     fields.Field(L"find_scope", &result->scope, SearchScope::kCurrentKey);
     fields.Field(L"find_result_mode", &result->result_mode, SearchResultMode::kNewTab);
     fields.Field(L"find_start_key", &result->start_key);
+    std::wstring subkey = record_fields::Escape(result->start_node.subkey);
+    fields.Field(L"find_start_subkey", &subkey);
+    if (!result->start_node.root)
+    {
+        result->start_node.subkey = record_fields::Unescape(subkey);
+    }
     for (const auto& [key, time] : {std::pair{L"find_modified_from", &criteria.modified_from}, std::pair{L"find_modified_to", &criteria.modified_to}})
     {
         uint64_t ticks = win32ui::FileTimeTicks(*time);

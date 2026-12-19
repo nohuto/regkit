@@ -456,7 +456,7 @@ class MainWindow::Impl
     std::optional<search::Source> HistorySource() const;
     static HistoryEntry ValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value = nullptr);
     void AppendValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value = nullptr, const search::Source* source = nullptr);
-    std::optional<RegistryNode> PrepareHistoryRevert(const HistoryEntry& entry, HistoryEntry* prepared) const;
+    std::optional<RegistryNode> PrepareHistoryRevert(const HistoryEntry& entry);
     bool OpenHistoryTarget(const HistoryEntry& entry);
     bool RevertHistoryEntry(const HistoryEntry& entry);
     void ShowTreeContextMenu(HTREEITEM item, POINT screen_pt);

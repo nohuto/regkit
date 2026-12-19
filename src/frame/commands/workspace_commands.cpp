@@ -181,7 +181,15 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
                     tab.stopped = true;
                     FinishSearch(&tab);
                 }
+                if (search_sort_generation_ && tab.generation == search_sort_generation_)
+                {
+                    tab.sort_dirty = true;
+                }
+                ++tab.sort_revision;
             }
+            search_preview_loader_.Stop();
+            search_sort_loader_.Stop();
+            search_sort_generation_ = 0;
             local_session_->undo = {};
             for (const TabEntry& entry : tabs_)
             {

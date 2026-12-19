@@ -352,6 +352,7 @@ struct NodeTask
     uint16_t source;
     unsigned depth = 0;
     std::shared_ptr<const Ancestor> ancestors;
+    size_t observed_revision = 0;
     bool no_store_copy = false;
 };
 
@@ -1033,7 +1034,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                         }
                         entry.ancestors = std::make_shared<Ancestor>(std::move(resolved_path), std::move(entry.ancestors));
                     }
-                    children.push_back({registry_path::ChildNode(node, name), entry.source, entry.depth + 1, entry.ancestors});
+                    children.push_back({registry_path::ChildNode(node, name), entry.source, entry.depth + 1, entry.ancestors, enum_result.observed_revision});
                     return true;
                 };
 
@@ -1108,6 +1109,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                         result.key_path = path_text();
                         result.raw_subkey = raw_subkey;
                         result.kind = ResultKind::kKey;
+                        result.observed_revision = entry.observed_revision;
                         result.data_state = DataState::kNotApplicable;
                         result.data_text = std::move(key_anomaly);
                         result.modified = enum_result.info_valid ? enum_result.info.last_write : FILETIME{};
