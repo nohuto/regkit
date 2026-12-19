@@ -7,6 +7,7 @@
 #include "defaults/default_loader.h"
 #include "frame/detail/control_detail.h"
 #include "frame/detail/draw_detail.h"
+#include "frame/window/message_ids.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "registry/virtual_registry.h"
@@ -20,8 +21,15 @@
 #include <win32ui/system/date_time.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
+#include <win32ui/system/worker.h>
 
+#include <algorithm>
+#include <cstdint>
+#include <optional>
 #include <shared_mutex>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace regkit
 {
@@ -29,6 +37,21 @@ using namespace window_detail;
 
 namespace
 {
+
+struct ValuePreviewItem
+{
+    int index = 0;
+    std::wstring name;
+    DWORD type = 0;
+    DWORD size = 0;
+    std::wstring preview;
+};
+
+struct ValuePreviewPayload : win32ui::PostedPayload
+{
+    uint64_t generation = 0;
+    std::vector<ValuePreviewItem> items;
+};
 
 std::wstring ValuePreview(const RegistryValue& value)
 {
@@ -511,6 +534,142 @@ void MainWindow::Impl::QueueValuePreviews(int first, int last)
     task->snapshot.root = task->hold.Hold(task->snapshot.root);
     task->hwnd = hwnd_;
     value_preview_loader_.Submit(std::move(task));
+}
+
+std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, WPARAM, LPARAM lparam)
+{
+    switch (message)
+    {
+    case frame::message_id::kValuePreviewRequest:
+        {
+            value_preview_request_posted_ = false;
+            HWND list = browse_.values().hwnd();
+            if (!list)
+            {
+                return 0;
+            }
+            const int top = ListView_GetTopIndex(list);
+            const int page = ListView_GetCountPerPage(list);
+            const int count = ListView_GetItemCount(list);
+            QueueValuePreviews(std::max(0, top), std::min(count - 1, top + std::max(page, 1)));
+            return 0;
+        }
+    case frame::message_id::kValuePreviewReady:
+        {
+            auto owned = win32ui::TakePayload<ValuePreviewPayload>(lparam);
+            if (!owned || owned->generation != value_list_generation_.load())
+            {
+                return 0;
+            }
+            int first = -1;
+            int last = -1;
+            for (const auto& item : owned->items)
+            {
+                int index = item.index;
+                ListRow* row = browse_.values().MutableRowAt(index);
+                if (!row || row->kind != rowkind::kValue || row->simulated || row->extra != item.name)
+                {
+                    row = nullptr;
+                    const int count = static_cast<int>(browse_.values().RowCount());
+                    for (int i = 0; i < count; ++i)
+                    {
+                        ListRow* candidate = browse_.values().MutableRowAt(i);
+                        if (candidate && candidate->kind == rowkind::kValue && !candidate->simulated && candidate->extra == item.name)
+                        {
+                            row = candidate;
+                            index = i;
+                            break;
+                        }
+                    }
+                }
+                if (!row)
+                {
+                    continue;
+                }
+                row->data = item.preview;
+                row->value_type = item.type;
+                row->value_data_size = item.size;
+                row->type = value_format::TypeName(item.type);
+                row->size = std::to_wstring(item.size);
+                row->data_ready = true;
+                row->data_preview = item.size > kValuePreviewBytes || item.preview.size() >= kValuePreviewLimit;
+                browse_.values().InvalidateFilterCache(row);
+                first = first < 0 ? index : std::min(first, index);
+                last = std::max(last, index);
+            }
+            browse_.values().RefreshFilter();
+            if (first >= 0 && browse_.values().hwnd())
+            {
+                ListView_RedrawItems(browse_.values().hwnd(), first, last);
+            }
+            return 0;
+        }
+    case frame::message_id::kValueListReady:
+        {
+            auto owned = win32ui::TakePayload<ValueListPayload>(lparam);
+            if (!owned || owned->generation != value_list_generation_.load())
+            {
+                return 0;
+            }
+            HWND list_hwnd = browse_.values().hwnd();
+            const bool merge = owned->generation == merge_value_list_generation_ && browse_.current_node();
+            if (list_hwnd && !merge)
+            {
+                SendMessageW(list_hwnd, WM_SETREDRAW, FALSE, 0);
+            }
+            bool merged = false;
+            if (merge)
+            {
+                ApplyValueComments(&owned->rows);
+                merged = browse_.values().MergeRows(std::move(owned->rows));
+            }
+            else
+            {
+                browse_.values().SetRows(std::move(owned->rows));
+            }
+            if (!merged)
+            {
+                RefreshValueListComments();
+            }
+            current_key_count_ = owned->key_count;
+            current_value_count_ = owned->value_count;
+            value_list_error_ = owned->error;
+            if (!merged && list_hwnd && !jump_ui_batch_active_)
+            {
+                SendMessageW(list_hwnd, WM_SETREDRAW, TRUE, 0);
+                RedrawWindow(list_hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
+            }
+            FinishValueListLoad(owned->error == ERROR_SUCCESS);
+            UpdateStatus();
+            StartPendingValueListRename();
+            if (!merge && !retained_value_key_path_.empty() && browse_.current_node() &&
+                win32ui::EqualsInsensitive(registry_path::Build(*browse_.current_node()), retained_value_key_path_) &&
+                !browse_.SelectValue(retained_value_name_, retained_value_link_) && !retained_value_link_)
+            {
+                SelectListRowAtIndex(browse_.values().hwnd(), retained_value_index_);
+            }
+            retained_value_name_.clear();
+            retained_value_link_ = false;
+            retained_value_key_path_.clear();
+            retained_value_index_ = -1;
+            if (!pending_value_selection_key_.empty() && browse_.current_node() &&
+                win32ui::EqualsInsensitive(registry_path::Build(*browse_.current_node()), pending_value_selection_key_))
+            {
+                RestoreValueSelection();
+            }
+            if (auto pending = std::exchange(pending_value_, std::nullopt); pending && browse_.current_node())
+            {
+                if (browse_.SelectValue(pending->name) && pending->command != 0)
+                {
+                    FocusPane(browse_.values().hwnd());
+                    HandleMenuCommand(pending->command);
+                }
+            }
+            return 0;
+        }
+    default:
+        return std::nullopt;
+    }
 }
 
 void MainWindow::Impl::StartSearchPreviewWorker()

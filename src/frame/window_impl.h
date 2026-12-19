@@ -955,19 +955,6 @@ class MainWindow::Impl
         std::vector<std::pair<int, std::wstring>> rows;
         HWND hwnd = nullptr;
     };
-    struct ValuePreviewItem
-    {
-        int index = 0;
-        std::wstring name;
-        DWORD type = 0;
-        DWORD size = 0;
-        std::wstring preview;
-    };
-    struct ValuePreviewPayload : win32ui::PostedPayload
-    {
-        uint64_t generation = 0;
-        std::vector<ValuePreviewItem> items;
-    };
     win32ui::LatestTask<ValuePreviewTask> value_preview_loader_;
     struct SearchPreviewRequest
     {
