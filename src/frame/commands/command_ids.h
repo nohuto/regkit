@@ -200,9 +200,6 @@ constexpr int kResetDefaultMax = 2959;
 constexpr int kOpenLinkBase = 2960;
 constexpr int kOpenLinkMax = 2979;
 
-constexpr int kRegEditFavoriteBase = 3000;
-constexpr int kRegEditFavoriteMax = 3999;
-
 constexpr int kToolsBitfieldFileBase = 2830;
 constexpr int kToolsBitfieldFileMax = 2879;
 

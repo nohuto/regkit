@@ -507,7 +507,6 @@ void MainWindow::Impl::BuildMenus()
     {
         return;
     }
-    regedit_favorites_.clear();
     favorites_menu_ = favorites;
     trace_menu_ = trace;
     default_menu_ = defaults;
@@ -870,9 +869,8 @@ void MainWindow::Impl::UpdateToolbarStates()
 
 void MainWindow::Impl::RefreshFavoritesCache()
 {
-    favorites_cache_.clear();
-    FavoritesStore::Load(&favorites_cache_);
-    favorites_loaded_ = true;
+    std::wstring error;
+    favorites_loaded_ = FavoritesStore::Load(&favorites_cache_, &error);
 }
 
 void MainWindow::Impl::FillMenuLists(HMENU menu)
@@ -906,26 +904,14 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
     }
     else if (menu == favorites_menu_)
     {
-        if (!favorites_loaded_)
-        {
-            RefreshFavoritesCache();
-        }
+        RefreshFavoritesCache();
         std::vector<std::wstring> paths;
         const size_t shown = std::min(favorites_cache_.size(), static_cast<size_t>(cmd::kFavoritesItemMax - cmd::kFavoritesItemBase + 1));
         for (size_t i = 0; i < shown; ++i)
         {
-            paths.push_back(win32ui::MenuName(favorites_cache_[i]));
+            paths.push_back(win32ui::MenuName(favorites_cache_[i].path));
         }
-        win32ui::ReplaceMenuRange(menu, cmd::kFavoritesItemBase, cmd::kFavoritesItemMax, cmd::kRegEditFavoriteBase, paths);
-        regedit_favorites_.clear();
-        FavoritesStore::LoadRegEdit(&regedit_favorites_);
-        regedit_favorites_.resize(std::min(regedit_favorites_.size(), static_cast<size_t>(cmd::kRegEditFavoriteMax - cmd::kRegEditFavoriteBase + 1)));
-        std::vector<std::wstring> names;
-        for (const auto& favorite : regedit_favorites_)
-        {
-            names.push_back(win32ui::MenuName(favorite.name));
-        }
-        win32ui::ReplaceMenuRange(menu, cmd::kRegEditFavoriteBase, cmd::kRegEditFavoriteMax, 0, names);
+        win32ui::ReplaceMenuRange(menu, cmd::kFavoritesItemBase, cmd::kFavoritesItemMax, 0, paths);
     }
 }
 

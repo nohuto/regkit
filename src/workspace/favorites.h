@@ -3,30 +3,43 @@
 
 #pragma once
 
+#include <windows.h>
+
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace regkit::workspace
 {
 
-struct NamedFavorite
+struct Favorite
 {
-    std::wstring name;
     std::wstring path;
+    std::wstring label;
+    REGSAM view = 0;
+
+    bool operator==(const Favorite& other) const;
+    std::wstring Line() const;
+};
+
+struct FavoriteImport
+{
+    size_t added = 0;
+    size_t duplicate = 0;
+    size_t unsupported = 0;
 };
 
 class FavoritesStore
 {
   public:
     static std::wstring FavoritesPath();
-    static bool Load(std::vector<std::wstring>* favorites);
-    static bool Save(const std::vector<std::wstring>& original, const std::vector<std::wstring>& updated);
-    static bool Add(const std::wstring& path);
-    static bool Remove(const std::wstring& path);
-    static bool ImportFromFile(const std::wstring& path, size_t* imported_count);
-    static bool ExportToFile(const std::wstring& path);
-    static bool LoadRegEdit(std::vector<NamedFavorite>* favorites, std::wstring* error = nullptr);
-    static bool ImportFromRegEdit(size_t* imported_count, std::wstring* error);
+    static bool Load(std::vector<Favorite>* favorites, std::wstring* error);
+    static bool Save(const std::vector<Favorite>& original, std::wstring_view content, std::wstring* error);
+    static bool Add(Favorite favorite, std::wstring* error);
+    static bool Remove(Favorite favorite, std::wstring* error);
+    static bool ImportFromFile(const std::wstring& path, FavoriteImport* imported, std::wstring* error);
+    static bool ExportToFile(const std::wstring& path, std::wstring* error);
+    static bool ImportFromRegEdit(FavoriteImport* imported, std::wstring* error);
 };
 
 }

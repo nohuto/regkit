@@ -4,69 +4,218 @@
 #include "workspace/favorites.h"
 
 #include "registry/key_algorithms.h"
+#include "registry/registry_path.h"
 #include "registry/registry_value.h"
+#include "registry/value_format.h"
 #include "win32/file_text.h"
+#include "win32/registry_view.h"
 #include "win32/shell_paths.h"
-#include "win32/translation.h"
 #include "workspace/state_file.h"
 
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/file_io.h>
-#include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
-#include <cwchar>
 #include <utility>
 
 namespace regkit::workspace
 {
 
+bool Favorite::operator==(const Favorite& other) const
+{
+    return view == other.view && win32ui::EqualsInsensitive(path, other.path);
+}
+
+std::wstring Favorite::Line() const
+{
+    if (!view && label.empty())
+    {
+        return path;
+    }
+    return (view ? L"@32\t" : L"@default\t") + label + L'\t' + path;
+}
+
 namespace
 {
 
-bool LoadFromFile(const std::wstring& path, std::vector<std::wstring>* favorites)
+bool Canonicalize(Favorite* favorite)
 {
-    std::wstring content;
-    const bool loaded = !path.empty() && win32ui::ReadTextFile(path.c_str(), &content, util::kMaxStateFileBytes) == ERROR_SUCCESS;
-    favorites->clear();
+    std::wstring_view path = favorite->path;
+    constexpr std::wstring_view kComputer = L"Computer\\";
+    if (win32ui::StartsWithInsensitive(path, kComputer))
+    {
+        path.remove_prefix(kComputer.size());
+    }
+    if (registry_path::HasComponentPrefix(path, L"\\REGISTRY"))
+    {
+        path.remove_prefix(1);
+    }
+    const auto root = path.substr(0, path.find(L'\\'));
+    std::wstring name;
+    if (const HKEY key = registry_path::RootFromName(root))
+    {
+        name = registry_path::RootName(key);
+    }
+    else if (win32ui::EqualsInsensitive(root, L"REGISTRY") || win32ui::EqualsInsensitive(root, L"MACHINE") ||
+             win32ui::EqualsInsensitive(root, L"USER") || win32ui::EqualsInsensitive(root, L"USERS"))
+    {
+        name = registry_path::Normalize(root);
+    }
+    else
+    {
+        return false;
+    }
+    path.remove_prefix(root.size());
+    favorite->path.replace(0, favorite->path.size() - path.size(), name);
+    return true;
+}
+
+bool Valid(const Favorite& favorite)
+{
+    return !favorite.path.empty() && favorite.path.find_first_of(L"\r\n\0", 0, 3) == std::wstring::npos &&
+           favorite.label.find_first_of(L"\t\r\n\0", 0, 4) == std::wstring::npos &&
+           (!favorite.view || favorite.view == win32::kAlternateRegistryView);
+}
+
+bool ParseFavorites(std::wstring_view content, std::vector<Favorite>* favorites, std::wstring* error, FavoriteImport* imported = nullptr)
+{
+    size_t number = 0;
     for (const auto line : win32ui::LineViews(content))
     {
-        if (!line.empty())
+        ++number;
+        if (line.empty())
         {
-            favorites->emplace_back(line);
+            continue;
         }
+        Favorite favorite;
+        if (line.front() != L'@')
+        {
+            favorite.path = line;
+        }
+        else
+        {
+            const size_t first = line.find(L'\t');
+            const auto tag = line.substr(0, first);
+            const size_t second = first == line.npos ? line.npos : line.find(L'\t', first + 1);
+            if ((tag == L"@default" || tag == L"@32") && second != line.npos)
+            {
+                favorite.view = tag == L"@32" ? win32::kAlternateRegistryView : 0;
+                favorite.label = line.substr(first + 1, second - first - 1);
+                favorite.path = line.substr(second + 1);
+            }
+        }
+        if (!Valid(favorite))
+        {
+            *error = util::BadLineReason(number);
+            favorites->clear();
+            return false;
+        }
+        if (!Canonicalize(&favorite) && imported)
+        {
+            ++imported->unsupported;
+            continue;
+        }
+        favorites->push_back(std::move(favorite));
     }
-    return loaded;
+    return true;
 }
 
-bool SaveToFile(const std::wstring& path, const std::vector<std::wstring>& favorites)
+bool SaveToFile(const std::wstring& path, const std::vector<Favorite>& favorites, std::wstring* error)
 {
     std::wstring content;
-    for (const std::wstring& favorite : favorites)
+    for (const Favorite& favorite : favorites)
     {
-        if (favorite.find_first_of(L"\r\n") == std::wstring::npos)
-        {
-            content.append(favorite).push_back(L'\n');
-        }
+        content.append(favorite.Line()).push_back(L'\n');
     }
-    return WriteStateFile(path, content) == ERROR_SUCCESS;
+    const DWORD result = WriteStateFile(path, content);
+    if (result != ERROR_SUCCESS)
+    {
+        *error = win32ui::FormatWin32Error(result);
+        return false;
+    }
+    return true;
 }
 
-size_t MergeUnique(std::vector<std::wstring>* favorites, const std::vector<std::wstring>& additions)
+bool LoadLocked(const StateLock& lock, std::vector<Favorite>* favorites, std::wstring* error)
+{
+    if (!lock.owned())
+    {
+        *error = win32ui::FormatWin32Error(ERROR_LOCK_VIOLATION);
+        return false;
+    }
+    return FavoritesStore::Load(favorites, error);
+}
+
+size_t MergeUnique(std::vector<Favorite>* favorites, const std::vector<Favorite>& additions)
 {
     const size_t before = favorites->size();
-    for (const std::wstring& entry : additions)
+    for (const Favorite& entry : additions)
     {
-        const bool present = std::any_of(favorites->begin(), favorites->end(), [&](const std::wstring& existing) {
-            return win32ui::EqualsInsensitive(existing, entry);
-        });
-        if (!entry.empty() && !present)
+        if (std::ranges::find(*favorites, entry) == favorites->end())
         {
             favorites->push_back(entry);
         }
     }
     return favorites->size() - before;
+}
+
+bool Import(const std::vector<Favorite>& additions, FavoriteImport* imported, std::wstring* error)
+{
+    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
+    std::vector<Favorite> favorites;
+    if (!LoadLocked(lock, &favorites, error))
+    {
+        return false;
+    }
+    const size_t added = MergeUnique(&favorites, additions);
+    if (added && !SaveToFile(FavoritesStore::FavoritesPath(), favorites, error))
+    {
+        return false;
+    }
+    imported->added = added;
+    imported->duplicate = additions.size() - added;
+    return true;
+}
+
+bool ImportRegEditValues(const std::vector<RegistryValue>& values, FavoriteImport* imported, std::wstring* error)
+{
+    std::vector<Favorite> additions;
+    for (const RegistryValue& entry : values)
+    {
+        if (entry.type != REG_SZ && entry.type != REG_EXPAND_SZ)
+        {
+            ++imported->unsupported;
+            continue;
+        }
+        Favorite favorite;
+        favorite.label = entry.name;
+        if (!value_format::DecodeString(entry.data, &favorite.path))
+        {
+            *error = win32ui::FormatWin32Error(ERROR_INVALID_DATA);
+            return false;
+        }
+        if (entry.type == REG_EXPAND_SZ)
+        {
+            std::wstring expanded = win32ui::ExpandEnvironment(favorite.path.c_str());
+            if (!expanded.empty())
+            {
+                favorite.path = std::move(expanded);
+            }
+        }
+        if (!Canonicalize(&favorite))
+        {
+            ++imported->unsupported;
+            continue;
+        }
+        if (!Valid(favorite))
+        {
+            *error = win32ui::FormatWin32Error(ERROR_INVALID_DATA);
+            return false;
+        }
+        additions.push_back(std::move(favorite));
+    }
+    return Import(additions, imported, error);
 }
 
 }
@@ -76,119 +225,84 @@ std::wstring FavoritesStore::FavoritesPath()
     return util::GetAppDataFolder(L"favorites.txt");
 }
 
-bool FavoritesStore::Load(std::vector<std::wstring>* favorites)
-{
-    const std::wstring path = FavoritesPath();
-    return LoadFromFile(path, favorites) || (!path.empty() && win32ui::IsMissing(path.c_str()));
-}
-
-bool FavoritesStore::Save(const std::vector<std::wstring>& original, const std::vector<std::wstring>& updated)
-{
-    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
-    std::vector<std::wstring> current;
-    if (!lock.owned() || !Load(&current))
-    {
-        return false;
-    }
-    auto merged = updated;
-    const auto contains = [](const auto& entries, const auto& name) {
-        return std::any_of(entries.begin(), entries.end(), [&](const auto& entry) { return win32ui::EqualsInsensitive(entry, name); });
-    };
-    std::erase_if(merged, [&](const auto& name) { return contains(original, name) && !contains(current, name); });
-    std::erase_if(current, [&](const auto& name) { return contains(original, name); });
-    MergeUnique(&merged, current);
-    return SaveToFile(FavoritesPath(), merged);
-}
-
-bool FavoritesStore::Add(const std::wstring& path)
-{
-    std::vector<std::wstring> favorites;
-    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
-    return lock.owned() && !path.empty() && Load(&favorites) && (MergeUnique(&favorites, {path}) == 0 || SaveToFile(FavoritesPath(), favorites));
-}
-
-bool FavoritesStore::Remove(const std::wstring& path)
-{
-    std::vector<std::wstring> favorites;
-    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
-    if (!lock.owned() || path.empty() || !Load(&favorites))
-    {
-        return false;
-    }
-    const size_t removed =
-        std::erase_if(favorites, [&](const std::wstring& entry) { return win32ui::EqualsInsensitive(entry, path); });
-    return removed == 0 || SaveToFile(FavoritesPath(), favorites);
-}
-
-bool FavoritesStore::ImportFromFile(const std::wstring& path, size_t* imported_count)
-{
-    std::vector<std::wstring> imported;
-    std::vector<std::wstring> favorites;
-    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
-    if (!lock.owned() || !LoadFromFile(path, &imported) || !Load(&favorites))
-    {
-        return false;
-    }
-    *imported_count = MergeUnique(&favorites, imported);
-    return *imported_count == 0 || SaveToFile(FavoritesPath(), favorites);
-}
-
-bool FavoritesStore::ExportToFile(const std::wstring& path)
-{
-    std::vector<std::wstring> favorites;
-    return Load(&favorites) && SaveToFile(path, favorites);
-}
-
-bool FavoritesStore::ImportFromRegEdit(size_t* imported_count, std::wstring* error)
-{
-    if (imported_count)
-    {
-        *imported_count = 0;
-    }
-    std::vector<NamedFavorite> named;
-    if (!LoadRegEdit(&named, error))
-    {
-        return false;
-    }
-    std::vector<std::wstring> imported;
-    imported.reserve(named.size());
-    for (auto& favorite : named)
-    {
-        imported.push_back(std::move(favorite.path));
-    }
-    std::vector<std::wstring> favorites;
-    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
-    if (!lock.owned() || !Load(&favorites))
-    {
-        if (error)
-        {
-            *error = util::Tr(L"Failed to import RegEdit favorites.");
-        }
-        return false;
-    }
-    const size_t added = MergeUnique(&favorites, imported);
-    if (added != 0 && !SaveToFile(FavoritesPath(), favorites))
-    {
-        if (error)
-        {
-            *error = util::Tr(L"Failed to save favorites.");
-        }
-        return false;
-    }
-    if (imported_count)
-    {
-        *imported_count = added;
-    }
-    return true;
-}
-
-bool FavoritesStore::LoadRegEdit(std::vector<NamedFavorite>* favorites, std::wstring* error)
+bool FavoritesStore::Load(std::vector<Favorite>* favorites, std::wstring* error)
 {
     favorites->clear();
-    if (error)
+    std::wstring content;
+    return util::ReadStateFile(FavoritesPath(), &content, error) && ParseFavorites(content, favorites, error);
+}
+
+bool FavoritesStore::Save(const std::vector<Favorite>& original, std::wstring_view content, std::wstring* error)
+{
+    std::vector<Favorite> merged;
+    if (!ParseFavorites(content, &merged, error))
     {
-        error->clear();
+        return false;
     }
+    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
+    std::vector<Favorite> current;
+    if (!LoadLocked(lock, &current, error))
+    {
+        return false;
+    }
+    const auto in_original = [&](const Favorite& entry) { return std::ranges::find(original, entry) != original.end(); };
+    std::erase_if(merged, [&](const Favorite& entry) { return in_original(entry) && std::ranges::find(current, entry) == current.end(); });
+    std::erase_if(current, in_original);
+    MergeUnique(&merged, current);
+    return SaveToFile(FavoritesPath(), merged, error);
+}
+
+bool FavoritesStore::Add(Favorite favorite, std::wstring* error)
+{
+    if (!Valid(favorite) || !Canonicalize(&favorite))
+    {
+        *error = win32ui::FormatWin32Error(ERROR_INVALID_DATA);
+        return false;
+    }
+    FavoriteImport imported;
+    return Import({favorite}, &imported, error);
+}
+
+bool FavoritesStore::Remove(Favorite favorite, std::wstring* error)
+{
+    if (!Valid(favorite) || !Canonicalize(&favorite))
+    {
+        *error = win32ui::FormatWin32Error(ERROR_INVALID_DATA);
+        return false;
+    }
+    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
+    std::vector<Favorite> favorites;
+    if (!LoadLocked(lock, &favorites, error))
+    {
+        return false;
+    }
+    return std::erase(favorites, favorite) == 0 || SaveToFile(FavoritesPath(), favorites, error);
+}
+
+bool FavoritesStore::ImportFromFile(const std::wstring& path, FavoriteImport* imported, std::wstring* error)
+{
+    *imported = {};
+    std::wstring content;
+    const DWORD result = win32ui::ReadTextFile(path.c_str(), &content, util::kMaxStateFileBytes);
+    if (result != ERROR_SUCCESS)
+    {
+        *error = win32ui::FileReadErrorText(result);
+        return false;
+    }
+    std::vector<Favorite> additions;
+    return ParseFavorites(content, &additions, error, imported) && Import(additions, imported, error);
+}
+
+bool FavoritesStore::ExportToFile(const std::wstring& path, std::wstring* error)
+{
+    const StateLock lock(util::GetAppDataFolder(), L"Favorites");
+    std::vector<Favorite> favorites;
+    return LoadLocked(lock, &favorites, error) && SaveToFile(path, favorites, error);
+}
+
+bool FavoritesStore::ImportFromRegEdit(FavoriteImport* imported, std::wstring* error)
+{
+    *imported = {};
     registry_backend::KeyContents contents;
     const LONG result = registry_backend::ReadKeyContents(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\RegEdit\\Favorites", 0, true, &contents);
     if (result == ERROR_FILE_NOT_FOUND || result == ERROR_PATH_NOT_FOUND)
@@ -197,34 +311,10 @@ bool FavoritesStore::LoadRegEdit(std::vector<NamedFavorite>* favorites, std::wst
     }
     if (result != ERROR_SUCCESS)
     {
-        if (error)
-        {
-            *error = win32ui::FormatWin32Error(result);
-        }
+        *error = win32ui::FormatWin32Error(result);
         return false;
     }
-    for (const RegistryValue& entry : contents.values)
-    {
-        if (entry.type != REG_SZ && entry.type != REG_EXPAND_SZ)
-        {
-            continue;
-        }
-        std::wstring value(reinterpret_cast<const wchar_t*>(entry.data.data()), entry.data.size() / sizeof(wchar_t));
-        value.resize(wcsnlen_s(value.c_str(), value.size()));
-        if (entry.type == REG_EXPAND_SZ)
-        {
-            std::wstring expanded = win32ui::ExpandEnvironment(value.c_str());
-            if (!expanded.empty())
-            {
-                value = std::move(expanded);
-            }
-        }
-        if (!value.empty())
-        {
-            favorites->push_back({entry.name, std::move(value)});
-        }
-    }
-    return true;
+    return ImportRegEditValues(contents.values, imported, error);
 }
 
 }

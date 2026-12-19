@@ -104,15 +104,6 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
 
 bool MainWindow::Impl::HandleDynamicCommand(int command_id)
 {
-    if (command_id >= cmd::kRegEditFavoriteBase && command_id <= cmd::kRegEditFavoriteMax)
-    {
-        const size_t index = static_cast<size_t>(command_id - cmd::kRegEditFavoriteBase);
-        if (index < regedit_favorites_.size())
-        {
-            NavigateToExternalJump(regedit_favorites_[index].path);
-            return true;
-        }
-    }
     if (command_id >= cmd::kFavoritesItemBase && command_id <= cmd::kFavoritesItemMax)
     {
         if (!favorites_loaded_)
@@ -122,7 +113,7 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
         size_t index = static_cast<size_t>(command_id - cmd::kFavoritesItemBase);
         if (index < favorites_cache_.size())
         {
-            SelectTreePath(favorites_cache_[index]);
+            SelectTreePath(favorites_cache_[index].path);
             return true;
         }
     }

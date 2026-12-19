@@ -1044,8 +1044,7 @@ class MainWindow::Impl
     bool comments_loaded_ = false;
     bool comments_unreadable_ = false;
     win32ui::UniqueHKey registry_root_;
-    std::vector<std::wstring> favorites_cache_;
-    std::vector<workspace::NamedFavorite> regedit_favorites_;
+    std::vector<workspace::Favorite> favorites_cache_;
     HMENU favorites_menu_ = nullptr;
     HMENU trace_menu_ = nullptr;
     HMENU default_menu_ = nullptr;

@@ -35,42 +35,37 @@ void MainWindow::Impl::ShowFavoritesImported(size_t imported)
 bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
 {
     static constexpr COMDLG_FILTERSPEC kFavoritesFilter[] = {{util::TrNoop(L"Favorites Files (*.txt)"), L"*.txt"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
+    std::wstring error;
     switch (command_id)
     {
     case cmd::kFavoritesAdd:
-        {
-            if (browse_.current_node())
-            {
-                if (FavoritesStore::Add(registry_path::Build(*browse_.current_node())))
-                {
-                    RefreshFavoritesCache();
-                }
-            }
-            return true;
-        }
     case cmd::kFavoritesRemove:
         {
-            if (browse_.current_node())
+            const RegistryNode* node = browse_.current_node();
+            if (!node || session_->mode != RegistryMode::kLocal || node->simulated || RegistryStore::IsVirtualRoot(node->root))
             {
-                if (FavoritesStore::Remove(registry_path::Build(*browse_.current_node())))
-                {
-                    RefreshFavoritesCache();
-                }
+                return true;
+            }
+            const auto update = command_id == cmd::kFavoritesAdd ? FavoritesStore::Add : FavoritesStore::Remove;
+            if (update({registry_path::JoinSubkey(node->root_name, node->subkey), {}, node->view}, &error))
+            {
+                RefreshFavoritesCache();
             }
             return true;
         }
     case cmd::kFavoritesEdit:
         {
-            if (!favorites_loaded_)
-            {
-                RefreshFavoritesCache();
-            }
+            RefreshFavoritesCache();
             const auto original = favorites_cache_;
-            std::wstring content = win32ui::JoinLines(original);
+            std::vector<std::wstring> lines;
+            for (const auto& favorite : original)
+            {
+                lines.push_back(favorite.Line());
+            }
+            std::wstring content = win32ui::JoinLines(lines);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Favorites"), .label = util::Tr(L"Each line should include one key."), .multiline = true}, &content) == 0)
             {
-                std::vector<std::wstring> updated = win32ui::SplitLines(content);
-                if (!FavoritesStore::Save(original, updated))
+                if (!FavoritesStore::Save(original, content, &error))
                 {
                     ui::ShowError(hwnd_, util::Tr(L"Failed to save favorites."));
                     return true;
@@ -86,32 +81,31 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             {
                 return true;
             }
-            size_t imported = 0;
-            if (!FavoritesStore::ImportFromFile(path, &imported))
+            workspace::FavoriteImport imported;
+            if (!FavoritesStore::ImportFromFile(path, &imported, &error))
             {
                 ui::ShowError(hwnd_, util::Tr(L"Failed to import favorites."));
                 return true;
             }
             RefreshFavoritesCache();
             AppendHistoryEntry(L"Import favorites " + win32ui::FileName(path), L"", path);
-            ShowFavoritesImported(imported);
+            ShowFavoritesImported(imported.added);
             return true;
         }
     case cmd::kFavoritesImportRegEdit:
         {
-            size_t imported = 0;
-            std::wstring error;
+            workspace::FavoriteImport imported;
             if (!FavoritesStore::ImportFromRegEdit(&imported, &error))
             {
                 ui::ShowError(hwnd_, error.empty() ? util::Tr(L"Failed to import RegEdit favorites.") : error);
                 return true;
             }
-            if (imported > 0)
+            if (imported.added > 0)
             {
                 RefreshFavoritesCache();
             }
-            AppendHistoryEntry(L"Import RegEdit favorites", L"", std::to_wstring(imported) + L" favorites");
-            ShowFavoritesImported(imported);
+            AppendHistoryEntry(L"Import RegEdit favorites", L"", std::to_wstring(imported.added) + L" favorites");
+            ShowFavoritesImported(imported.added);
             return true;
         }
     case cmd::kFavoritesExport:
@@ -122,7 +116,7 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             {
                 return true;
             }
-            if (!FavoritesStore::ExportToFile(path))
+            if (!FavoritesStore::ExportToFile(path, &error))
             {
                 ui::ShowError(hwnd_, util::Tr(L"Failed to export favorites."));
             }
