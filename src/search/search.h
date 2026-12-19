@@ -125,6 +125,7 @@ struct Criteria
     std::vector<std::wstring> exclude_paths;
     uint64_t max_results = 1000;
     bool remote = false;
+    const std::atomic_size_t* value_revision = nullptr;
     std::function<std::wstring(const RegistryNode& node, uint16_t source, const std::wstring* value_name, DWORD type, DWORD data_size)> comment_text;
     std::function<std::vector<std::wstring>(const std::wstring& key_path, const std::wstring& value_name)> default_text;
 };
@@ -165,6 +166,7 @@ struct Result
     DWORD data_size = 0;
     FILETIME modified = {};
     uint64_t row_id = 0;
+    size_t observed_revision = 0;
     uint32_t match_start = 0;
     uint16_t source = 0;
     uint32_t match_length = 0;

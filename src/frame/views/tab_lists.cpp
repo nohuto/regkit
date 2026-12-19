@@ -228,12 +228,13 @@ bool MainWindow::Impl::SearchTab::ApplyValueChange(search::ResultBatch& rows, co
     const auto& value = change.value;
     const auto session = change.session.lock();
     auto& binding = source_sessions[value.source];
-    if (!session || (binding && binding->lock() != session))
+    if (binding && binding->lock() != session)
     {
         return false;
     }
+    const auto& roots = change.revision ? source_roots[value.source] : session->roots;
     const auto matches = [&](const search::Result& row) {
-        if (row.source != value.source || row.kind != search::ResultKind::kValue)
+        if (row.source != value.source || row.kind != search::ResultKind::kValue || (change.revision && row.observed_revision >= change.revision))
         {
             return false;
         }
@@ -243,7 +244,7 @@ bool MainWindow::Impl::SearchTab::ApplyValueChange(search::ResultBatch& rows, co
             return false;
         }
         RegistryNode node;
-        return ResolveSearchNode(sources[row.source], row, session->roots, &node) && SameNode(node, change.node);
+        return ResolveSearchNode(sources[row.source], row, roots, &node) && SameNode(node, change.node);
     };
     auto hit = std::ranges::find_if(rows, matches);
     if (hit == rows.end())
@@ -251,7 +252,10 @@ bool MainWindow::Impl::SearchTab::ApplyValueChange(search::ResultBatch& rows, co
         return false;
     }
     ++sort_revision;
-    binding = session;
+    if (!binding)
+    {
+        binding = change.session;
+    }
     if (!change.deleted.empty())
     {
         rows.erase(std::remove_if(hit, rows.end(), matches), rows.end());
@@ -317,7 +321,17 @@ void MainWindow::Impl::ReconcileSearchValues(const ValueTarget& target, SearchVa
             value.source = static_cast<uint16_t>(i);
             if (tab.run || !tab.cache_file.empty())
             {
-                tab.pending_changes.push_back(change);
+                tab.source_roots.resize(tab.sources.size());
+                if (tab.source_roots[i].empty())
+                {
+                    tab.source_roots[i] = session->roots;
+                }
+                auto& queued = tab.pending_changes.emplace_back(change);
+                queued.revision = tab.pending_changes.size();
+                if (tab.run)
+                {
+                    tab.run->value_revision = queued.revision;
+                }
             }
             const bool shown = ShownSearchTab() == &tab;
             const auto key_at = [&](int row) { return SearchRowIdentity(tab, row); };
@@ -707,6 +721,13 @@ void MainWindow::Impl::RetireLocalBindings()
     }
     for (auto& tab : search_tabs_)
     {
+        for (auto& change : tab.pending_changes)
+        {
+            if (change.session.lock() == local_session_)
+            {
+                change.session.reset();
+            }
+        }
         for (auto& binding : tab.source_sessions)
         {
             if (binding && binding->lock() == local_session_)

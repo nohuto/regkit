@@ -1000,10 +1000,11 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
             {
                 continue;
             }
-            const SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
+            SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
             const auto& original = search_tab.cache_file;
+            const bool update = !original.empty() && !search_tab.pending_changes.empty();
             std::wstring& file = search_tab.is_compare ? saved.compare_cache_file : saved.search_cache_file;
-            if (!original.empty() && original.starts_with(L"session_") == session)
+            if (!original.empty() && !update && original.starts_with(L"session_") == session)
             {
                 if (!search_tab.cache_reader && win32ui::IsMissing(SearchTabCachePath(original).c_str()))
                 {
@@ -1022,7 +1023,21 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
                     return false;
                 }
                 bool written;
-                if (!original.empty())
+                if (update)
+                {
+                    const auto cache_path = SearchTabCachePath(original);
+                    search::ResultBatch rows;
+                    if (!search::LoadResults(cache_path, &rows, &error) && (!error.empty() || win32ui::IsMissing(cache_path.c_str())))
+                    {
+                        return false;
+                    }
+                    for (const auto& change : search_tab.pending_changes)
+                    {
+                        search_tab.ApplyValueChange(rows, change);
+                    }
+                    written = search::SaveResults(destination, rows);
+                }
+                else if (!original.empty())
                 {
                     written = CopyFileW(SearchTabCachePath(original).c_str(), destination.c_str(), TRUE) != FALSE;
                 }
@@ -1221,7 +1236,8 @@ void MainWindow::Impl::RefreshValueListComments()
 bool MainWindow::Impl::ApplyValueComments(std::vector<ListRow>* rows) const
 {
     const std::wstring path = CommentKeyPath(*browse_.current_node());
-    const auto source = CommentSource(CurrentTabSource());
+    const auto owner = std::ranges::find(tabs_, &browse_.tree(), &TabEntry::tree);
+    const auto source = CommentSource(owner == tabs_.end() ? CurrentTabSource() : TabSource(*owner));
     const bool key_rules = value_comments_.HasKeyRules() || default_comments_.HasKeyRules();
     bool changed = false;
     for (auto& row : *rows)

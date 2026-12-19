@@ -235,7 +235,14 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
             DWORD data_length = include_data ? static_cast<DWORD>(std::min<size_t>(data.size(), kValueDataProbe)) : 0;
             DWORD type = 0;
             BYTE* buffer = include_data && !data.empty() ? data.data() : nullptr;
-            LONG result = key.EnumValue(index, name.data(), &name_length, &type, buffer, &data_length);
+            const auto read_value = [&] {
+                if (out_info && out_info->value_revision)
+                {
+                    out_info->observed_revision = out_info->value_revision->load();
+                }
+                return key.EnumValue(index, name.data(), &name_length, &type, buffer, &data_length);
+            };
+            LONG result = read_value();
             if (result == ERROR_MORE_DATA || (result == ERROR_SUCCESS && include_data && !buffer && data_length > 0 && data_length <= max_data_size))
             {
                 name.resize(std::max(name.size(), kMaxValueNameLength + 1));
@@ -247,13 +254,13 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
                 }
                 name_length = static_cast<DWORD>(name.size());
                 data_length = buffer ? static_cast<DWORD>(data.size()) : 0;
-                result = key.EnumValue(index, name.data(), &name_length, &type, buffer, &data_length);
+                result = read_value();
             }
             // oversized buffers let API terminators overwrite the last byte of odd sized strings
             if (result == ERROR_SUCCESS && buffer && (data_length & 1) && data_length < data.size() && (type == REG_SZ || type == REG_EXPAND_SZ))
             {
                 name_length = static_cast<DWORD>(name.size());
-                result = key.EnumValue(index, name.data(), &name_length, &type, buffer, &data_length);
+                result = read_value();
             }
             if (result != ERROR_SUCCESS)
             {

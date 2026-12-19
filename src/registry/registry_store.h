@@ -8,6 +8,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -137,6 +138,8 @@ class RegistryStore
         KeyCreateOptions options;
         LinkStatus link_status = LinkStatus::kUnknown;
         std::wstring* link_target = nullptr;
+        const std::atomic_size_t* value_revision = nullptr;
+        size_t observed_revision = 0;
     };
     static bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, KeyEnumResult* out_info, const ValueStreamCallback& value_callback, const SubkeyStreamCallback& subkey_callback, DWORD max_data_size = MAXDWORD, EnumerationScratch* scratch = nullptr, bool ordered = true, bool open_link = false);
     static bool IsOfflineRoot(HKEY root);

@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <unordered_set>
 #include <utility>
 
 namespace regkit
@@ -751,9 +752,10 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         }
         std::vector<RegistryValue> entries;
         entries.reserve(target->values.size());
+        std::unordered_set<std::wstring> seen;
         for (const auto& selected : target->values)
         {
-            if (selected.missing)
+            if (selected.missing || (find && !seen.insert(win32ui::ToLower(selected.name)).second))
             {
                 continue;
             }

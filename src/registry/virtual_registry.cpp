@@ -152,6 +152,10 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
             out_info->info.value_count = static_cast<DWORD>(key->values.size());
             out_info->info.last_write = {};
             out_info->info_valid = true;
+            if (out_info->value_revision)
+            {
+                out_info->observed_revision = out_info->value_revision->load();
+            }
         }
         if (include_values && value_callback)
         {

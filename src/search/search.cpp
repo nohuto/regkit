@@ -877,6 +877,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                 }
 
                 RegistryStore::KeyEnumResult enum_result;
+                enum_result.value_revision = criteria.value_revision;
                 bool key_range_checked = false;
                 bool key_in_range = true;
 
@@ -963,6 +964,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     result.key_path = path_text();
                     result.raw_subkey = raw_subkey;
                     result.value_name = value.name;
+                    result.observed_revision = enum_result.observed_revision;
                     result.type = value.type;
                     result.data_size = data_size;
                     result.kind = ResultKind::kValue;

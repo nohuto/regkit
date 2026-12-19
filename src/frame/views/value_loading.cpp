@@ -908,22 +908,32 @@ std::vector<std::vector<RegistryRootEntry>> MainWindow::Impl::SearchSourceRoots(
     hold->sessions.resize(tab.sources.size());
     for (size_t i = 0; i < tab.sources.size(); ++i)
     {
+        const auto& source = tab.sources[i];
         if (const auto* owner = SearchSourceTab(tab, i))
         {
             hold->sessions[i] = owner->session;
-            roots[i] = owner->session->roots;
-            if (owner->kind == TabEntry::Kind::kRegFile)
-            {
-                for (auto& root : roots[i])
-                {
-                    root.root = hold->Hold(root.root);
-                }
-            }
         }
-        else if (i < tab.source_sessions.size() && tab.source_sessions[i] && tab.sources[i].kind == search::Source::Kind::kLocal && !tab.sources[i].view)
+        else if (i < tab.source_sessions.size() && tab.source_sessions[i] && source.kind == search::Source::Kind::kLocal && !source.view)
         {
             hold->sessions[i] = local_session_;
-            roots[i] = local_session_->roots.empty() ? LocalRoots(0) : local_session_->roots;
+        }
+        else
+        {
+            continue;
+        }
+        if (source.kind == search::Source::Kind::kLocal && i < tab.source_roots.size() && !tab.source_roots[i].empty())
+        {
+            roots[i] = tab.source_roots[i];
+            continue;
+        }
+        const auto& session = hold->sessions[i];
+        roots[i] = session == local_session_ && session->roots.empty() ? LocalRoots(0) : session->roots;
+        if (source.kind == search::Source::Kind::kRegFile)
+        {
+            for (auto& root : roots[i])
+            {
+                root.root = hold->Hold(root.root);
+            }
         }
     }
     return roots;

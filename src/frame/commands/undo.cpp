@@ -84,7 +84,7 @@ void KeepEarlier(changes::KeySnapshot* current, const changes::KeySnapshot& earl
     }
 }
 
-LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_both_names, bool* changed, SECURITY_INFORMATION* dropped, size_t* replayed = nullptr)
+LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_both_names, std::wstring* temporary, bool* changed, SECURITY_INFORMATION* dropped, size_t* replayed = nullptr)
 {
     switch (operation.type)
     {
@@ -164,7 +164,7 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
             return status;
         }
     case Type::kRenameValue:
-        return RegistryStore::RenameValue(operation.node, redo ? operation.name : operation.new_name, redo ? operation.new_name : operation.name, rename_left_both_names);
+        return RegistryStore::RenameValue(operation.node, redo ? operation.name : operation.new_name, redo ? operation.new_name : operation.name, rename_left_both_names, temporary);
     case Type::kGroup:
         {
             // later steps may depend on the failed one
@@ -173,7 +173,7 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
             LONG status = ERROR_SUCCESS;
             while (index < count)
             {
-                status = ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names, changed, dropped);
+                status = ReplayStep(operation.steps[redo ? index : count - 1 - index], redo, rename_left_both_names, temporary, changed, dropped);
                 if (status != ERROR_SUCCESS)
                 {
                     break;
@@ -340,7 +340,7 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
     return saved;
 }
 
-MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, LONG* error)
+MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, std::wstring* temporary, LONG* error)
 {
     if (!browse_.current_node())
     {
@@ -349,22 +349,47 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
     const RegistrySession* session = session_.get();
     const RegistryTree* tree = &browse_.tree();
     const auto source = CurrentTabSource();
-    bool rename_left_both_names = false;
     std::optional<std::wstring> restored_value;
     size_t steps = 0;
     bool changed = false;
     SECURITY_INFORMATION dropped = 0;
     const auto replay = [&] {
         const size_t start = steps;
-        *error = ReplayStep(operation, redo, &rename_left_both_names, &changed, &dropped, &steps);
-        if (operation.type == Type::kGroup)
+        *error = ReplayStep(operation, redo, left_both_names, temporary, &changed, &dropped, &steps);
+        const bool group = operation.type == Type::kGroup;
+        const auto members = group ? std::span(operation.steps) : std::span(&operation, 1);
+        const size_t end = group ? steps : (*error == ERROR_SUCCESS ? 1 : 0);
+        UpdateComments(members.subspan(redo ? start : members.size() - end, end - start), source, redo);
+        const bool partial_rename = *left_both_names || !temporary->empty();
+        changed = changed || partial_rename;
+        if (search_tabs_.empty())
         {
-            const auto completed = std::span(operation.steps).subspan(redo ? start : operation.steps.size() - steps, steps - start);
-            UpdateComments(completed, source, redo);
+            return *error == ERROR_SUCCESS;
         }
-        else if (*error == ERROR_SUCCESS)
+        const size_t affected = partial_rename ? end + 1 : end;
+        for (size_t i = start; i < affected; ++i)
         {
-            UpdateComments({&operation, 1}, source, redo);
+            const auto& op = members[redo ? i : members.size() - 1 - i];
+            ValueTarget target{session_, 0, op.node, source};
+            target.source.view = op.node.view;
+            if (op.type == Type::kRenameValue)
+            {
+                target.values.push_back({redo ? op.name : op.new_name});
+                const auto& name = redo ? op.new_name : op.name;
+                RefreshRenamedValue(target, i == end && !temporary->empty() ? *temporary : name, i == end && *left_both_names);
+            }
+            else if ((op.type == Type::kCreateValue && !redo) || (op.type == Type::kDeleteValue && redo))
+            {
+                SearchValueChange change;
+                change.deleted.insert(win32ui::ToLower(redo ? op.old_value.name : op.new_value.name));
+                ReconcileSearchValues(target, std::move(change));
+            }
+            else if (op.type == Type::kModifyValue || op.type == Type::kCreateValue || op.type == Type::kDeleteValue)
+            {
+                const auto& value = redo ? op.new_value : op.old_value;
+                target.values.push_back({value.name});
+                UpdateSearchValue(target, value, false);
+            }
         }
         return *error == ERROR_SUCCESS;
     };
@@ -406,28 +431,6 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
             }
         }
     }
-    *left_both_names = rename_left_both_names;
-    if (ok && !search_tabs_.empty())
-    {
-        ValueTarget target{session_, 0, operation.node, source};
-        if (operation.type == Type::kRenameValue)
-        {
-            target.values.push_back({redo ? operation.name : operation.new_name});
-            RefreshRenamedValue(target, redo ? operation.new_name : operation.name, false);
-        }
-        else if (operation.type == Type::kModifyValue)
-        {
-            const auto& value = redo ? operation.new_value : operation.old_value;
-            target.values.push_back({value.name});
-            UpdateSearchValue(target, value, false);
-        }
-        else if ((operation.type == Type::kCreateValue && !redo) || (operation.type == Type::kDeleteValue && redo))
-        {
-            SearchValueChange change;
-            change.deleted.insert(win32ui::ToLower(redo ? operation.old_value.name : operation.new_value.name));
-            ReconcileSearchValues(target, std::move(change));
-        }
-    }
     if (ok)
     {
         switch (operation.type)
@@ -457,23 +460,23 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         }
     }
 
-    if (ok || rename_left_both_names || changed_some)
+    if (ok || changed_some)
     {
         MarkOfflineDirty();
-    }
-    if ((ok || rename_left_both_names || changed_some) && browse_.current_node())
-    {
-        UpdateValueListForNode(browse_.current_node());
-        if (ok && restored_value)
+        if (browse_.current_node())
         {
-            SelectValueAfterRefresh(*restored_value);
+            UpdateValueListForNode(browse_.current_node());
+            if (ok && restored_value)
+            {
+                SelectValueAfterRefresh(*restored_value);
+            }
         }
     }
     if (cancelled)
     {
         return ReplayResult::kCancelled;
     }
-    if (rename_left_both_names || (changed_some && !ok))
+    if (changed_some && !ok)
     {
         return ReplayResult::kPartial;
     }

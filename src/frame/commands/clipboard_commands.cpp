@@ -416,29 +416,31 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             }
             size_t replayed = 0;
             bool left_both_names = false;
+            std::wstring temporary;
             LONG error = ERROR_GEN_FAILURE;
-            const ReplayResult result = ApplyUndoOperation(*operation, redo, &replayed, &left_both_names, &error);
+            const ReplayResult result = ApplyUndoOperation(*operation, redo, &replayed, &left_both_names, &temporary, &error);
+            const bool drop_rename = left_both_names || !temporary.empty();
             const auto type = operation->type;
             const bool moved = result == ReplayResult::kSuccess || (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kReplaceKey);
             if (type == changes::UndoOperation::Type::kGroup && (result == ReplayResult::kPartial || (result == ReplayResult::kCancelled && replayed)))
             {
-                session->undo.CompletePartial(std::move(*operation), replayed, redo, left_both_names);
+                session->undo.CompletePartial(std::move(*operation), replayed, redo, drop_rename);
             }
             // without a redo image the volatile keys need another undo attempt
             else if (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kReplaceKey && !operation->hive_after)
             {
                 session->undo.Push(std::move(*operation));
             }
-            else if (!left_both_names && redo == moved)
+            else if (!drop_rename && redo == moved)
             {
                 session->undo.CompleteRedo(std::move(*operation));
             }
-            else if (!left_both_names)
+            else if (!drop_rename)
             {
                 session->undo.CompleteUndo(std::move(*operation));
             }
             UpdateToolbarStates();
-            if (left_both_names)
+            if (left_both_names && temporary.empty())
             {
                 ui::ShowError(hwnd_, util::TrError(L"The value was copied to the new name but the old name couldn't be removed. Both names now exist.", error));
             }

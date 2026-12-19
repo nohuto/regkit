@@ -428,6 +428,7 @@ class MainWindow::Impl
     struct SearchValueChange
     {
         std::weak_ptr<RegistrySession> session;
+        size_t revision = 0;
         RegistryNode node;
         std::wstring original;
         search::Result value;
@@ -593,7 +594,7 @@ class MainWindow::Impl
         kPartial,
         kCancelled,
     };
-    ReplayResult ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, LONG* error);
+    ReplayResult ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, std::wstring* temporary, LONG* error);
     struct ValueTarget
     {
         struct Item
@@ -787,6 +788,7 @@ class MainWindow::Impl
         std::atomic_bool posted{false};
         std::atomic_bool progress_posted{false};
         std::atomic<uint64_t> searched{0};
+        std::atomic_size_t value_revision{0};
         uint64_t start_tick = 0;
     };
 
@@ -808,6 +810,7 @@ class MainWindow::Impl
         search::compare::RowFilter compare_filter = search::compare::RowFilter::kDifferences;
         std::vector<search::Source> sources;
         std::vector<std::optional<std::weak_ptr<RegistrySession>>> source_sessions;
+        std::vector<std::vector<RegistryRootEntry>> source_roots;
         std::vector<SearchValueChange> pending_changes;
         uint64_t max_results = 0;
         std::shared_ptr<SearchRun> run;

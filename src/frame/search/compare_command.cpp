@@ -381,7 +381,7 @@ int MainWindow::Impl::FindSourceTab(const search::Source& source, bool unique) c
     for (size_t i = 0; i < tabs_.size(); ++i)
     {
         const TabEntry& entry = tabs_[i];
-        if (entry.kind == TabEntry::Kind::kSearch || (unique && !entry.session))
+        if (entry.kind == TabEntry::Kind::kSearch)
         {
             continue;
         }
@@ -403,6 +403,14 @@ int MainWindow::Impl::FindSourceTab(const search::Source& source, bool unique) c
         {
             return static_cast<int>(i);
         }
+        if (!entry.session)
+        {
+            if (source.kind == search::Source::Kind::kRegFile)
+            {
+                return -1;
+            }
+            continue;
+        }
         if (found >= 0 && tabs_[static_cast<size_t>(found)].session != entry.session)
         {
             return -1;
@@ -421,7 +429,13 @@ const MainWindow::Impl::TabEntry* MainWindow::Impl::SearchSourceTab(const Search
     const auto& binding = tab.source_sessions[index];
     if (!binding)
     {
-        const int slot = FindSourceTab(tab.sources[index], true);
+        const auto& source = tab.sources[index];
+        if (source.kind == search::Source::Kind::kRegFile && source.instance.empty() &&
+            std::ranges::count_if(tab.sources, [&](const auto& other) { return search::SameSource(source, other); }) > 1)
+        {
+            return nullptr;
+        }
+        const int slot = FindSourceTab(source, true);
         if (slot < 0)
         {
             return nullptr;

@@ -456,7 +456,7 @@ bool MainWindow::Impl::CommitValueRename(const ValueTarget& target, const wchar_
         return false;
     }
     const auto& old_name = target.values.front().name;
-    if (!*text || ValueEditName(old_name) == text || registry_path::DisplayName(old_name) == text)
+    if (!*text)
     {
         return false;
     }

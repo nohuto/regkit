@@ -487,6 +487,11 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
         }
         const uint16_t index = source_index(source);
         sessions[index] = owner->session;
+        if (source.kind == search::Source::Kind::kLocal)
+        {
+            search_tab->source_roots.resize(sources.size());
+            search_tab->source_roots[index] = owner->session->roots;
+        }
         start_nodes.push_back({std::move(node), index});
     }
     else
@@ -511,7 +516,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             sessions[source] = session;
         };
 
-        std::vector<RegistryRootEntry> local_roots = RegistryStore::DefaultRoots(settings_.show_extra_hives);
+        auto& local_roots = search_tab->source_roots.emplace_back(RegistryStore::DefaultRoots(settings_.show_extra_hives));
         AppendRealRegistryRoot(&local_roots);
         if (options.search_standard_hives)
         {
@@ -779,6 +784,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         tab.sort_dirty = false;
         tab.sources = std::move(created.sources);
         tab.source_sessions = std::move(created.source_sessions);
+        tab.source_roots = std::move(created.source_roots);
     }
     tab.label = std::move(label);
     tab.max_results = criteria.max_results;
@@ -823,6 +829,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     UpdateStatus();
 
     criteria.remote = options.scope == SearchScope::kEntireRegistry ? remote_nodes : session_->mode == RegistryMode::kRemote;
+    criteria.value_revision = &run->value_revision;
 
     const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = sources_.traces(), trace_paths = std::move(trace_paths), scope_lower = win32ui::ToLower(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
         auto should_stop = [&]() { return cancel.load(); };
@@ -1687,6 +1694,7 @@ void MainWindow::Impl::CancelSearch(SearchTab* tab)
         return;
     }
     tab->run.reset();
+    tab->pending_changes.clear();
     ApplyViewVisibility();
     UpdateStatus();
 }
