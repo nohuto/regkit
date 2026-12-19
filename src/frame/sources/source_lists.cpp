@@ -33,6 +33,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -545,160 +546,105 @@ bool frame::SourceLists::StartDefaultParseThread(HWND hwnd, DefaultParseSession*
     });
 }
 
-frame::SourceLists::Refresh frame::SourceLists::ApplyTraceParseBatch(LPARAM lparam, HWND hwnd, const browse::Pane& browse)
+frame::SourceLists::Refresh frame::SourceLists::ApplyParseBatch(UINT message, LPARAM lparam, HWND hwnd, const browse::Pane& browse)
 {
     auto owned = win32ui::TakePayload<ParseBatch>(lparam);
     if (!owned)
     {
         return Refresh::kNone;
     }
-    auto it = trace_parse_sessions_.find(owned->source_lower);
-    if (it == trace_parse_sessions_.end())
-    {
-        return Refresh::kNone;
-    }
-    TraceParseSession* session = it->second.get();
-    if (!session || !session->work.IsCurrent(owned->generation))
-    {
-        return Refresh::kNone;
-    }
-    const auto* node = browse.current_node();
-    const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), true));
-    if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
-    {
-        TraceDialogPostEntries(session->dialog, std::move(owned->entries));
-    }
-    if (session->added_to_active && touches_current && browse.current_node())
-    {
-        uint64_t now = GetTickCount64();
-        if (now - last_trace_refresh_tick_ >= 100)
+    auto apply = [&]<typename Active>(std::vector<Active>& sources, auto& sessions, uint64_t& last_refresh_tick) {
+        constexpr bool kTrace = std::is_same_v<Active, ActiveTrace>;
+        auto it = sessions.find(owned->source_lower);
+        if (it == sessions.end())
         {
-            last_trace_refresh_tick_ = now;
-            return Refresh::kValues;
+            return Refresh::kNone;
         }
-    }
-    if (!owned->affected_keys.empty())
-    {
-        return Refresh::kNone;
-    }
-    session->work.Join();
-    const HWND dialog = session->dialog;
-    const bool active = session->added_to_active;
-    if (!owned->error.empty())
-    {
+        auto* session = it->second.get();
+        if (!session || !session->work.IsCurrent(owned->generation))
+        {
+            return Refresh::kNone;
+        }
+        const auto* node = browse.current_node();
+        const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), kTrace));
+        if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
+        {
+            TraceDialogPostEntries(session->dialog, std::move(owned->entries));
+        }
+        if (session->added_to_active && touches_current && browse.current_node())
+        {
+            uint64_t now = GetTickCount64();
+            if (now - last_refresh_tick >= 100)
+            {
+                last_refresh_tick = now;
+                return Refresh::kValues;
+            }
+        }
+        if (!owned->affected_keys.empty())
+        {
+            return Refresh::kNone;
+        }
+        session->work.Join();
+        const HWND dialog = session->dialog;
+        const bool active = session->added_to_active;
+        if (!owned->error.empty())
+        {
+            if (active)
+            {
+                std::erase_if(sources, [&](const Active& source) { return source.data == session->data; });
+            }
+            sessions.erase(it);
+            ui::ShowError(IsWindow(dialog) ? dialog : hwnd, owned->error);
+            if (IsWindow(dialog))
+            {
+                win32ui::EndDialogWindow(dialog, IDCANCEL);
+            }
+            if (active)
+            {
+                if constexpr (kTrace)
+                {
+                    SaveActiveTraces(hwnd);
+                    SaveTraceSettings(hwnd);
+                    return Refresh::kTreeValuesAndSettings;
+                }
+                else
+                {
+                    SaveActiveDefaults(hwnd);
+                    return Refresh::kValuesAndSettings;
+                }
+            }
+            return Refresh::kNone;
+        }
+        session->parsing_done = true;
         if (active)
         {
-            std::erase_if(active_traces_, [&](const ActiveTrace& trace) { return trace.data == session->data; });
+            if constexpr (kTrace)
+            {
+                const auto source = std::ranges::find(sources, session->data, &Active::data);
+                if (source != sources.end())
+                {
+                    auto selection = std::make_shared<trace::Selection>(*source->selection);
+                    trace::NormalizeSelection(*source->data, selection.get());
+                    source->selection = std::move(selection);
+                }
+            }
+            sessions.erase(it);
+            if (browse.current_node())
+            {
+                return Refresh::kValues;
+            }
         }
-        trace_parse_sessions_.erase(it);
-        ui::ShowError(IsWindow(dialog) ? dialog : hwnd, owned->error);
-        if (IsWindow(dialog))
+        else if (IsWindow(dialog))
         {
-            win32ui::EndDialogWindow(dialog, IDCANCEL);
-        }
-        if (active)
-        {
-            SaveActiveTraces(hwnd);
-            SaveTraceSettings(hwnd);
-            return Refresh::kTreeValuesAndSettings;
+            TraceDialogPostDone(dialog);
         }
         return Refresh::kNone;
-    }
-    session->parsing_done = true;
-    if (active)
+    };
+    if (message == frame::message_id::kTraceParseBatch)
     {
-        const auto source = std::ranges::find(active_traces_, session->data, &ActiveTrace::data);
-        if (source != active_traces_.end())
-        {
-            auto selection = std::make_shared<trace::Selection>(*source->selection);
-            trace::NormalizeSelection(*source->data, selection.get());
-            source->selection = std::move(selection);
-        }
-        trace_parse_sessions_.erase(it);
-        if (browse.current_node())
-        {
-            return Refresh::kValues;
-        }
+        return apply(active_traces_, trace_parse_sessions_, last_trace_refresh_tick_);
     }
-    else if (IsWindow(dialog))
-    {
-        TraceDialogPostDone(dialog);
-    }
-    return Refresh::kNone;
-}
-
-frame::SourceLists::Refresh frame::SourceLists::ApplyDefaultParseBatch(LPARAM lparam, HWND hwnd, const browse::Pane& browse)
-{
-    auto owned = win32ui::TakePayload<ParseBatch>(lparam);
-    if (!owned)
-    {
-        return Refresh::kNone;
-    }
-    auto it = default_parse_sessions_.find(owned->source_lower);
-    if (it == default_parse_sessions_.end())
-    {
-        return Refresh::kNone;
-    }
-    DefaultParseSession* session = it->second.get();
-    if (!session || !session->work.IsCurrent(owned->generation))
-    {
-        return Refresh::kNone;
-    }
-    const auto* node = browse.current_node();
-    const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), false));
-    if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
-    {
-        TraceDialogPostEntries(session->dialog, std::move(owned->entries));
-    }
-    if (session->added_to_active && touches_current && browse.current_node())
-    {
-        uint64_t now = GetTickCount64();
-        if (now - last_default_refresh_tick_ >= 100)
-        {
-            last_default_refresh_tick_ = now;
-            return Refresh::kValues;
-        }
-    }
-    if (!owned->affected_keys.empty())
-    {
-        return Refresh::kNone;
-    }
-    session->work.Join();
-    const HWND dialog = session->dialog;
-    const bool active = session->added_to_active;
-    if (!owned->error.empty())
-    {
-        if (active)
-        {
-            std::erase_if(active_defaults_, [&](const ActiveDefault& source) { return source.data == session->data; });
-        }
-        default_parse_sessions_.erase(it);
-        ui::ShowError(IsWindow(dialog) ? dialog : hwnd, owned->error);
-        if (IsWindow(dialog))
-        {
-            win32ui::EndDialogWindow(dialog, IDCANCEL);
-        }
-        if (active)
-        {
-            SaveActiveDefaults(hwnd);
-            return Refresh::kValuesAndSettings;
-        }
-        return Refresh::kNone;
-    }
-    session->parsing_done = true;
-    if (active)
-    {
-        default_parse_sessions_.erase(it);
-        if (browse.current_node())
-        {
-            return Refresh::kValues;
-        }
-    }
-    else if (IsWindow(dialog))
-    {
-        TraceDialogPostDone(dialog);
-    }
-    return Refresh::kNone;
+    return apply(active_defaults_, default_parse_sessions_, last_default_refresh_tick_);
 }
 
 void frame::SourceLists::StopParsing()

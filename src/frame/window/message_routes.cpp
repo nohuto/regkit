@@ -90,8 +90,7 @@ LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
         &Impl::HandleSearchWorkerMessage,
         &Impl::HandleLoadWorkerMessage,
         &Impl::HandleRegFileWorkerMessage,
-        &Impl::HandleTraceWorkerMessage,
-        &Impl::HandleDefaultWorkerMessage,
+        &Impl::HandleSourceWorkerMessage,
         &Impl::HandleValueWorkerMessage,
     };
     std::optional<LRESULT> result;
@@ -435,23 +434,13 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
     }
 }
 
-std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, WPARAM, LPARAM lparam)
+std::optional<LRESULT> MainWindow::Impl::HandleSourceWorkerMessage(UINT message, WPARAM, LPARAM lparam)
 {
-    if (message != frame::message_id::kTraceParseBatch)
+    if (message != frame::message_id::kTraceParseBatch && message != frame::message_id::kDefaultParseBatch)
     {
         return std::nullopt;
     }
-    FinishSourceChange(sources_.ApplyTraceParseBatch(lparam, hwnd_, browse_));
-    return 0;
-}
-
-std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message, WPARAM, LPARAM lparam)
-{
-    if (message != frame::message_id::kDefaultParseBatch)
-    {
-        return std::nullopt;
-    }
-    FinishSourceChange(sources_.ApplyDefaultParseBatch(lparam, hwnd_, browse_));
+    FinishSourceChange(sources_.ApplyParseBatch(message, lparam, hwnd_, browse_));
     return 0;
 }
 

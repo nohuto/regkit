@@ -207,8 +207,7 @@ class MainWindow::Impl
     std::optional<LRESULT> HandleSearchWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleLoadWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleRegFileWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam);
-    std::optional<LRESULT> HandleTraceWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam);
-    std::optional<LRESULT> HandleDefaultWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam);
+    std::optional<LRESULT> HandleSourceWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleValueWorkerMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleExternalMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleAppearanceMessage(UINT message, WPARAM wparam, LPARAM lparam);

@@ -117,8 +117,7 @@ class SourceLists
     void StartTraceLoadWorker(HWND hwnd, const std::wstring* edit, const ReportError& report_error);
     void StartDefaultLoadWorker(HWND hwnd, const std::wstring* edit, const ReportError& report_error);
     void ApplyLoad(UINT message, LPARAM lparam, HWND hwnd, const ReportError& report_error, const RefreshFrame& refresh_frame);
-    Refresh ApplyTraceParseBatch(LPARAM lparam, HWND hwnd, const browse::Pane& browse);
-    Refresh ApplyDefaultParseBatch(LPARAM lparam, HWND hwnd, const browse::Pane& browse);
+    Refresh ApplyParseBatch(UINT message, LPARAM lparam, HWND hwnd, const browse::Pane& browse);
     void StopParsing();
     void StopLoading();
 
