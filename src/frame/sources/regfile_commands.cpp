@@ -4,7 +4,6 @@
 #include "frame/window_impl.h"
 
 #include "dialogs/export_dialog.h"
-#include "frame/detail/file_detail.h"
 #include "frame/sources/source_worker.h"
 #include "frame/window/message_ids.h"
 #include "regfile/reg_file.h"
@@ -19,13 +18,33 @@
 #include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
 #include <win32ui/system/strings.h>
+#include <win32ui/system/worker.h>
 
 #include <algorithm>
+#include <cstdint>
+#include <memory>
 #include <new>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace regkit
 {
 using namespace window_detail;
+
+namespace
+{
+
+struct RegFileParsePayload : win32ui::PostedPayload
+{
+    uint64_t generation = 0;
+    std::wstring source_lower;
+    std::vector<std::shared_ptr<VirtualRegistryData>> roots;
+    std::wstring error;
+};
+
+}
 
 bool MainWindow::Impl::SaveRegFileTab(int tab_index)
 {
@@ -236,6 +255,82 @@ void MainWindow::Impl::StartRegFileParse(const std::wstring& path, const std::ws
         ReportFileError(L"", L"", util::Tr(L"Failed to read registry file."));
         UpdateStatus();
     }
+}
+
+std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message, WPARAM, LPARAM lparam)
+{
+    if (message != frame::message_id::kRegFileLoadReady)
+    {
+        return std::nullopt;
+    }
+    auto owned = win32ui::TakePayload<RegFileParsePayload>(lparam);
+    if (!owned)
+    {
+        return 0;
+    }
+    auto session_it = reg_file_parse_sessions_.find(owned->source_lower);
+    if (session_it == reg_file_parse_sessions_.end())
+    {
+        return 0;
+    }
+    if (!session_it->second || !session_it->second->work.IsCurrent(owned->generation))
+    {
+        return 0;
+    }
+    auto session = std::move(session_it->second);
+    session->work.Join();
+    reg_file_parse_sessions_.erase(session_it);
+
+    const auto tab = std::ranges::find_if(tabs_, [&](const TabEntry& entry) {
+        return entry.kind == TabEntry::Kind::kRegFile && entry.reg_file_session_key == owned->source_lower;
+    });
+    if (tab == tabs_.end())
+    {
+        return 0;
+    }
+    const int tab_index = static_cast<int>(tab - tabs_.begin());
+    TabEntry& entry = *tab;
+    entry.reg_file_loading = false;
+    if (!owned->error.empty())
+    {
+        ui::ShowError(hwnd_, owned->error);
+        UpdateStatus();
+        return 0;
+    }
+    if (entry.reg_file_dirty)
+    {
+        UpdateStatus();
+        return 0;
+    }
+
+    ReleaseRegFileRoots(&entry);
+    std::vector<TabEntry::RegFileRoot> roots;
+    roots.reserve(owned->roots.size());
+    for (auto& parsed : owned->roots)
+    {
+        TabEntry::RegFileRoot root;
+        root.data = std::move(parsed);
+        root.root = RegistryStore::RegisterVirtualRoot(root.data);
+        if (root.root)
+        {
+            roots.push_back(std::move(root));
+        }
+    }
+    entry.reg_file_roots = std::move(roots);
+    if (!session->selected_path.empty() && !entry.reg_file_roots.empty())
+    {
+        entry.selected_path = std::move(session->selected_path);
+        entry.selected_values = std::move(session->selected_values);
+        entry.value_top_index = 0;
+    }
+    entry.reg_file_dirty = false;
+    if (tab_ && TabCtrl_GetCurSel(tab_) == tab_index)
+    {
+        SyncRegFileTabSelection();
+        ApplyViewVisibility();
+        UpdateStatus();
+    }
+    return 0;
 }
 
 void MainWindow::Impl::OpenSavedFile(const std::wstring& path, win32::OpenAfter open_after)

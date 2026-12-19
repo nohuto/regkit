@@ -6,7 +6,6 @@
 #include "dialogs/trace_dialog.h"
 #include "frame/detail/control_detail.h"
 #include "frame/detail/draw_detail.h"
-#include "frame/detail/file_detail.h"
 #include "frame/sources/source_lists.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
@@ -567,82 +566,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
     default:
         return std::nullopt;
     }
-}
-
-std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message, WPARAM, LPARAM lparam)
-{
-    if (message != frame::message_id::kRegFileLoadReady)
-    {
-        return std::nullopt;
-    }
-    auto owned = win32ui::TakePayload<RegFileParsePayload>(lparam);
-    if (!owned)
-    {
-        return 0;
-    }
-    auto session_it = reg_file_parse_sessions_.find(owned->source_lower);
-    if (session_it == reg_file_parse_sessions_.end())
-    {
-        return 0;
-    }
-    if (!session_it->second || !session_it->second->work.IsCurrent(owned->generation))
-    {
-        return 0;
-    }
-    auto session = std::move(session_it->second);
-    session->work.Join();
-    reg_file_parse_sessions_.erase(session_it);
-
-    const auto tab = std::ranges::find_if(tabs_, [&](const TabEntry& entry) {
-        return entry.kind == TabEntry::Kind::kRegFile && entry.reg_file_session_key == owned->source_lower;
-    });
-    if (tab == tabs_.end())
-    {
-        return 0;
-    }
-    const int tab_index = static_cast<int>(tab - tabs_.begin());
-    TabEntry& entry = *tab;
-    entry.reg_file_loading = false;
-    if (!owned->error.empty())
-    {
-        ui::ShowError(hwnd_, owned->error);
-        UpdateStatus();
-        return 0;
-    }
-    if (entry.reg_file_dirty)
-    {
-        UpdateStatus();
-        return 0;
-    }
-
-    ReleaseRegFileRoots(&entry);
-    std::vector<TabEntry::RegFileRoot> roots;
-    roots.reserve(owned->roots.size());
-    for (auto& parsed : owned->roots)
-    {
-        TabEntry::RegFileRoot root;
-        root.data = std::move(parsed);
-        root.root = RegistryStore::RegisterVirtualRoot(root.data);
-        if (root.root)
-        {
-            roots.push_back(std::move(root));
-        }
-    }
-    entry.reg_file_roots = std::move(roots);
-    if (!session->selected_path.empty() && !entry.reg_file_roots.empty())
-    {
-        entry.selected_path = std::move(session->selected_path);
-        entry.selected_values = std::move(session->selected_values);
-        entry.value_top_index = 0;
-    }
-    entry.reg_file_dirty = false;
-    if (tab_ && TabCtrl_GetCurSel(tab_) == tab_index)
-    {
-        SyncRegFileTabSelection();
-        ApplyViewVisibility();
-        UpdateStatus();
-    }
-    return 0;
 }
 
 std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, WPARAM, LPARAM lparam)

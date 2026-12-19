@@ -5,20 +5,11 @@
 
 #include "win32/translation.h"
 
-#include <win32ui/system/worker.h>
-
 #include <windows.h>
 #include <shtypes.h>
 
-#include <cstdint>
-#include <memory>
 #include <string>
 #include <vector>
-
-namespace regkit
-{
-struct VirtualRegistryData;
-}
 
 namespace regkit::window_detail
 {
@@ -41,13 +32,5 @@ std::wstring NormalizeMachineName(const std::wstring& text);
 std::wstring StripMachinePrefix(const std::wstring& machine);
 
 bool ReadActiveEntries(const std::wstring& path, std::vector<std::wstring>* entries, std::wstring* error);
-
-struct RegFileParsePayload : win32ui::PostedPayload
-{
-    uint64_t generation = 0;
-    std::wstring source_lower;
-    std::vector<std::shared_ptr<VirtualRegistryData>> roots;
-    std::wstring error;
-};
 
 }
