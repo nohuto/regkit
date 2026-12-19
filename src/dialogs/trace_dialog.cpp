@@ -10,6 +10,7 @@
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_window.h>
+#include <win32ui/handle_owner.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/tree_view/tree_view.h>
 
@@ -60,7 +61,6 @@ struct TraceDialogState
     std::wstring title;
     trace::Selection* out = nullptr;
     bool loading_done = false;
-    bool show_values = true;
     TraceDialogReadyCallback on_ready = nullptr;
     void* on_ready_context = nullptr;
     bool updating_checks = false;
@@ -119,10 +119,7 @@ void UpdateStatus(TraceDialogState* state)
         return;
     }
     std::wstring text = util::TrLabel(L"Keys", std::to_wstring(state->keys.size()));
-    if (state->show_values)
-    {
-        text.append(L", ").append(util::TrLabel(L"Values", std::to_wstring(state->value_count)));
-    }
+    text.append(L", ").append(util::TrLabel(L"Values", std::to_wstring(state->value_count)));
     const bool ready = state->loading_done && state->pending_entries.empty();
     if (!ready)
     {
@@ -233,7 +230,7 @@ bool AddEntry(TraceDialogState* state, const KeyValueDialogEntry& entry)
         items.push_back(key_item);
     }
     bool new_value = false;
-    if (entry.has_value && state->show_values)
+    if (entry.has_value)
     {
         auto& values = state->values_by_key[key_lower];
         new_value = values.values_lower.insert(win32ui::ToLower(entry.value_name)).second;
@@ -415,10 +412,7 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
     {
     case WM_DESTROY:
         {
-            if (HIMAGELIST checks = TreeView_SetImageList(state->tree, nullptr, TVSIL_STATE))
-            {
-                ImageList_Destroy(checks);
-            }
+            const win32ui::UniqueImageList checks(TreeView_SetImageList(state->tree, nullptr, TVSIL_STATE));
             return TRUE;
         }
     case WM_COMMAND:
@@ -497,12 +491,11 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
 
 }
 
-INT_PTR ShowTraceDialog(HWND owner, const TraceDialogOptions& options, trace::Selection* selection, TraceDialogReadyCallback on_ready, void* context)
+INT_PTR ShowTraceDialog(HWND owner, std::wstring title, trace::Selection* selection, TraceDialogReadyCallback on_ready, void* context)
 {
     TraceDialogState state;
     state.out = selection;
-    state.title = options.title;
-    state.show_values = options.show_values;
+    state.title = std::move(title);
     state.on_ready = on_ready;
     state.on_ready_context = context;
     if (!selection)

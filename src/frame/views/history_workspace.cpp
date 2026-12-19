@@ -1466,7 +1466,6 @@ void MainWindow::Impl::LoadSettings()
 workspace::Settings MainWindow::Impl::CurrentSettings() const
 {
     workspace::Settings settings = settings_;
-    settings.save_tabs = settings.save_tab_kinds != 0;
     RECT normal = {};
     bool maximized = false;
     if (IsWindow(hwnd_) && win32ui::CaptureNormalRect(hwnd_, &normal, &maximized))

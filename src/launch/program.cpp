@@ -221,7 +221,7 @@ void ApplyStartupTheme(const workspace::Settings& settings)
     std::wstring active = settings.theme_preset;
     if (mode == win32ui::ThemeMode::kCustom)
     {
-        ThemePresetStore::Load(&presets, &active);
+        ui::ThemePresetStore::Load(&presets, &active);
     }
     const win32ui::ThemePreset* preset = mode == win32ui::ThemeMode::kCustom ? win32ui::FindThemePreset(presets, active) : nullptr;
     win32ui::SetThemeMode(mode, preset ? &preset->colors : nullptr);

@@ -67,9 +67,13 @@ bool RegisterSource(HWND owner, const std::wstring& label, const wchar_t* title,
             win32ui::EndDialogWindow(dialog, IDABORT);
         }
     };
-    TraceDialogOptions options;
-    options.title = std::wstring(title) + L" - " + label;
-    const INT_PTR result = ShowTraceDialog(owner, options, &selection, [](HWND dialog, void* context) { (*static_cast<decltype(ready)*>(context))(dialog); }, &ready);
+    const INT_PTR result = ShowTraceDialog(
+        owner,
+        std::wstring(title) + L" - " + label,
+        &selection,
+        [](HWND dialog, void* context) { (*static_cast<decltype(ready)*>(context))(dialog); },
+        &ready
+    );
 
     const auto it = sessions.find(key);
     if (it == sessions.end() || it->second->data != data)

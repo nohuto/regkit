@@ -92,9 +92,9 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
             continue;
         }
 
-        const std::wstring_view delimiter = line.find(L" : ") == line.npos ? L":" : L" : ";
+        constexpr std::wstring_view kDelimiter = L" : ";
         Entry entry;
-        for (size_t pos = line.find(delimiter); pos != line.npos; pos = line.find(delimiter, pos + 1))
+        for (size_t pos = line.find(kDelimiter); pos != line.npos; pos = line.find(kDelimiter, pos + 1))
         {
             const std::wstring source(line.substr(0, pos));
             std::wstring path = normalizers.key(source);
@@ -103,17 +103,16 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
             {
                 continue;
             }
-            if (entry.has_value)
+            if (!entry.key_path.empty())
             {
-                entry.has_value = false;
+                entry = {};
                 break;
             }
             entry.key_path = std::move(path);
             entry.display_path = normalizers.display(source);
-            entry.value_name = line.substr(pos + delimiter.size());
-            entry.has_value = true;
+            entry.value_name = line.substr(pos + kDelimiter.size());
         }
-        if (!entry.has_value || entry.display_path.empty())
+        if (entry.display_path.empty())
         {
             if (error)
             {

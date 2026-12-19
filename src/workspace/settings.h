@@ -37,7 +37,6 @@ struct Settings
     bool simple_mode = false;
     bool hkcu_follows_shell_user = true;
     bool save_tree_state = true;
-    bool save_tabs = true;
     int save_tab_kinds = kSaveTabsAll;
     bool always_run_as_admin = false;
     bool always_run_as_system = false;

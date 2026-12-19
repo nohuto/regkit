@@ -179,15 +179,9 @@ bool ParseSettings(std::wstring_view content, Settings* output, std::wstring* er
         {
             settings.window_maximized = win32ui::ParseBool(value);
         }
-        else if (win32ui::EqualsInsensitive(key, L"save_tabs"))
-        {
-            settings.save_tabs = win32ui::ParseBool(value);
-            settings.save_tab_kinds = settings.save_tabs ? kSaveTabsAll : 0;
-        }
         else if (win32ui::EqualsInsensitive(key, L"save_tab_types"))
         {
             settings.save_tab_kinds = number & kSaveTabsAll;
-            settings.save_tabs = settings.save_tab_kinds != 0;
         }
         else if (win32ui::EqualsInsensitive(key, L"font_use_default"))
         {
@@ -252,7 +246,6 @@ std::wstring SerializeSettings(const Settings& settings)
         }
         Line(&content, L"window_maximized", settings.window_maximized ? L"1" : L"0");
     }
-    Line(&content, L"save_tabs", settings.save_tabs ? L"1" : L"0");
     Line(&content, L"save_tab_types", std::to_wstring(settings.save_tab_kinds));
     Line(&content, L"font_use_default", settings.use_custom_font ? L"0" : L"1");
     for (size_t index = 0; index < settings.recent_traces.size(); ++index)
@@ -366,7 +359,6 @@ DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings*
             update(field.member);
         }
         update(&Settings::window_maximized);
-        update(&Settings::save_tabs);
         update(&Settings::save_tab_kinds);
         update(&Settings::use_custom_font);
         update(&Settings::recent_traces);

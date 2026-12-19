@@ -33,19 +33,18 @@ void MainWindow::Impl::ShowThemePresetsDialog()
 
     win32ui::PresetEditorHooks hooks;
     hooks.prompt_name = [](HWND owner, const wchar_t* title, const std::wstring& initial, std::wstring* name) {
-        std::wstring text = initial;
-        if (win32ui::PromptText(owner, {.title = title, .label = util::Tr(L"Preset name:")}, &text) != 0)
+        *name = initial;
+        if (win32ui::PromptText(owner, {.title = title, .label = util::Tr(L"Preset name:")}, name) != 0)
         {
             return false;
         }
         // preset reader trims names
-        std::wstring trimmed = win32ui::TrimWhitespace(text);
-        if (trimmed.empty())
+        *name = win32ui::TrimWhitespace(*name);
+        if (name->empty())
         {
             ui::ShowError(owner, util::Tr(L"Preset name can't be empty."));
             return false;
         }
-        *name = std::move(trimmed);
         return true;
     };
     hooks.confirm_delete = [](HWND owner, const std::wstring& name) { return ui::ConfirmDelete(owner, util::Tr(L"Delete Preset"), name); };
@@ -56,7 +55,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
             return false;
         }
         std::wstring error;
-        if (!ThemePresetStore::ImportFromFile(path, presets, &error))
+        if (!ui::ThemePresetStore::ImportFromFile(path, presets, &error))
         {
             ui::ShowError(owner, error.empty() ? util::Tr(L"Failed to import theme presets.") : error);
             return false;
@@ -71,7 +70,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
             return;
         }
         std::wstring error;
-        if (!ThemePresetStore::ExportToFile(path, presets, &error))
+        if (!ui::ThemePresetStore::ExportToFile(path, presets, &error))
         {
             ui::ShowError(owner, error.empty() ? util::Tr(L"Failed to export theme presets.") : error);
         }

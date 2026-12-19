@@ -149,7 +149,7 @@ void AddEntry(Data* data, const Entry& entry, std::unordered_set<std::wstring>* 
     {
         data->display_to_key.try_emplace(win32ui::ToLower(entry.display_path), entry.key_path);
     }
-    if (entry.has_value && key->second.values_lower.insert(win32ui::ToLower(entry.value_name)).second)
+    if (key->second.values_lower.insert(win32ui::ToLower(entry.value_name)).second)
     {
         key->second.values_display.push_back(entry.value_name);
     }

@@ -537,19 +537,10 @@ LONG Confirm(const wchar_t* question, std::wstring_view detail)
     prompt.append(L"\r\n").append(util::Tr(question)).append(L" ");
     for (;;)
     {
-        std::wstring_view remaining = prompt;
-        while (!remaining.empty())
+        const DWORD error = win32ui::WriteConsoleText(console.get(), prompt);
+        if (error != ERROR_SUCCESS)
         {
-            DWORD written = 0;
-            if (!WriteConsoleW(console.get(), remaining.data(), static_cast<DWORD>(remaining.size()), &written, nullptr))
-            {
-                return static_cast<LONG>(GetLastError());
-            }
-            if (!written)
-            {
-                return ERROR_WRITE_FAULT;
-            }
-            remaining.remove_prefix(written);
+            return static_cast<LONG>(error);
         }
         wchar_t answer[32] = {};
         DWORD count = 0;

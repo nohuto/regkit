@@ -476,7 +476,7 @@ bool frame::SourceLists::StartTraceParseThread(HWND hwnd, TraceParseSession* ses
             batch->entries.reserve(entries.size());
             for (auto& entry : entries)
             {
-                batch->entries.push_back({std::move(entry.key_path), std::move(entry.display_path), entry.has_value, std::move(entry.value_name)});
+                batch->entries.push_back({std::move(entry.key_path), std::move(entry.display_path), true, std::move(entry.value_name)});
             }
             send(std::move(batch));
             entries.clear();

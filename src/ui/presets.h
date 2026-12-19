@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace regkit
+namespace regkit::ui
 {
 
 class ThemePresetStore

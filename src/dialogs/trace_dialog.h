@@ -24,15 +24,9 @@ struct KeyValueDialogEntry
     std::wstring value_name;
 };
 
-struct TraceDialogOptions
-{
-    std::wstring title;
-    bool show_values = true;
-};
-
 using TraceDialogReadyCallback = void (*)(HWND hwnd, void* context);
 
-INT_PTR ShowTraceDialog(HWND owner, const TraceDialogOptions& options, trace::Selection* selection, TraceDialogReadyCallback on_ready, void* context);
+INT_PTR ShowTraceDialog(HWND owner, std::wstring title, trace::Selection* selection, TraceDialogReadyCallback on_ready, void* context);
 
 void TraceDialogPostEntries(HWND dialog, std::vector<KeyValueDialogEntry> entries);
 void TraceDialogPostDone(HWND dialog);

@@ -8,7 +8,7 @@
 
 #include <win32ui/theme/theme_presets.h>
 
-namespace regkit
+namespace regkit::ui
 {
 
 namespace

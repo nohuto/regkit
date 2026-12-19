@@ -18,7 +18,6 @@ struct Entry
 {
     std::wstring key_path;
     std::wstring display_path;
-    bool has_value = false;
     std::wstring value_name;
 };
 
