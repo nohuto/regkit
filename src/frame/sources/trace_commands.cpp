@@ -5,6 +5,7 @@
 
 #include "frame/sources/source_detail.h"
 #include "frame/sources/source_worker.h"
+#include "registry/registry_path.h"
 #include "trace/trace_data.h"
 #include "trace/trace_paths.h"
 #include "ui/feedback.h"

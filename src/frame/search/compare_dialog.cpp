@@ -5,6 +5,7 @@
 
 #include "frame/detail/file_detail.h"
 #include "regfile/reg_file.h"
+#include "registry/registry_path.h"
 #include "resource.h"
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
@@ -19,6 +20,8 @@
 #include <win32ui/system/hash.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/window.h>
+
+#include <algorithm>
 
 namespace regkit::command_detail
 {
