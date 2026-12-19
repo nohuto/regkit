@@ -273,16 +273,18 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
             workspace::DialogState state = LoadDialogState();
             workspace::DialogFields last(&state, false);
             SearchDialogFields(last, &options);
+            const auto session = session_;
             SearchSources sources;
+            sources.roots = browse_.roots();
             sources.traces = !settings_.simple_mode && !sources_.traces().empty();
             sources.defaults = !settings_.simple_mode && !sources_.defaults().empty();
             sources.registry_root = !settings_.simple_mode && registry_root_.get() != nullptr;
             sources.anomalies = !settings_.simple_mode;
-            sources.offline = session_->mode == RegistryMode::kOffline && !session_->roots.empty();
+            sources.offline = session->mode == RegistryMode::kOffline && !session->roots.empty();
             sources.reg_files = std::any_of(tabs_.begin(), tabs_.end(), [](const TabEntry& tab) {
                 return tab.kind == TabEntry::Kind::kRegFile && tab.session && !tab.session->roots.empty();
             });
-            sources.remote = static_cast<bool>(session_->remote_hklm);
+            sources.remote = static_cast<bool>(session->remote_hklm);
             sources.extra_hives = settings_.show_extra_hives;
             if (ShowSearchDialog(hwnd_, &options, sources))
             {
@@ -382,14 +384,15 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             {
                 options.start_key = registry_path::Build(*selected);
             }
-            const RegistrySession* session = session_.get();
+            const auto session = session_;
             const RegistryTree* tree = &browse_.tree();
-            if (!ShowReplaceDialog(hwnd_, &options))
+            const auto roots = browse_.roots();
+            if (!ShowReplaceDialog(hwnd_, &options, roots))
             {
                 return true;
             }
-            const RegistryNode* scope = options.start_key.empty() && selected ? &*selected : nullptr;
-            if (!EnsureSameTarget(session, tree, scope))
+            const RegistryNode* scope = selected && (options.start_key.empty() || options.start_key == registry_path::Build(*selected)) ? &*selected : nullptr;
+            if (!EnsureSameTarget(session.get(), tree, scope))
             {
                 return true;
             }
@@ -397,7 +400,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             workspace::DialogFields store(&state, true);
             ReplaceDialogFields(store, &options);
             ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
-            if (EnsureSameTarget(session, tree, scope))
+            if (EnsureSameTarget(session.get(), tree, scope))
             {
                 StartReplace(options);
             }

@@ -62,7 +62,7 @@ bool MainWindow::Impl::SaveRegFileTab(int tab_index)
     const DWORD error = win32ui::WriteTextFileAtomic(entry.reg_file_path.c_str(), content, win32ui::TextEncoding::kUtf16);
     if (error != ERROR_SUCCESS)
     {
-        ui::ReportSaveFailure(hwnd_, entry.reg_file_path, error);
+        ui::ShowError(hwnd_, util::TrDetail(L"RegKit couldn't save this file.", entry.reg_file_path + L"\n" + win32ui::FormatWin32Error(error)));
         return false;
     }
     // a pending reload may contain stale bytes
@@ -324,6 +324,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
         entry.value_top_index = 0;
     }
     entry.reg_file_dirty = false;
+    entry.reg_file_loaded = true;
     if (tab_ && TabCtrl_GetCurSel(tab_) == tab_index)
     {
         SyncRegFileTabSelection();

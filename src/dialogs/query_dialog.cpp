@@ -498,7 +498,7 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
         ui::ShowWarning(hwnd, util::Tr(L"Select at least one search source."));
         return false;
     }
-    if (!keys && !values && !(registry && (data || comments || default_data || anomalies)))
+    if (!keys && !values && !(registry && (data || comments || (anomalies ? query_text.empty() : default_data))))
     {
         ui::ShowWarning(hwnd, util::Tr(L"Select at least one search option."));
         return false;
@@ -718,7 +718,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
             case IDC_FIND_BROWSE:
                 {
                     std::wstring selected;
-                    if (query_prompts::ShowRegistryKey(hwnd, &selected))
+                    if (query_prompts::ShowRegistryKey(hwnd, &selected, state->sources.roots))
                     {
                         if (!selected.empty())
                         {

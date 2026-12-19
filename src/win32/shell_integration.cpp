@@ -11,6 +11,8 @@
 #include <shlobj.h>
 
 #include <cwctype>
+#include <span>
+#include <vector>
 
 namespace regkit::win32
 {
@@ -59,11 +61,10 @@ bool RegistryStringEquals(const wchar_t* subkey, const wchar_t* value_name, cons
            win32ui::EqualsInsensitive(value, expected);
 }
 
-// a null owner removes every verb
-LONG DeleteEditMenu(const std::wstring* owner)
+LONG DeleteEditMenu(std::span<const EditMenu> menus, const std::wstring* owner)
 {
     LONG first_error = ERROR_SUCCESS;
-    for (const EditMenu& menu : kEditMenus)
+    for (const EditMenu& menu : menus)
     {
         if (owner && !RegistryStringEquals(CommandKey(menu).c_str(), nullptr, EditMenuCommand(*owner)))
         {
@@ -165,20 +166,32 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
     LONG result = ERROR_SUCCESS;
     if (enable)
     {
+        std::vector<EditMenu> created;
         for (const EditMenu& menu : kEditMenus)
         {
-            result = win32ui::WriteRegistryString(HKEY_CURRENT_USER, menu.key, nullptr, kEditMenuLabel);
+            win32ui::UniqueHKey key;
+            DWORD disposition = 0;
+            result = RegCreateKeyExW(HKEY_CURRENT_USER, menu.key, 0, nullptr, 0, KEY_SET_VALUE | KEY_CREATE_SUB_KEY, nullptr, key.put(), &disposition);
+            if (result != ERROR_SUCCESS)
+            {
+                break;
+            }
+            if (disposition == REG_CREATED_NEW_KEY)
+            {
+                created.push_back(menu);
+            }
+            result = win32ui::WriteRegistryString(key.get(), nullptr, nullptr, kEditMenuLabel);
             if (result == ERROR_SUCCESS)
             {
-                result = win32ui::WriteRegistryString(HKEY_CURRENT_USER, menu.key, L"Icon", (exe_path + L",0").c_str());
+                result = win32ui::WriteRegistryString(key.get(), nullptr, L"Icon", (exe_path + L",0").c_str());
             }
             if (result == ERROR_SUCCESS && menu.applies_to)
             {
-                result = win32ui::WriteRegistryString(HKEY_CURRENT_USER, menu.key, L"AppliesTo", menu.applies_to);
+                result = win32ui::WriteRegistryString(key.get(), nullptr, L"AppliesTo", menu.applies_to);
             }
             if (result == ERROR_SUCCESS)
             {
-                result = win32ui::WriteRegistryString(HKEY_CURRENT_USER, CommandKey(menu).c_str(), nullptr, EditMenuCommand(exe_path).c_str());
+                result = win32ui::WriteRegistryString(key.get(), L"command", nullptr, EditMenuCommand(exe_path).c_str());
             }
             if (result != ERROR_SUCCESS)
             {
@@ -187,7 +200,7 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
         }
         if (result != ERROR_SUCCESS)
         {
-            const LONG cleanup = DeleteEditMenu(nullptr);
+            const LONG cleanup = DeleteEditMenu(created, nullptr);
             if (cleanup_error)
             {
                 *cleanup_error = cleanup;
@@ -196,7 +209,7 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
     }
     else
     {
-        result = DeleteEditMenu(nullptr);
+        result = DeleteEditMenu(kEditMenus, nullptr);
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     return result;
@@ -204,7 +217,7 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
 
 LONG RemoveEditMenuIfOwned(const std::wstring& exe_path)
 {
-    const LONG result = DeleteEditMenu(&exe_path);
+    const LONG result = DeleteEditMenu(kEditMenus, &exe_path);
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     return result;
 }

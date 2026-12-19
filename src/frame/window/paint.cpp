@@ -169,9 +169,13 @@ bool MainWindow::Impl::ApplyThemePresetByName(const std::wstring& name, bool per
 {
     if (theme_presets_.empty())
     {
-        return false;
+        LoadThemePresets();
     }
     const win32ui::ThemePreset* it = win32ui::FindThemePreset(theme_presets_, name);
+    if (!it)
+    {
+        return false;
+    }
     theme_mode_ = win32ui::ThemeMode::kCustom;
     settings_.theme_preset = it->name;
     win32ui::SetThemeMode(theme_mode_, &it->colors);

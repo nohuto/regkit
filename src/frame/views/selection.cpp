@@ -6,6 +6,7 @@
 #include "registry/registry_path.h"
 
 #include <win32ui/list_view/list_view.h>
+#include <win32ui/system/strings.h>
 
 #include <utility>
 
@@ -66,12 +67,20 @@ std::wstring MainWindow::Impl::TreeNeighbourPath(HTREEITEM item)
     return node ? registry_path::Build(*node) : std::wstring();
 }
 
-bool MainWindow::Impl::SelectTreePath(const std::wstring& path)
+bool MainWindow::Impl::SelectTreePath(const std::wstring& path, const std::wstring* raw_subkey)
 {
-    const HTREEITEM item = FindTreeItem(path, true);
+    const HTREEITEM item = FindTreeItem(path, true, raw_subkey);
     if (!item)
     {
         return false;
+    }
+    if (raw_subkey)
+    {
+        const auto* node = browse_.tree().NodeFromItem(item);
+        if (!node || !win32ui::EqualsInsensitive(node->subkey, *raw_subkey) || !RegistryStore::KeyExists(*node))
+        {
+            return false;
+        }
     }
     TreeView_SelectItem(browse_.tree().hwnd(), item);
     TreeView_EnsureVisible(browse_.tree().hwnd(), item);

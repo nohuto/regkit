@@ -63,10 +63,6 @@ bool MainWindow::Impl::OnCreate()
     ui_font_ = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
     custom_font_ = win32ui::MessageFontLogFont(0);
     LoadSettings();
-    if (theme_mode_ == win32ui::ThemeMode::kCustom)
-    {
-        LoadThemePresets();
-    }
     ApplySavedWindowPlacement();
     if (theme_mode_ != win32ui::ThemeMode::kCustom || !ApplyThemePresetByName(settings_.theme_preset, false))
     {
@@ -689,11 +685,16 @@ void MainWindow::Impl::OnDestroy()
     }
     updates_.Cancel();
     DiscardWorkerMessages();
+    bool cache_error = false;
     if (deferred_startup_complete_ && close_.action < CloseAction::kRestart)
     {
         if (settings_.clear_tabs_on_exit && workspace_owner_)
         {
-            ClearTabsCache();
+            for (auto& tab : search_tabs_)
+            {
+                tab.cache_reader.reset();
+            }
+            cache_error = !ClearTabsCache();
         }
         else if (settings_.save_tab_kinds != 0 && !SaveTabs() && !GetSystemMetrics(SM_SHUTTINGDOWN))
         {
@@ -710,18 +711,27 @@ void MainWindow::Impl::OnDestroy()
     }
     if (deferred_startup_complete_ && settings_.clear_history_on_exit)
     {
-        std::wstring history_path = HistoryCachePath();
-        const workspace::StateLock lock(util::GetCacheFolder());
-        if (lock.owned() && !history_path.empty())
+        if (!ClearCache(CacheKind::kHistory))
         {
-            DeleteFileW(history_path.c_str());
+            cache_error = true;
         }
     }
-    else if (!pending_history_.empty())
+    else
     {
-        AppendHistoryCache({});
+        if (!history_loaded_)
+        {
+            AppendHistoryCache(change_history_.entries());
+        }
+        else if (!pending_history_.empty())
+        {
+            AppendHistoryCache({});
+        }
+        ClearHistoryItems(false);
     }
-    ClearHistoryItems(false);
+    if (cache_error && !GetSystemMetrics(SM_SHUTTINGDOWN))
+    {
+        ui::ShowError(hwnd_, util::Tr(L"One or more cache files couldn't be removed."));
+    }
     for (TabEntry& tab : tabs_)
     {
         tab.session.reset();

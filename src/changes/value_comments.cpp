@@ -25,8 +25,6 @@ namespace
 {
 
 constexpr wchar_t kFormat[] = L"regkit-comments";
-constexpr size_t kMaxTextLength = 65536;
-constexpr size_t kMaxPathLength = 32767;
 
 std::wstring NormalizeKeyPath(std::wstring path)
 {
@@ -121,11 +119,11 @@ bool ReadRule(win32ui::JsonReader& reader, CommentRule* rule)
     const bool read = reader.Object([&](const std::wstring& member) {
         if (member == L"name")
         {
-            return claim(1) && reader.String(&rule->name, kMaxPathLength);
+            return claim(1) && reader.String(&rule->name, util::kMaxCommentPathLength);
         }
         if (member == L"text")
         {
-            return claim(2) && reader.String(&rule->text, kMaxTextLength);
+            return claim(2) && reader.String(&rule->text, util::kMaxCommentTextLength);
         }
         if (member == L"type")
         {
@@ -138,12 +136,12 @@ bool ReadRule(win32ui::JsonReader& reader, CommentRule* rule)
         }
         if (member == L"source")
         {
-            return claim(32) && reader.String(&rule->source, kMaxPathLength);
+            return claim(32) && reader.String(&rule->source, util::kMaxCommentPathLength);
         }
         if (member == L"key" || member == L"tree")
         {
             rule->key_scope = member == L"key" ? CommentKeyScope::kExact : CommentKeyScope::kRecursive;
-            return claim(16) && reader.String(&rule->key_path, kMaxPathLength);
+            return claim(16) && reader.String(&rule->key_path, util::kMaxCommentPathLength);
         }
         return reader.Fail(util::Tr(L"A comment contains an unknown member."));
     });

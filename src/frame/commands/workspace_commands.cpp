@@ -181,6 +181,14 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
                     tab.stopped = true;
                     FinishSearch(&tab);
                 }
+                // hkcu and hkcr can change users without changing the session
+                for (auto& source : tab.sources)
+                {
+                    if (!tab.is_compare && source.kind == search::Source::Kind::kLocal && source.name.empty())
+                    {
+                        source.name = util::GetCurrentUserSidString();
+                    }
+                }
             }
             local_session_->undo = {};
             for (const TabEntry& entry : tabs_)

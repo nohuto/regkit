@@ -380,7 +380,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id, const ValueTarget* ta
         EditComments(CommentTargets(target), target);
         return true;
     }
-    if (!target || target->values.size() != 1 || target->values.front().simulated)
+    if (!target || target->values.size() != 1 || target->values.front().simulated || Replacing(target->session.lock()))
     {
         return true;
     }

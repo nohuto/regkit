@@ -6,6 +6,7 @@
 #include "frame/commands/command_ids.h"
 #include "frame/detail/control_detail.h"
 #include "frame/detail/draw_detail.h"
+#include "registry/key_algorithms.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "ui/feedback.h"
@@ -16,6 +17,7 @@
 #include <win32ui/system/strings.h>
 #include <win32ui/theme/palette.h>
 #include <win32ui/theme/theme.h>
+#include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
 #include <strsafe.h>
@@ -33,6 +35,24 @@ bool KeyNameExists(const RegistryNode& parent, const std::wstring& name)
 {
     KeyInfo info = {};
     return RegistryStore::QueryKeyInfo(ChildNode(parent, name), &info);
+}
+
+std::wstring DecodeEditName(const wchar_t* text)
+{
+    std::wstring name;
+    for (const wchar_t* ch = text; *ch; ++ch)
+    {
+        if (*ch == registry_path::kNullSymbol && (ch[1] == L'0' || ch[1] == registry_path::kNullSymbol))
+        {
+            ++ch;
+            name += *ch == L'0' ? L'\0' : *ch;
+        }
+        else
+        {
+            name += *ch;
+        }
+    }
+    return name;
 }
 
 void ReportNameTaken(HWND owner, const wchar_t* message, const wchar_t* title, const std::wstring& name)
@@ -220,6 +240,7 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
     }
     const std::wstring path = SearchRowKeyPath(index, item);
     const search::Result* row = SearchResultAt(item);
+    const auto raw_subkey = row ? row->raw_subkey : nullptr;
     const bool value_row = row && !search::IsKeyRow(*row);
     const std::wstring value_name = value_row ? row->value_name : std::wstring();
     const SearchTab& search_tab = search_tabs_[static_cast<size_t>(index)];
@@ -228,7 +249,7 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
     if (source.kind != search::Source::Kind::kLocal || source.view)
     {
         const bool create = new_tab || (source.instance.empty() && FindSourceTab(source) < 0);
-        opened = OpenSourceEntry(source, path, value_name, create, value_row, true);
+        opened = OpenSourceEntry(source, path, value_name, create, value_row, true, raw_subkey.get());
     }
     else
     {
@@ -246,7 +267,7 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
         ApplyViewVisibility();
         UpdateStatus();
         RegistryNode node;
-        opened = KeyPathExists(path, &node) && SelectTreePath(path);
+        opened = (raw_subkey || KeyPathExists(path, &node)) && SelectTreePath(path, raw_subkey.get());
         if (opened && value_row)
         {
             SelectValueWhenReady(value_name);
@@ -327,7 +348,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
         }
         if (header->code == TVN_BEGINLABELEDITW)
         {
-            if (settings_.read_only)
+            if (settings_.read_only || Replacing(session_))
             {
                 return TRUE;
             }
@@ -344,6 +365,8 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             HWND edit = TreeView_GetEditControl(browse_.tree().hwnd());
             if (edit)
             {
+                SendMessageW(edit, EM_SETLIMITTEXT, 2 * registry_backend::kMaxKeyNameLength, 0);
+                SetWindowTextW(edit, ValueEditName(LeafName(*node)).c_str());
                 win32ui::ApplyThemeToWindow(edit);
                 win32ui::AddSelectAllShortcut(edit);
             }
@@ -351,7 +374,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
         }
         if (header->code == TVN_ENDLABELEDITW)
         {
-            if (settings_.read_only)
+            if (settings_.read_only || Replacing(session_))
             {
                 return FALSE;
             }
@@ -365,7 +388,9 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             {
                 return FALSE;
             }
-            std::wstring new_name = registry_path::RawName(disp->item.pszText);
+            // escaped key names can exceed the label notification buffers
+            const auto text = win32ui::WindowText(TreeView_GetEditControl(header->hwndFrom));
+            const std::wstring new_name = DecodeEditName(text.c_str());
             std::wstring old_name = LeafName(*node);
             if (new_name.empty() || new_name == old_name || new_name.find(L'\\') != std::wstring::npos)
             {
@@ -377,7 +402,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             {
                 ReportNameTaken(hwnd_, util::Tr(L"A key with this name already exists:"), util::Tr(L"Rename Key"), new_name);
                 retry_rename_key_ = *node;
-                RetryRename(browse_.tree().hwnd(), disp->item.pszText);
+                RetryRename(browse_.tree().hwnd(), text.c_str());
                 return FALSE;
             }
             const LONG status = RegistryStore::RenameKey(*node, new_name);
@@ -391,7 +416,13 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             {
                 UpdateAddressBar(browse_.current_node());
             }
-            AppendHistoryEntry(L"Rename key", registry_path::DisplayName(old_name), registry_path::DisplayName(new_name));
+            std::wstring label = registry_path::DisplayName(new_name);
+            TVITEMW item = {};
+            item.mask = TVIF_TEXT;
+            item.hItem = disp->item.hItem;
+            item.pszText = label.data();
+            TreeView_SetItem(browse_.tree().hwnd(), &item);
+            AppendHistoryEntry(L"Rename key", registry_path::DisplayName(old_name), label);
             MarkOfflineDirty();
             changes::UndoOperation op;
             op.type = changes::UndoOperation::Type::kRenameKey;
@@ -402,7 +433,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             RefreshTreeSelection();
             RefreshMatchingTreeNodes(TreeView_GetParent(browse_.tree().hwnd(), disp->item.hItem));
             UpdateValueListForNode(browse_.current_node());
-            return TRUE;
+            return FALSE;
         }
         if (header->code == TVN_SELCHANGEDW)
         {
@@ -460,19 +491,7 @@ bool MainWindow::Impl::CommitValueRename(const ValueTarget& target, const wchar_
     {
         return false;
     }
-    std::wstring new_name;
-    for (const wchar_t* ch = text; *ch; ++ch)
-    {
-        if (*ch == registry_path::kNullSymbol && (ch[1] == L'0' || ch[1] == registry_path::kNullSymbol))
-        {
-            ++ch;
-            new_name += *ch == L'0' ? L'\0' : *ch;
-        }
-        else
-        {
-            new_name += *ch;
-        }
-    }
+    const std::wstring new_name = DecodeEditName(text);
     if (new_name == old_name)
     {
         return false;
@@ -606,7 +625,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
     }
     if (header->code == LVN_BEGINLABELEDITW)
     {
-        if (settings_.read_only)
+        if (settings_.read_only || Replacing(session_))
         {
             return TRUE;
         }
@@ -615,6 +634,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         {
             return TRUE;
         }
+        HWND edit = ListView_GetEditControl(header->hwndFrom);
         if (header->hwndFrom == search_results_list_)
         {
             const auto* hit = SearchResultAt(disp->item.iItem);
@@ -630,12 +650,15 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
             {
                 return TRUE;
             }
-            if (row->kind == rowkind::kValue && row->name.find(registry_path::kNullSymbol) != std::wstring::npos)
+            if (row->kind == rowkind::kKey)
             {
-                SetWindowTextW(ListView_GetEditControl(header->hwndFrom), ValueEditName(row->extra).c_str());
+                SendMessageW(edit, EM_SETLIMITTEXT, 2 * registry_backend::kMaxKeyNameLength, 0);
+            }
+            if (row->name.find(registry_path::kNullSymbol) != std::wstring::npos)
+            {
+                SetWindowTextW(edit, ValueEditName(row->extra).c_str());
             }
         }
-        HWND edit = ListView_GetEditControl(header->hwndFrom);
         if (edit)
         {
             win32ui::ApplyThemeToWindow(edit);
@@ -657,7 +680,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
             PostMessageW(hwnd_, frame::message_id::kStatusUpdate, 0, 0);
             return FALSE;
         }
-        if (settings_.read_only || !disp->item.pszText || !browse_.current_node())
+        if (settings_.read_only || Replacing(session_) || !disp->item.pszText || !browse_.current_node())
         {
             return FALSE;
         }
@@ -672,7 +695,8 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
             return target && target->values.size() == 1 && target->values.front().name == row->extra &&
                    CommitValueRename(*target, disp->item.pszText, disp->item.iItem);
         }
-        const std::wstring new_name = registry_path::RawName(disp->item.pszText);
+        const auto text = win32ui::WindowText(ListView_GetEditControl(header->hwndFrom));
+        const std::wstring new_name = DecodeEditName(text.c_str());
         const std::wstring old_name = row->extra;
         if (new_name.empty() || new_name == old_name || new_name.find(L'\\') != std::wstring::npos)
         {
@@ -682,7 +706,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         {
             ReportNameTaken(hwnd_, util::Tr(L"A key with this name already exists:"), util::Tr(L"Rename Key"), new_name);
             ScheduleValueListRename(rowkind::kKey, old_name);
-            RetryRename(browse_.values().hwnd(), disp->item.pszText);
+            RetryRename(browse_.values().hwnd(), text.c_str());
             return FALSE;
         }
         const LONG status = RegistryStore::RenameKey(ChildNode(*browse_.current_node(), old_name), new_name);

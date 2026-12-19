@@ -210,14 +210,15 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
         }
 
         // alt d opens the german file menu
-        if (ctrl && !alt && msg.wParam == 'L' && !IsSearchTabSelected())
+        if (ctrl && !alt && msg.wParam == 'L' && !IsSearchTabSelected() && browse_.address())
         {
-            if (browse_.address())
+            if (!settings_.show_address_bar)
             {
-                SetFocus(browse_.address());
-                SendMessageW(browse_.address(), EM_SETSEL, 0, -1);
-                return true;
+                HandleViewCommand(cmd::kViewAddressBar);
             }
+            SetFocus(browse_.address());
+            SendMessageW(browse_.address(), EM_SETSEL, 0, -1);
+            return true;
         }
 
         if (ctrl && !alt && !shift && msg.wParam == 'A')

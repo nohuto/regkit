@@ -117,7 +117,7 @@ INT_PTR CALLBACK BrowseKeyProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
         const int size = win32ui::Scale(420, win32ui::WindowDpi(dialog));
         SetWindowPos(dialog, nullptr, 0, 0, size, size, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         state->tree.Create(dialog, GetModuleHandleW(nullptr), IDC_BROWSE_KEY_TREE, false);
-        state->tree.PopulateRoots(RegistryStore::DefaultRoots());
+        state->tree.PopulateRoots(state->tree.roots());
         // tree precedes template buttons in tab order
         HWND tree = state->tree.hwnd();
         SetWindowLongPtrW(tree, GWL_STYLE, GetWindowLongPtrW(tree, GWL_STYLE) | WS_TABSTOP);
@@ -173,11 +173,17 @@ INT_PTR CALLBACK BrowseKeyProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
 
 bool ShowRegistryKey(HWND owner, std::wstring* selected_path)
 {
+    return ShowRegistryKey(owner, selected_path, RegistryStore::DefaultRoots());
+}
+
+bool ShowRegistryKey(HWND owner, std::wstring* selected_path, const std::vector<RegistryRootEntry>& roots)
+{
     if (!selected_path)
     {
         return false;
     }
     BrowseKeyState state;
+    state.tree.roots() = roots;
     if (win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_BROWSE_KEY), BrowseKeyProc, reinterpret_cast<LPARAM>(&state), LayoutBrowseKey) != IDOK)
     {
         return false;

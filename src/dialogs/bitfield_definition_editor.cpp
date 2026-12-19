@@ -327,6 +327,7 @@ INT_PTR CALLBACK StateDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
         }
         SetDlgItemTextW(dialog, IDC_STATE_NAME, EditorText(state->state.name).c_str());
         SetDlgItemTextW(dialog, IDC_STATE_MEANING, EditorText(state->state.meaning, true).c_str());
+        win32ui::AllowLineBreaks(GetDlgItem(dialog, IDC_STATE_MEANING));
         win32ui::AnchorDialogControls(dialog, {
                                                   {IDC_STATE_VALUE, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_STATE_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
@@ -490,6 +491,7 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
         SetWindowTextW(dialog, state->editing < 0 ? util::Tr(L"Add Field") : util::Tr(L"Edit Field"));
         SetDlgItemTextW(dialog, IDC_FIELD_NAME, EditorText(state->field.name).c_str());
         SetDlgItemTextW(dialog, IDC_FIELD_MEANING, EditorText(state->field.meaning, true).c_str());
+        win32ui::AllowLineBreaks(GetDlgItem(dialog, IDC_FIELD_MEANING));
         const HWND list = GetDlgItem(dialog, IDC_FIELD_BITS);
         static const win32ui::ListViewHooks bits_hooks = win32ui::DialogListHooks(BitsRowMenu);
         static const win32ui::ListViewHooks states_hooks = win32ui::DialogListHooks(StateRowMenu);
@@ -572,9 +574,14 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
             Field result;
             result.name = DefinitionText(win32ui::DialogItemText(dialog, IDC_FIELD_NAME));
             result.meaning = DefinitionText(win32ui::DialogItemText(dialog, IDC_FIELD_MEANING), &state->field.meaning);
-            if (result.name.empty())
+            if (result.name.empty() || result.name.size() > bitfield::kMaxNameLength)
             {
-                ui::ShowError(dialog, util::Tr(L"Enter a field name."));
+                ui::ShowError(dialog, util::Tr(L"Every field needs a name of at most 256 characters."));
+                return TRUE;
+            }
+            if (result.meaning.size() > bitfield::kMaxMeaningLength)
+            {
+                ui::ShowError(dialog, util::Tr(L"A field meaning is longer than the format allows."));
                 return TRUE;
             }
             for (size_t i = 0; i < state->parent->fields.size(); ++i)
@@ -1022,6 +1029,7 @@ INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, 
         RefreshDefinitionCombo(dialog, state);
         ShowDefinition(dialog, state);
         win32ui::AllowLineBreaks(GetDlgItem(dialog, IDC_DEF_KEY_PATHS));
+        win32ui::AllowLineBreaks(GetDlgItem(dialog, IDC_DEF_COMMENT));
         win32ui::AnchorDialogControls(dialog, {
                                                   {IDC_DEF_SELECT, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_DEF_ADD_DEF, win32ui::kAnchorTop | win32ui::kAnchorRight},
@@ -1119,23 +1127,20 @@ INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, 
         LoadIntoEditor(dialog, state);
         return TRUE;
     case IDC_DEF_SAVE_AS:
-        if (state->filtering)
-        {
-            RenameFromCombo(dialog, state);
-        }
-        SaveDefinition(dialog, state);
-        return TRUE;
     case IDOK:
-        if (state->filtering)
         {
-            RenameFromCombo(dialog, state);
-        }
-        if (!CommitDefinition(dialog, state))
-        {
+            if (state->filtering)
+            {
+                RenameFromCombo(dialog, state);
+            }
+            const bool save = id == IDC_DEF_SAVE_AS || (!state->single && (!state->saved || state->dirty));
+            const bool accepted = save ? SaveDefinition(dialog, state) : CommitDefinition(dialog, state);
+            if (accepted && id == IDOK)
+            {
+                win32ui::EndDialogWindow(dialog, IDOK);
+            }
             return TRUE;
         }
-        win32ui::EndDialogWindow(dialog, IDOK);
-        return TRUE;
     case IDCANCEL:
         if (DiscardChanges(dialog, state))
         {
@@ -1226,10 +1231,7 @@ void ShowBitfieldDefinitionEditor(HWND owner, const std::wstring& path)
     {
         state.file.definitions.emplace_back();
     }
-    if (RunDefinitionDialog(owner, &state) == IDOK && (!state.saved || state.dirty))
-    {
-        SaveToFile(owner, state.file);
-    }
+    RunDefinitionDialog(owner, &state);
 }
 
 }

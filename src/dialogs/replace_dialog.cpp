@@ -73,13 +73,20 @@ bool Accept(HWND dialog, search::ReplaceOptions* out)
     return true;
 }
 
+struct ReplaceDialogState
+{
+    search::ReplaceOptions* options;
+    const std::vector<RegistryRootEntry>& roots;
+};
+
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
 {
-    auto* options = reinterpret_cast<search::ReplaceOptions*>(GetWindowLongPtrW(dialog, DWLP_USER));
+    auto* state = reinterpret_cast<ReplaceDialogState*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        options = reinterpret_cast<search::ReplaceOptions*>(lparam);
+        state = reinterpret_cast<ReplaceDialogState*>(lparam);
         SetWindowLongPtrW(dialog, DWLP_USER, lparam);
+        const auto* options = state->options;
         SetDlgItemTextW(dialog, IDC_REPLACE_FIND, options->find_text.c_str());
         SetDlgItemTextW(dialog, IDC_REPLACE_WITH, options->replace_text.c_str());
         SetDlgItemTextW(dialog, IDC_REPLACE_KEY, options->start_key.c_str());
@@ -100,7 +107,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         ));
         return TRUE;
     }
-    if (message != WM_COMMAND || !options)
+    if (message != WM_COMMAND || !state)
     {
         return FALSE;
     }
@@ -112,14 +119,14 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     case IDC_REPLACE_BROWSE:
         {
             std::wstring selected;
-            if (query_prompts::ShowRegistryKey(dialog, &selected) && !selected.empty())
+            if (query_prompts::ShowRegistryKey(dialog, &selected, state->roots) && !selected.empty())
             {
                 SetDlgItemTextW(dialog, IDC_REPLACE_KEY, selected.c_str());
             }
             return TRUE;
         }
     case IDOK:
-        if (Accept(dialog, options))
+        if (Accept(dialog, state->options))
         {
             win32ui::EndDialogWindow(dialog, IDOK);
         }
@@ -134,9 +141,10 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 
 }
 
-bool ShowReplaceDialog(HWND owner, search::ReplaceOptions* result)
+bool ShowReplaceDialog(HWND owner, search::ReplaceOptions* result, const std::vector<RegistryRootEntry>& roots)
 {
-    return result && win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_REPLACE), DialogProc, reinterpret_cast<LPARAM>(result)) == IDOK;
+    ReplaceDialogState state{result, roots};
+    return result && win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_REPLACE), DialogProc, reinterpret_cast<LPARAM>(&state)) == IDOK;
 }
 
 void ReplaceDialogFields(workspace::DialogFields& fields, search::ReplaceOptions* result)

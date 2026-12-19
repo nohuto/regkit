@@ -170,8 +170,8 @@ void MainWindow::Impl::ApplyViewVisibility()
     bool show_value = !show_search;
     bool show_history = settings_.show_history && !settings_.simple_mode && !show_search;
     ShowWindow(toolbar_, settings_.show_toolbar && !settings_.simple_mode ? SW_SHOW : SW_HIDE);
-    ShowWindow(browse_.address(), settings_.show_address_bar ? SW_SHOW : SW_HIDE);
-    ShowWindow(browse_.go_button(), settings_.show_address_bar ? SW_SHOW : SW_HIDE);
+    ShowWindow(browse_.address(), show_value && settings_.show_address_bar ? SW_SHOW : SW_HIDE);
+    ShowWindow(browse_.go_button(), show_value && settings_.show_address_bar ? SW_SHOW : SW_HIDE);
     ShowWindow(tab_, settings_.show_tab_control ? SW_SHOW : SW_HIDE);
     ShowWindow(browse_.filter(), (show_value && settings_.show_filter_bar) ? SW_SHOW : SW_HIDE);
     ShowWindow(filter_clear_btn_, (show_value && settings_.show_filter_bar) ? SW_SHOW : SW_HIDE);
@@ -413,7 +413,7 @@ void MainWindow::Impl::LayoutControls(int width, int height)
         place(toolbar_, 0, 0, width, toolbar_height);
         y = toolbar_height;
     }
-    if (settings_.show_address_bar)
+    if (show_value && settings_.show_address_bar)
     {
         const int address_width = std::max(width - padding * 2 - address_btn_width - win32ui::Scale(2, dpi), win32ui::Scale(120, dpi));
         place(browse_.address(), padding, y, address_width, address_height);

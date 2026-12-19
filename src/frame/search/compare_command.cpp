@@ -190,7 +190,7 @@ void MainWindow::Impl::StartCompareRegistries()
                     hive_node.root = hive.get();
                     hive_node.root_name = win32ui::FileName(source.file_path);
                     hive_node.subkey = side.base;
-                    const bool ok = search::compare::CaptureRegistry(side.base.empty() ? hive_node.root_name : side.base, hive_node, source.recursive, snapshot, error, cancel);
+                    const bool ok = search::compare::CaptureRegistry(registry_path::Build(hive_node), hive_node, source.recursive, snapshot, error, cancel);
                     if (!ok && error->empty())
                     {
                         *error = util::TrDetail(L"Failed to read the hive file.", source.file_path);
@@ -395,7 +395,7 @@ int MainWindow::Impl::FindSourceTab(const search::Source& source, bool unique) c
         {
             continue;
         }
-        if ((unique || (!local && !source.name.empty())) && !win32ui::EqualsInsensitive(candidate.name, source.name))
+        if (!local && (unique || !source.name.empty()) && !win32ui::EqualsInsensitive(candidate.name, source.name))
         {
             continue;
         }
@@ -493,6 +493,11 @@ bool MainWindow::Impl::ResolveSearchNode(const search::Source& source, const sea
         {
             return false;
         }
+        if (source.kind == search::Source::Kind::kLocal && (root.root == HKEY_CURRENT_USER || root.root == HKEY_CLASSES_ROOT) &&
+            !source.name.empty() && source.name != util::GetCurrentUserSidString())
+        {
+            return false;
+        }
         node->root = root.root;
         node->root_name = root.path_name;
         node->view = root.view;
@@ -566,7 +571,7 @@ std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session,
     return path.empty() ? mount : mount + L"\\" + path;
 }
 
-bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row, bool accept_pending)
+bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row, bool accept_pending, const std::wstring* raw_subkey)
 {
     if (!tab_ || path.empty())
     {
@@ -620,11 +625,11 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
             return accept_pending;
         }
         RegistryNode node;
-        if (!KeyPathExists(path, &node))
+        if (!raw_subkey && !KeyPathExists(path, &node))
         {
             return false;
         }
-        selected = SelectTreePath(path);
+        selected = SelectTreePath(path, raw_subkey);
     }
     else
     {
@@ -651,7 +656,7 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
         }
         const auto& resolved = offline ? OfflineSourcePath(*session_, path, source.name) : path;
         RegistryNode node;
-        selected = KeyPathExists(resolved, &node) && SelectTreePath(resolved);
+        selected = (raw_subkey || KeyPathExists(resolved, &node)) && SelectTreePath(resolved, raw_subkey);
     }
     ApplyViewVisibility();
     UpdateStatus();

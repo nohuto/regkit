@@ -283,7 +283,7 @@ bool Convert(HWND dialog, State* state)
     }
     else if (registry)
     {
-        read = regfile::ReadRegistry(settings.key_path, settings.recursive, &operations, &error, &skipped);
+        read = regfile::ReadRegistry(settings.key_path, ViewOf(state->seed), settings.recursive, &operations, &error, &skipped);
     }
     else
     {

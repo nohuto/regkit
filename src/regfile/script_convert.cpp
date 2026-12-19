@@ -7,7 +7,6 @@
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "win32/registry_native.h"
-#include "win32/registry_view.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/error_text.h>
@@ -90,7 +89,7 @@ bool ParseText(std::wstring_view content, Format format, std::vector<Operation>*
     return true;
 }
 
-bool ReadRegistry(const std::wstring& key_path, bool recursive, std::vector<Operation>* operations, std::wstring* error, std::vector<std::wstring>* skipped)
+bool ReadRegistry(const std::wstring& key_path, REGSAM view, bool recursive, std::vector<Operation>* operations, std::wstring* error, std::vector<std::wstring>* skipped)
 {
     std::wstring path;
     if (!NormalizeKeyPath(registry_path::Normalize(key_path), &path))
@@ -100,7 +99,7 @@ bool ReadRegistry(const std::wstring& key_path, bool recursive, std::vector<Oper
     }
     const size_t split = path.find(L'\\');
     const std::wstring subkey = split == std::wstring::npos ? std::wstring() : path.substr(split + 1);
-    const LONG status = ReadRegistryOperations(registry_path::RootFromName(path.substr(0, split)), subkey, path, win32::kDefaultRegistryView, recursive, operations, skipped);
+    const LONG status = ReadRegistryOperations(registry_path::RootFromName(path.substr(0, split)), subkey, path, view, recursive, operations, skipped);
     if (status != ERROR_SUCCESS)
     {
         *error = win32ui::FormatWin32Error(static_cast<DWORD>(status)) + L"\n" + path;

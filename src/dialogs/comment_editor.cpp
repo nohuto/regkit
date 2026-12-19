@@ -3,9 +3,11 @@
 
 #include "dialogs/comment_editor.h"
 
+#include "registry/registry_path.h"
 #include "resource.h"
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
+#include "win32/file_text.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/autocomplete.h>
@@ -27,6 +29,7 @@ struct State
 {
     const CommentRequest* request = nullptr;
     CommentResult value;
+    std::wstring shown_text;
 };
 
 bool Checked(HWND dialog, int id)
@@ -57,10 +60,11 @@ void UpdateControls(HWND dialog)
     EnableWindow(GetDlgItem(dialog, IDC_COMMENT_SUBKEYS), scope.rule && scope.in_key);
 }
 
-void InitControls(HWND dialog, const State* state)
+void InitControls(HWND dialog, State* state)
 {
     const CommentRequest& request = *state->request;
-    SetDlgItemTextW(dialog, IDC_EDIT, win32ui::EditLineBreaks(request.text).c_str());
+    state->shown_text = win32ui::EditLineBreaks(registry_path::DisplayName(request.text));
+    SetDlgItemTextW(dialog, IDC_EDIT, state->shown_text.c_str());
     CheckRadioButton(dialog, IDC_COMMENT_VALUE, IDC_COMMENT_RULE, request.scope.rule ? IDC_COMMENT_RULE : IDC_COMMENT_VALUE);
     if (request.multiple)
     {
@@ -127,16 +131,30 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     {
     case IDOK:
     case IDC_COMMENT_RESTORE:
-        state->value.text = win32ui::PlainLineBreaks(win32ui::DialogItemText(dialog, IDC_EDIT));
-        state->value.scope = ReadScope(dialog);
-        state->value.restore_default = LOWORD(wparam) == IDC_COMMENT_RESTORE;
-        if (!state->value.restore_default && state->value.scope.rule && state->value.scope.in_key && win32ui::IsBlank(state->value.scope.key_path))
         {
-            ui::ShowError(dialog, util::Tr(L"Enter a key path."));
+            const auto text = win32ui::DialogItemText(dialog, IDC_EDIT);
+            auto& value = state->value;
+            value.text = text == state->shown_text ? state->request->text : win32ui::PlainLineBreaks(text);
+            value.scope = ReadScope(dialog);
+            value.restore_default = LOWORD(wparam) == IDC_COMMENT_RESTORE;
+            if (!value.restore_default && value.text.size() > util::kMaxCommentTextLength)
+            {
+                ui::ShowError(dialog, util::Tr(L"A comment is longer than the format allows."));
+                return TRUE;
+            }
+            if (!value.restore_default && value.scope.rule && value.scope.in_key)
+            {
+                const auto path = win32ui::TrimWhitespace(value.scope.key_path);
+                const size_t length = path.find_last_not_of(L'\\') + 1;
+                if (!length || length > util::kMaxCommentPathLength)
+                {
+                    ui::ShowError(dialog, util::Tr(L"A key path is empty or longer than the format allows."));
+                    return TRUE;
+                }
+            }
+            win32ui::EndDialogWindow(dialog, IDOK);
             return TRUE;
         }
-        win32ui::EndDialogWindow(dialog, IDOK);
-        return TRUE;
     case IDCANCEL:
         win32ui::EndDialogWindow(dialog, IDCANCEL);
         return TRUE;

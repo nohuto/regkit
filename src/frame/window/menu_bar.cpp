@@ -239,6 +239,11 @@ std::wstring MainWindow::Impl::CommandTooltipText(int command_id)
 
 bool MainWindow::Impl::EnsureWritable()
 {
+    if (Replacing(session_))
+    {
+        ui::ShowWarning(hwnd_, util::Tr(L"Replace is already running."));
+        return false;
+    }
     if (!settings_.read_only)
     {
         return true;
@@ -600,7 +605,7 @@ bool MainWindow::Impl::ValueCommandEnabled(int command, const ValueTarget* targe
     const auto& values = target->values;
     const bool single = values.size() == 1 && !values.front().simulated;
     const bool data = single && !values.front().missing;
-    const bool idle = target->tab_id || !SearchTabByGeneration(target->generation);
+    const bool idle = !Replacing(target->session.lock()) && (target->tab_id || !SearchTabByGeneration(target->generation));
     const bool writable = idle && !settings_.read_only;
     switch (command)
     {
@@ -650,7 +655,7 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         }
     }
     const RegistryNode* node = browse_.current_node();
-    const bool writable = !settings_.read_only;
+    const bool writable = !settings_.read_only && !Replacing(session_);
     const RegistryMode mode = session_->mode;
     auto cache = [&]() -> const CacheAvailability& {
         if (!state->cache)

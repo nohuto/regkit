@@ -459,7 +459,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
             win32ui::UniqueNative<HDROP, DragFinish> drop(reinterpret_cast<HDROP>(wparam));
             UINT count = DragQueryFileW(drop.get(), 0xFFFFFFFF, nullptr, 0);
             std::vector<std::wstring> reg_paths;
-            std::wstring offline_candidate;
+            std::vector<std::wstring> offline_paths;
             for (UINT index = 0; index < count; ++index)
             {
                 UINT path_len = DragQueryFileW(drop.get(), index, nullptr, 0);
@@ -473,23 +473,17 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
                     continue;
                 }
                 path.resize(path_len);
-                if (win32ui::HasFileExtension(path, L".reg"))
-                {
-                    reg_paths.push_back(path);
-                }
-                else if (offline_candidate.empty())
-                {
-                    offline_candidate = path;
-                }
+                auto& paths = win32ui::HasFileExtension(path, L".reg") ? reg_paths : offline_paths;
+                paths.push_back(std::move(path));
             }
             drop.reset();
             for (const auto& path : reg_paths)
             {
                 OpenRegFileTab(path);
             }
-            if (!offline_candidate.empty())
+            for (const auto& path : offline_paths)
             {
-                LoadOfflineRegistryFromPath(offline_candidate, true);
+                LoadOfflineRegistryFromPath(path, true);
             }
             return 0;
         }

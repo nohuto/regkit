@@ -5,6 +5,8 @@
 
 #include <windows.h>
 
+#include <vector>
+
 namespace regkit::search
 {
 struct ReplaceOptions;
@@ -18,7 +20,9 @@ class DialogFields;
 namespace regkit
 {
 
-bool ShowReplaceDialog(HWND owner, search::ReplaceOptions* result);
+struct RegistryRootEntry;
+
+bool ShowReplaceDialog(HWND owner, search::ReplaceOptions* result, const std::vector<RegistryRootEntry>& roots);
 void ReplaceDialogFields(workspace::DialogFields& fields, search::ReplaceOptions* result);
 
 }

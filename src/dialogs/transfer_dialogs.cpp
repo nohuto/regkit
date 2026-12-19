@@ -22,6 +22,7 @@
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -184,17 +185,14 @@ bool ReadExport(RegistryNode node, bool recurse, const std::vector<std::wstring>
         }
         if (!names.empty())
         {
-            std::erase_if(contents.values, [&](const RegistryValue& value) {
-                return std::none_of(names.begin(), names.end(), [&](const std::wstring& name) { return win32ui::EqualsInsensitive(name, value.name); });
-            });
-            if (contents.values.size() != names.size())
+            const auto less = [](std::wstring_view left, std::wstring_view right) { return win32ui::CompareInsensitive(left, right) < 0; };
+            std::set<std::wstring_view, decltype(less)> missing(names.begin(), names.end());
+            std::erase_if(contents.values, [&](const RegistryValue& value) { return !missing.erase(value.name); });
+            for (const auto& name : names)
             {
-                for (const auto& name : names)
+                if (missing.contains(name))
                 {
-                    if (std::none_of(contents.values.begin(), contents.values.end(), [&](const RegistryValue& value) { return win32ui::EqualsInsensitive(name, value.name); }))
-                    {
-                        skipped->push_back(regfile::Describe({Kind::kValue, display, {name}}, util::Tr(L"the selected value was not found")));
-                    }
+                    skipped->push_back(regfile::Describe({Kind::kValue, display, {name}}, util::Tr(L"the selected value was not found")));
                 }
             }
             if (contents.values.empty())

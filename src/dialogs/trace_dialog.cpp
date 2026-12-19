@@ -6,6 +6,7 @@
 #include "registry/registry_path.h"
 #include "resource.h"
 #include "trace/trace_data.h"
+#include "trace/trace_paths.h"
 #include "ui/feedback.h"
 #include "win32/translation.h"
 
@@ -102,7 +103,7 @@ HTREEITEM InsertNode(TraceDialogState* state, HTREEITEM parent, wchar_t* label, 
         return nullptr;
     }
     last = item;
-    if (parent != TVI_ROOT && TreeView_GetCheckState(state->tree, parent) != FALSE)
+    if (branch && TreeView_GetCheckState(state->tree, parent) && (node.is_value || IsDlgButtonChecked(state->dialog, IDC_TRACE_RECURSIVE) == BST_CHECKED))
     {
         const bool prior = state->updating_checks;
         state->updating_checks = true;
@@ -140,26 +141,6 @@ HTREEITEM EnsureKeyNode(TraceDialogState* state, const std::wstring& key_path, c
     const auto [tree_end, key_end] = std::mismatch(tree_parts.rbegin(), tree_parts.rend(), key_parts.rbegin(), key_parts.rend(), win32ui::EqualsInsensitive);
     const size_t align_start_tree = static_cast<size_t>(tree_end.base() - tree_parts.begin());
     const size_t align_start_key = static_cast<size_t>(key_end.base() - key_parts.begin());
-    auto key_prefix_for_index = [&](size_t index) -> std::wstring {
-        if (key_parts.empty())
-        {
-            return L"";
-        }
-        size_t part_count = 0;
-        if (index < align_start_tree)
-        {
-            if (index == 0 && win32ui::EqualsInsensitive(tree_parts[0], L"REGISTRY"))
-            {
-                return L"";
-            }
-            part_count = 1;
-        }
-        else
-        {
-            part_count = align_start_key + (index - align_start_tree) + 1;
-        }
-        return registry_path::JoinPrefix(key_parts, part_count);
-    };
 
     std::wstring current_tree;
     HTREEITEM parent = TVI_ROOT;
@@ -178,7 +159,19 @@ HTREEITEM EnsureKeyNode(TraceDialogState* state, const std::wstring& key_path, c
             continue;
         }
 
-        std::wstring node_key_path = (i + 1 == tree_parts.size()) ? key_path : key_prefix_for_index(i);
+        std::wstring node_key_path;
+        if (i + 1 == tree_parts.size())
+        {
+            node_key_path = key_path;
+        }
+        else if (i >= align_start_tree)
+        {
+            node_key_path = registry_path::JoinPrefix(key_parts, align_start_key + (i - align_start_tree) + 1);
+        }
+        else if (i || !win32ui::EqualsInsensitive(current_tree, L"REGISTRY"))
+        {
+            node_key_path = trace::NormalizeKeyPathBasic(current_tree);
+        }
         HTREEITEM item = InsertNode(state, parent, tree_parts[i].data(), {false, std::move(node_key_path), {}});
         if (!item)
         {
@@ -195,7 +188,7 @@ bool EnsureValueNodes(TraceDialogState* state, HTREEITEM key_item, TraceNodeData
     while (key->loaded < names.size())
     {
         const auto& name = names[key->loaded];
-        std::wstring display = name.empty() ? util::Tr(L"(Default)") : name;
+        std::wstring display = name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(name);
         if (!InsertNode(state, key_item, display.data(), {true, key->key_path, name}))
         {
             return false;
@@ -252,10 +245,14 @@ bool AddEntry(TraceDialogState* state, const KeyValueDialogEntry& entry)
         {
             continue;
         }
-        if (TreeView_GetItemState(state->tree, item, TVIS_EXPANDED) & TVIS_EXPANDED)
+        auto* key = GetNodeData(state->tree, item);
+        if (!key)
         {
-            auto* key = GetNodeData(state->tree, item);
-            if (!key || !EnsureValueNodes(state, item, key, names))
+            return false;
+        }
+        if (key->loaded || (TreeView_GetItemState(state->tree, item, TVIS_EXPANDED) & TVIS_EXPANDED))
+        {
+            if (!EnsureValueNodes(state, item, key, names))
             {
                 return false;
             }
@@ -472,7 +469,21 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
                         {
                             bool checked = TreeView_GetCheckState(state->tree, change->hItem) != FALSE;
                             state->updating_checks = true;
-                            win32ui::SetTreeChecksBelow(state->tree, change->hItem, checked);
+                            if (IsDlgButtonChecked(hwnd, IDC_TRACE_RECURSIVE) == BST_CHECKED)
+                            {
+                                win32ui::SetTreeChecksBelow(state->tree, change->hItem, checked);
+                            }
+                            else
+                            {
+                                for (HTREEITEM child = TreeView_GetChild(state->tree, change->hItem); child; child = TreeView_GetNextSibling(state->tree, child))
+                                {
+                                    const auto* node = GetNodeData(state->tree, child);
+                                    if (node && node->is_value)
+                                    {
+                                        TreeView_SetCheckState(state->tree, child, checked);
+                                    }
+                                }
+                            }
                             state->updating_checks = false;
                         }
                     }

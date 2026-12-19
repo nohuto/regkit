@@ -344,7 +344,7 @@ bool MainWindow::Impl::SyncRegFileTabSelection(bool opening)
         }
         return false;
     }
-    const bool parse = !opening && !entry.session && !entry.reg_file_path.empty() && !entry.reg_file_loading;
+    const bool parse = !opening && !entry.session && !entry.reg_file_loaded && !entry.reg_file_path.empty() && !entry.reg_file_loading;
     if (opening || parse)
     {
         entry.reg_file_loading = true;
@@ -480,6 +480,15 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             return false;
         }
         const auto source = TabSource(*owner);
+        using Kind = search::Source::Kind;
+        if ((source.kind == Kind::kLocal && !(node.root == registry_root_.get() ? options.search_registry_root : options.search_standard_hives)) ||
+            (source.kind == Kind::kRegFile && !options.search_reg_files) ||
+            (source.kind == Kind::kOffline && !options.search_offline_hives) ||
+            (source.kind == Kind::kRemote && !options.search_remote_registry))
+        {
+            ui::ShowError(hwnd_, util::Tr(L"No keys to search in the selected sources."));
+            return false;
+        }
         if (node.view != source.view)
         {
             ui::ShowError(hwnd_, util::Tr(L"Starting key path wasn't found."));
@@ -640,7 +649,10 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
             ui::ShowError(hwnd_, util::Tr(L"Select a starting key first."));
             return;
         }
-        scope_path = NormalizeRegistryPath(registry_scope_path);
+        if (want_trace)
+        {
+            scope_path = trace::LookupPathLower(NormalizeRegistryPath(registry_scope_path), false);
+        }
     }
 
     std::vector<search::StartNode> start_nodes;
@@ -830,8 +842,9 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
 
     criteria.remote = options.scope == SearchScope::kEntireRegistry ? remote_nodes : session_->mode == RegistryMode::kRemote;
     criteria.value_revision = &run->value_revision;
+    run->incomplete = (want_trace && sources_.traces_parsing()) || (want_registry && criteria.default_text && sources_.defaults_parsing());
 
-    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = sources_.traces(), trace_paths = std::move(trace_paths), scope_lower = win32ui::ToLower(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
+    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = sources_.traces(), trace_paths = std::move(trace_paths), scope_lower = std::move(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
         auto should_stop = [&]() { return cancel.load(); };
 
         // a lost wake up can strand a producer waiting for queue space
@@ -1070,7 +1083,9 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                     }
                 }
             };
-            search::Run(criteria, *matcher, cancel, publish_batch, progress_cb, &regex_status, &rows, &run->incomplete);
+            bool incomplete = false;
+            search::Run(criteria, *matcher, cancel, publish_batch, progress_cb, &regex_status, &rows, &incomplete);
+            run->incomplete |= incomplete;
         }
         if (criteria.max_results && !rows.empty())
         {
@@ -1271,6 +1286,11 @@ DataReplace ReplaceValueData(const auto& apply, const search::ReplaceOptions& op
 
 }
 
+bool MainWindow::Impl::Replacing(const std::shared_ptr<RegistrySession>& session) const
+{
+    return replace_result_pending_ && replace_target_.lock() == session;
+}
+
 void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
 {
     if (settings_.read_only)
@@ -1284,17 +1304,17 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
     }
 
     RegistryNode start;
-    if (!options.start_key.empty())
+    if (browse_.current_node() && (options.start_key.empty() || options.start_key == registry_path::Build(*browse_.current_node())))
+    {
+        start = *browse_.current_node();
+    }
+    else if (!options.start_key.empty())
     {
         if (!ResolvePathToNode(options.start_key, &start))
         {
             ui::ShowError(hwnd_, util::Tr(L"Starting key path wasn't found."));
             return;
         }
-    }
-    else if (browse_.current_node())
-    {
-        start = *browse_.current_node();
     }
     else
     {
@@ -1398,11 +1418,16 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                 }
 
                 std::vector<RegistryValue> values;
+                std::unordered_set<std::wstring> names;
                 RegistryStore::KeyEnumResult enum_result;
                 auto collect = [&](const ValueInfo& info, const BYTE* data, DWORD data_size) {
                     if (values.empty() && enum_result.info_valid)
                     {
                         values.reserve(enum_result.info.value_count);
+                    }
+                    if (options.replace_values)
+                    {
+                        names.insert(win32ui::ToLower(info.name));
                     }
                     RegistryValue value;
                     value.name = info.name;
@@ -1428,7 +1453,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                     }
 
                     std::wstring current_name = value.name;
-                    if (options.replace_values && !current_name.empty())
+                    if (options.replace_values && listed && enum_result.error == ERROR_SUCCESS && !current_name.empty())
                     {
                         std::wstring replaced_name;
                         const auto outcome = apply(current_name, &replaced_name);
@@ -1439,7 +1464,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                         else if (outcome == DataReplace::kChanged)
                         {
                             // a case-only change collides with the name itself
-                            LONG status = win32ui::EqualsInsensitive(replaced_name, current_name) ? ERROR_SUCCESS : MakeUniqueValueName(node, &replaced_name);
+                            LONG status = win32ui::EqualsInsensitive(replaced_name, current_name) ? ERROR_SUCCESS : MakeUniqueValueName(names, &replaced_name);
                             auto& change = payload->changes.emplace_back();
                             change.undo.type = changes::UndoOperation::Type::kRenameValue;
                             change.undo.node = node;
@@ -1453,10 +1478,13 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                             }
                             if (committed_write(status))
                             {
+                                names.erase(win32ui::ToLower(current_name));
+                                names.insert(win32ui::ToLower(replaced_name));
                                 current_name = std::move(replaced_name);
                             }
                             else if (both_names_left)
                             {
+                                names.insert(win32ui::ToLower(replaced_name));
                                 ++payload->partial_renames;
                             }
                         }
@@ -1493,6 +1521,12 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                         &change.undo.old_value
                     );
                     change.undo.new_value = {current_name, value.type, std::move(new_data)};
+                    RegistryValue latest;
+                    if (!RegistryStore::QueryValue(node, current_name, &latest) || latest.type != value.type || latest.data != value.data)
+                    {
+                        committed_write(ERROR_REVISION_MISMATCH);
+                        continue;
+                    }
                     committed_write(RegistryStore::SetValue(node, current_name, value.type, change.undo.new_value.data));
                 }
 
@@ -1501,7 +1535,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                     const std::wstring leaf = LeafName(node);
                     std::wstring renamed;
                     const auto outcome = apply(leaf, &renamed);
-                    if (outcome == DataReplace::kRejected || (outcome == DataReplace::kChanged && renamed.empty()))
+                    if (outcome == DataReplace::kRejected || (outcome == DataReplace::kChanged && (renamed.empty() || renamed.find(L'\\') != std::wstring::npos)))
                     {
                         ++payload->rejected;
                     }
@@ -1571,6 +1605,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
     }
     replace_result_pending_ = true;
     replace_target_ = session_;
+    UpdateToolbarStates();
 }
 
 void MainWindow::Impl::ApplyReplacePayload(WPARAM wparam, LPARAM lparam)
@@ -1579,6 +1614,7 @@ void MainWindow::Impl::ApplyReplacePayload(WPARAM wparam, LPARAM lparam)
     {
         replace_session_.Join();
         replace_result_pending_ = false;
+        UpdateToolbarStates();
         ui::ShowError(hwnd_, win32ui::FormatWin32Error(ERROR_OUTOFMEMORY));
         return;
     }
@@ -1605,8 +1641,25 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
     });
     steps.reserve(payload->changes.size());
     history.reserve(payload->changes.size());
+    const auto session = payload->session.lock();
     for (auto& change : payload->changes)
     {
+        const auto& op = change.undo;
+        if (session && payload->source && !search_tabs_.empty())
+        {
+            ValueTarget target{session, 0, op.node, *payload->source};
+            target.source.view = op.node.view;
+            if (op.type == changes::UndoOperation::Type::kRenameValue)
+            {
+                target.values.push_back({op.name});
+                RefreshRenamedValue(target, op.new_name, false);
+            }
+            else if (op.type == changes::UndoOperation::Type::kModifyValue)
+            {
+                target.values.push_back({op.new_value.name});
+                UpdateSearchValue(target, op.new_value, false);
+            }
+        }
         steps.push_back(std::move(change.undo));
         history.push_back(std::move(change.history));
     }
@@ -1615,12 +1668,11 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
         UpdateComments(steps, *payload->source, true);
     }
     AppendHistoryEntries(std::move(history), payload->source);
-    const auto session = payload->session.lock();
     if (session)
     {
         session->undo.Push(std::move(steps));
-        UpdateToolbarStates();
     }
+    UpdateToolbarStates();
     if (session && (!payload->changes.empty() || payload->partial_renames > 0))
     {
         MarkSessionDirty(*session);
@@ -1661,7 +1713,7 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
         }
         if (payload->rejected > 0)
         {
-            message += L"\n" + util::TrLabel(L"Skipped, the replacement isn't valid for the value type", std::to_wstring(payload->rejected));
+            message += L"\n" + util::TrLabel(L"Skipped", std::to_wstring(payload->rejected));
         }
         if (payload->partial_renames > 0)
         {
@@ -1684,7 +1736,11 @@ void MainWindow::Impl::StopReplace()
     {
         CommitReplacePayload(win32ui::TakePayload<ReplacePayload>(message.lParam), false);
     }
-    replace_result_pending_ = false;
+    if (replace_result_pending_)
+    {
+        replace_result_pending_ = false;
+        UpdateToolbarStates();
+    }
 }
 
 void MainWindow::Impl::CancelSearch(SearchTab* tab)

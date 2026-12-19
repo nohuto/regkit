@@ -33,6 +33,7 @@ enum class SearchResultMode
 
 struct SearchSources
 {
+    std::vector<RegistryRootEntry> roots;
     bool traces = false;
     bool defaults = false;
     bool registry_root = true;

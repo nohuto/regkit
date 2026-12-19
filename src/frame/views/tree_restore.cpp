@@ -270,9 +270,10 @@ void MainWindow::Impl::ApplySavedWindowPlacement()
     win32ui::RestoreNormalRect(hwnd_, &saved, saved_dpi, {1200, 800});
 }
 
-HTREEITEM MainWindow::Impl::FindTreeItem(const std::wstring& path, bool refresh_missing)
+HTREEITEM MainWindow::Impl::FindTreeItem(const std::wstring& path, bool refresh_missing, const std::wstring* raw_subkey)
 {
-    if (!browse_.tree().hwnd())
+    HWND tree = browse_.tree().hwnd();
+    if (!tree)
     {
         return nullptr;
     }
@@ -281,15 +282,30 @@ HTREEITEM MainWindow::Impl::FindTreeItem(const std::wstring& path, bool refresh_
     {
         return nullptr;
     }
-    HTREEITEM current = TreeView_GetRoot(browse_.tree().hwnd());
+    HTREEITEM current = TreeView_GetRoot(tree);
     for (const auto& part : parts)
     {
-        TreeView_Expand(browse_.tree().hwnd(), current, TVE_EXPAND);
-        HTREEITEM child = FindChildByText(browse_.tree().hwnd(), current, part);
+        TreeView_Expand(tree, current, TVE_EXPAND);
+        auto find_child = [&] {
+            if (!raw_subkey || part.find(registry_path::kNullSymbol) == std::wstring::npos || !browse_.tree().NodeFromItem(current))
+            {
+                return FindChildByText(tree, current, part);
+            }
+            for (auto child = TreeView_GetChild(tree, current); child; child = TreeView_GetNextSibling(tree, child))
+            {
+                const auto* node = browse_.tree().NodeFromItem(child);
+                if (node && registry_path::HasComponentPrefix(*raw_subkey, node->subkey))
+                {
+                    return child;
+                }
+            }
+            return HTREEITEM{};
+        };
+        HTREEITEM child = find_child();
         if (!child && refresh_missing)
         {
             RefreshTreeItem(current);
-            child = FindChildByText(browse_.tree().hwnd(), current, part);
+            child = find_child();
         }
         if (!child)
         {

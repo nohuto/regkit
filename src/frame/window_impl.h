@@ -299,6 +299,7 @@ class MainWindow::Impl
     bool CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, SearchTab* search_tab, bool* out_remote);
     void StartSearch(const SearchDialogResult& options);
     void StartReplace(const search::ReplaceOptions& options);
+    bool Replacing(const std::shared_ptr<RegistrySession>& session) const;
     void ApplyReplacePayload(WPARAM wparam, LPARAM lparam);
     void CommitReplacePayload(std::unique_ptr<ReplacePayload> payload, bool show_failures);
     void StopReplace();
@@ -370,7 +371,7 @@ class MainWindow::Impl
     void NavigateToAddress();
     void PromptMissingPath(const std::wstring& path);
     void PromptMissingValue(const std::wstring& value_name);
-    bool SelectTreePath(const std::wstring& path);
+    bool SelectTreePath(const std::wstring& path, const std::wstring* raw_subkey = nullptr);
     std::wstring TreeNeighbourPath(HTREEITEM item);
     bool SelectChildKey(const RegistryNode& parent, std::wstring_view name);
     void SelectValueAfterRefresh(std::wstring_view name);
@@ -506,7 +507,7 @@ class MainWindow::Impl
     void ApplyComparePayload(WPARAM wparam, LPARAM lparam);
     static std::wstring OfflineSourcePath(const RegistrySession& session, std::wstring path, std::wstring_view hive_path);
     static std::wstring OfflineTreePrefix(const RegistrySession& session);
-    bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row = false, bool accept_pending = false);
+    bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row = false, bool accept_pending = false, const std::wstring* raw_subkey = nullptr);
     int FindSourceTab(const search::Source& source, bool unique = false) const;
     const TabEntry* SearchSourceTab(const SearchTab& tab, size_t index) const;
     void AppendHistoryCache(const std::vector<HistoryEntry>& entries);
@@ -567,7 +568,7 @@ class MainWindow::Impl
     static void CaptureTreeState(const RegistryTree& tree, std::wstring* selected_path, std::vector<std::wstring>* expanded_paths);
     void RestoreTreeState(workspace::TreeState state);
     void ExpandTreePaths(const std::vector<std::wstring>& paths);
-    HTREEITEM FindTreeItem(const std::wstring& path, bool refresh_missing = false);
+    HTREEITEM FindTreeItem(const std::wstring& path, bool refresh_missing = false, const std::wstring* raw_subkey = nullptr);
     void RefreshTreeItem(HTREEITEM item);
     void RefreshTreeSelection();
     void RefreshWholeTree();
@@ -629,6 +630,7 @@ class MainWindow::Impl
     bool EnsureSameTarget(const ValueTarget& target);
     bool EnsureSameTarget(const RegistrySession* session, const RegistryTree* tree, const RegistryNode* node);
     static LONG MakeUniqueValueName(const RegistryNode& node, std::wstring* name);
+    static LONG MakeUniqueValueName(const std::unordered_set<std::wstring>& names, std::wstring* name);
     std::optional<std::wstring> MakeUniqueKeyName(const RegistryNode& node, std::wstring_view base) const;
     bool ResolvePathToNode(std::wstring_view path, RegistryNode* node) const;
     static bool ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, std::wstring_view path, RegistryNode* node);
@@ -855,6 +857,7 @@ class MainWindow::Impl
         std::wstring reg_file_session_key;
         bool reg_file_dirty = false;
         bool reg_file_loading = false;
+        bool reg_file_loaded = false;
     };
     bool IsTabKind(int index, TabEntry::Kind kind) const;
 

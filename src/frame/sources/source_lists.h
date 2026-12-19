@@ -95,6 +95,14 @@ class SourceLists
     {
         return active_defaults_;
     }
+    bool traces_parsing() const
+    {
+        return !trace_parse_sessions_.empty();
+    }
+    bool defaults_parsing() const
+    {
+        return !default_parse_sessions_.empty();
+    }
     const std::vector<BundledDefault>& bundled_defaults() const
     {
         return bundled_defaults_;

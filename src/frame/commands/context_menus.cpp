@@ -518,6 +518,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     const auto target = find_value ? SearchValueTarget(search_tab, win32ui::SelectedListItems(search_results_list_)) : std::nullopt;
     search::Source target_source = row_source;
     std::wstring target_path = key_path;
+    const auto raw_subkey = compare_row ? nullptr : search_tab.results[index].raw_subkey;
     RegistryNode node;
     if (compare_row)
     {
@@ -641,7 +642,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
 
     auto open_key = [&](bool new_tab) {
-        return OpenSourceEntry(target_source, target_path, row_value_name, new_tab, !is_key_row);
+        return OpenSourceEntry(target_source, target_path, row_value_name, new_tab, !is_key_row, false, raw_subkey.get());
     };
     auto run_on_key = [&](int command) {
         if (!compare_row)
@@ -662,7 +663,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
                 return;
             }
             const ValueTarget key{producer, tabs_[index].id, node, target_source};
-            if (!SelectTreePath(registry_path::Build(node)))
+            if (!SelectTreePath(registry_path::Build(node), raw_subkey.get()))
             {
                 return;
             }

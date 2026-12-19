@@ -83,6 +83,10 @@ int TraceEditorId(DWORD type);
 
 DWORD EditorType(DWORD type, std::span<const BYTE> data)
 {
+    if (!data.empty() && type != REG_NONE && !value_format::HasTypedForm(type, data))
+    {
+        return REG_BINARY;
+    }
     if (type == REG_MULTI_SZ && !data.empty())
     {
         const std::wstring_view units(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
@@ -194,20 +198,6 @@ const TraceTypeGroup kTraceTypeGroups[] = {
     {REG_NONE, kRegNoneGroupIds},
 };
 
-bool IsBinaryGroupType(DWORD type)
-{
-    switch (type)
-    {
-    case REG_BINARY:
-    case REG_RESOURCE_LIST:
-    case REG_FULL_RESOURCE_DESCRIPTOR:
-    case REG_RESOURCE_REQUIREMENTS_LIST:
-        return true;
-    default:
-        return false;
-    }
-}
-
 void ShowTraceTypeGroup(HWND dlg, DWORD type)
 {
     for (const auto& group : kTraceTypeGroups)
@@ -238,10 +228,9 @@ void SelectTraceType(HWND dlg, TraceValueDialogState* state, DWORD type)
         SendMessageW(combo, CB_SETCURSEL, index, 0);
     }
     ShowTraceTypeGroup(dlg, index < 0 ? REG_BINARY : EditorType(type, state->data));
-    const bool raw = index >= 0 && (IsBinaryGroupType(type) || type == REG_MULTI_SZ);
     SetDlgItemTextW(dlg, IDC_GROUP_REG_SZ, type == REG_LINK ? L"REG_LINK" : L"REG_SZ");
     SetDlgItemTextW(dlg, IDC_GROUP_REG_DWORD, type == REG_DWORD_BIG_ENDIAN ? L"REG_DWORD_BIG_ENDIAN" : L"REG_DWORD");
-    SetDlgItemTextW(dlg, IDC_GROUP_REG_BINARY, raw ? value_format::TypeLabels()[static_cast<size_t>(index)].name : L"REG_BINARY");
+    SetDlgItemTextW(dlg, IDC_GROUP_REG_BINARY, index >= 0 ? value_format::TypeLabels()[static_cast<size_t>(index)].name : L"REG_BINARY");
 }
 
 DWORD ReadTraceType(HWND dlg, const TraceValueDialogState& state)
@@ -401,6 +390,10 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD dst, std:
     }
     if (is_raw(src) && dst == REG_MULTI_SZ)
     {
+        if (!value_format::HasTypedForm(dst, data))
+        {
+            return false;
+        }
         const std::vector<std::wstring> items = value_format::MultiStringItems(data);
         if (items.empty() || !std::all_of(items.begin(), items.end(), is_readable))
         {

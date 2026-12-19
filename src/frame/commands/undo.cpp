@@ -634,6 +634,11 @@ LONG MainWindow::Impl::MakeUniqueValueName(const RegistryNode& node, std::wstrin
     {
         return result.error == ERROR_SUCCESS ? ERROR_CANTREAD : result.error;
     }
+    return MakeUniqueValueName(names, name);
+}
+
+LONG MainWindow::Impl::MakeUniqueValueName(const std::unordered_set<std::wstring>& names, std::wstring* name)
+{
     auto unique = FreeName(names, name->empty() && names.contains(L"") ? L"Default" : *name);
     if (!unique)
     {
