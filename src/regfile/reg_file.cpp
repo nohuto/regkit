@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cwctype>
+#include <map>
 #include <utility>
 
 namespace regkit::regfile
@@ -422,16 +423,6 @@ bool ParseValueData(std::wstring_view data_text, bool ansi, Value* value)
     return true;
 }
 
-}
-
-std::wstring LineError(size_t line, std::wstring_view message)
-{
-    return std::wstring(util::Tr(L"Line")).append(L" ").append(std::to_wstring(line)).append(L": ").append(message);
-}
-
-namespace
-{
-
 template <typename Visit>
 bool VisitOperations(std::wstring_view content, const std::atomic_bool* cancel, std::wstring* error, Visit visit)
 {
@@ -620,6 +611,11 @@ bool VisitOperations(std::wstring_view content, const std::atomic_bool* cancel, 
 
 }
 
+std::wstring LineError(size_t line, std::wstring_view message)
+{
+    return std::wstring(util::Tr(L"Line")).append(L" ").append(std::to_wstring(line)).append(L": ").append(message);
+}
+
 bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, const std::atomic_bool* cancel, std::wstring* error)
 {
     if (!output)
@@ -644,6 +640,8 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
     }
     output->keys.clear();
     output->key_order.clear();
+    std::map<std::wstring, size_t> positions;
+    size_t indexed = 0;
     Key* current = nullptr;
     const bool parsed = VisitOperations(content, cancel, error, [&](Operation&& operation) {
         if (operation.kind == Operation::Kind::kKey || operation.kind == Operation::Kind::kRemoveKey)
@@ -663,10 +661,17 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
             current->removed_values.clear();
             current->removed = true;
             current->recreated = false;
-            const std::wstring prefix = iterator->first + L"\\";
-            if (std::erase_if(output->keys, [&](const auto& entry) { return entry.first.starts_with(prefix); }))
+            for (; indexed < output->key_order.size(); ++indexed)
             {
-                std::erase_if(output->key_order, [&](const std::wstring& path) { return !output->keys.contains(win32ui::ToLower(path)); });
+                positions.emplace(win32ui::ToLower(output->key_order[indexed]), indexed);
+            }
+            const std::wstring prefix = iterator->first + L"\\";
+            auto child = positions.lower_bound(prefix);
+            while (child != positions.end() && child->first.starts_with(prefix))
+            {
+                output->keys.erase(child->first);
+                output->key_order[child->second].clear();
+                child = positions.erase(child);
             }
         }
         else if (operation.kind == Operation::Kind::kRemoveValue)
@@ -683,6 +688,10 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
     {
         output->keys.clear();
         output->key_order.clear();
+    }
+    else if (output->key_order.size() != output->keys.size())
+    {
+        std::erase(output->key_order, L"");
     }
     return parsed;
 }

@@ -298,16 +298,22 @@ void MainWindow::Impl::ReloadThemeIcons()
 
     const UINT dpi = win32ui::DpiForWindow(hwnd_);
     const int size = win32ui::Scale(win32ui::kIconDip, dpi);
-    auto strip = [dpi, size](std::initializer_list<int> resource_ids) {
+    bool complete = true;
+    auto strip = [dpi, size, &complete](std::initializer_list<int> resource_ids) {
         return win32ui::CreateIconStrip(size, static_cast<int>(resource_ids.size()), [&](int index) {
-            return win32ui::LoadIconResource(resource_ids.begin()[index], dpi);
+            HICON icon = win32ui::LoadIconResource(resource_ids.begin()[index], dpi);
+            if (!icon)
+            {
+                complete = false;
+            }
+            return icon;
         });
     };
 
     // replacing the image list makes even hidden trees remeasure their items
     int width = 0;
     int height = 0;
-    if (!tree_images_ || !ImageList_GetIconSize(tree_images_.get(), &width, &height) || width != size || height != size)
+    if (!tree_images_ || !tree_images_complete_ || !ImageList_GetIconSize(tree_images_.get(), &width, &height) || width != size || height != size)
     {
         const win32ui::RedrawScope tree_redraw(browse_.tree().hwnd(), RDW_INVALIDATE | RDW_ERASE);
         auto images = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_ROOT_KEYS, IDI_APPICON, IDI_ICON_TREE_LOCAL_REGISTRY, IDI_ICON_TREE_REMOTE_REGISTRY, IDI_ICON_TREE_OFFLINE_REGISTRY});
@@ -316,17 +322,19 @@ void MainWindow::Impl::ReloadThemeIcons()
             tree->SetImageList(images.get());
         }
         tree_images_ = std::move(images);
+        tree_images_complete_ = complete;
     }
 
-    list_images_ = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_TEXT, IDI_ICON_BINARY, IDI_ICON_TRACE});
+    auto images = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_TEXT, IDI_ICON_BINARY, IDI_ICON_TRACE});
     if (browse_.values().hwnd())
     {
-        browse_.values().SetImageList(list_images_.get());
+        browse_.values().SetImageList(images.get());
     }
     if (search_results_list_)
     {
-        ListView_SetImageList(search_results_list_, list_images_.get(), LVSIL_SMALL);
+        ListView_SetImageList(search_results_list_, images.get(), LVSIL_SMALL);
     }
+    list_images_ = std::move(images);
 
     address_go_icon_.reset(win32ui::LoadIconResource(use_light ? IDI_ICON_LIGHT_GO : IDI_ICON_DARK_GO, dpi));
     for (HWND list : {browse_.values().hwnd(), history_list_, search_results_list_})

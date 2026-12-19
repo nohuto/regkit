@@ -665,6 +665,7 @@ class MainWindow::Impl
     browse::Pane browse_;
     RegistryTree regedit_compat_tree_;
     win32ui::UniqueImageList tree_images_;
+    bool tree_images_complete_ = false;
     win32ui::UniqueImageList list_images_;
     // list views retain a pointer to these hooks
     win32ui::ListViewHooks main_list_hooks_;
