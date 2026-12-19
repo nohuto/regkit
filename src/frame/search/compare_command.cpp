@@ -14,6 +14,7 @@
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
+#include <win32ui/system/worker.h>
 
 #include <algorithm>
 #include <array>

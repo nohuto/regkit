@@ -383,7 +383,7 @@ void MainWindow::Impl::StartValueListWorker()
         // trace only simulated keys are expected to be absent
         payload->error = task->snapshot.simulated ? ERROR_SUCCESS : listed.error;
 
-        // live enumeration follows links, offline enumeration includes the source value
+        // offline enumeration can supply the source link value, a live target can have a value with the same name
         const auto marker = [](const ListRow& row) { return win32ui::EqualsInsensitive(row.extra, L"SymbolicLinkValue"); };
         if (!link_target.empty() && ((listed.link_status == LinkStatus::kLink && !RegistryStore::IsOfflineRoot(task->snapshot.root)) || std::ranges::none_of(payload->rows, marker)))
         {

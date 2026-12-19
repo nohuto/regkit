@@ -22,6 +22,7 @@
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/system/strings.h>
+#include <win32ui/system/worker.h>
 
 #include <shared_mutex>
 #include <unordered_map>
