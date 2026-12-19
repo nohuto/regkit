@@ -111,6 +111,7 @@ bool MainWindow::Impl::HandleToolsCommand(int command_id)
             {
                 return true;
             }
+            const search::Source source = CurrentTabSource();
             RegistryValue entry;
             if (!RegistryStore::QueryValue(*node, selected_rows.front()->extra, &entry))
             {
@@ -122,6 +123,10 @@ bool MainWindow::Impl::HandleToolsCommand(int command_id)
             request.key_path = registry_path::Build(*node);
             request.type = entry.type;
             request.data = std::move(entry.data);
+            if (source.kind == search::Source::Kind::kLocal)
+            {
+                request.local_view = source.view;
+            }
             editors::ShowValueDecoder(hwnd_, request);
             return true;
         }

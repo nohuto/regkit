@@ -5,6 +5,7 @@
 
 #include <windows.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,7 @@ struct DecodeRequest
     std::wstring key_path;
     DWORD type = REG_NONE;
     std::vector<BYTE> data;
+    std::optional<REGSAM> local_view;
 };
 
 void ShowValueDecoder(HWND owner, const DecodeRequest& request);

@@ -3,6 +3,7 @@
 
 #include "dialogs/decoder_dialog.h"
 
+#include "dialogs/icon_preview.h"
 #include "registry/registry_path.h"
 #include "registry/value_decoder.h"
 #include "registry/value_format.h"
@@ -13,15 +14,22 @@
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
+#include <win32ui/gdi/buffered_paint.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/list_view/sort.h>
 #include <win32ui/system/strings.h>
+#include <win32ui/system/worker.h>
+#include <win32ui/theme/palette.h>
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
+#include <win32ui/window_metrics.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <iterator>
+#include <memory>
+#include <mutex>
 #include <span>
 #include <utility>
 
@@ -37,6 +45,26 @@ using value_decoder::TransformEntry;
 using value_decoder::TransformId;
 
 constexpr size_t kRawBytePreviewLimit = 64 * 1024;
+constexpr UINT kIconReady = WM_APP + 1;
+constexpr UINT kDpiChanged = 0x02E0;
+constexpr UINT kPreviewTimeout = 2000;
+constexpr int kPreviewDip = 48;
+
+struct Preview : win32ui::PostedPayload
+{
+    HWND dialog = nullptr;
+    UINT_PTR generation = 0;
+    ULONGLONG deadline = 0;
+    IconLocation location;
+    int pixels = 0;
+    std::wstring file;
+    win32ui::UniqueIcon icon;
+};
+
+std::mutex preview_mutex;
+UINT_PTR preview_generation = 0;
+bool preview_running = false;
+std::unique_ptr<Preview> pending;
 
 struct State
 {
@@ -47,6 +75,10 @@ struct State
     TransformId transform = TransformId::kNone;
     std::wstring output;
     win32ui::UniqueFont mono_font;
+    std::wstring original;
+    std::optional<IconLocation> location;
+    UINT_PTR generation = 0;
+    std::unique_ptr<Preview> cached;
 };
 
 const std::vector<BYTE>& Bytes(const State& state)
@@ -103,9 +135,142 @@ void ShowOutput(HWND dialog, State* state, std::wstring text, const std::vector<
     ShowWindow(GetDlgItem(dialog, IDC_EDIT), fields ? SW_HIDE : SW_SHOW);
 }
 
+std::wstring FieldsText(const std::vector<value_decoder::Field>& fields)
+{
+    std::wstring text;
+    for (const auto& field : fields)
+    {
+        text.append(field.name).append(L": ").append(field.value).append(L"\r\n");
+    }
+    return text;
+}
+
+void ShowPreview(HWND dialog, State* state, const wchar_t* reason)
+{
+    std::vector<value_decoder::Field> fields;
+    if (reason)
+    {
+        fields.push_back({util::Tr(L"Icon preview"), reason});
+    }
+    fields.push_back({util::Tr(L"Original location"), state->original});
+    if (state->location)
+    {
+        const int selector = state->location->selector;
+        fields.push_back({util::Tr(L"Resolved file"), reason ? state->location->path : state->cached->file});
+        fields.push_back({selector < 0 ? util::Tr(L"Resource ID") : util::Tr(L"Icon index"), std::to_wstring(std::abs(selector))});
+    }
+    ShowOutput(dialog, state, FieldsText(fields), &fields);
+    ShowWindow(GetDlgItem(dialog, IDC_DECODE_PREVIEW), reason ? SW_HIDE : SW_SHOW);
+}
+
+void CALLBACK LoadPreview(PTP_CALLBACK_INSTANCE, void*)
+{
+    std::unique_lock lock(preview_mutex);
+    while (pending)
+    {
+        auto job = std::move(pending);
+        lock.unlock();
+        job->icon = LoadPreviewIcon(job->location, job->pixels, &job->file);
+        lock.lock();
+        if (job->generation == preview_generation && GetTickCount64() < job->deadline)
+        {
+            win32ui::PostPayload(job->dialog, kIconReady, job->generation, job);
+        }
+    }
+    preview_running = false;
+}
+
+void CancelPreview(HWND dialog, State* state)
+{
+    if (state->generation)
+    {
+        KillTimer(dialog, state->generation);
+        std::lock_guard lock(preview_mutex);
+        if (state->generation == preview_generation)
+        {
+            ++preview_generation;
+            pending.reset();
+        }
+        state->generation = 0;
+    }
+    ShowWindow(GetDlgItem(dialog, IDC_DECODE_PREVIEW), SW_HIDE);
+}
+
+void ApplyPreview(HWND dialog, State* state, WPARAM generation, LPARAM payload)
+{
+    auto job = win32ui::TakePayload<Preview>(payload);
+    if (generation != state->generation)
+    {
+        return;
+    }
+    CancelPreview(dialog, state);
+    if (!job->icon)
+    {
+        if (!job->file.empty())
+        {
+            state->location->path = job->file;
+        }
+        ShowPreview(dialog, state, job->file.empty() ? util::Tr(L"This location is unavailable for preview.") : util::Tr(L"The requested icon could not be loaded."));
+        return;
+    }
+    state->cached = std::move(job);
+    ShowPreview(dialog, state, nullptr);
+}
+
+void StartPreview(HWND dialog, State* state)
+{
+    state->location = ParseIconLocation(state->original);
+    const auto view = state->request->local_view;
+    if (state->location)
+    {
+        auto& path = state->location->path;
+        path = view ? ResolveIconPath(path.c_str(), *view) : L"";
+    }
+    if (!state->location || state->location->path.empty())
+    {
+        ShowPreview(dialog, state, view ? util::Tr(L"This location is unavailable for preview.") : util::Tr(L"Icon previews are available for local registry values only."));
+        return;
+    }
+    const int pixels = win32ui::Scale(kPreviewDip, win32ui::WindowDpi(dialog));
+    const auto& cached = state->cached;
+    if (cached && cached->pixels == pixels && cached->location.selector == state->location->selector && cached->location.path == state->location->path)
+    {
+        ShowPreview(dialog, state, nullptr);
+        return;
+    }
+    auto job = std::make_unique<Preview>();
+    job->dialog = dialog;
+    job->deadline = GetTickCount64() + kPreviewTimeout;
+    job->location = *state->location;
+    job->pixels = pixels;
+    {
+        std::lock_guard lock(preview_mutex);
+        job->generation = ++preview_generation;
+        if (preview_running || TrySubmitThreadpoolCallback(LoadPreview, nullptr, nullptr))
+        {
+            preview_running = true;
+            state->generation = job->generation;
+            pending = std::move(job);
+        }
+    }
+    if (!state->generation || !SetTimer(dialog, state->generation, kPreviewTimeout, nullptr))
+    {
+        CancelPreview(dialog, state);
+        ShowPreview(dialog, state, util::Tr(L"The requested icon could not be loaded."));
+        return;
+    }
+    ShowPreview(dialog, state, util::Tr(L"Loading icon..."));
+}
+
 void RunDecoder(HWND dialog, State* state)
 {
+    CancelPreview(dialog, state);
     const int index = static_cast<int>(SendDlgItemMessageW(dialog, IDC_DECODE_FORMAT, CB_GETCURSEL, 0, 0));
+    if (index == static_cast<int>(state->decoders.size()))
+    {
+        StartPreview(dialog, state);
+        return;
+    }
     if (index < 0 || static_cast<size_t>(index) >= state->decoders.size())
     {
         return;
@@ -118,11 +283,7 @@ void RunDecoder(HWND dialog, State* state)
         ShowOutput(dialog, state, win32ui::EditLineBreaks(decoded.error));
         return;
     }
-    std::wstring text;
-    for (const value_decoder::Field& field : decoded.fields)
-    {
-        text.append(field.name).append(L": ").append(field.value).append(L"\r\n");
-    }
+    std::wstring text = FieldsText(decoded.fields);
     if (id != DecoderId::kRawBytes)
     {
         ShowOutput(dialog, state, std::move(text), &decoded.fields);
@@ -150,6 +311,10 @@ void RebuildDecoders(HWND dialog, State* state)
         wanted = value_decoder::Suggest(state->request->key_path, state->request->value_name, state->request->type, bytes.size());
     }
     FillCombo(dialog, IDC_DECODE_FORMAT, state->decoders, IndexOfDecoder(state->decoders, wanted));
+    if (state->transform == TransformId::kNone && GetDlgItem(dialog, IDC_DECODE_PREVIEW))
+    {
+        SendDlgItemMessageW(dialog, IDC_DECODE_FORMAT, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(util::Tr(L"Icon preview")));
+    }
     RunDecoder(dialog, state);
 }
 
@@ -165,6 +330,7 @@ void ApplyTransform(HWND dialog, State* state)
     std::wstring error;
     if (!value_decoder::Transform(id, state->request->type, state->request->data, &bytes, &error))
     {
+        CancelPreview(dialog, state);
         state->transformed.clear();
         state->decoders.clear();
         SendDlgItemMessageW(dialog, IDC_DECODE_FORMAT, CB_RESETCONTENT, 0, 0);
@@ -208,6 +374,17 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         state->transforms = value_decoder::AvailableTransforms(state->request->type, state->request->data);
         FillCombo(dialog, IDC_DECODE_ENCODING, state->transforms, 0);
         win32ui::FitDialogText(dialog);
+        const DWORD type = state->request->type;
+        if ((type == REG_SZ || type == REG_EXPAND_SZ) && value_format::DecodeString(state->request->data, &state->original))
+        {
+            const HWND preview = win32ui::CreateControl(dialog, WC_STATICW, L"", SS_OWNERDRAW, IDC_DECODE_PREVIEW);
+            RECT encoding = {};
+            RECT output = {};
+            win32ui::ChildRect(dialog, GetDlgItem(dialog, IDC_DECODE_ENCODING), &encoding);
+            win32ui::ChildRect(dialog, GetDlgItem(dialog, IDC_DECODE_FIELDS), &output);
+            const int size = win32ui::Scale(kPreviewDip, win32ui::WindowDpi(dialog));
+            win32ui::Place(preview, output.right - size, encoding.top, size, size);
+        }
         win32ui::SetMonoFont(dialog, {IDC_EDIT}, nullptr, &state->mono_font);
         if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_DECODE_FIELDS), nullptr, 0, {{util::Tr(L"Property"), 140}, {util::Tr(L"Value"), 200}}))
         {
@@ -219,6 +396,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
                                                   {IDC_VALUE_BYTES, win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_DECODE_ENCODING, win32ui::kAnchorLeft | win32ui::kAnchorTop},
                                                   {IDC_DECODE_FORMAT, win32ui::kAnchorLeft | win32ui::kAnchorTop},
+                                                  {IDC_DECODE_PREVIEW, win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_EDIT, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDC_DECODE_FIELDS, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
@@ -227,7 +405,50 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         RebuildDecoders(dialog, state);
         return TRUE;
     }
-    if (message != WM_COMMAND || !state)
+    if (!state)
+    {
+        return FALSE;
+    }
+    if (message == kIconReady)
+    {
+        ApplyPreview(dialog, state, wparam, lparam);
+        return TRUE;
+    }
+    if (message == WM_TIMER && state->generation && wparam == state->generation)
+    {
+        CancelPreview(dialog, state);
+        ShowPreview(dialog, state, util::Tr(L"Icon preview timed out."));
+        return TRUE;
+    }
+    if (message == WM_DRAWITEM && wparam == IDC_DECODE_PREVIEW && state->cached)
+    {
+        const auto* item = reinterpret_cast<DRAWITEMSTRUCT*>(lparam);
+        win32ui::PaintIconPreview(item->hDC, item->rcItem, state->cached->icon.get(), win32ui::ThemeBrush(win32ui::ThemeFill::kPanel));
+        return TRUE;
+    }
+    if (message == kDpiChanged && SendDlgItemMessageW(dialog, IDC_DECODE_FORMAT, CB_GETCURSEL, 0, 0) == static_cast<LRESULT>(state->decoders.size()))
+    {
+        RunDecoder(dialog, state);
+    }
+    if (state->cached && (message == WM_THEMECHANGED || message == WM_SYSCOLORCHANGE || message == WM_SETTINGCHANGE))
+    {
+        InvalidateRect(GetDlgItem(dialog, IDC_DECODE_PREVIEW), nullptr, FALSE);
+    }
+    if (message == WM_DESTROY)
+    {
+        CancelPreview(dialog, state);
+        MSG queued;
+        while (PeekMessageW(&queued, dialog, kIconReady, kIconReady, PM_REMOVE))
+        {
+            if (queued.message == WM_QUIT)
+            {
+                PostQuitMessage(static_cast<int>(queued.wParam));
+                break;
+            }
+            win32ui::TakePayload<Preview>(queued.lParam);
+        }
+    }
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }
