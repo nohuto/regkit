@@ -375,12 +375,13 @@ search::Source MainWindow::Impl::CurrentTabSource() const
     return index >= 0 && static_cast<size_t>(index) < tabs_.size() ? TabSource(tabs_[static_cast<size_t>(index)]) : search::Source{};
 }
 
-int MainWindow::Impl::FindSourceTab(const search::Source& source) const
+int MainWindow::Impl::FindSourceTab(const search::Source& source, bool unique) const
 {
+    int found = -1;
     for (size_t i = 0; i < tabs_.size(); ++i)
     {
         const TabEntry& entry = tabs_[i];
-        if (entry.kind == TabEntry::Kind::kSearch)
+        if (entry.kind == TabEntry::Kind::kSearch || (unique && !entry.session))
         {
             continue;
         }
@@ -389,13 +390,87 @@ int MainWindow::Impl::FindSourceTab(const search::Source& source) const
         {
             continue;
         }
-        if (source.kind == search::Source::Kind::kLocal ? entry.registry_mode == RegistryMode::kLocal && candidate.view == source.view
-                                                        : source.name.empty() || win32ui::EqualsInsensitive(candidate.name, source.name))
+        const bool local = source.kind == search::Source::Kind::kLocal;
+        if ((local || unique) && candidate.view != source.view)
+        {
+            continue;
+        }
+        if ((unique || (!local && !source.name.empty())) && !win32ui::EqualsInsensitive(candidate.name, source.name))
+        {
+            continue;
+        }
+        if (!unique)
         {
             return static_cast<int>(i);
         }
+        if (found >= 0 && tabs_[static_cast<size_t>(found)].session != entry.session)
+        {
+            return -1;
+        }
+        found = static_cast<int>(i);
     }
-    return -1;
+    return found;
+}
+
+std::optional<MainWindow::Impl::ValueTarget> MainWindow::Impl::SearchValueTarget(SearchTab& tab, std::span<const int> rows)
+{
+    if (tab.is_compare || rows.empty() || static_cast<size_t>(rows.front()) >= tab.results.size())
+    {
+        return {};
+    }
+    const uint16_t index = tab.results[rows.front()].source;
+    if (index >= tab.sources.size())
+    {
+        return {};
+    }
+    const auto binding = tab.source_sessions.find(index);
+    const bool restored = binding == tab.source_sessions.end();
+    auto owner = tabs_.end();
+    if (restored)
+    {
+        const int slot = FindSourceTab(tab.sources[index], true);
+        if (slot >= 0)
+        {
+            owner = tabs_.begin() + slot;
+        }
+    }
+    else if (const auto session = binding->second.lock())
+    {
+        owner = std::ranges::find(tabs_, session, &TabEntry::session);
+    }
+    if (owner == tabs_.end())
+    {
+        return {};
+    }
+    ValueTarget target{owner->session, nullptr, {}, TabSource(*owner), tab.generation};
+    const auto roots = SearchSourceRoots(*owner);
+    for (const size_t i : rows)
+    {
+        if (i >= tab.results.size())
+        {
+            return {};
+        }
+        const auto& row = tab.results[i];
+        if (row.kind != search::ResultKind::kValue || row.source != index)
+        {
+            return {};
+        }
+        RegistryNode node;
+        const auto& path = target.source.kind == search::Source::Kind::kOffline ? OfflineSourcePath(*owner->session, row.key_path, target.source.name) : row.key_path;
+        if (!ResolvePathInRoots(roots, path, &node) || (!target.values.empty() && !SameNode(target.node, node)))
+        {
+            return {};
+        }
+        RegistryValue value;
+        if (restored && !RegistryStore::QueryValue(node, row.value_name, &value))
+        {
+            return {};
+        }
+        target.node = std::move(node);
+        target.values.push_back({row.value_name, row.type, row.data_size, row.row_id});
+    }
+    tab.source_sessions.try_emplace(index, owner->session);
+    return target;
 }
 
 std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session, std::wstring path, std::wstring_view hive_path)

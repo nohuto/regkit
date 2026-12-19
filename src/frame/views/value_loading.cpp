@@ -5,6 +5,7 @@
 
 #include "defaults/default_data.h"
 #include "defaults/default_loader.h"
+#include "frame/commands/command_detail.h"
 #include "frame/detail/control_detail.h"
 #include "frame/detail/draw_detail.h"
 #include "frame/window/message_ids.h"
@@ -782,6 +783,25 @@ void MainWindow::Impl::ApplySearchPreviewPayload(LPARAM lparam)
     }
 }
 
+std::optional<MainWindow::Impl::ValueTarget> MainWindow::Impl::MainValueTarget() const
+{
+    if (!browse_.current_node() || IsSearchTabSelected())
+    {
+        return {};
+    }
+    ValueTarget target{session_, &browse_.tree(), *browse_.current_node(), CurrentTabSource()};
+    for (const ListRow* row : command_detail::SelectedListRows(browse_.values()))
+    {
+        if (row->kind != rowkind::kValue)
+        {
+            return {};
+        }
+        const bool can_materialize = row->type.empty() || row->type == L"TRACE";
+        target.values.push_back({row->extra, row->value_type, row->value_data_size, 0, row->missing, row->simulated, can_materialize});
+    }
+    return target;
+}
+
 MainWindow::Impl::SourceHold::~SourceHold()
 {
     for (HKEY root : virtual_roots)
@@ -805,6 +825,30 @@ HKEY MainWindow::Impl::SourceHold::Hold(HKEY root)
     return own;
 }
 
+std::vector<RegistryRootEntry> MainWindow::Impl::SearchSourceRoots(const TabEntry& entry, SourceHold* hold)
+{
+    if (entry.kind != TabEntry::Kind::kRegFile)
+    {
+        if (!entry.session)
+        {
+            return {};
+        }
+        if (hold)
+        {
+            hold->sessions.push_back(entry.session);
+        }
+        return entry.session->roots;
+    }
+    std::vector<RegistryRootEntry> roots;
+    roots.reserve(entry.reg_file_roots.size());
+    for (const auto& root : entry.reg_file_roots)
+    {
+        const auto& name = root.data->root->name;
+        roots.push_back({hold ? hold->Hold(root.root) : root.root, name, name});
+    }
+    return roots;
+}
+
 // one entry per source, the last one holds the shown roots for rows without a source
 std::vector<std::vector<RegistryRootEntry>> MainWindow::Impl::SearchSourceRoots(const SearchTab& tab, SourceHold* hold)
 {
@@ -824,23 +868,9 @@ std::vector<std::vector<RegistryRootEntry>> MainWindow::Impl::SearchSourceRoots(
             continue;
         }
         const int index = FindSourceTab(source);
-        if (index < 0)
+        if (index >= 0)
         {
-            continue;
-        }
-        const TabEntry& entry = tabs_[static_cast<size_t>(index)];
-        if (entry.kind == TabEntry::Kind::kRegFile)
-        {
-            for (const auto& root : entry.reg_file_roots)
-            {
-                const std::wstring& name = root.data->root->name;
-                roots[i].push_back({hold->Hold(root.root), name, name});
-            }
-        }
-        else if (entry.session)
-        {
-            hold->sessions.push_back(entry.session);
-            roots[i] = entry.session->roots;
+            roots[i] = SearchSourceRoots(tabs_[static_cast<size_t>(index)], hold);
         }
     }
     return roots;

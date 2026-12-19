@@ -294,7 +294,7 @@ class MainWindow::Impl
     void ScheduleValueListRename(LPARAM kind, std::wstring_view name);
     void RetryRename(HWND control, const wchar_t* text);
     void StartPendingValueListRename();
-    bool CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, std::vector<search::Source>* out_sources, bool* out_remote);
+    bool CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, SearchTab* search_tab, bool* out_remote);
     void StartSearch(const SearchDialogResult& options);
     void StartReplace(const search::ReplaceOptions& options);
     void ApplyReplacePayload(WPARAM wparam, LPARAM lparam);
@@ -482,7 +482,7 @@ class MainWindow::Impl
     static std::wstring OfflineSourcePath(const RegistrySession& session, std::wstring path, std::wstring_view hive_path);
     static std::wstring OfflineTreePrefix(const RegistrySession& session);
     bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row = false, bool accept_pending = false);
-    int FindSourceTab(const search::Source& source) const;
+    int FindSourceTab(const search::Source& source, bool unique = false) const;
     void AppendHistoryCache(const std::vector<HistoryEntry>& entries);
     static bool HistoryStaysInMemory();
     static std::wstring HistoryCachePath();
@@ -578,12 +578,34 @@ class MainWindow::Impl
         kCancelled,
     };
     ReplayResult ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, LONG* error);
+    struct ValueTarget
+    {
+        struct Item
+        {
+            std::wstring name;
+            DWORD type;
+            DWORD data_size;
+            uint64_t row_id = 0;
+            bool missing = false;
+            bool simulated = false;
+            bool can_materialize = false;
+        };
+        std::weak_ptr<RegistrySession> session;
+        const RegistryTree* tree = nullptr;
+        RegistryNode node;
+        search::Source source;
+        uint64_t generation = 0;
+        std::vector<Item> values;
+    };
+    std::optional<ValueTarget> MainValueTarget() const;
+    std::optional<ValueTarget> SearchValueTarget(SearchTab& tab, std::span<const int> rows);
     bool SameNode(const RegistryNode& left, const RegistryNode& right) const;
     bool EnsureSameTarget(const RegistrySession* session, const RegistryTree* tree, const RegistryNode* node);
     static LONG MakeUniqueValueName(const RegistryNode& node, std::wstring* name);
     std::optional<std::wstring> MakeUniqueKeyName(const RegistryNode& node, std::wstring_view base) const;
     bool ResolvePathToNode(std::wstring_view path, RegistryNode* node) const;
     static bool ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, std::wstring_view path, RegistryNode* node);
+    static std::vector<RegistryRootEntry> SearchSourceRoots(const TabEntry& entry, SourceHold* hold = nullptr);
     std::vector<std::vector<RegistryRootEntry>> SearchSourceRoots(const SearchTab& tab, SourceHold* hold);
     bool KeyPathExists(const std::wstring& path, RegistryNode* node) const;
 
@@ -756,6 +778,7 @@ class MainWindow::Impl
         bool is_compare = false;
         search::compare::RowFilter compare_filter = search::compare::RowFilter::kDifferences;
         std::vector<search::Source> sources;
+        std::unordered_map<uint16_t, std::weak_ptr<RegistrySession>> source_sessions;
         uint64_t max_results = 0;
         std::shared_ptr<SearchRun> run;
         uint64_t duration_ms = 0;

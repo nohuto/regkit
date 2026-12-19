@@ -356,14 +356,8 @@ bool MainWindow::Impl::SyncRegFileTabSelection(bool opening)
     }
     session_ = entry.session;
     UpdateToolbarStates();
-    std::vector<RegistryRootEntry>& roots = session_->roots;
-    roots.clear();
-    roots.reserve(entry.reg_file_roots.size());
-    for (const auto& root : entry.reg_file_roots)
-    {
-        const auto& name = root.data->root->name;
-        roots.push_back({root.root, name, name});
-    }
+    session_->roots = SearchSourceRoots(entry);
+    const auto& roots = session_->roots;
     const bool shown = !fresh && roots.size() == browse_.roots().size() &&
                        std::equal(roots.begin(), roots.end(), browse_.roots().begin(), [](const auto& left, const auto& right) { return left.root == right.root; });
     if (shown)
@@ -433,10 +427,11 @@ void MainWindow::Impl::UpdateSearchResultsView()
     }
 }
 
-bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, std::vector<search::Source>* out_sources, bool* out_remote)
+bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, SearchTab* search_tab, bool* out_remote)
 {
     std::vector<search::StartNode>& start_nodes = *out_nodes;
-    std::vector<search::Source>& sources = *out_sources;
+    auto& sources = search_tab->sources;
+    auto& sessions = search_tab->source_sessions;
     bool& remote_nodes = *out_remote;
     auto source_index = [&](const search::Source& wanted) -> uint16_t {
         const auto found = std::ranges::find_if(sources, [&](const auto& source) { return search::SameSource(source, wanted); });
@@ -454,6 +449,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
     if (options.scope == SearchScope::kCurrentKey)
     {
         const uint16_t source = source_index(CurrentTabSource());
+        sessions[source] = session_;
         if (!registry_scope_path.empty())
         {
             RegistryNode node;
@@ -480,6 +476,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
     }
     else
     {
+        sessions[0] = local_session_;
         std::unordered_set<std::wstring> seen;
         auto add_root = [&](const RegistryRootEntry& entry, uint16_t source) {
             std::wstring key = win32ui::ToLower(entry.path_name.empty() ? entry.display_name : entry.path_name);
@@ -538,6 +535,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 return tab.kind == TabEntry::Kind::kRegistry && tab.registry_mode == RegistryMode::kOffline && tab.session == session_;
             });
             const uint16_t source = source_index(found == tabs_.end() ? search::Source{search::Source::Kind::kOffline} : TabSource(*found));
+            sessions[source] = session_;
             for (const auto& entry : session_->roots)
             {
                 add_root(entry, source);
@@ -545,7 +543,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
         }
         if (options.search_reg_files)
         {
-            for (const auto& tab : tabs_)
+            for (auto& tab : tabs_)
             {
                 if (tab.kind != TabEntry::Kind::kRegFile || tab.reg_file_roots.empty())
                 {
@@ -557,6 +555,11 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                     ui::ShowError(hwnd_, util::Tr(L"Too many search sources."));
                     return false;
                 }
+                if (!tab.session)
+                {
+                    tab.session = std::make_shared<RegistrySession>();
+                }
+                sessions[source] = tab.session;
                 for (const auto& root : tab.reg_file_roots)
                 {
                     const auto& name = root.data->root->name;
@@ -572,6 +575,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 ui::ShowError(hwnd_, util::Tr(L"Too many search sources."));
                 return false;
             }
+            sessions[source] = session_;
             remote_nodes = true;
             for (const auto& root : session_->roots)
             {
@@ -628,9 +632,10 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     }
 
     std::vector<search::StartNode> start_nodes;
-    std::vector<search::Source> sources(1);
+    SearchTab created;
+    created.sources.emplace_back();
     bool remote_nodes = false;
-    if (want_registry && !CollectSearchStartNodes(options, registry_scope_path, &start_nodes, &sources, &remote_nodes))
+    if (want_registry && !CollectSearchStartNodes(options, registry_scope_path, &start_nodes, &created, &remote_nodes))
     {
         return;
     }
@@ -685,7 +690,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         {
             auto node = start.node;
             node.subkey.clear();
-            roots.try_emplace(node.root, CommentSource(sources[start.source], node.root), CommentKeyPath(node));
+            roots.try_emplace(node.root, CommentSource(created.sources[start.source], node.root), CommentKeyPath(node));
         }
         criteria.comment_text = [comments, roots = std::move(roots)](const RegistryNode& node, uint16_t, const std::wstring* name, DWORD type, DWORD size) {
             const auto& [root, prefix] = roots.at(node.root);
@@ -753,7 +758,6 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         }
     }
 
-    SearchTab created;
     SearchTab& tab = search_index < 0 ? created : search_tabs_[static_cast<size_t>(search_index)];
     if (search_index >= 0)
     {
@@ -764,9 +768,10 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         tab.load_pending = false;
         tab.load_generation = 0;
         tab.sort_dirty = false;
+        tab.sources = std::move(created.sources);
+        tab.source_sessions = std::move(created.source_sessions);
     }
     tab.label = std::move(label);
-    tab.sources = std::move(sources);
     tab.max_results = criteria.max_results;
     tab.open_in_new_tab = options.open_in_new_tab;
     TCITEMW item = {};
