@@ -288,30 +288,37 @@ HICON MainWindow::Impl::ToolbarIconFor(int command, UINT dpi) const
 
 void MainWindow::Impl::ReloadThemeIcons()
 {
-    UINT go_dpi = win32ui::DpiForWindow(hwnd_);
     bool use_light = win32ui::ThemeLightGlyphs();
     icon_dir_ = ResolveIconDir(settings_.icon_set, use_light);
-    const win32ui::RedrawScope tree_redraw(browse_.tree().hwnd(), RDW_INVALIDATE | RDW_ERASE);
     const win32ui::RedrawScope values_redraw(browse_.values().hwnd(), RDW_INVALIDATE | RDW_ERASE);
     const win32ui::RedrawScope results_redraw(search_results_list_, RDW_INVALIDATE | RDW_ERASE);
     const win32ui::RedrawScope go_redraw(browse_.go_button(), RDW_INVALIDATE | RDW_ERASE);
 
     win32ui::RefreshToolbar(toolbar_);
 
+    const UINT dpi = win32ui::DpiForWindow(hwnd_);
+    const int size = win32ui::Scale(win32ui::kIconDip, dpi);
+    auto strip = [dpi, size](std::initializer_list<int> resource_ids) {
+        return win32ui::CreateIconStrip(size, static_cast<int>(resource_ids.size()), [&](int index) {
+            return win32ui::LoadIconResource(resource_ids.begin()[index], dpi);
+        });
+    };
+
+    // replacing the image list makes even hidden trees remeasure their items
+    int width = 0;
+    int height = 0;
+    if (!tree_images_ || !ImageList_GetIconSize(tree_images_.get(), &width, &height) || width != size || height != size)
     {
-        const UINT dpi = win32ui::DpiForWindow(hwnd_);
-        auto strip = [dpi](std::initializer_list<int> resource_ids) {
-            return win32ui::CreateIconStrip(win32ui::Scale(win32ui::kIconDip, dpi), static_cast<int>(resource_ids.size()), [&](int index) {
-                return win32ui::LoadIconResource(resource_ids.begin()[index], dpi);
-            });
-        };
-        tree_images_ = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_ROOT_KEYS, IDI_APPICON, IDI_ICON_TREE_LOCAL_REGISTRY, IDI_ICON_TREE_REMOTE_REGISTRY, IDI_ICON_TREE_OFFLINE_REGISTRY});
-        list_images_ = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_TEXT, IDI_ICON_BINARY, IDI_ICON_TRACE});
+        const win32ui::RedrawScope tree_redraw(browse_.tree().hwnd(), RDW_INVALIDATE | RDW_ERASE);
+        auto images = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_ROOT_KEYS, IDI_APPICON, IDI_ICON_TREE_LOCAL_REGISTRY, IDI_ICON_TREE_REMOTE_REGISTRY, IDI_ICON_TREE_OFFLINE_REGISTRY});
+        for (const auto& tree : browse_.trees())
+        {
+            tree->SetImageList(images.get());
+        }
+        tree_images_ = std::move(images);
     }
-    for (const auto& tree : browse_.trees())
-    {
-        tree->SetImageList(tree_images_.get());
-    }
+
+    list_images_ = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_TEXT, IDI_ICON_BINARY, IDI_ICON_TRACE});
     if (browse_.values().hwnd())
     {
         browse_.values().SetImageList(list_images_.get());
@@ -321,7 +328,7 @@ void MainWindow::Impl::ReloadThemeIcons()
         ListView_SetImageList(search_results_list_, list_images_.get(), LVSIL_SMALL);
     }
 
-    address_go_icon_.reset(win32ui::LoadIconResource(use_light ? IDI_ICON_LIGHT_GO : IDI_ICON_DARK_GO, go_dpi));
+    address_go_icon_.reset(win32ui::LoadIconResource(use_light ? IDI_ICON_LIGHT_GO : IDI_ICON_DARK_GO, dpi));
     for (HWND list : {browse_.values().hwnd(), history_list_, search_results_list_})
     {
         if (list)

@@ -429,13 +429,12 @@ std::wstring LineError(size_t line, std::wstring_view message)
     return std::wstring(util::Tr(L"Line")).append(L" ").append(std::to_wstring(line)).append(L": ").append(message);
 }
 
-bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, const std::atomic_bool* cancel, std::wstring* error)
+namespace
 {
-    if (!output)
-    {
-        return false;
-    }
-    output->clear();
+
+template <typename Visit>
+bool VisitOperations(std::wstring_view content, const std::atomic_bool* cancel, std::wstring* error, Visit visit)
+{
     size_t number = 0;
     size_t entry = 0;
     auto fail = [&](std::wstring_view line) {
@@ -454,7 +453,6 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
 
     bool ansi = false;
     bool in_key = false;
-    std::wstring current_path;
     std::wstring logical;
     auto handle = [&](std::wstring_view raw) {
         const std::wstring_view line = win32ui::TrimView(raw);
@@ -484,15 +482,14 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
                 return fail(line);
             }
             in_key = !removed;
-            current_path = path;
-            output->push_back({removed ? Operation::Kind::kRemoveKey : Operation::Kind::kKey, std::move(path)});
+            visit({removed ? Operation::Kind::kRemoveKey : Operation::Kind::kKey, std::move(path)});
             return true;
         }
         if (!in_key)
         {
             return fail(logical);
         }
-        Operation operation{Operation::Kind::kValue, current_path};
+        Operation operation{Operation::Kind::kValue};
         const size_t end = line.front() == L'@' ? 1 : ParseQuoted(line, &operation.value.name);
         const size_t equals = line.find_first_not_of(L" \t", end);
         if (equals == std::wstring::npos || line[equals] != L'=')
@@ -508,7 +505,7 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
         {
             return fail(logical);
         }
-        output->push_back(std::move(operation));
+        visit(std::move(operation));
         return true;
     };
 
@@ -621,6 +618,24 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
     return logical.empty() || handle(logical);
 }
 
+}
+
+bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, const std::atomic_bool* cancel, std::wstring* error)
+{
+    if (!output)
+    {
+        return false;
+    }
+    output->clear();
+    return VisitOperations(content, cancel, error, [&](Operation&& operation) {
+        if (operation.kind == Operation::Kind::kValue || operation.kind == Operation::Kind::kRemoveValue)
+        {
+            operation.path = output->back().path;
+        }
+        output->push_back(std::move(operation));
+    });
+}
+
 bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* cancel, std::wstring* error)
 {
     if (!output)
@@ -629,18 +644,11 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
     }
     output->keys.clear();
     output->key_order.clear();
-    std::vector<Operation> operations;
-    if (!ParseOperations(content, &operations, cancel, error))
-    {
-        return false;
-    }
     Key* current = nullptr;
-    for (Operation& operation : operations)
-    {
+    const bool parsed = VisitOperations(content, cancel, error, [&](Operation&& operation) {
         if (operation.kind == Operation::Kind::kKey || operation.kind == Operation::Kind::kRemoveKey)
         {
-            const std::wstring lower = win32ui::ToLower(operation.path);
-            auto [iterator, inserted] = output->keys.try_emplace(lower);
+            auto [iterator, inserted] = output->keys.try_emplace(win32ui::ToLower(operation.path));
             if (inserted)
             {
                 output->key_order.push_back(std::move(operation.path));
@@ -649,13 +657,13 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
             if (operation.kind == Operation::Kind::kKey)
             {
                 current->recreated = current->removed;
-                continue;
+                return;
             }
             current->values.clear();
             current->removed_values.clear();
             current->removed = true;
             current->recreated = false;
-            const std::wstring prefix = lower + L"\\";
+            const std::wstring prefix = iterator->first + L"\\";
             if (std::erase_if(output->keys, [&](const auto& entry) { return entry.first.starts_with(prefix); }))
             {
                 std::erase_if(output->key_order, [&](const std::wstring& path) { return !output->keys.contains(win32ui::ToLower(path)); });
@@ -670,8 +678,13 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
         {
             current->values[win32ui::ToLower(operation.value.name)] = std::move(operation.value);
         }
+    });
+    if (!parsed)
+    {
+        output->keys.clear();
+        output->key_order.clear();
     }
-    return true;
+    return parsed;
 }
 
 bool ReadText(const std::wstring& path, std::wstring* content, std::wstring* error, const std::atomic_bool* cancel)
@@ -754,9 +767,8 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<Virt
             return false;
         }
         const std::wstring normalized = registry_path::Normalize(source_path);
-        const std::wstring key_path = normalized.empty() ? source_path : normalized;
-        const size_t slash = key_path.find(L'\\');
-        const std::wstring root_name = key_path.substr(0, slash);
+        const std::wstring_view key_path = normalized.empty() ? source_path : normalized;
+        const std::wstring_view root_name = key_path.substr(0, key_path.find(L'\\'));
         const auto source = document.keys.find(win32ui::ToLower(source_path));
         if (root_name.empty() || source == document.keys.end())
         {
@@ -771,7 +783,7 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<Virt
         }
         // normalization trims trailing spaces from key names
         const size_t source_slash = source_path.find(L'\\');
-        const std::vector<std::wstring> parts = registry_path::Split(source_slash == std::wstring::npos ? L"" : source_path.substr(source_slash + 1));
+        const std::vector<std::wstring> parts = registry_path::Split(source_slash == std::wstring::npos ? L"" : std::wstring_view(source_path).substr(source_slash + 1));
         if (parts.size() > kMaxVirtualKeyDepth)
         {
             *error = util::TrDetail(L"Invalid key name.", source_path);
@@ -788,8 +800,8 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<Virt
             }
             target = child.get();
         }
-        const Key& key = source->second;
-        target->values.insert(key.values.begin(), key.values.end());
+        Key& key = source->second;
+        target->values.merge(key.values);
         target->removed_values.insert(target->removed_values.end(), key.removed_values.begin(), key.removed_values.end());
         target->removed |= key.removed;
         target->recreated |= key.recreated;
