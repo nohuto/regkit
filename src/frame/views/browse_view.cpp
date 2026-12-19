@@ -4,15 +4,12 @@
 #include "frame/window_impl.h"
 
 #include "frame/detail/draw_detail.h"
-#include "resource.h"
 #include "trace/trace_paths.h"
 #include "win32/translation.h"
 
-#include <win32ui/gdi/icon_loader.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/list_view/sort.h>
 #include <win32ui/window.h>
-#include <win32ui/window_metrics.h>
 
 #include <functional>
 #include <iterator>
@@ -20,18 +17,6 @@
 namespace regkit
 {
 using namespace window_detail;
-
-void MainWindow::Impl::BuildImageLists()
-{
-    const UINT dpi = win32ui::DpiForWindow(hwnd_);
-    auto strip = [dpi](std::initializer_list<int> resource_ids) {
-        return win32ui::CreateIconStrip(win32ui::Scale(win32ui::kIconDip, dpi), static_cast<int>(resource_ids.size()), [&](int index) {
-            return win32ui::LoadIconResource(resource_ids.begin()[index], dpi);
-        });
-    };
-    tree_images_ = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_ROOT_KEYS, IDI_APPICON, IDI_ICON_TREE_LOCAL_REGISTRY, IDI_ICON_TREE_REMOTE_REGISTRY, IDI_ICON_TREE_OFFLINE_REGISTRY});
-    list_images_ = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_TEXT, IDI_ICON_BINARY, IDI_ICON_TRACE});
-}
 
 void MainWindow::Impl::CreateValueColumns()
 {

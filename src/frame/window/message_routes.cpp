@@ -128,7 +128,12 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         PostQuitMessage(0);
         return 0;
     case WM_NCDESTROY:
-        ReleaseDrawingResources();
+        // child controls use the font and image lists until destruction
+        ui_font_ = nullptr;
+        owned_font_.reset();
+        tree_images_.reset();
+        list_images_.reset();
+        address_go_icon_.reset();
         return std::nullopt;
     case WM_NCPAINT:
     case WM_NCACTIVATE:

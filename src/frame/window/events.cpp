@@ -418,24 +418,6 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
     return DefSubclassProc(hwnd, message, wparam, lparam);
 }
 
-LRESULT CALLBACK MainWindow::Impl::CloseButtonProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR ref_data)
-{
-    auto* self = reinterpret_cast<MainWindow::Impl*>(ref_data);
-    if (message == WM_MOUSEMOVE && self->hot_close_button_ != hwnd)
-    {
-        self->hot_close_button_ = hwnd;
-        TRACKMOUSEEVENT track = {sizeof(track), TME_LEAVE, hwnd, 0};
-        TrackMouseEvent(&track);
-        InvalidateRect(hwnd, nullptr, FALSE);
-    }
-    else if (message == WM_MOUSELEAVE && self->hot_close_button_ == hwnd)
-    {
-        self->hot_close_button_ = nullptr;
-        InvalidateRect(hwnd, nullptr, FALSE);
-    }
-    return DefSubclassProc(hwnd, message, wparam, lparam);
-}
-
 LRESULT CALLBACK MainWindow::Impl::TreeViewProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR ref_data)
 {
     auto* self = reinterpret_cast<MainWindow::Impl*>(ref_data);

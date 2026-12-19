@@ -40,7 +40,6 @@ regkit_add_library(regkit_frame
     window/menu_bar.cpp
     window/message_routes.cpp
     window/notifications.cpp
-    window/owner_draw.cpp
     window/paint.cpp
 )
 target_precompile_headers(regkit_frame PRIVATE

@@ -8,8 +8,6 @@
 #include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 
-#include <utility>
-
 namespace regkit::window_detail
 {
 
@@ -17,42 +15,6 @@ bool IsKnownIconSetName(const std::wstring& value)
 {
     return win32ui::EqualsInsensitive(value, kIconSetClassic) || win32ui::EqualsInsensitive(value, kIconSetPhosphor) ||
            win32ui::EqualsInsensitive(value, kIconSetCustom);
-}
-
-namespace
-{
-
-std::wstring FindIconsBelow(std::wstring base, int levels)
-{
-    for (int i = 0; i < levels && !base.empty(); ++i)
-    {
-        std::wstring candidate = win32ui::JoinPath(base, L"assets\\icons");
-        if (win32ui::IsDirectory(candidate.c_str()))
-        {
-            return candidate;
-        }
-        std::wstring parent = win32ui::ParentDirectory(base);
-        if (parent == base)
-        {
-            break;
-        }
-        base = std::move(parent);
-    }
-    return L"";
-}
-
-std::wstring FindAssetsIconsRoot()
-{
-    std::wstring found = FindIconsBelow(win32ui::ModuleDirectory(), 6);
-    return found.empty() ? FindIconsBelow(win32ui::FullPath(L"."), 3) : found;
-}
-
-}
-
-std::wstring AssetsIconsRoot()
-{
-    static const std::wstring cached = FindAssetsIconsRoot();
-    return cached;
 }
 
 std::wstring NormalizeMachineName(const std::wstring& text)

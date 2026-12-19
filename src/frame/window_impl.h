@@ -252,8 +252,6 @@ class MainWindow::Impl
     void OnClose(const RestartTarget* target = nullptr);
     bool HasUnsavedChanges() const;
     void OnDestroy();
-    // child controls use the font and image lists until destruction
-    void ReleaseDrawingResources();
     void DiscardWorkerMessages();
     void ApplyThemeToChildren();
     void ApplySystemTheme();
@@ -270,9 +268,7 @@ class MainWindow::Impl
     int TextRowHeight(int nominal, int padding = 6) const;
     int MinimumHistoryHeight(UINT dpi) const;
     void ResizePane(HWND splitter, int size, bool done);
-    void BuildImageLists();
     void ReloadThemeIcons();
-    std::wstring ResolveIconDir(bool use_light) const;
     void SetValueGridEnabled(bool enabled);
     HICON ToolbarIconFor(int command, UINT dpi) const;
     void CreateValueColumns();

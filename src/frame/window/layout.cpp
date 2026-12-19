@@ -3,24 +3,17 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/commands/command_ids.h"
 #include "frame/detail/draw_detail.h"
-#include "frame/detail/file_detail.h"
 #include "registry/hive_files.h"
 #include "registry/registry_path.h"
-#include "resource.h"
 #include "ui/feedback.h"
-#include "win32/shell_paths.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_metrics.h>
 #include <win32ui/dialog/edit.h>
 #include <win32ui/gdi/fonts.h>
-#include <win32ui/gdi/icon_loader.h>
 #include <win32ui/list_view/list_view.h>
-#include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
-#include <win32ui/theme/palette.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
@@ -359,109 +352,11 @@ int MainWindow::Impl::KeyIconIndex(const RegistryNode& node)
                                                                     : kFolderIconIndex;
 }
 
-std::wstring MainWindow::Impl::ResolveIconDir(bool use_light) const
-{
-    if (win32ui::EqualsInsensitive(settings_.icon_set, kIconSetCustom))
-    {
-        // an empty folder would resolve icons against the current directory
-        const std::wstring folder = util::GetAppDataFolder();
-        if (folder.empty())
-        {
-            return L"";
-        }
-        std::wstring root = win32ui::JoinPath(folder, L"icons");
-        std::wstring dark_dir = win32ui::JoinPath(root, L"dark");
-        std::wstring light_dir = win32ui::JoinPath(root, L"light");
-        if (win32ui::IsDirectory(dark_dir.c_str()) && win32ui::IsDirectory(light_dir.c_str()))
-        {
-            return use_light ? light_dir : dark_dir;
-        }
-        return win32ui::IsDirectory(root.c_str()) ? root : L"";
-    }
-    const std::wstring base = AssetsIconsRoot();
-    if (!win32ui::EqualsInsensitive(settings_.icon_set, kIconSetClassic) || base.empty())
-    {
-        return L"";
-    }
-    const std::wstring dir = win32ui::JoinPath(base, kIconSetClassic);
-    return win32ui::IsDirectory(dir.c_str()) ? dir : L"";
-}
-
 void MainWindow::Impl::SetValueGridEnabled(bool enabled)
 {
     settings_.show_value_grid = enabled;
     win32ui::SetAllListGridLines(enabled);
     SaveSettings();
-}
-
-HICON MainWindow::Impl::ToolbarIconFor(int command, UINT dpi) const
-{
-    struct IconFile
-    {
-        int command;
-        const wchar_t* file;
-        int resource_id;
-    };
-    static constexpr IconFile kIcons[] = {
-        {cmd::kRegistryLocal, L"local-registry.ico", IDI_ICON_LOCAL_REGISTRY},
-        {cmd::kRegistryNetwork, L"remote-registry.ico", IDI_ICON_REMOTE_REGISTRY},
-        {cmd::kRegistryOffline, L"offline-registry.ico", IDI_ICON_OFFLINE_REGISTRY},
-        {cmd::kEditFind, L"search.ico", IDI_ICON_SEARCH},
-        {cmd::kEditReplace, L"replace.ico", IDI_ICON_REPLACE},
-        {cmd::kEditUndo, L"undo.ico", IDI_ICON_UNDO},
-        {cmd::kEditRedo, L"redo.ico", IDI_ICON_REDO},
-        {cmd::kEditCopy, L"copy.ico", IDI_ICON_COPY},
-        {cmd::kEditPaste, L"paste.ico", IDI_ICON_PASTE},
-        {cmd::kEditDelete, L"delete.ico", IDI_ICON_DELETE},
-        {cmd::kViewRefresh, L"refresh.ico", IDI_ICON_REFRESH},
-        {cmd::kNavBack, L"back.ico", IDI_ICON_BACK},
-        {cmd::kNavForward, L"forward.ico", IDI_ICON_FORWARD},
-        {cmd::kNavUp, L"up.ico", IDI_ICON_UP},
-    };
-    const auto found = std::ranges::find(kIcons, command, &IconFile::command);
-    if (found == std::end(kIcons))
-    {
-        return nullptr;
-    }
-    const std::wstring path = icon_dir_.empty() ? std::wstring() : win32ui::JoinPath(icon_dir_, found->file);
-    HICON icon = win32ui::LoadIconFromFile(path.c_str(), dpi);
-    return icon ? icon : win32ui::LoadIconResource(found->resource_id + (win32ui::ThemeLightGlyphs() ? IDI_ICON_LIGHT_OFFSET : 0), dpi);
-}
-
-void MainWindow::Impl::ReloadThemeIcons()
-{
-    UINT dpi = win32ui::DpiForWindow(hwnd_);
-    bool use_light = win32ui::ThemeLightGlyphs();
-    icon_dir_ = ResolveIconDir(use_light);
-    const win32ui::RedrawScope tree_redraw(browse_.tree().hwnd(), RDW_INVALIDATE | RDW_ERASE);
-    const win32ui::RedrawScope values_redraw(browse_.values().hwnd(), RDW_INVALIDATE | RDW_ERASE);
-    const win32ui::RedrawScope results_redraw(search_results_list_, RDW_INVALIDATE | RDW_ERASE);
-    const win32ui::RedrawScope go_redraw(browse_.go_button(), RDW_INVALIDATE | RDW_ERASE);
-
-    win32ui::RefreshToolbar(toolbar_);
-
-    BuildImageLists();
-    for (const auto& tree : browse_.trees())
-    {
-        tree->SetImageList(tree_images_.get());
-    }
-    if (browse_.values().hwnd())
-    {
-        browse_.values().SetImageList(list_images_.get());
-    }
-    if (search_results_list_)
-    {
-        ListView_SetImageList(search_results_list_, list_images_.get(), LVSIL_SMALL);
-    }
-
-    address_go_icon_.reset(win32ui::LoadIconResource(use_light ? IDI_ICON_LIGHT_GO : IDI_ICON_DARK_GO, dpi));
-    for (HWND list : {browse_.values().hwnd(), history_list_, search_results_list_})
-    {
-        if (list)
-        {
-            win32ui::RefreshListView(list);
-        }
-    }
 }
 
 void MainWindow::Impl::LayoutControls(int width, int height)

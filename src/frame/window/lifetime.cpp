@@ -731,15 +731,6 @@ void MainWindow::Impl::OnDestroy()
     session_ = local_session_;
 }
 
-void MainWindow::Impl::ReleaseDrawingResources()
-{
-    ui_font_ = nullptr;
-    owned_font_.reset();
-    tree_images_.reset();
-    list_images_.reset();
-    address_go_icon_.reset();
-}
-
 void MainWindow::Impl::DiscardWorkerMessages()
 {
     MSG message = {};

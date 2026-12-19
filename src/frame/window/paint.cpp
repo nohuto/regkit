@@ -3,24 +3,105 @@
 
 #include "frame/window_impl.h"
 
+#include "frame/commands/command_ids.h"
 #include "frame/detail/control_detail.h"
+#include "frame/detail/draw_detail.h"
+#include "frame/detail/file_detail.h"
+#include "resource.h"
 #include "ui/presets.h"
+#include "win32/shell_paths.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/edit.h>
 #include <win32ui/gdi/fonts.h>
+#include <win32ui/gdi/gdi_cache.h>
+#include <win32ui/gdi/icon_loader.h>
+#include <win32ui/list_view/list_view.h>
+#include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
+#include <win32ui/tab_strip/tab_strip.h>
 #include <win32ui/theme/palette.h>
 #include <win32ui/theme/theme.h>
 #include <win32ui/theme/theme_presets.h>
+#include <win32ui/toolbar/toolbar.h>
+#include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
 #include <uxtheme.h>
 
+#include <algorithm>
+#include <initializer_list>
+#include <iterator>
+#include <string_view>
 #include <utility>
 
 namespace regkit
 {
 using namespace window_detail;
+
+namespace
+{
+
+std::wstring FindIconsBelow(std::wstring base, int levels)
+{
+    for (int i = 0; i < levels && !base.empty(); ++i)
+    {
+        std::wstring candidate = win32ui::JoinPath(base, L"assets\\icons");
+        if (win32ui::IsDirectory(candidate.c_str()))
+        {
+            return candidate;
+        }
+        std::wstring parent = win32ui::ParentDirectory(base);
+        if (parent == base)
+        {
+            break;
+        }
+        base = std::move(parent);
+    }
+    return L"";
+}
+
+std::wstring FindAssetsIconsRoot()
+{
+    std::wstring found = FindIconsBelow(win32ui::ModuleDirectory(), 6);
+    return found.empty() ? FindIconsBelow(win32ui::FullPath(L"."), 3) : found;
+}
+
+std::wstring AssetsIconsRoot()
+{
+    static const std::wstring cached = FindAssetsIconsRoot();
+    return cached;
+}
+
+std::wstring ResolveIconDir(std::wstring_view icon_set, bool use_light)
+{
+    if (win32ui::EqualsInsensitive(icon_set, kIconSetCustom))
+    {
+        // an empty folder would resolve icons against the current directory
+        const std::wstring folder = util::GetAppDataFolder();
+        if (folder.empty())
+        {
+            return L"";
+        }
+        std::wstring root = win32ui::JoinPath(folder, L"icons");
+        std::wstring dark_dir = win32ui::JoinPath(root, L"dark");
+        std::wstring light_dir = win32ui::JoinPath(root, L"light");
+        if (win32ui::IsDirectory(dark_dir.c_str()) && win32ui::IsDirectory(light_dir.c_str()))
+        {
+            return use_light ? light_dir : dark_dir;
+        }
+        return win32ui::IsDirectory(root.c_str()) ? root : L"";
+    }
+    const std::wstring base = AssetsIconsRoot();
+    if (!win32ui::EqualsInsensitive(icon_set, kIconSetClassic) || base.empty())
+    {
+        return L"";
+    }
+    const std::wstring dir = win32ui::JoinPath(base, kIconSetClassic);
+    return win32ui::IsDirectory(dir.c_str()) ? dir : L"";
+}
+
+}
 
 void MainWindow::Impl::ApplyThemeToChildren()
 {
@@ -168,6 +249,150 @@ void MainWindow::Impl::ApplyUIFontToControls()
         RECT rect = {};
         GetClientRect(hwnd_, &rect);
         LayoutControls(rect.right, rect.bottom);
+    }
+}
+
+HICON MainWindow::Impl::ToolbarIconFor(int command, UINT dpi) const
+{
+    struct IconFile
+    {
+        int command;
+        const wchar_t* file;
+        int resource_id;
+    };
+    static constexpr IconFile kIcons[] = {
+        {cmd::kRegistryLocal, L"local-registry.ico", IDI_ICON_LOCAL_REGISTRY},
+        {cmd::kRegistryNetwork, L"remote-registry.ico", IDI_ICON_REMOTE_REGISTRY},
+        {cmd::kRegistryOffline, L"offline-registry.ico", IDI_ICON_OFFLINE_REGISTRY},
+        {cmd::kEditFind, L"search.ico", IDI_ICON_SEARCH},
+        {cmd::kEditReplace, L"replace.ico", IDI_ICON_REPLACE},
+        {cmd::kEditUndo, L"undo.ico", IDI_ICON_UNDO},
+        {cmd::kEditRedo, L"redo.ico", IDI_ICON_REDO},
+        {cmd::kEditCopy, L"copy.ico", IDI_ICON_COPY},
+        {cmd::kEditPaste, L"paste.ico", IDI_ICON_PASTE},
+        {cmd::kEditDelete, L"delete.ico", IDI_ICON_DELETE},
+        {cmd::kViewRefresh, L"refresh.ico", IDI_ICON_REFRESH},
+        {cmd::kNavBack, L"back.ico", IDI_ICON_BACK},
+        {cmd::kNavForward, L"forward.ico", IDI_ICON_FORWARD},
+        {cmd::kNavUp, L"up.ico", IDI_ICON_UP},
+    };
+    const auto found = std::ranges::find(kIcons, command, &IconFile::command);
+    if (found == std::end(kIcons))
+    {
+        return nullptr;
+    }
+    const std::wstring path = icon_dir_.empty() ? std::wstring() : win32ui::JoinPath(icon_dir_, found->file);
+    HICON icon = win32ui::LoadIconFromFile(path.c_str(), dpi);
+    return icon ? icon : win32ui::LoadIconResource(found->resource_id + (win32ui::ThemeLightGlyphs() ? IDI_ICON_LIGHT_OFFSET : 0), dpi);
+}
+
+void MainWindow::Impl::ReloadThemeIcons()
+{
+    UINT go_dpi = win32ui::DpiForWindow(hwnd_);
+    bool use_light = win32ui::ThemeLightGlyphs();
+    icon_dir_ = ResolveIconDir(settings_.icon_set, use_light);
+    const win32ui::RedrawScope tree_redraw(browse_.tree().hwnd(), RDW_INVALIDATE | RDW_ERASE);
+    const win32ui::RedrawScope values_redraw(browse_.values().hwnd(), RDW_INVALIDATE | RDW_ERASE);
+    const win32ui::RedrawScope results_redraw(search_results_list_, RDW_INVALIDATE | RDW_ERASE);
+    const win32ui::RedrawScope go_redraw(browse_.go_button(), RDW_INVALIDATE | RDW_ERASE);
+
+    win32ui::RefreshToolbar(toolbar_);
+
+    {
+        const UINT dpi = win32ui::DpiForWindow(hwnd_);
+        auto strip = [dpi](std::initializer_list<int> resource_ids) {
+            return win32ui::CreateIconStrip(win32ui::Scale(win32ui::kIconDip, dpi), static_cast<int>(resource_ids.size()), [&](int index) {
+                return win32ui::LoadIconResource(resource_ids.begin()[index], dpi);
+            });
+        };
+        tree_images_ = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_ROOT_KEYS, IDI_APPICON, IDI_ICON_TREE_LOCAL_REGISTRY, IDI_ICON_TREE_REMOTE_REGISTRY, IDI_ICON_TREE_OFFLINE_REGISTRY});
+        list_images_ = strip({IDI_ICON_FOLDER, IDI_ICON_SYMLINK, IDI_ICON_DATABASE, IDI_ICON_FOLDER_SIM, IDI_ICON_FOLDER_DENIED, IDI_ICON_DATABASE_DENIED, IDI_ICON_FOLDER_VOLATILE, IDI_ICON_TEXT, IDI_ICON_BINARY, IDI_ICON_TRACE});
+    }
+    for (const auto& tree : browse_.trees())
+    {
+        tree->SetImageList(tree_images_.get());
+    }
+    if (browse_.values().hwnd())
+    {
+        browse_.values().SetImageList(list_images_.get());
+    }
+    if (search_results_list_)
+    {
+        ListView_SetImageList(search_results_list_, list_images_.get(), LVSIL_SMALL);
+    }
+
+    address_go_icon_.reset(win32ui::LoadIconResource(use_light ? IDI_ICON_LIGHT_GO : IDI_ICON_DARK_GO, go_dpi));
+    for (HWND list : {browse_.values().hwnd(), history_list_, search_results_list_})
+    {
+        if (list)
+        {
+            win32ui::RefreshListView(list);
+        }
+    }
+}
+
+LRESULT CALLBACK MainWindow::Impl::CloseButtonProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR ref_data)
+{
+    auto* self = reinterpret_cast<MainWindow::Impl*>(ref_data);
+    if (message == WM_MOUSEMOVE && self->hot_close_button_ != hwnd)
+    {
+        self->hot_close_button_ = hwnd;
+        TRACKMOUSEEVENT track = {sizeof(track), TME_LEAVE, hwnd, 0};
+        TrackMouseEvent(&track);
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
+    else if (message == WM_MOUSELEAVE && self->hot_close_button_ == hwnd)
+    {
+        self->hot_close_button_ = nullptr;
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
+    return DefSubclassProc(hwnd, message, wparam, lparam);
+}
+
+void MainWindow::Impl::DrawPanelButton(const DRAWITEMSTRUCT* info)
+{
+    const win32ui::ThemeColors& colors = win32ui::CurrentThemeColors();
+    HDC hdc = info->hDC;
+    const RECT& rect = info->rcItem;
+    const bool header = info->CtlID == kTreeHeaderCloseId || info->CtlID == kHistoryHeaderCloseId;
+    const bool pressed = (info->itemState & ODS_SELECTED) != 0;
+    const bool glyph = info->CtlID != kAddressGoId;
+    COLORREF fill = header ? colors.header : colors.surface;
+    COLORREF mark = colors.muted_text;
+    if (pressed)
+    {
+        fill = glyph ? colors.selection : colors.hover;
+        mark = colors.selection_text;
+    }
+    else if (glyph && info->hwndItem == hot_close_button_)
+    {
+        fill = colors.hover;
+        mark = colors.text;
+    }
+    FillRect(hdc, &rect, win32ui::CachedBrush(fill));
+    const UINT dpi = win32ui::DpiForWindow(info->hwndItem);
+    if (!header)
+    {
+        HPEN old_pen = reinterpret_cast<HPEN>(SelectObject(hdc, win32ui::CachedPen(colors.border)));
+        const POINT border[] = {{rect.left, rect.top + 3}, {rect.left, rect.bottom - 3}};
+        Polyline(hdc, border, 2);
+        SelectObject(hdc, old_pen);
+    }
+    if (glyph)
+    {
+        win32ui::DrawCloseGlyph(hdc, rect, mark, dpi);
+        return;
+    }
+    const int icon_size = win32ui::Scale(win32ui::kIconDip, dpi);
+    const int icon_x = rect.left + (rect.right - rect.left - icon_size) / 2;
+    const int icon_y = rect.top + (rect.bottom - rect.top - icon_size) / 2;
+    if (info->itemState & ODS_DISABLED)
+    {
+        DrawState(hdc, nullptr, nullptr, reinterpret_cast<LPARAM>(address_go_icon_.get()), 0, icon_x, icon_y, icon_size, icon_size, DST_ICON | DSS_DISABLED);
+    }
+    else
+    {
+        DrawIconEx(hdc, icon_x, icon_y, address_go_icon_.get(), icon_size, icon_size, 0, nullptr, DI_NORMAL);
     }
 }
 

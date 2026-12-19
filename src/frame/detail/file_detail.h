@@ -20,8 +20,6 @@ constexpr wchar_t kIconSetCustom[] = L"custom";
 
 bool IsKnownIconSetName(const std::wstring& value);
 
-std::wstring AssetsIconsRoot();
-
 constexpr COMDLG_FILTERSPEC kOfflineHiveFilter[] = {
     {util::TrNoop(L"Registry Hive Files"), L"*.dat;*.hiv;*.hive;*.sav;SYSTEM;SOFTWARE;SAM;SECURITY;DEFAULT;NTUSER.DAT;USRCLASS.DAT"},
     {util::TrNoop(L"All Files (*.*)"), L"*.*"},
