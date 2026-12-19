@@ -279,6 +279,7 @@ class MainWindow::Impl
     void QueueSearchSort(SearchTab* tab, const win32ui::SortKeys& earlier);
     void ApplySortedSearchRows(SearchTab* tab, std::vector<search::Result> rows, bool shown);
     void StartSearchSortWorker();
+    void ApplySearchSortPayload(LPARAM lparam);
     void StartSearchTabLoadWorker();
     void ApplySearchTabLoad(std::unique_ptr<SearchTabLoadPayload> owned);
     void FinishSearch(SearchTab* tab);
@@ -286,6 +287,7 @@ class MainWindow::Impl
     SearchTab* SearchTabByLoadGeneration(uint64_t generation);
     SearchTab* ShownSearchTab();
     void StartSearchPreviewWorker();
+    void ApplySearchPreviewPayload(LPARAM lparam);
     void StartValueListWorker();
     void StartTraceLoadWorker(const std::wstring* edit = nullptr);
     bool StartTraceParseThread(TraceParseSession* session);
@@ -956,19 +958,6 @@ class MainWindow::Impl
         SourceHold hold;
         HWND hwnd = nullptr;
     };
-    struct SearchPreviewItem
-    {
-        int index = 0;
-        uint64_t row_id = 0;
-        DWORD type = 0;
-        DWORD data_size = 0;
-        std::wstring preview;
-    };
-    struct SearchPreviewPayload : win32ui::PostedPayload
-    {
-        uint64_t generation = 0;
-        std::vector<SearchPreviewItem> items;
-    };
     win32ui::LatestTask<SearchPreviewTask> search_preview_loader_;
     struct SearchSortTask
     {
@@ -982,12 +971,6 @@ class MainWindow::Impl
         std::vector<RegistryNode> nodes;
         SourceHold hold;
         HWND hwnd = nullptr;
-    };
-    struct SearchSortPayload : win32ui::PostedPayload
-    {
-        uint64_t generation = 0;
-        uint64_t sort_revision = 0;
-        std::vector<search::Result> rows;
     };
     win32ui::LatestTask<SearchSortTask> search_sort_loader_;
     struct SearchTabLoadTask

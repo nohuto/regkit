@@ -359,69 +359,11 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
             return 0;
         }
     case frame::message_id::kSearchPreviewReady:
-        {
-            auto owned = win32ui::TakePayload<SearchPreviewPayload>(lparam);
-            if (!owned)
-            {
-                return 0;
-            }
-            const auto found = std::find_if(search_tabs_.begin(), search_tabs_.end(), [&](const SearchTab& tab) { return tab.generation == owned->generation; });
-            if (found == search_tabs_.end())
-            {
-                return 0;
-            }
-            SearchTab& tab = *found;
-            int first = -1;
-            int last = -1;
-            for (auto& item : owned->items)
-            {
-                int index = -1;
-                if (item.index >= 0 && static_cast<size_t>(item.index) < tab.results.size() &&
-                    tab.results[static_cast<size_t>(item.index)].row_id == item.row_id)
-                {
-                    index = item.index;
-                }
-                else
-                {
-                    const auto match = std::ranges::find(tab.results, item.row_id, &search::Result::row_id);
-                    if (match != tab.results.end())
-                    {
-                        index = static_cast<int>(match - tab.results.begin());
-                    }
-                }
-                if (index < 0)
-                {
-                    continue;
-                }
-                search::Result& row = tab.results[static_cast<size_t>(index)];
-                row.data_text = std::move(item.preview);
-                row.type = item.type;
-                row.data_size = item.data_size;
-                row.data_state = search::DataState::kLoaded;
-                first = first < 0 ? index : std::min(first, index);
-                last = std::max(last, index);
-            }
-            if (first >= 0 && search_results_list_ && ShownSearchTab() == &tab)
-            {
-                ListView_RedrawItems(search_results_list_, first, last);
-            }
-            return 0;
-        }
+        ApplySearchPreviewPayload(lparam);
+        return 0;
     case frame::message_id::kSearchSortReady:
-        {
-            auto owned = win32ui::TakePayload<SearchSortPayload>(lparam);
-            if (!owned)
-            {
-                return 0;
-            }
-            const auto found = std::find_if(search_tabs_.begin(), search_tabs_.end(), [&](const SearchTab& tab) { return tab.generation == owned->generation; });
-            if (found == search_tabs_.end() || found->results.size() != owned->rows.size() || found->sort_revision != owned->sort_revision)
-            {
-                return 0;
-            }
-            ApplySortedSearchRows(&*found, std::move(owned->rows), ShownSearchTab() == &*found);
-            return 0;
-        }
+        ApplySearchSortPayload(lparam);
+        return 0;
     case frame::message_id::kSearchTabLoadReady:
         ApplySearchTabLoad(win32ui::TakePayload<SearchTabLoadPayload>(lparam));
         return 0;
