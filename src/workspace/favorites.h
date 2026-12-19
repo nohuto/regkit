@@ -19,6 +19,7 @@ struct Favorite
 
     bool operator==(const Favorite&) const = default;
     bool SameTarget(const Favorite& other) const;
+    const wchar_t* TargetError() const;
     bool Validate(std::wstring* error);
 };
 

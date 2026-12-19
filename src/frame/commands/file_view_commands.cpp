@@ -111,11 +111,13 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
     if (command_id >= cmd::kFavoritesItemBase && command_id <= cmd::kFavoritesItemMax)
     {
         const size_t index = static_cast<size_t>(command_id - cmd::kFavoritesItemBase);
-        if (index < favorite_menu_rows_.size())
+        if (index >= favorite_menu_rows_.size())
         {
-            GoToFavorite(favorite_menu_rows_[index]);
+            ui::ShowError(hwnd_, util::Tr(L"The selection changed. Reopen the menu and choose again."));
             return true;
         }
+        GoToFavorite(favorite_menu_rows_[index]);
+        return true;
     }
     if (command_id >= cmd::kDefaultBundledBase && command_id <= cmd::kDefaultBundledMax)
     {

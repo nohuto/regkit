@@ -588,7 +588,7 @@ std::shared_ptr<MainWindow::Impl::RegistrySession> MainWindow::Impl::LocalViewSe
     return session;
 }
 
-bool MainWindow::Impl::ActivateLocalView(REGSAM view)
+bool MainWindow::Impl::ActivateLocalView(REGSAM view, const RegistryTree** created)
 {
     if (session_->mode == RegistryMode::kLocal && session_->view == view && IsTabKind(TabCtrl_GetCurSel(tab_), TabEntry::Kind::kRegistry))
     {
@@ -599,7 +599,7 @@ bool MainWindow::Impl::ActivateLocalView(REGSAM view)
     });
     if (found == tabs_.end())
     {
-        return OpenLocalRegistryTab(view);
+        return OpenLocalRegistryTab(view, created);
     }
     return ActivateTabIndex(static_cast<int>(found - tabs_.begin()));
 }

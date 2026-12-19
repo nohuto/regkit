@@ -55,7 +55,7 @@ const wchar_t* ViewName(REGSAM view)
 
 std::wstring_view FavoriteName(const Favorite& row)
 {
-    return row.label.empty() ? std::wstring_view(row.path).substr(row.path.rfind(L'\\') + 1) : row.label;
+    return row.label.empty() ? registry_path::LeafView(row.path) : row.label;
 }
 
 std::wstring MenuText(std::wstring_view text, size_t limit)
@@ -67,20 +67,17 @@ std::wstring MenuText(std::wstring_view text, size_t limit)
 
 std::wstring CheckFavorite(const Favorite& favorite, const workspace::Settings& settings)
 {
-    const auto split = favorite.path.find(L'\\');
-    const auto root = std::wstring_view(favorite.path).substr(0, split);
-    const HKEY key = registry_path::RootFromName(root);
-    const bool native = root == L"REGISTRY";
-    if ((!key && !native) || favorite.path.find(registry_path::kNullSymbol) != favorite.path.npos ||
-        favorite.path.ends_with(L'\\') || favorite.path.find(L"\\\\") != favorite.path.npos)
+    if (const auto* reason = favorite.TargetError())
     {
-        return util::Tr(L"Unsupported favorite");
+        return reason;
     }
-    if (favorite.view && (native || !win32::HasAlternateView()))
+    if (favorite.view && !win32::HasAlternateView())
     {
         return util::Tr(L"The favorite is unavailable in this registry view.");
     }
-    if (native && settings.simple_mode)
+    const auto split = favorite.path.find(L'\\');
+    const HKEY key = registry_path::RootFromName(std::wstring_view(favorite.path).substr(0, split));
+    if (!key && settings.simple_mode)
     {
         return util::Tr(L"Turn off Simple Mode in the View menu.");
     }
@@ -90,7 +87,7 @@ std::wstring CheckFavorite(const Favorite& favorite, const workspace::Settings& 
         return settings.simple_mode ? util::TrDetail(L"Turn off Simple Mode in the View menu.", detail) : detail;
     }
     LONG result = ERROR_SUCCESS;
-    if (native)
+    if (!key)
     {
         util::OpenNativeRegistryKey(L"\\" + favorite.path, KEY_QUERY_VALUE, true, &result);
     }
@@ -265,10 +262,10 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
                 if ((item.mask & LVIF_TEXT) && item.pszText && item.cchTextMax > 0 && static_cast<size_t>(item.iItem) < rows.size())
                 {
                     const auto& row = rows[item.iItem];
-                    const auto* text = item.iSubItem == 0   ? FavoriteName(row).data()
-                                       : item.iSubItem == 1 ? row.path.c_str()
-                                                            : ViewName(row.view);
-                    const HRESULT result = StringCchCopyW(item.pszText, item.cchTextMax, text);
+                    const std::wstring_view text = item.iSubItem == 0   ? FavoriteName(row)
+                                                   : item.iSubItem == 1 ? std::wstring_view(row.path)
+                                                                        : ViewName(row.view);
+                    const HRESULT result = StringCchCopyNW(item.pszText, item.cchTextMax, text.data(), text.size());
                     if (FAILED(result) && result != STRSAFE_E_INSUFFICIENT_BUFFER)
                     {
                         item.pszText[0] = L'\0';
@@ -447,17 +444,20 @@ void MainWindow::Impl::GoToFavorite(workspace::Favorite favorite)
         return;
     }
     const int previous = TabCtrl_GetCurSel(tab_);
-    const int count = TabCtrl_GetItemCount(tab_);
-    const bool available = ActivateLocalView(favorite.view) && session_->mode == RegistryMode::kLocal && session_->view == favorite.view;
+    const RegistryTree* created = nullptr;
+    const bool available = ActivateLocalView(favorite.view, &created) && session_->mode == RegistryMode::kLocal && session_->view == favorite.view;
     if (available && SelectTreePath(favorite.path))
     {
         return;
     }
-    const bool opened = TabCtrl_GetCurSel(tab_) == count;
     ActivateTabIndex(previous);
-    if (opened)
+    if (created)
     {
-        CloseTab(count);
+        const auto tab = std::ranges::find(tabs_, created, &TabEntry::tree);
+        if (tab != tabs_.end())
+        {
+            CloseTab(static_cast<int>(tab - tabs_.begin()));
+        }
     }
     ui::ShowError(hwnd_, available ? util::TrDetail(L"Registry path not found.", favorite.path) : util::TrDetail(L"The favorite is unavailable in this registry view.", favorite.path));
 }

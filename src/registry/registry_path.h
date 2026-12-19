@@ -61,6 +61,7 @@ std::wstring JoinPrefix(const std::vector<std::wstring>& parts, size_t part_coun
 std::wstring JoinSubkey(std::wstring_view parent, std::wstring_view name);
 RegistryNode ChildNode(const RegistryNode& parent, std::wstring_view name);
 std::wstring Parent(std::wstring_view path);
+std::wstring_view LeafView(std::wstring_view path);
 std::wstring Leaf(std::wstring_view path);
 
 }

@@ -339,13 +339,13 @@ class MainWindow::Impl
     bool ConfirmOfflineChanges(RegistrySession& session, const wchar_t* message);
     void MarkOfflineDirty();
     void MarkSessionDirty(RegistrySession& session);
-    int AddRegistryTab(RegistryMode mode, const wchar_t* label);
+    int AddRegistryTab(RegistryMode mode, const wchar_t* label, const RegistryTree** created = nullptr);
     bool ActivateTabTree(int index);
     void ResumeTabTree(int index);
     void RestoreValueSelection(const TabEntry& entry);
     void ConfigureTree(RegistryTree& tree);
-    bool OpenLocalRegistryTab(REGSAM view = 0);
-    bool ActivateLocalView(REGSAM view);
+    bool OpenLocalRegistryTab(REGSAM view = 0, const RegistryTree** created = nullptr);
+    bool ActivateLocalView(REGSAM view, const RegistryTree** created = nullptr);
     void GoToOtherView();
     std::wstring VirtualStoreTarget() const;
     std::wstring GlobalKeyTarget() const;

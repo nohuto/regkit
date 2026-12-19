@@ -31,6 +31,22 @@ bool Favorite::SameTarget(const Favorite& other) const
     return view == other.view && win32ui::EqualsInsensitive(path, other.path);
 }
 
+const wchar_t* Favorite::TargetError() const
+{
+    const auto root = std::wstring_view(path).substr(0, path.find(L'\\'));
+    const bool native = root == L"REGISTRY";
+    if ((!native && !registry_path::RootFromName(root)) || path.find(registry_path::kNullSymbol) != path.npos ||
+        path.ends_with(L'\\') || path.find(L"\\\\") != path.npos)
+    {
+        return util::Tr(L"Unsupported favorite");
+    }
+    if (native && view)
+    {
+        return util::Tr(L"The favorite is unavailable in this registry view.");
+    }
+    return nullptr;
+}
+
 namespace
 {
 
@@ -39,7 +55,7 @@ std::wstring FavoritesPath()
     return util::GetAppDataFolder(L"favorites.txt");
 }
 
-bool Canonicalize(Favorite* favorite)
+void Canonicalize(Favorite* favorite)
 {
     std::wstring_view path = favorite->path;
     constexpr std::wstring_view kComputer = L"Computer\\";
@@ -64,11 +80,10 @@ bool Canonicalize(Favorite* favorite)
     }
     else
     {
-        return false;
+        return;
     }
     path.remove_prefix(root.size());
     favorite->path.replace(0, favorite->path.size() - path.size(), name);
-    return !favorite->path.ends_with(L'\\') && favorite->path.find(L"\\\\") == std::wstring::npos;
 }
 
 const wchar_t* FieldError(const Favorite& favorite)
@@ -131,14 +146,14 @@ bool ParseFavorites(std::wstring_view content, std::vector<Favorite>* favorites,
         {
             favorite.path = line;
         }
-        const bool supported = Canonicalize(&favorite);
+        Canonicalize(&favorite);
         if (RecordError(favorite))
         {
             *error = util::BadLineReason(number);
             favorites->clear();
             return false;
         }
-        if (!supported && imported)
+        if (imported && favorite.TargetError())
         {
             ++imported->unsupported;
             continue;
@@ -254,7 +269,8 @@ bool ImportRegEditValues(const std::vector<RegistryValue>& values, FavoriteImpor
                 favorite.path = std::move(expanded);
             }
         }
-        if (!Canonicalize(&favorite))
+        Canonicalize(&favorite);
+        if (favorite.TargetError())
         {
             ++imported->unsupported;
             continue;
@@ -285,9 +301,10 @@ bool Favorite::Validate(std::wstring* error)
         *error = reason;
         return false;
     }
-    if (!Canonicalize(this))
+    Canonicalize(this);
+    if (const auto* reason = TargetError())
     {
-        *error = util::Tr(L"Unsupported favorite");
+        *error = reason;
         return false;
     }
     return true;

@@ -363,14 +363,19 @@ std::wstring Parent(std::wstring_view path)
     return split == std::wstring_view::npos ? std::wstring{} : std::wstring(path.substr(0, split));
 }
 
-std::wstring Leaf(std::wstring_view path)
+std::wstring_view LeafView(std::wstring_view path)
 {
     while (!path.empty() && path.back() == L'\\')
     {
         path.remove_suffix(1);
     }
     const size_t split = path.rfind(L'\\');
-    return std::wstring(path.substr(split == std::wstring_view::npos ? 0 : split + 1));
+    return path.substr(split == std::wstring_view::npos ? 0 : split + 1);
+}
+
+std::wstring Leaf(std::wstring_view path)
+{
+    return std::wstring(LeafView(path));
 }
 
 std::wstring Clean(std::wstring_view input)

@@ -683,7 +683,7 @@ void MainWindow::Impl::SelectTabIndex(int index)
     TabCtrl_SetCurSel(tab_, index);
 }
 
-int MainWindow::Impl::AddRegistryTab(RegistryMode mode, const wchar_t* label)
+int MainWindow::Impl::AddRegistryTab(RegistryMode mode, const wchar_t* label, const RegistryTree** created)
 {
     TCITEMW item = {};
     item.mask = TCIF_TEXT;
@@ -700,24 +700,33 @@ int MainWindow::Impl::AddRegistryTab(RegistryMode mode, const wchar_t* label)
     UpdateTabWidth();
     SelectTabIndex(index);
     ActivateTabTree(index);
-    if (!tabs_.back().tree)
+    const auto* tree = tabs_[static_cast<size_t>(index)].tree;
+    if (!tree)
     {
-        tabs_.pop_back();
+        tabs_.erase(tabs_.begin() + index);
         TabCtrl_DeleteItem(tab_, index);
         UpdateTabWidth();
-        ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
+        // favorites must finish rollback before an error dialog can dispatch a file handoff
+        if (!created)
+        {
+            ui::ShowError(hwnd_, util::Tr(L"The tab couldn't be opened."));
+        }
         return -1;
+    }
+    if (created)
+    {
+        *created = tree;
     }
     return index;
 }
 
-bool MainWindow::Impl::OpenLocalRegistryTab(REGSAM view)
+bool MainWindow::Impl::OpenLocalRegistryTab(REGSAM view, const RegistryTree** created)
 {
     if (!tab_)
     {
         return false;
     }
-    const int index = AddRegistryTab(RegistryMode::kLocal, util::Tr(L"Local Registry"));
+    const int index = AddRegistryTab(RegistryMode::kLocal, util::Tr(L"Local Registry"), created);
     if (index < 0)
     {
         return false;
