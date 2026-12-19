@@ -3,10 +3,12 @@
 
 #include "defaults/default_loader.h"
 
+#include "defaults/default_data.h"
 #include "regfile/reg_file.h"
 #include "registry/value_format.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
+
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <cwctype>
@@ -36,7 +38,7 @@ bool Load(const std::wstring& path, NormalizePath normalize, std::vector<Entry>*
         {
             return false;
         }
-        const auto& source = document.keys.at(util::ToLower(source_path));
+        const auto& source = document.keys.at(win32ui::ToLower(source_path));
         if (source.removed && !source.recreated)
         {
             continue;

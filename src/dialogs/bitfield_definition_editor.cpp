@@ -3,22 +3,22 @@
 
 #include "dialogs/bitfield_definition_editor.h"
 
+#include "dialogs/bitfield_definition.h"
 #include "resource.h"
-#include "ui/dialog_layout.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/edit.h>
 #include <win32ui/dialog/file_dialog.h>
+#include <win32ui/list_view/list_view.h>
 #include <win32ui/list_view/sort.h>
 #include <win32ui/menu/popup_menu.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
-#include <win32ui/window_metrics.h>
 
 #include <commctrl.h>
 
@@ -98,7 +98,7 @@ struct FieldEditor
     int editing = -1;
     int sort_column = 0;
     bool sort_ascending = true;
-    util::SortKeys sort_earlier;
+    win32ui::SortKeys sort_earlier;
 };
 
 struct StateEditor
@@ -123,7 +123,7 @@ struct Editor
     bool updating_combo = false;
     int field_sort_column = 0;
     bool field_sort_ascending = true;
-    util::SortKeys field_sort_earlier;
+    win32ui::SortKeys field_sort_earlier;
 
     Definition& definition()
     {
@@ -152,7 +152,7 @@ int CALLBACK CompareFieldBits(LPARAM left_data, LPARAM right_data, int column, v
             left_owner >= 0 ? state->parent->fields[static_cast<size_t>(left_owner)].name : std::wstring();
         const std::wstring right_name =
             right_owner >= 0 ? state->parent->fields[static_cast<size_t>(right_owner)].name : std::wstring();
-        result = util::CompareListText(left_name, right_name);
+        result = win32ui::CompareListText(left_name, right_name);
     }
     return result;
 }
@@ -177,7 +177,7 @@ int CALLBACK CompareDefinitionFields(LPARAM left_data, LPARAM right_data, int co
     switch (column)
     {
     case 0:
-        result = util::CompareListText(left.name, right.name);
+        result = win32ui::CompareListText(left.name, right.name);
         break;
     case 1:
         {
@@ -186,10 +186,10 @@ int CALLBACK CompareDefinitionFields(LPARAM left_data, LPARAM right_data, int co
         }
         break;
     case 2:
-        result = util::CompareListText(StatesText(left), StatesText(right));
+        result = win32ui::CompareListText(StatesText(left), StatesText(right));
         break;
     case 3:
-        result = util::CompareListText(left.meaning, right.meaning);
+        result = win32ui::CompareListText(left.meaning, right.meaning);
         break;
     default:
         break;
@@ -572,7 +572,7 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
             for (size_t i = 0; i < state->parent->fields.size(); ++i)
             {
                 if (static_cast<int>(i) != state->editing &&
-                    util::EqualsInsensitive(state->parent->fields[i].name, result.name))
+                    win32ui::EqualsInsensitive(state->parent->fields[i].name, result.name))
                 {
                     ui::ShowError(dialog, util::Tr(L"Another field already uses that name."));
                     return TRUE;

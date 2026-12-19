@@ -3,13 +3,11 @@
 
 #include "dialogs/bitfield_definition.h"
 
-#include "win32/file_text.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/json/reader.h>
 #include <win32ui/json/writer.h>
+#include <win32ui/system/file_io.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 
@@ -17,6 +15,7 @@
 #include <array>
 #include <bitset>
 #include <unordered_set>
+#include <utility>
 
 namespace regkit::editors::bitfield
 {
@@ -250,12 +249,12 @@ void AppendMember(std::wstring* out, const wchar_t* indent, const wchar_t* name,
 
 std::wstring BundleDirectory()
 {
-    const std::wstring module_dir = util::ModuleDirectory();
+    const std::wstring module_dir = win32ui::ModuleDirectory();
     if (module_dir.empty())
     {
         return L"";
     }
-    return util::JoinPath(util::JoinPath(module_dir, L"assets"), L"bitfields");
+    return win32ui::JoinPath(win32ui::JoinPath(module_dir, L"assets"), L"bitfields");
 }
 
 std::vector<DefinitionFile> LoadBundledFiles()
@@ -266,17 +265,17 @@ std::vector<DefinitionFile> LoadBundledFiles()
     {
         return files;
     }
-    util::ForEachFile(util::JoinPath(directory, L"*.regkit-bitfield.jsonc").c_str(), [&](const WIN32_FIND_DATAW& found) {
+    win32ui::ForEachFile(win32ui::JoinPath(directory, L"*.regkit-bitfield.jsonc").c_str(), [&](const WIN32_FIND_DATAW& found) {
         DefinitionFile file;
         std::wstring error;
-        if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 && Load(util::JoinPath(directory, found.cFileName), &file, &error))
+        if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 && Load(win32ui::JoinPath(directory, found.cFileName), &file, &error))
         {
             files.push_back(std::move(file));
         }
         return true;
     });
     std::stable_sort(files.begin(), files.end(), [](const DefinitionFile& left, const DefinitionFile& right) {
-        return util::CompareInsensitive(left.name, right.name) < 0;
+        return win32ui::CompareInsensitive(left.name, right.name) < 0;
     });
     return files;
 }
@@ -356,7 +355,7 @@ bool Definition::MatchesPath(const std::wstring& key_path) const
     }
     for (const std::wstring& fragment : key_paths)
     {
-        if (util::ContainsInsensitive(key_path, fragment))
+        if (win32ui::ContainsInsensitive(key_path, fragment))
         {
             return true;
         }
@@ -505,7 +504,7 @@ bool Validate(Definition* definition, std::wstring* error)
         }
         for (size_t j = 0; j < i; ++j)
         {
-            if (util::EqualsInsensitive(definition->fields[j].name, field.name))
+            if (win32ui::EqualsInsensitive(definition->fields[j].name, field.name))
             {
                 return fail(util::Tr(L"Two fields share the same name."));
             }
@@ -750,7 +749,7 @@ std::vector<Definition> Matching(const std::wstring& key_path, const std::wstrin
     {
         for (const Definition& definition : file.definitions)
         {
-            if (!util::EqualsInsensitive(definition.value_name, value_name))
+            if (!win32ui::EqualsInsensitive(definition.value_name, value_name))
             {
                 continue;
             }

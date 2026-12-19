@@ -6,8 +6,9 @@
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
 #include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "workspace/state_file.h"
+
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <unordered_set>
@@ -19,13 +20,13 @@ void TreeState::Normalize()
 {
     std::unordered_set<std::wstring> seen;
     seen.reserve(expanded_paths.size());
-    std::erase_if(expanded_paths, [&](const std::wstring& path) { return path.empty() || !seen.insert(util::ToLower(path)).second; });
+    std::erase_if(expanded_paths, [&](const std::wstring& path) { return path.empty() || !seen.insert(win32ui::ToLower(path)).second; });
     std::sort(expanded_paths.begin(), expanded_paths.end(), [](const std::wstring& left, const std::wstring& right) {
         if (left.size() != right.size())
         {
             return left.size() < right.size();
         }
-        return util::CompareInsensitive(left, right) < 0;
+        return win32ui::CompareInsensitive(left, right) < 0;
     });
 }
 
@@ -36,7 +37,7 @@ TreeState ParseTreeState(std::wstring_view content, std::wstring* error)
     for (const std::wstring_view line : win32ui::LineViews(content))
     {
         ++line_number;
-        if (util::IsBlank(line))
+        if (win32ui::IsBlank(line))
         {
             continue;
         }

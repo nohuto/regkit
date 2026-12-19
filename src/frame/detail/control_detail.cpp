@@ -3,55 +3,20 @@
 
 #include "frame/detail/control_detail.h"
 
-#include "defaults/default_loader.h"
-#include "dialogs/comment_editor.h"
-#include "dialogs/security_dialog.h"
-#include "dialogs/value_editor.h"
-#include "frame/commands/command_ids.h"
-#include "frame/window/message_ids.h"
-#include "frame/window_impl.h"
-#include "regfile/reg_file.h"
+#include "browse/value_table.h"
+#include "frame/detail/draw_detail.h"
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
 #include "registry/value_format.h"
-#include "resource.h"
-#include "search/result_file.h"
-#include "trace/trace_loader.h"
-#include "trace/trace_parser.h"
-#include "ui/feedback.h"
-#include "win32/file_text.h"
-#include "win32/process_rights.h"
-#include "win32/registry_native.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
-#include "workspace/settings.h"
-#include "workspace/tab_state.h"
 
+#include <win32ui/list_view/sort.h>
 #include <win32ui/system/date_time.h>
-
-#include <commdlg.h>
-#include <pathcch.h>
-#include <richedit.h>
-#include <shellapi.h>
-#include <shldisp.h>
-#include <shlobj.h>
-#include <shobjidl.h>
-#include <uxtheme.h>
-#include <vsstyle.h>
-#include <windowsx.h>
-#include <winternl.h>
+#include <win32ui/system/strings.h>
+#include <win32ui/tree_view/tree_view.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <cwchar>
-#include <cwctype>
-#include <exception>
-#include <functional>
-#include <limits>
 
 namespace regkit::window_detail
 {
@@ -148,11 +113,6 @@ std::wstring FormatCommentDisplay(const std::wstring& text)
     return out;
 }
 
-static int CompareUint64(uint64_t left, uint64_t right)
-{
-    return (left > right) - (left < right);
-}
-
 const std::wstring& ValueRowFieldText(const ListRow& row, int subitem)
 {
     switch (subitem)
@@ -180,7 +140,15 @@ const std::wstring& ValueRowFieldText(const ListRow& row, int subitem)
     }
 }
 
-static int CompareValueRow(const ListRow& left, const ListRow& right, int column)
+namespace
+{
+
+int CompareUint64(uint64_t left, uint64_t right)
+{
+    return (left > right) - (left < right);
+}
+
+int CompareValueRow(const ListRow& left, const ListRow& right, int column)
 {
     switch (column)
     {
@@ -211,11 +179,13 @@ static int CompareValueRow(const ListRow& left, const ListRow& right, int column
         {
             column = kValueColName;
         }
-        return util::CompareListText(ValueRowFieldText(left, column), ValueRowFieldText(right, column));
+        return win32ui::CompareListText(ValueRowFieldText(left, column), ValueRowFieldText(right, column));
     }
 }
 
-void SortValueRows(std::vector<ListRow>* rows, int column, bool ascending, const util::SortKeys& earlier)
+}
+
+void SortValueRows(std::vector<ListRow>* rows, int column, bool ascending, const win32ui::SortKeys& earlier)
 {
     if (!rows || rows->size() < 2)
     {
@@ -226,7 +196,7 @@ void SortValueRows(std::vector<ListRow>* rows, int column, bool ascending, const
         {
             return left.kind == rowkind::kKey;
         }
-        return util::CompareSorted(column, ascending, earlier, [&](int key) { return CompareValueRow(left, right, key); }) < 0;
+        return win32ui::CompareSorted(column, ascending, earlier, [&](int key) { return CompareValueRow(left, right, key); }) < 0;
     });
 }
 

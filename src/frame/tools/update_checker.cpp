@@ -5,11 +5,8 @@
 
 #include "frame/window/message_ids.h"
 #include "ui/feedback.h"
-#include "win32/file_dialog.h"
-#include "win32/file_text.h"
 #include "win32/process_rights.h"
 #include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/handle_owner.h>
@@ -25,8 +22,8 @@
 #include <win32ui/system/strings.h>
 
 #include <bcrypt.h>
+#include <knownfolders.h>
 #include <shellapi.h>
-#include <shlobj.h>
 
 #include <algorithm>
 #include <array>
@@ -53,7 +50,7 @@ constexpr size_t kMaxSetupBytes = 192ull * 1024ull * 1024ull;
 
 const wchar_t* InstallScope()
 {
-    const std::wstring directory = util::ModuleDirectory();
+    const std::wstring directory = win32ui::ModuleDirectory();
     for (const auto& [root, scope] : {std::pair{HKEY_LOCAL_MACHINE, L"/ALLUSERS"}, std::pair{HKEY_CURRENT_USER, L"/CURRENTUSER"}})
     {
         std::wstring location;
@@ -105,7 +102,7 @@ std::wstring ReleasePage(const std::wstring& tag)
 bool IsReleaseUrl(std::wstring_view host, bool secure)
 {
     constexpr const wchar_t* kHosts[] = {L"github.com", L"api.github.com", L"objects.githubusercontent.com", L"release-assets.githubusercontent.com"};
-    return secure && std::any_of(std::begin(kHosts), std::end(kHosts), [&](const wchar_t* allowed) { return util::EqualsInsensitive(host, allowed); });
+    return secure && std::any_of(std::begin(kHosts), std::end(kHosts), [&](const wchar_t* allowed) { return win32ui::EqualsInsensitive(host, allowed); });
 }
 
 std::wstring HttpError(DWORD error)
@@ -300,7 +297,7 @@ std::wstring DownloadFile(const std::wstring& url, win32ui::UniqueFile file, con
     {
         return win32ui::FormatWin32Error(error);
     }
-    if (!total || !util::EqualsInsensitive(win32ui::HexBytes(digest, 0), std::wstring(payload->sha256.begin(), payload->sha256.end())))
+    if (!total || !win32ui::EqualsInsensitive(win32ui::HexBytes(digest, 0), std::wstring(payload->sha256.begin(), payload->sha256.end())))
     {
         return util::Tr(L"The downloaded file doesn't match the release checksum.");
     }
@@ -354,7 +351,7 @@ std::wstring SaveDownload(const std::wstring& url, const std::wstring& file_name
             {
                 name.insert(name.size() - 4, L" (" + std::to_wstring(copy) + L")");
             }
-            std::wstring candidate = util::JoinPath(directory, name);
+            std::wstring candidate = win32ui::JoinPath(directory, name);
             win32ui::UniqueFile file(CreateFileW(candidate.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
             code = file ? ERROR_SUCCESS : GetLastError();
             if (file)

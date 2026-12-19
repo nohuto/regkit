@@ -4,19 +4,16 @@
 #include "ui/feedback.h"
 
 #include "win32/file_dialog.h"
-#include "win32/process_rights.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/message_dialog.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/paths.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system/shell_open.h>
 #include <win32ui/system/strings.h>
 
-#include <algorithm>
-#include <cwchar>
 #include <unordered_set>
 #include <vector>
 
@@ -71,7 +68,7 @@ void ReportSaveFailure(HWND owner, const std::wstring& path, DWORD error)
 {
     static std::unordered_set<std::wstring> reported;
     // an unresolved data folder gives an empty path, reported once like a file
-    if (error == ERROR_SUCCESS || !reported.insert(util::ToLower(path)).second)
+    if (error == ERROR_SUCCESS || !reported.insert(win32ui::ToLower(path)).second)
     {
         return;
     }
@@ -99,7 +96,7 @@ void ShowInfo(HWND owner, const std::wstring& message)
 void RevealFile(HWND owner, const std::wstring& path)
 {
     // shell under another account fails only after a long wait
-    if (!util::ShellUserMatchesProcess() || win32ui::RevealInExplorer(path.c_str()) != ERROR_SUCCESS)
+    if (!win32ui::ShellUserMatchesProcess() || win32ui::RevealInExplorer(path.c_str()) != ERROR_SUCCESS)
     {
         ShowError(owner, util::TrDetail(L"The file couldn't be shown in Explorer.", path));
     }
@@ -213,8 +210,8 @@ int PromptChoice(HWND owner, const std::wstring& message, const std::wstring& ti
 bool ConfirmPrivilegedRestart(HWND owner, const std::wstring& title)
 {
     // relaunch executes whichever file occupies this path at that time
-    const std::wstring exe_path = util::ModulePath();
-    return !util::IsWritableByNonAdmins(exe_path) ||
+    const std::wstring exe_path = win32ui::ModulePath();
+    return !win32ui::IsWritableByNonAdmins(exe_path) ||
            PromptKeyChoice(
                owner,
                util::Tr(L"RegKit is running from a location that non administrators can write to, so a program "

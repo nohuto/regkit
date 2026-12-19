@@ -3,21 +3,20 @@
 
 #include "registry/value_format.h"
 
-#include "win32/process_rights.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/paths.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system/registry_value.h>
 #include <win32ui/system/strings.h>
 
-#include <shlobj.h>
+#include <knownfolders.h>
 #include <shlwapi.h>
 
 #include <algorithm>
 #include <cstring>
-#include <cwctype>
 #include <ranges>
+#include <utility>
 
 namespace regkit::value_format
 {
@@ -98,18 +97,7 @@ std::wstring Data(DWORD type, const BYTE* data, DWORD size)
     case REG_LINK:
         return StringText({data, size});
     case REG_MULTI_SZ:
-        {
-            std::wstring joined;
-            for (const std::wstring& item : MultiStringItems({data, size}))
-            {
-                if (!joined.empty())
-                {
-                    joined += L' ';
-                }
-                joined += item;
-            }
-            return joined;
-        }
+        return win32ui::JoinLines(MultiStringItems({data, size}), L" ");
     case REG_DWORD:
     case REG_DWORD_BIG_ENDIAN:
         {
@@ -146,7 +134,7 @@ bool IsTrustedResourcePath(const wchar_t* full)
         return list;
     }();
     return std::any_of(kRoots.begin(), kRoots.end(), [&](const std::wstring& root) {
-        return util::StartsWithInsensitive(full, root) && full[root.size()] == L'\\';
+        return win32ui::StartsWithInsensitive(full, root) && full[root.size()] == L'\\';
     });
 }
 
@@ -177,7 +165,7 @@ std::wstring TrustedIndirectString(std::wstring_view value)
     {
         return {};
     }
-    if (!win32ui::OnFixedDrive(full) || (util::IsProcessPrivileged() && !IsTrustedResourcePath(full)))
+    if (!win32ui::OnFixedDrive(full) || (win32ui::IsProcessPrivileged() && !IsTrustedResourcePath(full)))
     {
         return {};
     }

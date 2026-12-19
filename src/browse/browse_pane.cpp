@@ -4,11 +4,12 @@
 #include "browse/browse_pane.h"
 
 #include "registry/registry_path.h"
-#include "win32/text_transform.h"
 
 #include <win32ui/list_view/list_view.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace regkit::browse
 {
@@ -229,7 +230,7 @@ bool Pane::SelectValue(std::wstring_view name, bool link)
     for (size_t index = 0; index < values_.RowCount(); ++index)
     {
         const ListRow* row = values_.RowAt(static_cast<int>(index));
-        if (!row || row->kind != rowkind::kValue || (link && !row->simulated) || !util::EqualsInsensitive(row->extra, name))
+        if (!row || row->kind != rowkind::kValue || (link && !row->simulated) || !win32ui::EqualsInsensitive(row->extra, name))
         {
             continue;
         }

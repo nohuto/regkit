@@ -3,13 +3,14 @@
 
 #pragma once
 
-#include "defaults/default_data.h"
-
 #include <atomic>
+#include <string>
 #include <vector>
 
 namespace regkit::defaults
 {
+
+struct Entry;
 
 using NormalizePath = std::wstring (*)(const std::wstring& path);
 

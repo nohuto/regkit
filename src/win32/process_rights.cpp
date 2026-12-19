@@ -4,10 +4,11 @@
 #include "win32/process_rights.h"
 
 #include "win32/restart.h"
-#include "win32/text_transform.h"
 
 #include <win32ui/handle_owner.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system/service_control.h>
+#include <win32ui/system/strings.h>
 
 #include <atomic>
 #include <vector>
@@ -28,9 +29,9 @@ const ShellUserRoots& ShellRoots()
 {
     static const ShellUserRoots roots = [] {
         ShellUserRoots result;
-        const win32ui::UniqueHandle token = OpenShellToken(TOKEN_QUERY);
+        const win32ui::UniqueHandle token = win32ui::OpenShellToken(TOKEN_QUERY);
         result.sid = token ? win32ui::TokenUserSid(token.get()) : win32::GetRestartOptions().user_sid;
-        if (result.sid.empty() || EqualsInsensitive(result.sid, win32ui::ProcessUserSid()) ||
+        if (result.sid.empty() || win32ui::EqualsInsensitive(result.sid, win32ui::ProcessUserSid()) ||
             RegOpenKeyExW(HKEY_USERS, result.sid.c_str(), 0, MAXIMUM_ALLOWED, result.user.put()) != ERROR_SUCCESS)
         {
             result.sid.clear();

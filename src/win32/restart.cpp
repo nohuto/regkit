@@ -5,9 +5,9 @@
 
 #include "win32/process_rights.h"
 #include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 
 #include <win32ui/system/process_launch.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 
@@ -60,7 +60,7 @@ RestartParent ThisProcess()
 
 bool IsGotoArg(std::wstring_view arg)
 {
-    return util::EqualsInsensitive(arg, L"--goto") || util::EqualsInsensitive(arg, L"/goto");
+    return win32ui::EqualsInsensitive(arg, L"--goto") || win32ui::EqualsInsensitive(arg, L"/goto");
 }
 
 const RestartOptions& GetRestartOptions()
@@ -71,17 +71,17 @@ const RestartOptions& GetRestartOptions()
         for (size_t i = 0; i < args.size(); ++i)
         {
             const auto& arg = args[i];
-            if (util::EqualsInsensitive(arg, kRestartSessionArg))
+            if (win32ui::EqualsInsensitive(arg, kRestartSessionArg))
             {
                 result.restore_session = true;
             }
-            else if (util::EqualsInsensitive(arg, kRestartSystemArg) || util::EqualsInsensitive(arg, kRestartTiArg) ||
-                     util::EqualsInsensitive(arg, kRestartUserArg) || util::EqualsInsensitive(arg, kRestartAdminArg))
+            else if (win32ui::EqualsInsensitive(arg, kRestartSystemArg) || win32ui::EqualsInsensitive(arg, kRestartTiArg) ||
+                     win32ui::EqualsInsensitive(arg, kRestartUserArg) || win32ui::EqualsInsensitive(arg, kRestartAdminArg))
             {
                 result.targets.push_back(arg);
             }
-            else if (util::EqualsInsensitive(arg, kRestartParentArg) || util::EqualsInsensitive(arg, kRestartParentTimeArg) ||
-                     util::EqualsInsensitive(arg, kRestartDataDirArg) || util::EqualsInsensitive(arg, kRestartUserSidArg))
+            else if (win32ui::EqualsInsensitive(arg, kRestartParentArg) || win32ui::EqualsInsensitive(arg, kRestartParentTimeArg) ||
+                     win32ui::EqualsInsensitive(arg, kRestartDataDirArg) || win32ui::EqualsInsensitive(arg, kRestartUserSidArg))
             {
                 if (++i == args.size())
                 {
@@ -89,23 +89,23 @@ const RestartOptions& GetRestartOptions()
                     break;
                 }
                 const auto& value = args[i];
-                if (util::EqualsInsensitive(arg, kRestartParentArg))
+                if (win32ui::EqualsInsensitive(arg, kRestartParentArg))
                 {
                     const ULONGLONG pid = win32ui::ParseUnsigned(value).value_or(0);
                     result.parent.pid = pid <= MAXDWORD ? static_cast<DWORD>(pid) : 0;
                 }
-                else if (util::EqualsInsensitive(arg, kRestartParentTimeArg))
+                else if (win32ui::EqualsInsensitive(arg, kRestartParentTimeArg))
                 {
                     result.parent.created = win32ui::ParseUnsigned(value).value_or(0);
                 }
-                else if (util::EqualsInsensitive(arg, kRestartDataDirArg))
+                else if (win32ui::EqualsInsensitive(arg, kRestartDataDirArg))
                 {
                     if (!result.data_dir)
                     {
                         result.data_dir = value;
                     }
                 }
-                else if (result.user_sid.empty() && util::StartsWithInsensitive(value, L"S-") && value.find(L'\\') == std::wstring::npos)
+                else if (result.user_sid.empty() && win32ui::StartsWithInsensitive(value, L"S-") && value.find(L'\\') == std::wstring::npos)
                 {
                     result.user_sid = value;
                 }

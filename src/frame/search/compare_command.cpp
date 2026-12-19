@@ -3,13 +3,21 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/commands/command_detail.h"
-#include "win32/shell_paths.h"
+#include "frame/detail/file_detail.h"
+#include "frame/search/compare_dialog.h"
+#include "frame/window/message_ids.h"
+#include "registry/registry_path.h"
+#include "ui/feedback.h"
+#include "win32/process_rights.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
 
+#include <algorithm>
 #include <array>
+#include <utility>
 
 namespace regkit
 {
@@ -169,7 +177,7 @@ void MainWindow::Impl::StartCompareRegistries()
                     RegistryStore::AddOfflineRoot(hive.get());
                     RegistryNode hive_node;
                     hive_node.root = hive.get();
-                    hive_node.root_name = util::FileName(source.file_path);
+                    hive_node.root_name = win32ui::FileName(source.file_path);
                     hive_node.subkey = side.base;
                     const bool ok = search::compare::CaptureRegistry(side.base.empty() ? hive_node.root_name : side.base, hive_node, source.recursive, snapshot, error, cancel);
                     if (!ok && error->empty())
@@ -363,7 +371,7 @@ int MainWindow::Impl::FindSourceTab(const search::Source& source) const
             continue;
         }
         if (source.kind == search::Source::Kind::kLocal ? entry.registry_mode == RegistryMode::kLocal && candidate.view == source.view
-                                                        : source.name.empty() || EqualsInsensitive(candidate.name, source.name))
+                                                        : source.name.empty() || win32ui::EqualsInsensitive(candidate.name, source.name))
         {
             return static_cast<int>(i);
         }
@@ -379,7 +387,7 @@ std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session,
     }
     const auto& root = session.roots.front();
     const auto& mount = root.path_name;
-    const auto file = util::FileName(hive_path);
+    const auto file = win32ui::FileName(hive_path);
     const std::wstring_view prefixes[] = {mount, root.display_name, file};
     for (const auto prefix : prefixes)
     {

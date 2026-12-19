@@ -3,13 +3,13 @@
 
 #pragma once
 
-#include "search/search.h"
-
 #include <string>
 #include <vector>
 
 namespace regkit::search
 {
+
+struct Result;
 
 bool ParseResults(const std::wstring& content, std::vector<Result>* out, std::wstring* error = nullptr);
 std::wstring SerializeResults(const std::vector<Result>& results);

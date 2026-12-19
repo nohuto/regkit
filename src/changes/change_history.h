@@ -3,10 +3,13 @@
 
 #pragma once
 
-#include "registry/registry_store.h"
-#include "win32/text_transform.h"
+#include "registry/registry_value.h"
 
+#include <win32ui/list_view/sort.h>
+
+#include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace regkit
@@ -44,7 +47,7 @@ class ChangeHistory
   public:
     std::vector<HistoryEntry> Append(std::vector<HistoryEntry> entries, size_t maximum);
     void Replace(std::vector<HistoryEntry> entries, size_t maximum);
-    void Sort(int column, bool ascending, const util::SortKeys& earlier = {});
+    void Sort(int column, bool ascending, const win32ui::SortKeys& earlier = {});
 
     const std::vector<HistoryEntry>& entries() const noexcept;
     std::vector<HistoryEntry>& entries() noexcept;

@@ -4,7 +4,7 @@
 #include "registry/registry_backends.h"
 
 #include "registry/key_algorithms.h"
-#include "win32/text_transform.h"
+#include "registry/virtual_registry.h"
 
 #include <win32ui/system/strings.h>
 
@@ -12,7 +12,9 @@
 #include <memory>
 #include <mutex>
 #include <ranges>
+#include <shared_mutex>
 #include <unordered_map>
+#include <utility>
 
 namespace regkit
 {
@@ -168,7 +170,7 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
     }
     if (ordered)
     {
-        std::sort(values.begin(), values.end(), [](const auto& left, const auto& right) { return util::CompareInsensitive(left.first.name, right.first.name) < 0; });
+        std::sort(values.begin(), values.end(), [](const auto& left, const auto& right) { return win32ui::CompareInsensitive(left.first.name, right.first.name) < 0; });
     }
     for (const auto& [value, size] : values)
     {
@@ -198,7 +200,7 @@ bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const
     {
         return false;
     }
-    const auto value = key->values.find(util::ToLower(value_name));
+    const auto value = key->values.find(win32ui::ToLower(value_name));
     if (value == key->values.end())
     {
         if (missing)
@@ -224,7 +226,7 @@ LONG CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::w
     {
         return ERROR_FILE_NOT_FOUND;
     }
-    const std::wstring lower_name = util::ToLower(name);
+    const std::wstring lower_name = win32ui::ToLower(name);
     if (parent->children.contains(lower_name))
     {
         return ERROR_ALREADY_EXISTS;
@@ -245,7 +247,7 @@ LONG DeleteKey(VirtualRegistryData& data, const RegistryNode& node)
         return ERROR_INVALID_PARAMETER;
     }
     VirtualRegistryKey* parent = FindKey(data.root.get(), parent_node.subkey);
-    return parent && parent->children.erase(util::ToLower(name)) ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
+    return parent && parent->children.erase(win32ui::ToLower(name)) ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
 }
 
 LONG RenameKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& new_name)
@@ -262,8 +264,8 @@ LONG RenameKey(VirtualRegistryData& data, const RegistryNode& node, const std::w
     {
         return ERROR_FILE_NOT_FOUND;
     }
-    std::wstring new_lower = util::ToLower(new_name);
-    auto source = parent->children.find(util::ToLower(old_name));
+    std::wstring new_lower = win32ui::ToLower(new_name);
+    auto source = parent->children.find(win32ui::ToLower(old_name));
     if (source == parent->children.end() || !source->second)
     {
         return ERROR_FILE_NOT_FOUND;
@@ -284,7 +286,7 @@ LONG DeleteValue(VirtualRegistryData& data, const RegistryNode& node, const std:
 {
     std::unique_lock lock(data.mutex);
     VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
-    return key && key->values.erase(util::ToLower(value_name)) ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
+    return key && key->values.erase(win32ui::ToLower(value_name)) ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
 }
 
 LONG SetValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& value_data)
@@ -295,7 +297,7 @@ LONG SetValue(VirtualRegistryData& data, const RegistryNode& node, const std::ws
     {
         return ERROR_FILE_NOT_FOUND;
     }
-    RegistryValue& value = key->values[util::ToLower(value_name)];
+    RegistryValue& value = key->values[win32ui::ToLower(value_name)];
     value.name = value_name;
     value.type = type;
     value.data = value_data;
@@ -310,8 +312,8 @@ LONG RenameValue(VirtualRegistryData& data, const RegistryNode& node, const std:
     {
         return ERROR_FILE_NOT_FOUND;
     }
-    std::wstring new_lower = util::ToLower(new_name);
-    auto source = key->values.find(util::ToLower(old_name));
+    std::wstring new_lower = win32ui::ToLower(new_name);
+    auto source = key->values.find(win32ui::ToLower(old_name));
     if (source == key->values.end())
     {
         return ERROR_FILE_NOT_FOUND;

@@ -3,9 +3,9 @@
 
 #include "win32/translation.h"
 
-#include "win32/shell_paths.h"
-
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/paths.h>
+#include <win32ui/text/language_pack.h>
 
 namespace regkit::util
 {
@@ -14,7 +14,7 @@ namespace
 
 std::wstring LanguageFolder()
 {
-    return JoinPath(ModuleDirectory(), L"assets\\lang");
+    return win32ui::JoinPath(win32ui::ModuleDirectory(), L"assets\\lang");
 }
 
 }
@@ -24,7 +24,7 @@ bool LoadLanguage(const std::wstring& code)
     return win32ui::LoadLanguage(LanguageFolder().c_str(), code) == ERROR_SUCCESS;
 }
 
-std::vector<LanguagePack> InstalledLanguages()
+std::vector<win32ui::LanguagePack> InstalledLanguages()
 {
     return win32ui::InstalledLanguages(LanguageFolder().c_str());
 }

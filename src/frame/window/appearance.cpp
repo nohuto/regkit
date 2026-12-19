@@ -4,13 +4,15 @@
 #include "frame/window_impl.h"
 
 #include "ui/feedback.h"
+#include "ui/presets.h"
 #include "win32/file_dialog.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/system/shell_open.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/theme/preset_editor.h>
+#include <win32ui/theme/theme_presets.h>
 
 namespace regkit
 {
@@ -37,7 +39,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
             return false;
         }
         // preset reader trims names
-        std::wstring trimmed = util::TrimWhitespace(text);
+        std::wstring trimmed = win32ui::TrimWhitespace(text);
         if (trimmed.empty())
         {
             ui::ShowError(owner, util::Tr(L"Preset name can't be empty."));
@@ -47,7 +49,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
         return true;
     };
     hooks.confirm_delete = [](HWND owner, const std::wstring& name) { return ui::ConfirmDelete(owner, util::Tr(L"Delete Preset"), name); };
-    hooks.import_presets = [](HWND owner, std::vector<ThemePreset>* presets) {
+    hooks.import_presets = [](HWND owner, std::vector<win32ui::ThemePreset>* presets) {
         std::wstring path;
         if (!ui::PromptOpenFile(owner, kThemeFilter, &path))
         {
@@ -61,7 +63,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
         }
         return true;
     };
-    hooks.export_presets = [](HWND owner, const std::vector<ThemePreset>& presets) {
+    hooks.export_presets = [](HWND owner, const std::vector<win32ui::ThemePreset>& presets) {
         std::wstring path;
         win32::OpenAfter open_after = win32::OpenAfter::kNone;
         if (!ui::ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, kThemeFilter, {}, &path, &open_after)))
@@ -78,7 +80,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
             ui::ReportUnlessCancelled(owner, win32ui::ShellOpen(owner, path.c_str(), L".txt"));
         }
     };
-    hooks.apply = [](void* context, const std::vector<ThemePreset>& presets, const std::wstring& active_name) {
+    hooks.apply = [](void* context, const std::vector<win32ui::ThemePreset>& presets, const std::wstring& active_name) {
         return static_cast<MainWindow::Impl*>(context)->UpdateThemePresets(presets, active_name);
     };
     hooks.context = this;

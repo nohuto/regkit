@@ -4,7 +4,6 @@
 #include "work/key_watcher.h"
 
 #include "win32/registry_native.h"
-#include "win32/registry_view.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/worker.h>

@@ -4,12 +4,15 @@
 #include "frame/window_impl.h"
 
 #include "frame/sources/source_lists.h"
-#include "frame/window_detail.h"
+#include "trace/trace_data.h"
 #include "trace/trace_paths.h"
-#include "win32/text_transform.h"
+#include "ui/feedback.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
+
+#include <shared_mutex>
 
 namespace regkit
 {
@@ -25,7 +28,7 @@ bool MainWindow::Impl::AllowTraceSimulation(const RegistryNode& node) const
     {
         return false;
     }
-    if (!node.root_name.empty() && EqualsInsensitive(node.root_name, L"REGISTRY"))
+    if (!node.root_name.empty() && win32ui::EqualsInsensitive(node.root_name, L"REGISTRY"))
     {
         return false;
     }
@@ -101,23 +104,23 @@ void MainWindow::Impl::AppendTraceChildren(const RegistryNode& node, const std::
 
 std::wstring MainWindow::Impl::ResolveBundledTracePath(std::wstring_view label)
 {
-    std::wstring file = TrimWhitespace(label);
+    std::wstring file = win32ui::TrimWhitespace(label);
     if (file.empty())
     {
         return L"";
     }
-    if (!util::EndsWithInsensitive(file, L".txt"))
+    if (!win32ui::EndsWithInsensitive(file, L".txt"))
     {
         file.append(L".txt");
     }
 
-    std::wstring module_dir = util::ModuleDirectory();
+    std::wstring module_dir = win32ui::ModuleDirectory();
     if (module_dir.empty())
     {
         return L"";
     }
-    std::wstring assets = util::JoinPath(module_dir, L"assets");
-    return util::JoinPath(util::JoinPath(assets, L"records"), file);
+    std::wstring assets = win32ui::JoinPath(module_dir, L"assets");
+    return win32ui::JoinPath(win32ui::JoinPath(assets, L"records"), file);
 }
 
 bool MainWindow::Impl::LoadBundledTrace(const std::wstring& label)
@@ -132,43 +135,43 @@ bool MainWindow::Impl::LoadBundledTrace(const std::wstring& label)
 
 std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& label, const std::vector<BundledDefault>& catalog)
 {
-    std::wstring file = TrimWhitespace(label);
+    std::wstring file = win32ui::TrimWhitespace(label);
     if (file.empty())
     {
         return L"";
     }
-    if (!util::HasFileExtension(file, L".reg"))
+    if (!win32ui::HasFileExtension(file, L".reg"))
     {
         file.append(L".reg");
     }
 
-    std::wstring module_dir = util::ModuleDirectory();
+    std::wstring module_dir = win32ui::ModuleDirectory();
     if (module_dir.empty())
     {
         return L"";
     }
-    std::wstring assets = util::JoinPath(module_dir, L"assets");
-    std::wstring defaults = util::JoinPath(assets, L"defaults");
-    std::wstring direct = util::JoinPath(defaults, file);
-    if (util::IsFile(direct.c_str()))
+    std::wstring assets = win32ui::JoinPath(module_dir, L"assets");
+    std::wstring defaults = win32ui::JoinPath(assets, L"defaults");
+    std::wstring direct = win32ui::JoinPath(defaults, file);
+    if (win32ui::IsFile(direct.c_str()))
     {
         return direct;
     }
-    std::wstring requested = util::FileBaseName(file);
+    std::wstring requested = win32ui::FileBaseName(file);
     for (const auto& entry : catalog)
     {
-        if (EqualsInsensitive(entry.label, util::FileBaseName(label)) ||
-            EqualsInsensitive(util::FileBaseName(entry.path), requested))
+        if (win32ui::EqualsInsensitive(entry.label, win32ui::FileBaseName(label)) ||
+            win32ui::EqualsInsensitive(win32ui::FileBaseName(entry.path), requested))
         {
             return entry.path;
         }
     }
     std::wstring found;
-    util::ForEachFile(util::JoinPath(defaults, L"*").c_str(), [&](const WIN32_FIND_DATAW& data) {
+    win32ui::ForEachFile(win32ui::JoinPath(defaults, L"*").c_str(), [&](const WIN32_FIND_DATAW& data) {
         if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
         {
-            std::wstring candidate = util::JoinPath(util::JoinPath(defaults, data.cFileName), file);
-            if (util::IsFile(candidate.c_str()))
+            std::wstring candidate = win32ui::JoinPath(win32ui::JoinPath(defaults, data.cFileName), file);
+            if (win32ui::IsFile(candidate.c_str()))
             {
                 found = std::move(candidate);
                 return false;
@@ -181,17 +184,17 @@ std::wstring MainWindow::Impl::ResolveBundledDefaultPath(const std::wstring& lab
 
 bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::wstring& path)
 {
-    std::wstring source = TrimWhitespace(path);
+    std::wstring source = win32ui::TrimWhitespace(path);
     if (source.empty())
     {
         return false;
     }
     std::wstring use_label = label;
-    if (!util::IsFile(source.c_str()))
+    if (!win32ui::IsFile(source.c_str()))
     {
         std::wstring candidate_label = use_label.empty() ? source : use_label;
         std::wstring bundled = ResolveBundledTracePath(candidate_label);
-        if (!bundled.empty() && util::IsFile(bundled.c_str()))
+        if (!bundled.empty() && win32ui::IsFile(bundled.c_str()))
         {
             source = bundled;
             if (use_label.empty())
@@ -207,7 +210,7 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
     }
     if (use_label.empty())
     {
-        use_label = util::FileBaseName(source);
+        use_label = win32ui::FileBaseName(source);
     }
     if (use_label.empty())
     {
@@ -216,12 +219,12 @@ bool MainWindow::Impl::AddTraceFromFile(const std::wstring& label, const std::ws
     source = win32ui::FullPath(source.c_str());
     for (const auto& trace : active_traces_)
     {
-        if (EqualsInsensitive(trace.source_path, source))
+        if (win32ui::EqualsInsensitive(trace.source_path, source))
         {
             return true;
         }
     }
-    std::wstring source_lower = ToLower(source);
+    std::wstring source_lower = win32ui::ToLower(source);
     if (trace_parse_sessions_.find(source_lower) != trace_parse_sessions_.end())
     {
         return true;
@@ -253,7 +256,7 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
     {
         return false;
     }
-    std::wstring label = util::FileBaseName(path);
+    std::wstring label = win32ui::FileBaseName(path);
     if (label.empty())
     {
         label = L"Custom";
@@ -262,7 +265,7 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
     {
         return false;
     }
-    recent_trace_paths_.Add(TrimWhitespace(path));
+    recent_trace_paths_.Add(win32ui::TrimWhitespace(path));
     SaveSettings();
     return true;
 }

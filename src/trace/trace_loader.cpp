@@ -3,12 +3,14 @@
 
 #include "trace/trace_loader.h"
 
+#include "trace/trace_data.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/file_io.h>
 
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace regkit::trace
 {

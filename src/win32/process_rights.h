@@ -3,22 +3,12 @@
 
 #pragma once
 
-#include <win32ui/system/process_token.h>
-
 #include <windows.h>
 
 #include <string>
 
 namespace regkit::util
 {
-
-using win32ui::AccountName;
-using win32ui::IsProcessPrivileged;
-using win32ui::IsUacEnabled;
-using win32ui::IsWritableByNonAdmins;
-using win32ui::OpenShellToken;
-using win32ui::PrivilegeScope;
-using win32ui::ShellUserMatchesProcess;
 
 // the current user root follows the signed in user while enabled
 std::wstring GetCurrentUserSidString();

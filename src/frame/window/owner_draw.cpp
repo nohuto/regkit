@@ -3,10 +3,11 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "frame/detail/draw_detail.h"
 
 #include <win32ui/gdi/gdi_cache.h>
 #include <win32ui/gdi/icon_loader.h>
+#include <win32ui/theme/palette.h>
 #include <win32ui/window_metrics.h>
 
 namespace regkit

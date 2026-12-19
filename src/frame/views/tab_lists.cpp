@@ -3,9 +3,17 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "frame/commands/command_ids.h"
+#include "frame/detail/control_detail.h"
+#include "frame/detail/draw_detail.h"
+#include "ui/feedback.h"
+#include "win32/file_text.h"
+#include "win32/shell_paths.h"
 #include "win32/translation.h"
 #include "workspace/state_file.h"
+
+#include <win32ui/list_view/sort.h>
+#include <win32ui/system/error_text.h>
 
 #include <algorithm>
 #include <ranges>
@@ -239,7 +247,7 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
         return;
     }
     const StableListSelection selection = shown ? CaptureKeyedSelection(search_results_list_, key_at) : StableListSelection();
-    const util::SortKeys earlier = keep_order ? util::SortKeys() : tab->sort_earlier;
+    const win32ui::SortKeys earlier = keep_order ? win32ui::SortKeys() : tab->sort_earlier;
     if (!tab->is_compare && tab->max_results > 0 && tab->results.size() > tab->max_results)
     {
         search::SortResults(&tab->results, -1, true);

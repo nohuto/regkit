@@ -4,13 +4,10 @@
 #include "frame/search/compare_dialog.h"
 
 #include "frame/detail/file_detail.h"
-#include "frame/window_detail.h"
 #include "regfile/reg_file.h"
-#include "registry/registry_path.h"
 #include "resource.h"
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
-#include "win32/file_dialog.h"
 #include "win32/translation.h"
 #include "workspace/dialog_state.h"
 
@@ -20,9 +17,8 @@
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/system/hash.h>
-
-#include <commctrl.h>
-#include <shellapi.h>
+#include <win32ui/system/strings.h>
+#include <win32ui/window.h>
 
 namespace regkit::command_detail
 {
@@ -127,14 +123,14 @@ bool FileHasPath(const regfile::Document& data, const std::wstring& path)
         {
             return false;
         }
-        const auto& parent = data.keys.at(ToLower(key));
+        const auto& parent = data.keys.at(win32ui::ToLower(key));
         return parent.removed && !parent.recreated;
     });
 }
 
 void PopulateFileKeys(HWND dlg, bool left, CompareDialogSelection* side, bool browse)
 {
-    const std::wstring path = TrimWhitespace(util::DialogItemText(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE));
+    const std::wstring path = win32ui::TrimWhitespace(win32ui::DialogItemText(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE));
     if (path.empty())
     {
         return;
@@ -155,7 +151,7 @@ void PopulateFileKeys(HWND dlg, bool left, CompareDialogSelection* side, bool br
     }
     const auto keys = ExtractRegFileKeys(*side->document);
     HWND combo = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY);
-    const std::wstring current = browse ? std::wstring() : util::WindowText(combo);
+    const std::wstring current = browse ? std::wstring() : win32ui::WindowText(combo);
     win32ui::SetComboItems(combo, keys);
     if (!current.empty())
     {
@@ -294,7 +290,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                     HWND source_combo = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_SOURCE : IDC_COMPARE_RIGHT_SOURCE);
                     int source_index = source_combo ? static_cast<int>(SendMessageW(source_combo, CB_GETCURSEL, 0, 0)) : 0;
                     out->type = CompareSourceFromIndex(source_index);
-                    out->key_path = util::WindowText(GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY));
+                    out->key_path = win32ui::WindowText(GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY));
                     const bool network = out->type == CompareSourceType::kNetwork;
                     if ((out->type == CompareSourceType::kRegistry || network) && out->key_path.empty())
                     {
@@ -305,8 +301,8 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
                     {
                         return true;
                     }
-                    const auto text = util::DialogItemText(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE);
-                    out->file_path = network ? NormalizeMachineName(text) : TrimWhitespace(text);
+                    const auto text = win32ui::DialogItemText(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE);
+                    out->file_path = network ? NormalizeMachineName(text) : win32ui::TrimWhitespace(text);
                     if (out->file_path.empty())
                     {
                         const wchar_t* message = network                                        ? util::Tr(L"Computer name is required.")

@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "dialogs/bitfield_definition.h"
+#include <windows.h>
 
 #include <cstdint>
 #include <span>

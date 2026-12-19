@@ -6,13 +6,20 @@
 #include "frame/commands/command_detail.h"
 #include "frame/tools/launch_bridge.h"
 #include "frame/tools/research_links.h"
+#include "ui/feedback.h"
+#include "win32/process_rights.h"
+#include "win32/registry_native.h"
+#include "win32/restart.h"
 #include "win32/shell_integration.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/process_launch.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system/shell_open.h>
+#include <win32ui/theme/palette.h>
 
 namespace regkit
 {
@@ -146,10 +153,10 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
             return true;
         }
     case cmd::kOptionsReplaceRegEdit:
-        ReplaceRegEdit(!win32::IsRegEditReplacementRegistered(util::ModulePath()));
+        ReplaceRegEdit(!win32::IsRegEditReplacementRegistered(win32ui::ModulePath()));
         return true;
     case cmd::kOptionsEditContextMenu:
-        SetEditContextMenu(!win32::IsEditMenuRegistered(util::ModulePath()));
+        SetEditContextMenu(!win32::IsEditMenuRegistered(win32ui::ModulePath()));
         return true;
     case cmd::kOptionsSingleInstance:
         settings_.single_instance = !settings_.single_instance;
@@ -190,7 +197,7 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
         }
         else
         {
-            backup_privileges_ = std::make_unique<util::PrivilegeScope>(std::initializer_list<const wchar_t*>{SE_BACKUP_NAME, SE_RESTORE_NAME});
+            backup_privileges_ = std::make_unique<win32ui::PrivilegeScope>(std::initializer_list<const wchar_t*>{SE_BACKUP_NAME, SE_RESTORE_NAME});
             if (!backup_privileges_->held())
             {
                 backup_privileges_.reset();

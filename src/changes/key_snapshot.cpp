@@ -4,10 +4,11 @@
 #include "changes/key_snapshot.h"
 
 #include "registry/registry_path.h"
-#include "win32/process_rights.h"
+#include "registry/registry_store.h"
 #include "win32/registry_native.h"
 
 #include <win32ui/handle_owner.h>
+#include <win32ui/system/process_token.h>
 
 #include <algorithm>
 #include <exception>
@@ -237,7 +238,7 @@ bool CaptureVolatileKeys(const RegistryNode& node, std::vector<std::pair<Registr
 
 KeySnapshot CaptureKey(const RegistryNode& node, bool exact, const std::atomic_bool* cancel)
 {
-    const util::PrivilegeScope audit({SE_SECURITY_NAME});
+    const win32ui::PrivilegeScope audit({SE_SECURITY_NAME});
     KeySnapshot snapshot = Capture(node, exact ? kExactSecurity | (audit.held() ? SACL_SECURITY_INFORMATION : 0) : 0, cancel);
     return snapshot.complete ? std::move(snapshot) : KeySnapshot{.complete = false};
 }
@@ -253,8 +254,8 @@ LONG RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* c
     LONG status = ERROR_NOT_ENOUGH_MEMORY;
     try
     {
-        const util::PrivilegeScope owner({SE_RESTORE_NAME});
-        const util::PrivilegeScope audit({SE_SECURITY_NAME});
+        const win32ui::PrivilegeScope owner({SE_RESTORE_NAME});
+        const win32ui::PrivilegeScope audit({SE_SECURITY_NAME});
         const RegistryNode root = registry_path::ChildNode(parent, snapshot.name);
         try
         {
@@ -270,7 +271,7 @@ LONG RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* c
         if (created)
         {
             // an earlier sibling may already deny the delete open
-            const util::PrivilegeScope backup({SE_BACKUP_NAME});
+            const win32ui::PrivilegeScope backup({SE_BACKUP_NAME});
             const util::RegistryRollback rollback;
             created = RegistryStore::DeleteKey(root) != ERROR_SUCCESS;
         }

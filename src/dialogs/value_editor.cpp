@@ -8,16 +8,14 @@
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "resource.h"
-#include "ui/dialog_layout.h"
 #include "ui/feedback.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/edit.h>
 #include <win32ui/gdi/fonts.h>
-
-#include <commctrl.h>
+#include <win32ui/system/strings.h>
+#include <win32ui/window.h>
 
 #include <algorithm>
 #include <charconv>
@@ -25,7 +23,9 @@
 #include <cwctype>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <span>
+#include <utility>
 
 namespace regkit::editors
 {
@@ -272,7 +272,7 @@ std::wstring FormatNumberValue(unsigned long long value, int base)
 
 void ChangeNumberBase(HWND dlg, int edit_id, int selected, int hex_id, int dec_id, int bin_id, int* base, std::wstring* shown)
 {
-    const auto value = win32ui::ParseUnsigned(util::DialogItemText(dlg, edit_id), *base, true);
+    const auto value = win32ui::ParseUnsigned(win32ui::DialogItemText(dlg, edit_id), *base, true);
     if (!value)
     {
         selected = *base == 16 ? hex_id : *base == 2 ? bin_id
@@ -299,7 +299,7 @@ void ChangeNumberBase(HWND dlg, int edit_id, int selected, int hex_id, int dec_i
 
 void RunBitfieldEditor(HWND dlg, const std::wstring& value_name, const std::wstring& key_path, int edit_id, int base, unsigned bit_count, bool read_only)
 {
-    const std::optional<uint64_t> value = win32ui::ParseUnsigned(util::DialogItemText(dlg, edit_id), base, true);
+    const std::optional<uint64_t> value = win32ui::ParseUnsigned(win32ui::DialogItemText(dlg, edit_id), base, true);
     if (!value)
     {
         ui::ShowError(dlg, util::Tr(L"Enter a valid number before editing its bits."));
@@ -755,7 +755,7 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
             state = reinterpret_cast<ExtendedValueDialogState*>(lparam);
             SetWindowLongPtrW(dlg, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
             SetDlgItemTextW(dlg, IDC_EDIT, state->initial_text.c_str());
-            state->initial_text = util::DialogItemText(dlg, IDC_EDIT);
+            state->initial_text = win32ui::DialogItemText(dlg, IDC_EDIT);
             ConfigureReadOnlyNameField(dlg, state->value_name);
 
             if (state->base_type == REG_DWORD || state->base_type == REG_DWORD_BIG_ENDIAN || state->base_type == REG_QWORD)
@@ -812,7 +812,7 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
 
             if (id == IDOK)
             {
-                std::wstring base_text = util::DialogItemText(dlg, IDC_EDIT);
+                std::wstring base_text = win32ui::DialogItemText(dlg, IDC_EDIT);
                 if (base_text != state->initial_text)
                 {
                     std::vector<BYTE> base_data;

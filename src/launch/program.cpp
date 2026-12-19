@@ -13,13 +13,10 @@
 #include "ui/dialog_layout.h"
 #include "ui/feedback.h"
 #include "ui/presets.h"
-#include "ui/theme.h"
-#include "win32/file_text.h"
 #include "win32/process_rights.h"
 #include "win32/restart.h"
 #include "win32/shell_integration.h"
 #include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 #include "workspace/settings.h"
 #include "workspace/state_file.h"
@@ -28,20 +25,23 @@
 #include <win32ui/handle_owner.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/system/app_runtime.h>
-#include <win32ui/system/error_text.h>
+#include <win32ui/system/file_io.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_launch.h>
-#include <win32ui/system/process_token.h>
 #include <win32ui/system/registry_value.h>
 #include <win32ui/system/single_instance.h>
+#include <win32ui/system/strings.h>
+#include <win32ui/text/language_pack.h>
 #include <win32ui/text/text.h>
+#include <win32ui/theme/palette.h>
+#include <win32ui/theme/theme_presets.h>
 #include <win32ui/window.h>
 
 #include <windows.h>
 
-#include <cwctype>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace regkit
@@ -67,7 +67,7 @@ bool ApplyDataDirOverride(const std::wstring& dir)
         return false;
     }
     win32ui::EnsureDirectory(dir.c_str());
-    const std::wstring probe = util::JoinPath(dir, L"session" + util::RandomFileSuffix(L".probe"));
+    const std::wstring probe = win32ui::JoinPath(dir, L"session" + win32ui::RandomFileSuffix(L".probe"));
     const win32ui::UniqueHandle handle(
         CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)
     );
@@ -79,8 +79,8 @@ bool IsRegEditLaunchArg(const std::wstring& arg)
     const bool drive_absolute = win32ui::IsDriveAbsolute(arg);
     const bool unc_absolute =
         arg.size() >= 3 && ((arg[0] == L'\\' && arg[1] == L'\\') || (arg[0] == L'/' && arg[1] == L'/'));
-    const std::wstring name = util::FileName(arg);
-    return (drive_absolute || unc_absolute) && (util::EqualsInsensitive(name, L"regedit.exe") || util::EqualsInsensitive(name, L"regedit"));
+    const std::wstring name = win32ui::FileName(arg);
+    return (drive_absolute || unc_absolute) && (win32ui::EqualsInsensitive(name, L"regedit.exe") || win32ui::EqualsInsensitive(name, L"regedit"));
 }
 
 bool LooksLikeRegistryPath(const std::wstring& arg)
@@ -146,9 +146,9 @@ LaunchArgs ParseLaunchArgs(const win32::RestartOptions& restart, bool intercepte
         if (arg[0] == L'-' || arg[0] == L'/')
         {
             const std::wstring_view name = std::wstring_view(arg).substr(1);
-            const bool regedit_switch = intercepted_regedit || util::EqualsInsensitive(name, L"m") || util::EqualsInsensitive(name, L"c") ||
-                                        util::StartsWithInsensitive(name, L"l:") || util::StartsWithInsensitive(name, L"r:");
-            launch.edit_reg = launch.edit_reg || util::EqualsInsensitive(arg, kEditRegFileArg);
+            const bool regedit_switch = intercepted_regedit || win32ui::EqualsInsensitive(name, L"m") || win32ui::EqualsInsensitive(name, L"c") ||
+                                        win32ui::StartsWithInsensitive(name, L"l:") || win32ui::StartsWithInsensitive(name, L"r:");
+            launch.edit_reg = launch.edit_reg || win32ui::EqualsInsensitive(arg, kEditRegFileArg);
             if (!regedit_switch && !launch.edit_reg)
             {
                 launch.error = util::TrLabel(L"Invalid option", arg);
@@ -161,7 +161,7 @@ LaunchArgs ParseLaunchArgs(const win32::RestartOptions& restart, bool intercepte
             launch.jump_target = arg;
             continue;
         }
-        const bool reg_file = util::HasFileExtension(arg, L".reg") && GetFileAttributesW(arg.c_str()) != INVALID_FILE_ATTRIBUTES;
+        const bool reg_file = win32ui::HasFileExtension(arg, L".reg") && GetFileAttributesW(arg.c_str()) != INVALID_FILE_ATTRIBUTES;
         if (reg_file || IsHiveFile(arg))
         {
             (reg_file ? launch.reg_files : launch.hive_files).push_back(arg);
@@ -176,7 +176,7 @@ LaunchArgs ParseLaunchArgs(const win32::RestartOptions& restart, bool intercepte
             unquoted.append(L" ").append(arg);
             continue;
         }
-        launch.error = util::StartsWithInsensitive(arg, L"HK")                      ? util::TrDetail(L"Registry path not found.", arg)
+        launch.error = win32ui::StartsWithInsensitive(arg, L"HK")                   ? util::TrDetail(L"Registry path not found.", arg)
                        : GetFileAttributesW(arg.c_str()) == INVALID_FILE_ATTRIBUTES ? util::TrDetail(L"Registry file not found.", arg)
                                                                                     : util::TrLabel(L"Invalid argument", arg);
         return launch;
@@ -217,13 +217,13 @@ void ApplyStartupTheme(const workspace::Settings& settings)
 {
     win32ui::ThemeMode mode = win32ui::ThemeMode::kSystem;
     win32ui::ParseThemeMode(settings.theme_mode, &mode);
-    std::vector<ThemePreset> presets;
+    std::vector<win32ui::ThemePreset> presets;
     std::wstring active = settings.theme_preset;
     if (mode == win32ui::ThemeMode::kCustom)
     {
         ThemePresetStore::Load(&presets, &active);
     }
-    const ThemePreset* preset = mode == win32ui::ThemeMode::kCustom ? FindThemePreset(presets, active) : nullptr;
+    const win32ui::ThemePreset* preset = mode == win32ui::ThemeMode::kCustom ? win32ui::FindThemePreset(presets, active) : nullptr;
     win32ui::SetThemeMode(mode, preset ? &preset->colors : nullptr);
 }
 
@@ -263,14 +263,14 @@ std::optional<int> RunShellIntegrationCommand(const std::vector<std::wstring>& a
     {
         return std::nullopt;
     }
-    const bool install_menu = util::EqualsInsensitive(args.front(), kInstallEditContextMenuArg);
-    const bool uninstall_menu = util::EqualsInsensitive(args.front(), kUninstallEditContextMenuArg);
-    const bool install_replacement = util::EqualsInsensitive(args.front(), kInstallRegEditReplacementArg);
-    if (!install_menu && !uninstall_menu && !install_replacement && !util::EqualsInsensitive(args.front(), kUninstallRegEditReplacementArg))
+    const bool install_menu = win32ui::EqualsInsensitive(args.front(), kInstallEditContextMenuArg);
+    const bool uninstall_menu = win32ui::EqualsInsensitive(args.front(), kUninstallEditContextMenuArg);
+    const bool install_replacement = win32ui::EqualsInsensitive(args.front(), kInstallRegEditReplacementArg);
+    if (!install_menu && !uninstall_menu && !install_replacement && !win32ui::EqualsInsensitive(args.front(), kUninstallRegEditReplacementArg))
     {
         return std::nullopt;
     }
-    const std::wstring exe_path = util::ModulePath();
+    const std::wstring exe_path = win32ui::ModulePath();
     if (exe_path.empty())
     {
         return 1;
@@ -298,8 +298,8 @@ std::optional<int> RunShellIntegrationCommand(const std::vector<std::wstring>& a
 
 std::optional<int> RunSettingCommand(const std::vector<std::wstring>& args)
 {
-    const size_t first = !args.empty() && util::EqualsInsensitive(args.front(), win32::kRestartDataDirArg) ? 2 : 0;
-    if (first >= args.size() || !util::EqualsInsensitive(args[first], kSettingArg))
+    const size_t first = !args.empty() && win32ui::EqualsInsensitive(args.front(), win32::kRestartDataDirArg) ? 2 : 0;
+    if (first >= args.size() || !win32ui::EqualsInsensitive(args[first], kSettingArg))
     {
         return std::nullopt;
     }
@@ -311,11 +311,11 @@ std::optional<int> RunSettingCommand(const std::vector<std::wstring>& args)
         {
             return 1;
         }
-        if (util::EqualsInsensitive(args[index], kSettingArg))
+        if (win32ui::EqualsInsensitive(args[index], kSettingArg))
         {
             lines.append(args[index + 1]).append(L"\n");
         }
-        else if (dir.empty() && util::EqualsInsensitive(args[index], win32::kRestartDataDirArg))
+        else if (dir.empty() && win32ui::EqualsInsensitive(args[index], win32::kRestartDataDirArg))
         {
             dir = args[index + 1];
         }
@@ -333,7 +333,7 @@ std::optional<int> RunSettingCommand(const std::vector<std::wstring>& args)
     {
         return 1;
     }
-    const std::wstring path = util::JoinPath(folder, L"settings.ini");
+    const std::wstring path = win32ui::JoinPath(folder, L"settings.ini");
     const workspace::StateLock lock(folder, L"Settings");
     if (!lock.owned())
     {

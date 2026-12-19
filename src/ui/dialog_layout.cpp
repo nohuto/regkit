@@ -3,7 +3,7 @@
 
 #include "ui/dialog_layout.h"
 
-#include "ui/theme.h"
+#include <win32ui/theme/theme.h>
 
 namespace regkit::appearance
 {

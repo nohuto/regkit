@@ -3,12 +3,14 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "registry/registry_path.h"
+
+#include <win32ui/list_view/list_view.h>
+
+#include <utility>
 
 namespace regkit
 {
-
-using namespace window_detail;
 
 void MainWindow::Impl::ClearValueFilter(bool focus_values)
 {

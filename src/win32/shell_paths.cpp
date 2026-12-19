@@ -3,7 +3,10 @@
 
 #include "win32/shell_paths.h"
 
-#include <shlobj.h>
+#include <win32ui/system/paths.h>
+
+#include <windows.h>
+#include <knownfolders.h>
 
 namespace regkit::util
 {

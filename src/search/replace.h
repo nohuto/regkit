@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include "search/search.h"
-
 #include <string>
 
 namespace regkit::search

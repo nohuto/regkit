@@ -3,16 +3,32 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "frame/commands/command_ids.h"
+#include "frame/detail/draw_detail.h"
+#include "frame/detail/file_detail.h"
+#include "registry/hive_files.h"
 #include "registry/key_algorithms.h"
+#include "registry/registry_path.h"
+#include "resource.h"
+#include "ui/feedback.h"
+#include "win32/shell_paths.h"
+#include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_metrics.h>
 #include <win32ui/dialog/edit.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/gdi/icon_loader.h>
 #include <win32ui/handle_owner.h>
+#include <win32ui/list_view/list_view.h>
+#include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
+#include <win32ui/theme/palette.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
+
+#include <algorithm>
+#include <unordered_map>
+#include <utility>
 
 namespace regkit
 {
@@ -266,7 +282,7 @@ void MainWindow::Impl::EnsureHiveListLoaded()
     HKEY hklm = nullptr;
     for (const auto& root : browse_.roots())
     {
-        if (EqualsInsensitive(root.display_name, L"HKEY_LOCAL_MACHINE"))
+        if (win32ui::EqualsInsensitive(root.display_name, L"HKEY_LOCAL_MACHINE"))
         {
             hklm = root.root;
             break;
@@ -304,7 +320,7 @@ void MainWindow::Impl::EnsureHiveListLoaded()
             {
                 return true;
             }
-            hives->emplace(ToLower(value.name), std::move(path));
+            hives->emplace(win32ui::ToLower(value.name), std::move(path));
             return true;
         },
         nullptr,
@@ -340,7 +356,7 @@ std::wstring MainWindow::Impl::LookupNativeHivePath(const std::wstring& nt_path,
     {
         return {};
     }
-    std::wstring path = ToLower(nt_path);
+    std::wstring path = win32ui::ToLower(nt_path);
     const size_t full_length = path.size();
     while (!path.empty())
     {
@@ -379,7 +395,7 @@ int MainWindow::Impl::KeyIconIndex(const RegistryNode& node)
     std::wstring hive_path = LookupHivePath(node, &hive_root);
     if (!hive_path.empty() && hive_root && node.subkey.empty())
     {
-        if (node.root == HKEY_CURRENT_USER || EqualsInsensitive(node.root_name, L"HKEY_CURRENT_USER"))
+        if (node.root == HKEY_CURRENT_USER || win32ui::EqualsInsensitive(node.root_name, L"HKEY_CURRENT_USER"))
         {
             hive_root = false;
         }
@@ -394,7 +410,7 @@ int MainWindow::Impl::KeyIconIndex(const RegistryNode& node)
 
 std::wstring MainWindow::Impl::ResolveIconDir(bool use_light) const
 {
-    if (util::EqualsInsensitive(settings_.icon_set, kIconSetCustom))
+    if (win32ui::EqualsInsensitive(settings_.icon_set, kIconSetCustom))
     {
         // an empty folder would resolve icons against the current directory
         const std::wstring folder = util::GetAppDataFolder();
@@ -402,22 +418,22 @@ std::wstring MainWindow::Impl::ResolveIconDir(bool use_light) const
         {
             return L"";
         }
-        std::wstring root = util::JoinPath(folder, L"icons");
-        std::wstring dark_dir = util::JoinPath(root, L"dark");
-        std::wstring light_dir = util::JoinPath(root, L"light");
-        if (util::IsDirectory(dark_dir.c_str()) && util::IsDirectory(light_dir.c_str()))
+        std::wstring root = win32ui::JoinPath(folder, L"icons");
+        std::wstring dark_dir = win32ui::JoinPath(root, L"dark");
+        std::wstring light_dir = win32ui::JoinPath(root, L"light");
+        if (win32ui::IsDirectory(dark_dir.c_str()) && win32ui::IsDirectory(light_dir.c_str()))
         {
             return use_light ? light_dir : dark_dir;
         }
-        return util::IsDirectory(root.c_str()) ? root : L"";
+        return win32ui::IsDirectory(root.c_str()) ? root : L"";
     }
     const std::wstring base = AssetsIconsRoot();
-    if (!util::EqualsInsensitive(settings_.icon_set, kIconSetClassic) || base.empty())
+    if (!win32ui::EqualsInsensitive(settings_.icon_set, kIconSetClassic) || base.empty())
     {
         return L"";
     }
-    const std::wstring dir = util::JoinPath(base, kIconSetClassic);
-    return util::IsDirectory(dir.c_str()) ? dir : L"";
+    const std::wstring dir = win32ui::JoinPath(base, kIconSetClassic);
+    return win32ui::IsDirectory(dir.c_str()) ? dir : L"";
 }
 
 void MainWindow::Impl::SetValueGridEnabled(bool enabled)
@@ -456,7 +472,7 @@ HICON MainWindow::Impl::ToolbarIconFor(int command, UINT dpi) const
     {
         return nullptr;
     }
-    const std::wstring path = icon_dir_.empty() ? std::wstring() : util::JoinPath(icon_dir_, found->file);
+    const std::wstring path = icon_dir_.empty() ? std::wstring() : win32ui::JoinPath(icon_dir_, found->file);
     HICON icon = win32ui::LoadIconFromFile(path.c_str(), dpi);
     return icon ? icon : win32ui::LoadIconResource(found->resource_id + (win32ui::ThemeLightGlyphs() ? IDI_ICON_LIGHT_OFFSET : 0), dpi);
 }

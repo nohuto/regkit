@@ -3,10 +3,20 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "changes/key_snapshot.h"
+#include "frame/detail/control_detail.h"
 #include "regfile/registry_transfer.h"
+#include "registry/registry_path.h"
+#include "ui/feedback.h"
+#include "win32/shell_paths.h"
 #include "win32/translation.h"
 #include "workspace/state_file.h"
+
+#include <win32ui/system/strings.h>
+
+#include <algorithm>
+#include <unordered_set>
+#include <utility>
 
 namespace regkit
 {
@@ -34,14 +44,14 @@ using Type = changes::UndoOperation::Type;
 
 std::optional<std::wstring> FreeName(const std::unordered_set<std::wstring>& names, std::wstring base)
 {
-    if (!names.contains(ToLower(base)))
+    if (!names.contains(win32ui::ToLower(base)))
     {
         return base;
     }
     for (int i = 2; i < 10000; ++i)
     {
         std::wstring next = base + L" (" + std::to_wstring(i) + L")";
-        if (!names.contains(ToLower(next)))
+        if (!names.contains(win32ui::ToLower(next)))
         {
             return next;
         }
@@ -60,7 +70,7 @@ void KeepEarlier(changes::KeySnapshot* current, const changes::KeySnapshot& earl
 {
     for (const changes::KeySnapshot& child : earlier.children)
     {
-        const auto found = std::find_if(current->children.begin(), current->children.end(), [&](const changes::KeySnapshot& entry) { return EqualsInsensitive(entry.name, child.name); });
+        const auto found = std::find_if(current->children.begin(), current->children.end(), [&](const changes::KeySnapshot& entry) { return win32ui::EqualsInsensitive(entry.name, child.name); });
         if (found == current->children.end())
         {
             current->children.push_back(child);
@@ -256,7 +266,7 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
                     return true;
                 });
                 changed = changed || !captured.empty();
-                const bool source_changed = op->comments && !op->comments->empty() && !EqualsInsensitive(op->comments->front().source, target.source);
+                const bool source_changed = op->comments && !op->comments->empty() && !win32ui::EqualsInsensitive(op->comments->front().source, target.source);
                 if (!source_changed || !captured.empty())
                 {
                     op->comments = std::move(captured);
@@ -453,11 +463,11 @@ bool MainWindow::Impl::SameNode(const RegistryNode& left, const RegistryNode& ri
     {
         return false;
     }
-    if (!EqualsInsensitive(left.subkey, right.subkey))
+    if (!win32ui::EqualsInsensitive(left.subkey, right.subkey))
     {
         return false;
     }
-    return EqualsInsensitive(left.root_name, right.root_name);
+    return win32ui::EqualsInsensitive(left.root_name, right.root_name);
 }
 
 // a modal loop can switch tabs or follow a handoff, local tabs share one session but not their tree
@@ -482,7 +492,7 @@ LONG MainWindow::Impl::MakeUniqueValueName(const RegistryNode& node, std::wstrin
             names.reserve(result.info.value_count);
         }
         reserved = true;
-        names.insert(ToLower(value.name));
+        names.insert(win32ui::ToLower(value.name));
         return true;
     },
                                                         {});
@@ -504,7 +514,7 @@ std::optional<std::wstring> MainWindow::Impl::MakeUniqueKeyName(const RegistryNo
     std::unordered_set<std::wstring> names;
     for (const std::wstring& name : RegistryStore::EnumSubKeyNames(node, false))
     {
-        names.insert(ToLower(name));
+        names.insert(win32ui::ToLower(name));
     }
     return FreeName(names, base.empty() ? L"New Key" : std::wstring(base));
 }
@@ -523,7 +533,7 @@ bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& 
     for (const auto& root_entry : roots)
     {
         const size_t name_size = root_entry.path_name.size();
-        if (!StartsWithInsensitive(path, root_entry.path_name) ||
+        if (!win32ui::StartsWithInsensitive(path, root_entry.path_name) ||
             (path.size() > name_size && path[name_size] != L'\\' && path[name_size] != L'/'))
         {
             continue;

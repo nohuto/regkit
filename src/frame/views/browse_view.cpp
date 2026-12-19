@@ -3,15 +3,19 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "frame/detail/draw_detail.h"
+#include "resource.h"
 #include "trace/trace_paths.h"
 #include "win32/translation.h"
 
 #include <win32ui/gdi/icon_loader.h>
+#include <win32ui/list_view/list_view.h>
+#include <win32ui/list_view/sort.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
 #include <functional>
+#include <iterator>
 
 namespace regkit
 {

@@ -6,6 +6,8 @@
 #include "win32/shell_paths.h"
 #include "win32/translation.h"
 
+#include <win32ui/theme/theme_presets.h>
+
 namespace regkit
 {
 
@@ -26,7 +28,7 @@ std::wstring ThemePresetStore::Path()
     return util::GetAppDataFolder(L"theme_presets.rktheme");
 }
 
-win32ui::ThemePresetLoad ThemePresetStore::Load(std::vector<ThemePreset>* presets, std::wstring* active_name, std::wstring* error)
+win32ui::ThemePresetLoad ThemePresetStore::Load(std::vector<win32ui::ThemePreset>* presets, std::wstring* active_name, std::wstring* error)
 {
     const win32ui::ThemePresetLoad load = win32ui::LoadThemePresetFile(Path(), presets, active_name);
     if (error)
@@ -36,7 +38,7 @@ win32ui::ThemePresetLoad ThemePresetStore::Load(std::vector<ThemePreset>* preset
     return load;
 }
 
-bool ThemePresetStore::ImportFromFile(const std::wstring& path, std::vector<ThemePreset>* presets, std::wstring* error)
+bool ThemePresetStore::ImportFromFile(const std::wstring& path, std::vector<win32ui::ThemePreset>* presets, std::wstring* error)
 {
     const win32ui::ThemePresetResult result = win32ui::ReadThemePresets(path, presets);
     if (result.error == win32ui::ThemePresetError::kNone && !presets->empty())
@@ -63,7 +65,7 @@ bool ThemePresetStore::ImportFromFile(const std::wstring& path, std::vector<Them
     return false;
 }
 
-bool ThemePresetStore::ExportToFile(const std::wstring& path, const std::vector<ThemePreset>& presets, std::wstring* error)
+bool ThemePresetStore::ExportToFile(const std::wstring& path, const std::vector<win32ui::ThemePreset>& presets, std::wstring* error)
 {
     const win32ui::ThemePresetResult result = win32ui::WriteThemePresets(path, presets);
     if (result.error == win32ui::ThemePresetError::kNone)

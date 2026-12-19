@@ -3,10 +3,25 @@
 
 #include "frame/window_impl.h"
 
+#include "changes/key_snapshot.h"
+#include "dialogs/query_dialog.h"
+#include "dialogs/replace_dialog.h"
 #include "frame/commands/command_detail.h"
+#include "registry/registry_path.h"
+#include "registry/value_format.h"
+#include "search/replace.h"
+#include "ui/feedback.h"
+#include "win32/file_dialog.h"
+#include "win32/process_rights.h"
+#include "win32/registry_view.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/text_prompt.h>
+#include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
+
+#include <algorithm>
+#include <utility>
 
 namespace regkit
 {
@@ -51,10 +66,10 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
                 RefreshFavoritesCache();
             }
             const auto original = favorites_cache_;
-            std::wstring content = JoinLines(original);
+            std::wstring content = win32ui::JoinLines(original);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Favorites"), .label = util::Tr(L"Each line should include one key."), .multiline = true}, &content) == 0)
             {
-                std::vector<std::wstring> updated = SplitLines(content);
+                std::vector<std::wstring> updated = win32ui::SplitLines(content);
                 if (!FavoritesStore::Save(original, updated))
                 {
                     ui::ShowError(hwnd_, util::Tr(L"Failed to save favorites."));
@@ -78,7 +93,7 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
                 return true;
             }
             RefreshFavoritesCache();
-            AppendHistoryEntry(L"Import favorites " + util::FileName(path), L"", path);
+            AppendHistoryEntry(L"Import favorites " + win32ui::FileName(path), L"", path);
             ShowFavoritesImported(imported);
             return true;
         }
@@ -113,7 +128,7 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             }
             else
             {
-                AppendHistoryEntry(L"Export favorites " + util::FileName(path), L"", path);
+                AppendHistoryEntry(L"Export favorites " + win32ui::FileName(path), L"", path);
                 OpenSavedFile(path, open_after);
             }
             return true;

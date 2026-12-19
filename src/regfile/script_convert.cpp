@@ -3,32 +3,34 @@
 
 #include "regfile/script_convert.h"
 
+#include "regfile/reg_file.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
-#include "win32/file_text.h"
 #include "win32/registry_native.h"
 #include "win32/registry_view.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/file_io.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace regkit::regfile
 {
 
 bool FormatFromPath(std::wstring_view path, Format* format)
 {
-    if (util::EndsWithInsensitive(path, L".reg"))
+    if (win32ui::EndsWithInsensitive(path, L".reg"))
     {
         *format = Format::kReg;
     }
-    else if (util::EndsWithInsensitive(path, L".bat") || util::EndsWithInsensitive(path, L".cmd"))
+    else if (win32ui::EndsWithInsensitive(path, L".bat") || win32ui::EndsWithInsensitive(path, L".cmd"))
     {
         *format = Format::kBatch;
     }
-    else if (util::EndsWithInsensitive(path, L".ps1"))
+    else if (win32ui::EndsWithInsensitive(path, L".ps1"))
     {
         *format = Format::kPowerShell;
     }
@@ -124,7 +126,7 @@ bool SelectKey(const std::wstring& key_path, bool recursive, std::vector<Operati
         }
     }
     std::erase_if(*operations, [&](const Operation& operation) {
-        return recursive ? !registry_path::HasComponentPrefix(operation.path, key) : !util::EqualsInsensitive(operation.path, key);
+        return recursive ? !registry_path::HasComponentPrefix(operation.path, key) : !win32ui::EqualsInsensitive(operation.path, key);
     });
     if (operations->empty())
     {

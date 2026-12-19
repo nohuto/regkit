@@ -6,16 +6,17 @@
 #include "browse/key_tree.h"
 #include "browse/value_table.h"
 #include "ui/column_set.h"
-#include "win32/text_transform.h"
+
+#include <win32ui/list_view/sort.h>
 
 #include <windows.h>
-
 #include <commctrl.h>
 
 #include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace regkit::browse
@@ -43,7 +44,7 @@ struct ColumnState : ui::ColumnSet
 {
     int sort_column = 0;
     bool sort_ascending = true;
-    util::SortKeys sort_earlier;
+    win32ui::SortKeys sort_earlier;
 
     bool SortsBy(int column) const
     {

@@ -11,29 +11,31 @@
 #include "ui/feedback.h"
 #include "win32/file_text.h"
 #include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 #include "workspace/dialog_state.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/combo_box.h>
+#include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/dialog/tooltip.h>
 #include <win32ui/menu/popup_menu.h>
 #include <win32ui/system/date_time.h>
+#include <win32ui/system/file_io.h>
 #include <win32ui/system/recent_list.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/theme/theme.h>
+#include <win32ui/window.h>
 
 #include <commctrl.h>
 #include <windowsx.h>
 
 #include <algorithm>
-#include <cerrno>
 #include <iterator>
-#include <limits>
+#include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace regkit
@@ -392,7 +394,7 @@ void LoadInitialState(SearchDialogState* state)
         {
             for (const auto& path : initial.root_paths)
             {
-                if (util::EqualsInsensitive(state->root_names[i], path))
+                if (win32ui::EqualsInsensitive(state->root_names[i], path))
                 {
                     state->root_selected[i] = true;
                     break;
@@ -463,7 +465,7 @@ void LoadInitialState(SearchDialogState* state)
 
 bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* out)
 {
-    std::wstring query_text = util::WindowText(Item(state, IDC_FIND_WHAT));
+    std::wstring query_text = win32ui::WindowText(Item(state, IDC_FIND_WHAT));
     uint32_t anomalies = 0;
     for (const auto& [id, kind] : kAnomalyBoxes)
     {
@@ -517,12 +519,12 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
     result.criteria.allowed_types = state->data_types;
     result.criteria.use_min_size = IsChecked(Item(state, IDC_FIND_MIN_SIZE));
     result.criteria.use_max_size = IsChecked(Item(state, IDC_FIND_MAX_SIZE));
-    if (!ParseUint64(util::WindowText(Item(state, IDC_FIND_MIN_SIZE_EDIT)), &result.criteria.min_size) && data && result.criteria.use_min_size)
+    if (!ParseUint64(win32ui::WindowText(Item(state, IDC_FIND_MIN_SIZE_EDIT)), &result.criteria.min_size) && data && result.criteria.use_min_size)
     {
         ui::ShowWarning(hwnd, util::Tr(L"Enter a valid minimum data size."));
         return false;
     }
-    if (!ParseUint64(util::WindowText(Item(state, IDC_FIND_MAX_SIZE_EDIT)), &result.criteria.max_size) && data && result.criteria.use_max_size)
+    if (!ParseUint64(win32ui::WindowText(Item(state, IDC_FIND_MAX_SIZE_EDIT)), &result.criteria.max_size) && data && result.criteria.use_max_size)
     {
         ui::ShowWarning(hwnd, util::Tr(L"Enter a valid maximum data size."));
         return false;
@@ -578,7 +580,7 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
     if (IsChecked(Item(state, IDC_FIND_LIMIT)))
     {
         uint64_t limit = 0;
-        if (!ParseUint64(util::WindowText(Item(state, IDC_FIND_LIMIT_EDIT)), &limit) || limit == 0)
+        if (!ParseUint64(win32ui::WindowText(Item(state, IDC_FIND_LIMIT_EDIT)), &limit) || limit == 0)
         {
             ui::ShowWarning(hwnd, util::Tr(L"Enter a valid result limit."));
             return false;
@@ -591,9 +593,9 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
     }
 
     result.use_exclude = IsChecked(Item(state, IDC_FIND_EXCLUDE));
-    result.criteria.exclude_paths = SplitExcludePaths(util::WindowText(Item(state, IDC_FIND_EXCLUDE_EDIT)));
+    result.criteria.exclude_paths = SplitExcludePaths(win32ui::WindowText(Item(state, IDC_FIND_EXCLUDE_EDIT)));
 
-    result.start_key = util::WindowText(Item(state, IDC_FIND_SCOPE_EDIT));
+    result.start_key = win32ui::WindowText(Item(state, IDC_FIND_SCOPE_EDIT));
     if (scope_top && standard_hives)
     {
         for (size_t i = 0; i < state->root_selected.size(); ++i)
@@ -614,7 +616,7 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
             for (const auto& root : RegistryStore::DefaultRoots(true))
             {
                 if (std::ranges::find(state->root_names, root.path_name) == state->root_names.end() &&
-                    std::ranges::any_of(saved, [&](const auto& path) { return util::EqualsInsensitive(path, root.path_name); }))
+                    std::ranges::any_of(saved, [&](const auto& path) { return win32ui::EqualsInsensitive(path, root.path_name); }))
                 {
                     result.root_paths.push_back(root.path_name);
                 }
@@ -733,7 +735,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
                 return TRUE;
             case IDC_FIND_EXCLUDE_BUTTON:
                 {
-                    std::wstring keys = util::JoinLines(SplitExcludePaths(util::WindowText(Item(state, IDC_FIND_EXCLUDE_EDIT))));
+                    std::wstring keys = win32ui::JoinLines(SplitExcludePaths(win32ui::WindowText(Item(state, IDC_FIND_EXCLUDE_EDIT))));
                     const win32ui::TextPrompt prompt = {
                         .title = util::Tr(L"Exclude Keys"),
                         .label = util::Tr(L"Each line should include one key."),

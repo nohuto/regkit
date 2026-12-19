@@ -3,12 +3,15 @@
 
 #include "frame/window_impl.h"
 
+#include "defaults/default_data.h"
+#include "defaults/default_loader.h"
 #include "frame/sources/source_lists.h"
 #include "frame/sources/source_worker.h"
-#include "frame/window_detail.h"
+#include "frame/window/message_ids.h"
 #include "records/escaped_fields.h"
 #include "trace/trace_paths.h"
-#include "win32/text_transform.h"
+#include "win32/file_text.h"
+#include "win32/shell_paths.h"
 #include "workspace/state_file.h"
 
 #include <win32ui/system/paths.h>
@@ -31,7 +34,7 @@ std::wstring SerializeActiveList(const std::vector<Source>& sources, const Resol
         {
             continue;
         }
-        const bool bundled = !source.label.empty() && EqualsInsensitive(win32ui::FullPath(resolve_bundled(source.label).c_str()), source.source_path);
+        const bool bundled = !source.label.empty() && win32ui::EqualsInsensitive(win32ui::FullPath(resolve_bundled(source.label).c_str()), source.source_path);
         content.append(bundled ? source.label : source.source_path).push_back(L'\n');
     }
     return content;
@@ -39,17 +42,17 @@ std::wstring SerializeActiveList(const std::vector<Source>& sources, const Resol
 
 bool RemoveSource(const std::wstring& path, auto& sessions, auto& sources)
 {
-    const std::wstring target = win32ui::FullPath(TrimWhitespace(path).c_str());
+    const std::wstring target = win32ui::FullPath(win32ui::TrimWhitespace(path).c_str());
     if (target.empty())
     {
         return false;
     }
-    if (auto it = sessions.find(ToLower(target)); it != sessions.end())
+    if (auto it = sessions.find(win32ui::ToLower(target)); it != sessions.end())
     {
         it->second->work.CancelAndJoin();
         sessions.erase(it);
     }
-    return std::erase_if(sources, [&](const auto& source) { return EqualsInsensitive(source.source_path, target); }) != 0;
+    return std::erase_if(sources, [&](const auto& source) { return win32ui::EqualsInsensitive(source.source_path, target); }) != 0;
 }
 
 using DefaultSelections = std::unordered_map<std::wstring, trace::Selection>;
@@ -70,7 +73,7 @@ bool ReadDefaultSelections(const std::wstring& path, std::vector<std::wstring>* 
         {
             if (entries)
             {
-                std::wstring entry = TrimWhitespace(raw);
+                std::wstring entry = win32ui::TrimWhitespace(raw);
                 if (!entry.empty() && entry.front() != L'#')
                 {
                     entries->push_back(std::move(entry));
@@ -81,7 +84,7 @@ bool ReadDefaultSelections(const std::wstring& path, std::vector<std::wstring>* 
         const auto fields = record_fields::DecodeRecord(raw.substr(11), 3);
         if (fields.size() == 3 && fields[0] == L"source" && !fields[1].empty())
         {
-            current = &(*selections)[ToLower(win32ui::FullPath(fields[1].c_str()))];
+            current = &(*selections)[win32ui::ToLower(win32ui::FullPath(fields[1].c_str()))];
             current->recursive = fields[2] == L"1";
         }
         else if (current && fields.size() == 2 && fields[0] == L"key")
@@ -238,7 +241,7 @@ bool MainWindow::Impl::LoadTraceSettings(std::unordered_map<std::wstring, trace:
         }
         std::unordered_set<std::wstring> seen;
         std::erase_if(selection.key_paths, [&](const std::wstring& key) {
-            return key.empty() || !seen.insert(ToLower(key)).second;
+            return key.empty() || !seen.insert(win32ui::ToLower(key)).second;
         });
         selection.Prepare();
         std::wstring key = current_path;
@@ -247,10 +250,10 @@ bool MainWindow::Impl::LoadTraceSettings(std::unordered_map<std::wstring, trace:
             std::wstring resolved = ResolveBundledTracePath(current_label);
             key = resolved.empty() ? current_label : resolved;
         }
-        key = TrimWhitespace(key);
+        key = win32ui::TrimWhitespace(key);
         if (!key.empty())
         {
-            (*selections)[ToLower(win32ui::FullPath(key.c_str()))] = std::move(selection);
+            (*selections)[win32ui::ToLower(win32ui::FullPath(key.c_str()))] = std::move(selection);
         }
         selection = {};
         selection.select_all = true;
@@ -284,7 +287,7 @@ bool MainWindow::Impl::LoadTraceSettings(std::unordered_map<std::wstring, trace:
             has_entry = true;
             continue;
         }
-        const std::wstring line = TrimWhitespace(raw);
+        const std::wstring line = win32ui::TrimWhitespace(raw);
         if (line.empty())
         {
             flush_entry();
@@ -300,30 +303,30 @@ bool MainWindow::Impl::LoadTraceSettings(std::unordered_map<std::wstring, trace:
             continue;
         }
         size_t sep = line.find(L'=');
-        std::wstring key = sep == std::wstring::npos ? std::wstring() : TrimWhitespace(line.substr(0, sep));
+        std::wstring key = sep == std::wstring::npos ? std::wstring() : win32ui::TrimWhitespace(line.substr(0, sep));
         if (key.empty())
         {
             return unreadable();
         }
         std::wstring value = line.substr(sep + 1);
         has_entry = true;
-        if (EqualsInsensitive(key, L"path"))
+        if (win32ui::EqualsInsensitive(key, L"path"))
         {
             current_path = value;
         }
-        else if (EqualsInsensitive(key, L"label"))
+        else if (win32ui::EqualsInsensitive(key, L"label"))
         {
             current_label = value;
         }
-        else if (EqualsInsensitive(key, L"select_all"))
+        else if (win32ui::EqualsInsensitive(key, L"select_all"))
         {
-            selection.select_all = util::ParseBool(value);
+            selection.select_all = win32ui::ParseBool(value);
         }
-        else if (EqualsInsensitive(key, L"recursive"))
+        else if (win32ui::EqualsInsensitive(key, L"recursive"))
         {
-            selection.recursive = util::ParseBool(value);
+            selection.recursive = win32ui::ParseBool(value);
         }
-        else if (EqualsInsensitive(key, L"key"))
+        else if (win32ui::EqualsInsensitive(key, L"key"))
         {
             selection.key_paths.emplace_back(raw.substr(raw.find(L'=') + 1));
         }
@@ -478,7 +481,7 @@ bool MainWindow::Impl::RemoveTraceByLabel(const std::wstring& label)
     }
     for (auto it = trace_parse_sessions_.begin(); it != trace_parse_sessions_.end();)
     {
-        if (it->second && util::EqualsInsensitive(it->second->label, label))
+        if (it->second && win32ui::EqualsInsensitive(it->second->label, label))
         {
             it->second->work.CancelAndJoin();
             it = trace_parse_sessions_.erase(it);
@@ -487,7 +490,7 @@ bool MainWindow::Impl::RemoveTraceByLabel(const std::wstring& label)
         ++it;
     }
     const size_t removed = std::erase_if(active_traces_, [&](const ActiveTrace& trace) {
-        return util::EqualsInsensitive(trace.label, label);
+        return win32ui::EqualsInsensitive(trace.label, label);
     });
     if (removed == 0)
     {

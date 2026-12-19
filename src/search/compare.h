@@ -3,15 +3,25 @@
 
 #pragma once
 
-#include "regfile/reg_file.h"
-#include "registry/registry_store.h"
-#include "search/search.h"
+#include "registry/registry_value.h"
+
+#include <win32ui/list_view/sort.h>
 
 #include <atomic>
 #include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+namespace regkit
+{
+struct RegistryNode;
+
+namespace regfile
+{
+struct Document;
+}
+}
 
 namespace regkit::search::compare
 {
@@ -60,7 +70,7 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
 
 bool LoadRegFile(const regfile::Document& document, const std::wstring& base_path, bool recursive, const NormalizePath& normalize, Snapshot* snapshot, std::wstring* error, const std::atomic_bool& cancel);
 
-void SortRows(std::vector<Row>* rows, int column, bool ascending, const util::SortKeys& earlier);
+void SortRows(std::vector<Row>* rows, int column, bool ascending, const win32ui::SortKeys& earlier);
 
 std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFilter filter, const std::atomic_bool& cancel);
 

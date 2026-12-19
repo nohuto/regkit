@@ -5,6 +5,7 @@
 
 #include "win32/file_text.h"
 
+#include <win32ui/system/file_io.h>
 #include <win32ui/system/strings.h>
 
 #include <mutex>

@@ -5,9 +5,12 @@
 
 #include "registry/registry_backends.h"
 #include "registry/registry_path.h"
-#include "win32/text_transform.h"
+#include "registry/registry_value.h"
+#include "registry/virtual_registry.h"
+#include "win32/registry_native.h"
 
 #include <win32ui/handle_owner.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <atomic>
@@ -38,7 +41,7 @@ std::atomic<uint64_t> g_key_revision{0};
 // a short temporary name keeps a maximum length name renameable
 std::wstring CaseRenameStep(std::wstring_view old_name, std::wstring_view new_name)
 {
-    return old_name != new_name && util::EqualsInsensitive(old_name, new_name) ? L"~" + std::to_wstring(GetTickCount64()) : std::wstring();
+    return old_name != new_name && win32ui::EqualsInsensitive(old_name, new_name) ? L"~" + std::to_wstring(GetTickCount64()) : std::wstring();
 }
 
 }
@@ -129,7 +132,7 @@ bool RegistryStore::KeyExists(const RegistryNode& node)
     parent.subkey = registry_path::Parent(node.subkey);
     const std::wstring leaf = registry_path::Leaf(node.subkey);
     const std::vector<std::wstring> names = EnumSubKeyNames(parent, false);
-    return std::any_of(names.begin(), names.end(), [&](const std::wstring& name) { return util::EqualsInsensitive(name, leaf); });
+    return std::any_of(names.begin(), names.end(), [&](const std::wstring& name) { return win32ui::EqualsInsensitive(name, leaf); });
 }
 
 LinkStatus RegistryStore::QuerySymbolicLinkTarget(const RegistryNode& node, std::wstring* target)

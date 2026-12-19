@@ -8,11 +8,13 @@
 #include <win32ui/tree_view/tree_view.h>
 
 #include <windows.h>
-
 #include <commctrl.h>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>

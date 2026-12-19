@@ -3,26 +3,37 @@
 
 #include "frame/window_impl.h"
 
+#include "frame/detail/control_detail.h"
+#include "frame/detail/draw_detail.h"
 #include "frame/sources/source_lists.h"
 #include "frame/tools/launch_bridge.h"
 #include "frame/window/message_ids.h"
 #include "frame/window/shortcut_bindings.h"
-#include "frame/window_detail.h"
 #include "ui/autocomplete.h"
 #include "ui/dialog_layout.h"
+#include "ui/feedback.h"
+#include "win32/file_text.h"
+#include "win32/shell_paths.h"
 #include "win32/translation.h"
 #include "workspace/state_file.h"
 
 #include <win32ui/dialog/autocomplete.h>
+#include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/edit.h>
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/tooltip.h>
+#include <win32ui/gdi/fonts.h>
+#include <win32ui/list_view/list_view.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/system_api.h>
+#include <win32ui/theme/palette.h>
+#include <win32ui/theme/theme.h>
 
 #include <dwmapi.h>
 
 #include <algorithm>
+#include <unordered_set>
 #include <utility>
 
 namespace regkit
@@ -31,7 +42,7 @@ using namespace window_detail;
 
 bool MainWindow::Impl::OnCreate()
 {
-    if (util::IsProcessPrivileged() && util::IsUacEnabled())
+    if (win32ui::IsProcessPrivileged() && win32ui::IsUacEnabled())
     {
         // vista only has the process wide filter
         static const auto filter_window = win32ui::ImportProc<BOOL(WINAPI*)(HWND, UINT, DWORD, void*)>(L"user32.dll", "ChangeWindowMessageFilterEx");
@@ -235,7 +246,7 @@ bool MainWindow::Impl::OnCreate()
     browse_.tree().PopulateRoots(browse_.roots());
 
     int initial_tab = tab_ ? TabCtrl_GetCurSel(tab_) : -1;
-    if (initial_tab >= 0 && util::IsProcessPrivileged() && !IsLocalRegistryTabIndex(initial_tab))
+    if (initial_tab >= 0 && win32ui::IsProcessPrivileged() && !IsLocalRegistryTabIndex(initial_tab))
     {
         const int local_tab = FindLocalRegistryTabIndex();
         if (local_tab < 0)
@@ -329,7 +340,7 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
 
         std::wstring reason;
         const std::wstring defaults_path =
-            util::JoinPath(util::ModuleDirectory(), L"assets\\comments\\default-comments.jsonc");
+            win32ui::JoinPath(win32ui::ModuleDirectory(), L"assets\\comments\\default-comments.jsonc");
         if (!changes::LoadComments(defaults_path, &payload->default_comments, &reason))
         {
             payload->file_errors.emplace_back(defaults_path, std::move(reason));

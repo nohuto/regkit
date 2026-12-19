@@ -3,14 +3,27 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "defaults/default_data.h"
+#include "dialogs/query_dialog.h"
+#include "frame/detail/control_detail.h"
+#include "frame/detail/draw_detail.h"
+#include "frame/detail/file_detail.h"
+#include "registry/registry_path.h"
+#include "registry/value_format.h"
+#include "registry/virtual_registry.h"
+#include "search/replace.h"
+#include "trace/trace_data.h"
 #include "trace/trace_paths.h"
-#include "win32/text_transform.h"
+#include "ui/feedback.h"
+#include "win32/process_rights.h"
 #include "win32/translation.h"
 
+#include <win32ui/list_view/sort.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/process_token.h>
+#include <win32ui/system/strings.h>
 
+#include <shared_mutex>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -42,7 +55,7 @@ std::wstring MainWindow::Impl::NormalizeRegistryPath(std::wstring_view input, st
     std::wstring path = normalize(input);
     for (const std::wstring& label : contexts)
     {
-        if (!label.empty() && util::StartsWithInsensitive(path, label + L"\\"))
+        if (!label.empty() && win32ui::StartsWithInsensitive(path, label + L"\\"))
         {
             path.erase(0, label.size() + 1);
         }
@@ -205,10 +218,10 @@ void MainWindow::Impl::UpdateStatus()
         {
             status_account_sid_ = sid;
             status_classes_sid_ = classes_sid;
-            status_account_ = util::TrLabel(L"HKCU", util::AccountName(sid));
+            status_account_ = util::TrLabel(L"HKCU", win32ui::AccountName(sid));
             if (classes_sid != sid)
             {
-                status_account_.append(L", ").append(util::TrLabel(L"HKCR", util::AccountName(classes_sid)));
+                status_account_.append(L", ").append(util::TrLabel(L"HKCR", win32ui::AccountName(classes_sid)));
             }
         }
         mode_text = status_account_;
@@ -468,7 +481,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
     {
         std::unordered_set<std::wstring> seen;
         auto add_root = [&](const RegistryRootEntry& entry, uint16_t source) {
-            std::wstring key = ToLower(entry.path_name.empty() ? entry.display_name : entry.path_name);
+            std::wstring key = win32ui::ToLower(entry.path_name.empty() ? entry.display_name : entry.path_name);
             if (key.empty())
             {
                 return;
@@ -492,7 +505,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             for (const auto& path : options.root_paths)
             {
                 const auto root = std::ranges::find_if(local_roots, [&](const auto& entry) {
-                    return util::EqualsInsensitive(entry.path_name, path) || util::EqualsInsensitive(entry.display_name, path);
+                    return win32ui::EqualsInsensitive(entry.path_name, path) || win32ui::EqualsInsensitive(entry.display_name, path);
                 });
                 if (root != local_roots.end())
                 {
@@ -688,7 +701,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                 last_path = path;
                 key_lower = trace::LookupPathLower(path, false);
             }
-            const std::wstring value_lower = ToLower(name);
+            const std::wstring value_lower = win32ui::ToLower(name);
             std::vector<std::wstring> values;
             for (const auto& set : defaults)
             {
@@ -796,7 +809,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
 
     criteria.remote = options.scope == SearchScope::kEntireRegistry ? remote_nodes : session_->mode == RegistryMode::kRemote;
 
-    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = active_traces_, trace_paths = std::move(trace_paths), scope_lower = ToLower(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
+    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = active_traces_, trace_paths = std::move(trace_paths), scope_lower = win32ui::ToLower(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
         auto should_stop = [&]() { return cancel.load(); };
 
         // a lost wake up can strand a producer waiting for queue space
@@ -924,7 +937,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                             }
                             if (search::IsExcludedPath(unresolved(display), display_excludes))
                             {
-                                excluded_targets.insert(ToLower(target));
+                                excluded_targets.insert(win32ui::ToLower(target));
                             }
                         }
                     }
@@ -939,7 +952,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                     {
                         continue;
                     }
-                    const std::wstring key_lower = ToLower(key_path);
+                    const std::wstring key_lower = win32ui::ToLower(key_path);
                     if (excluded_targets.contains(key_lower))
                     {
                         continue;
@@ -988,7 +1001,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                         {
                             break;
                         }
-                        if (!trace::IncludesValue(*trace.selection, key_lower, ToLower(name)))
+                        if (!trace::IncludesValue(*trace.selection, key_lower, win32ui::ToLower(name)))
                         {
                             continue;
                         }
@@ -1404,7 +1417,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                         else if (outcome == DataReplace::kChanged)
                         {
                             // a case-only change collides with the name itself
-                            LONG status = util::EqualsInsensitive(replaced_name, current_name) ? ERROR_SUCCESS : MakeUniqueValueName(node, &replaced_name);
+                            LONG status = win32ui::EqualsInsensitive(replaced_name, current_name) ? ERROR_SUCCESS : MakeUniqueValueName(node, &replaced_name);
                             auto& change = payload->changes.emplace_back();
                             change.undo.type = changes::UndoOperation::Type::kRenameValue;
                             change.undo.node = node;

@@ -4,15 +4,16 @@
 #include "registry/hive_files.h"
 
 #include "registry/registry_path.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
+#include "registry/registry_store.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
 
 #include <cstring>
 #include <cwchar>
 #include <unordered_set>
+#include <utility>
 
 namespace regkit
 {
@@ -22,7 +23,7 @@ namespace
 
 std::wstring ResolveDevicePath(const std::wstring& path)
 {
-    if (!util::StartsWithInsensitive(path, L"\\Device\\"))
+    if (!win32ui::StartsWithInsensitive(path, L"\\Device\\"))
     {
         return path;
     }
@@ -57,19 +58,19 @@ std::wstring ResolveDevicePath(const std::wstring& path)
 
 void AddOfflineHiveCandidate(std::vector<OfflineHiveCandidate>* out, std::unordered_set<std::wstring>* seen, const std::wstring& path, const std::wstring& label)
 {
-    if (!out || !seen || !util::IsFile(path.c_str()) || !IsHiveFile(path))
+    if (!out || !seen || !win32ui::IsFile(path.c_str()) || !IsHiveFile(path))
     {
         return;
     }
-    std::wstring key = util::ToLower(path);
+    std::wstring key = win32ui::ToLower(path);
     if (!seen->insert(key).second)
     {
         return;
     }
-    std::wstring use_label = util::TrimWhitespace(label);
+    std::wstring use_label = win32ui::TrimWhitespace(label);
     if (use_label.empty())
     {
-        use_label = util::TrimWhitespace(util::FileBaseName(path));
+        use_label = win32ui::TrimWhitespace(win32ui::FileBaseName(path));
         if (use_label.empty())
         {
             use_label = L"OfflineHive";
@@ -85,30 +86,30 @@ std::wstring TopLevelFolderLabel(const std::wstring& base, const std::wstring& f
     {
         prefix.push_back(L'\\');
     }
-    if (folder.size() > prefix.size() && util::StartsWithInsensitive(folder, prefix))
+    if (folder.size() > prefix.size() && win32ui::StartsWithInsensitive(folder, prefix))
     {
         const std::wstring_view relative = std::wstring_view(folder).substr(prefix.size());
         return std::wstring(relative.substr(0, relative.find_first_of(L"\\/")));
     }
-    return util::FileBaseName(folder);
+    return win32ui::FileBaseName(folder);
 }
 
 void CollectUserHiveCandidates(const std::wstring& folder, const std::wstring& base, std::vector<OfflineHiveCandidate>* out, std::unordered_set<std::wstring>* seen)
 {
     std::wstring label = TopLevelFolderLabel(base, folder);
-    std::wstring ntuser = util::JoinPath(folder, L"NTUSER.DAT");
+    std::wstring ntuser = win32ui::JoinPath(folder, L"NTUSER.DAT");
     AddOfflineHiveCandidate(out, seen, ntuser, label);
-    std::wstring usrclass = util::JoinPath(folder, L"USRCLASS.DAT");
+    std::wstring usrclass = win32ui::JoinPath(folder, L"USRCLASS.DAT");
     std::wstring class_label = label.empty() ? L"" : (label + L"_Classes");
     AddOfflineHiveCandidate(out, seen, usrclass, class_label);
 }
 
 void CollectUserHivesRecursive(const std::wstring& folder, const std::wstring& base, std::vector<OfflineHiveCandidate>* out, std::unordered_set<std::wstring>* seen)
 {
-    util::ForEachFile(util::JoinPath(folder, L"*").c_str(), [&](const WIN32_FIND_DATAW& data) {
+    win32ui::ForEachFile(win32ui::JoinPath(folder, L"*").c_str(), [&](const WIN32_FIND_DATAW& data) {
         if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0 && (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0)
         {
-            const std::wstring subdir = util::JoinPath(folder, data.cFileName);
+            const std::wstring subdir = win32ui::JoinPath(folder, data.cFileName);
             CollectUserHiveCandidates(subdir, base, out, seen);
             CollectUserHivesRecursive(subdir, base, out, seen);
         }
@@ -125,7 +126,7 @@ bool ShouldIncludeOfflineHiveFile(std::wstring_view name)
     // old .log files also start with regf, check signatures only for hive extensions
     for (const wchar_t* hive_ext : {L".dat", L".hiv", L".hve", L".hive", L".sav"})
     {
-        if (util::HasFileExtension(name, hive_ext))
+        if (win32ui::HasFileExtension(name, hive_ext))
         {
             return true;
         }
@@ -135,10 +136,10 @@ bool ShouldIncludeOfflineHiveFile(std::wstring_view name)
 
 void CollectLooseHivesInFolder(const std::wstring& folder, std::vector<OfflineHiveCandidate>* out, std::unordered_set<std::wstring>* seen)
 {
-    util::ForEachFile(util::JoinPath(folder, L"*").c_str(), [&](const WIN32_FIND_DATAW& data) {
+    win32ui::ForEachFile(win32ui::JoinPath(folder, L"*").c_str(), [&](const WIN32_FIND_DATAW& data) {
         if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 && ShouldIncludeOfflineHiveFile(data.cFileName))
         {
-            AddOfflineHiveCandidate(out, seen, util::JoinPath(folder, data.cFileName), util::FileBaseName(data.cFileName));
+            AddOfflineHiveCandidate(out, seen, win32ui::JoinPath(folder, data.cFileName), win32ui::FileBaseName(data.cFileName));
         }
         return true;
     });
@@ -162,14 +163,14 @@ std::wstring NormalizeHiveFilePath(const std::wstring& raw_path)
         return raw_path;
     }
     std::wstring path = raw_path;
-    if (util::StartsWithInsensitive(path, L"\\??\\") || util::StartsWithInsensitive(path, L"\\\\?\\"))
+    if (win32ui::StartsWithInsensitive(path, L"\\??\\") || win32ui::StartsWithInsensitive(path, L"\\\\?\\"))
     {
         // only drive and UNC paths have a plain form, volume GUID paths keep the Win32 prefix
         if (path.size() > 5 && path[5] == L':')
         {
             path.erase(0, 4);
         }
-        else if (util::StartsWithInsensitive(std::wstring_view(path).substr(4), L"UNC\\"))
+        else if (win32ui::StartsWithInsensitive(std::wstring_view(path).substr(4), L"UNC\\"))
         {
             path.replace(0, 7, L"\\");
         }
@@ -178,7 +179,7 @@ std::wstring NormalizeHiveFilePath(const std::wstring& raw_path)
             path.replace(0, 4, L"\\\\?\\");
         }
     }
-    else if (util::StartsWithInsensitive(path, L"\\DosDevices\\"))
+    else if (win32ui::StartsWithInsensitive(path, L"\\DosDevices\\"))
     {
         path.erase(0, wcslen(L"\\DosDevices\\"));
     }
@@ -218,7 +219,7 @@ void CollectOfflineHivesInFolder(const std::wstring& folder, std::vector<Offline
     };
     for (const auto* name : kMachineHives)
     {
-        std::wstring candidate = util::JoinPath(folder, name);
+        std::wstring candidate = win32ui::JoinPath(folder, name);
         AddOfflineHiveCandidate(out, &seen, candidate, name);
     }
     CollectUserHiveCandidates(folder, folder, out, &seen);
@@ -229,7 +230,7 @@ void CollectOfflineHivesInFolder(const std::wstring& folder, std::vector<Offline
     for (OfflineHiveCandidate& candidate : *out)
     {
         const std::wstring label = candidate.label;
-        for (int number = 2; !labels.insert(util::ToLower(candidate.label)).second; ++number)
+        for (int number = 2; !labels.insert(win32ui::ToLower(candidate.label)).second; ++number)
         {
             candidate.label = label + L" (" + std::to_wstring(number) + L")";
         }
@@ -238,7 +239,7 @@ void CollectOfflineHivesInFolder(const std::wstring& folder, std::vector<Offline
 
 std::wstring ResolveOfflineRootName(const std::wstring& path, bool is_dir, const RegistryNode* current_node)
 {
-    std::wstring base = util::FileBaseName(path);
+    std::wstring base = win32ui::FileBaseName(path);
     if (is_dir)
     {
         HKEY root = registry_path::RootFromName(base);
@@ -249,14 +250,14 @@ std::wstring ResolveOfflineRootName(const std::wstring& path, bool is_dir, const
     }
     else
     {
-        if (util::EqualsInsensitive(base, L"NTUSER") || util::EqualsInsensitive(base, L"USRCLASS"))
+        if (win32ui::EqualsInsensitive(base, L"NTUSER") || win32ui::EqualsInsensitive(base, L"USRCLASS"))
         {
             return L"HKEY_USERS";
         }
-        if (util::EqualsInsensitive(base, L"SYSTEM") || util::EqualsInsensitive(base, L"SOFTWARE") ||
-            util::EqualsInsensitive(base, L"SAM") || util::EqualsInsensitive(base, L"SECURITY") ||
-            util::EqualsInsensitive(base, L"DEFAULT") || util::EqualsInsensitive(base, L"COMPONENTS") ||
-            util::EqualsInsensitive(base, L"BCD"))
+        if (win32ui::EqualsInsensitive(base, L"SYSTEM") || win32ui::EqualsInsensitive(base, L"SOFTWARE") ||
+            win32ui::EqualsInsensitive(base, L"SAM") || win32ui::EqualsInsensitive(base, L"SECURITY") ||
+            win32ui::EqualsInsensitive(base, L"DEFAULT") || win32ui::EqualsInsensitive(base, L"COMPONENTS") ||
+            win32ui::EqualsInsensitive(base, L"BCD"))
         {
             return L"HKEY_LOCAL_MACHINE";
         }

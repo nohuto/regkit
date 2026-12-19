@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include "trace/trace_data.h"
-
 #include <atomic>
 #include <functional>
 #include <string>
@@ -12,6 +10,8 @@
 
 namespace regkit::trace
 {
+
+struct Entry;
 
 struct Normalizers
 {

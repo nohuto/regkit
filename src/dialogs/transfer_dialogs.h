@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include "win32/file_dialog.h"
-
 #include <windows.h>
 
 #include <string>
@@ -14,6 +12,11 @@ namespace regkit
 {
 
 struct RegistryNode;
+
+namespace win32
+{
+enum class OpenAfter;
+}
 
 bool ExportRegFile(HWND owner, const RegistryNode& node, bool allow_hive, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after);
 bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vector<std::wstring>& value_names, const std::vector<std::wstring>& subkey_names, size_t* key_count, size_t* value_count, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after);

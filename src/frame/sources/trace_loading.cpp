@@ -3,10 +3,14 @@
 
 #include "frame/window_impl.h"
 
+#include "frame/detail/file_detail.h"
 #include "frame/sources/source_lists.h"
 #include "frame/sources/source_worker.h"
-#include "frame/window_detail.h"
+#include "frame/window/message_ids.h"
+#include "trace/trace_loader.h"
 #include "trace/trace_paths.h"
+
+#include <win32ui/system/strings.h>
 
 namespace regkit
 {

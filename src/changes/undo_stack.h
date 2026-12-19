@@ -5,6 +5,8 @@
 
 #include "changes/key_snapshot.h"
 #include "changes/value_comments.h"
+#include "registry/registry_store.h"
+#include "registry/registry_value.h"
 
 #include <win32ui/handle_owner.h>
 

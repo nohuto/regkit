@@ -3,10 +3,15 @@
 
 #include "frame/window_impl.h"
 
+#include "dialogs/trace_dialog.h"
+#include "frame/detail/control_detail.h"
+#include "frame/detail/draw_detail.h"
+#include "frame/detail/file_detail.h"
 #include "frame/sources/source_lists.h"
-#include "frame/window_detail.h"
+#include "registry/registry_path.h"
+#include "registry/value_format.h"
 #include "trace/trace_paths.h"
-#include "win32/text_transform.h"
+#include "ui/feedback.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_window.h>
@@ -14,9 +19,16 @@
 #include <win32ui/gdi/buffered_paint.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system/single_instance.h>
+#include <win32ui/system/strings.h>
+#include <win32ui/theme/palette.h>
+#include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
+
+#include <shellapi.h>
+#include <windowsx.h>
 
 #include <algorithm>
 #include <array>
@@ -37,7 +49,7 @@ struct HandoffPayload : win32ui::PostedPayload
 
 bool AcceptHandoffFile(HWND owner, const std::wstring& path)
 {
-    if (!util::IsProcessPrivileged() || !util::IsUacEnabled())
+    if (!win32ui::IsProcessPrivileged() || !win32ui::IsUacEnabled())
     {
         return true;
     }
@@ -478,10 +490,10 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
             {
                 if (!std::erase_if(active, [&](const auto& entry) { return entry.data == old.data; }))
                 {
-                    std::erase_if(loaded->sources, [&](const auto& entry) { return EqualsInsensitive(entry.source_path, old.source_path); });
+                    std::erase_if(loaded->sources, [&](const auto& entry) { return win32ui::EqualsInsensitive(entry.source_path, old.source_path); });
                     continue;
                 }
-                if (auto it = sessions.find(ToLower(old.source_path)); it != sessions.end())
+                if (auto it = sessions.find(win32ui::ToLower(old.source_path)); it != sessions.end())
                 {
                     it->second->work.CancelAndJoin();
                     sessions.erase(it);
@@ -907,7 +919,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             UpdateStatus();
             StartPendingValueListRename();
             if (!merge && !retained_value_key_path_.empty() && browse_.current_node() &&
-                EqualsInsensitive(registry_path::Build(*browse_.current_node()), retained_value_key_path_) &&
+                win32ui::EqualsInsensitive(registry_path::Build(*browse_.current_node()), retained_value_key_path_) &&
                 !browse_.SelectValue(retained_value_name_, retained_value_link_) && !retained_value_link_)
             {
                 SelectListRowAtIndex(browse_.values().hwnd(), retained_value_index_);
@@ -917,7 +929,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             retained_value_key_path_.clear();
             retained_value_index_ = -1;
             if (!pending_value_selection_key_.empty() && browse_.current_node() &&
-                EqualsInsensitive(registry_path::Build(*browse_.current_node()), pending_value_selection_key_))
+                win32ui::EqualsInsensitive(registry_path::Build(*browse_.current_node()), pending_value_selection_key_))
             {
                 RestoreValueSelection();
             }
@@ -959,7 +971,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
                     continue;
                 }
                 path.resize(path_len);
-                if (util::HasFileExtension(path, L".reg"))
+                if (win32ui::HasFileExtension(path, L".reg"))
                 {
                     reg_paths.push_back(path);
                 }
@@ -1248,7 +1260,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
             }
             if (HIWORD(wparam) == EN_CHANGE && LOWORD(wparam) == kFilterEditId)
             {
-                const std::wstring buffer = util::WindowText(browse_.filter());
+                const std::wstring buffer = win32ui::WindowText(browse_.filter());
                 bool needs_full_data = !buffer.empty();
                 if (needs_full_data)
                 {

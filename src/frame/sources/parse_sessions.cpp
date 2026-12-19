@@ -3,8 +3,13 @@
 
 #include "frame/window_impl.h"
 
+#include "defaults/default_data.h"
+#include "defaults/default_loader.h"
+#include "dialogs/trace_dialog.h"
+#include "frame/detail/draw_detail.h"
 #include "frame/sources/source_worker.h"
-#include "frame/window_detail.h"
+#include "trace/trace_data.h"
+#include "trace/trace_loader.h"
 #include "trace/trace_paths.h"
 #include "win32/translation.h"
 

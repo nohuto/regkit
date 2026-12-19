@@ -5,24 +5,23 @@
 
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
-#include "win32/file_text.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/date_time.h>
 #include <win32ui/system/process_token.h>
+#include <win32ui/system/strings.h>
 
-#include <objbase.h>
+#include <combaseapi.h>
 #include <sddl.h>
 #include <ws2tcpip.h>
 
 #include <algorithm>
 #include <climits>
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <utility>
 
 namespace regkit::value_decoder
 {
@@ -106,7 +105,7 @@ bool TransformHex(std::wstring_view text, std::vector<BYTE>* out, std::wstring* 
     {
         return true;
     }
-    const wchar_t* headline = util::HexDigitValue(text[at]) >= 0 ? util::TrNoop(L"Incomplete hex byte.") : util::TrNoop(L"Invalid hex character.");
+    const wchar_t* headline = win32ui::HexDigitValue(text[at]) >= 0 ? util::TrNoop(L"Incomplete hex byte.") : util::TrNoop(L"Invalid hex character.");
     *error = util::TrDetail(headline, util::TrLabel(L"Offset", std::to_wstring(at)));
     return false;
 }
@@ -604,8 +603,8 @@ DecoderId Suggest(std::wstring_view key_path, std::wstring_view value_name, DWOR
     const std::wstring parent = registry_path::Parent(key_path);
     for (const PathRule& rule : kPathRules)
     {
-        if (type == rule.type && size == rule.size && util::EqualsInsensitive(value_name, rule.value_name) &&
-            util::EndsWithInsensitive(rule.parent ? std::wstring_view(parent) : key_path, rule.key_suffix))
+        if (type == rule.type && size == rule.size && win32ui::EqualsInsensitive(value_name, rule.value_name) &&
+            win32ui::EndsWithInsensitive(rule.parent ? std::wstring_view(parent) : key_path, rule.key_suffix))
         {
             return rule.id;
         }

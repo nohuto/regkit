@@ -3,14 +3,25 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
-#include "win32/text_transform.h"
+#include "defaults/default_data.h"
+#include "defaults/default_loader.h"
+#include "frame/detail/control_detail.h"
+#include "frame/detail/draw_detail.h"
+#include "registry/registry_path.h"
+#include "registry/value_format.h"
+#include "registry/virtual_registry.h"
+#include "search/result_file.h"
+#include "trace/trace_data.h"
+#include "win32/shell_paths.h"
 #include "win32/translation.h"
 #include "workspace/state_file.h"
 
+#include <win32ui/list_view/sort.h>
 #include <win32ui/system/date_time.h>
-#include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
+
+#include <shared_mutex>
 
 namespace regkit
 {
@@ -40,7 +51,7 @@ void MainWindow::Impl::StartValueListWorker()
     }
     auto build = [this](ValueListTask* task, const std::atomic_bool& stopping) {
         auto& payload = task->payload;
-        const std::wstring parent_native = ToLower(registry_path::BuildNative(task->snapshot));
+        const std::wstring parent_native = win32ui::ToLower(registry_path::BuildNative(task->snapshot));
         const bool children_may_be_hives = task->hive_list && !parent_native.empty() &&
                                            std::ranges::any_of(*task->hive_list, [&](const auto& hive) {
                                                return registry_path::Parent(hive.first) == parent_native;
@@ -50,7 +61,7 @@ void MainWindow::Impl::StartValueListWorker()
             {
                 return kSymlinkIconIndex;
             }
-            if (children_may_be_hives && task->hive_list->contains(ToLower(registry_path::BuildNative(node))))
+            if (children_may_be_hives && task->hive_list->contains(win32ui::ToLower(registry_path::BuildNative(node))))
             {
                 return inspection.denied ? kDatabaseDeniedIconIndex : kDatabaseIconIndex;
             }
@@ -78,12 +89,12 @@ void MainWindow::Impl::StartValueListWorker()
         existing_keys.reserve(subkeys.size());
         for (const auto& name : subkeys)
         {
-            existing_keys.insert(ToLower(name));
+            existing_keys.insert(win32ui::ToLower(name));
         }
         std::vector<std::wstring> simulated_subkeys;
         const auto& node = task->snapshot;
         if (task->show_simulated_keys && (subkeys_readable || node.simulated) &&
-            !task->trace_data_list.empty() && !EqualsInsensitive(node.root_name, L"REGISTRY"))
+            !task->trace_data_list.empty() && !win32ui::EqualsInsensitive(node.root_name, L"REGISTRY"))
         {
             CollectTraceChildren(task->trace_data_list, task->trace_path_lower, existing_keys, &simulated_subkeys);
         }
@@ -156,7 +167,7 @@ void MainWindow::Impl::StartValueListWorker()
             {
                 return {};
             }
-            std::wstring value_lower = ToLower(value_name);
+            std::wstring value_lower = win32ui::ToLower(value_name);
             struct DefaultGroup
             {
                 std::wstring text;
@@ -310,7 +321,7 @@ void MainWindow::Impl::StartValueListWorker()
             row.default_data = resolve_default_data(value.name);
             if (have_traces)
             {
-                std::wstring lower = ToLower(value.name);
+                std::wstring lower = win32ui::ToLower(value.name);
                 row.read_on_boot = format_read_on_boot(gather_labels(lower));
                 existing_values.insert(lower);
             }
@@ -377,7 +388,7 @@ void MainWindow::Impl::StartValueListWorker()
             payload->rows.reserve(payload->rows.size() + match.values.values_display.size());
             for (const auto& value_name : match.values.values_display)
             {
-                std::wstring value_lower = ToLower(value_name);
+                std::wstring value_lower = win32ui::ToLower(value_name);
                 if (!trace::IncludesValue(*match.selection, task->trace_path_lower, value_lower))
                 {
                     continue;
@@ -687,7 +698,7 @@ void MainWindow::Impl::StartSearchSortWorker()
     });
 }
 
-void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const util::SortKeys& earlier)
+void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const win32ui::SortKeys& earlier)
 {
     if (!tab)
     {

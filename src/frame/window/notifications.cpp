@@ -3,13 +3,20 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window/shortcut_bindings.h"
-#include "frame/window_detail.h"
-#include "ui/dialog_layout.h"
+#include "frame/commands/command_ids.h"
+#include "frame/detail/control_detail.h"
+#include "frame/detail/draw_detail.h"
+#include "registry/registry_path.h"
+#include "registry/value_format.h"
+#include "ui/feedback.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/edit.h>
 #include <win32ui/dialog/tooltip.h>
+#include <win32ui/system/strings.h>
+#include <win32ui/theme/palette.h>
+#include <win32ui/theme/theme.h>
+#include <win32ui/window_metrics.h>
 
 #include <strsafe.h>
 
@@ -372,7 +379,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             }
             RegistryNode rename_parent = *node;
             rename_parent.subkey = registry_path::Parent(node->subkey);
-            if (!EqualsInsensitive(new_name, old_name) && KeyNameExists(rename_parent, new_name))
+            if (!win32ui::EqualsInsensitive(new_name, old_name) && KeyNameExists(rename_parent, new_name))
             {
                 ReportNameTaken(hwnd_, util::Tr(L"A key with this name already exists:"), util::Tr(L"Rename Key"), new_name);
                 retry_rename_key_ = *node;
@@ -541,7 +548,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         {
             return FALSE;
         }
-        if (!EqualsInsensitive(new_name, old_name) &&
+        if (!win32ui::EqualsInsensitive(new_name, old_name) &&
             (key ? KeyNameExists(*browse_.current_node(), new_name) : ValueNameExists(*browse_.current_node(), new_name)))
         {
             const wchar_t* message = key ? util::Tr(L"A key with this name already exists:") : util::Tr(L"A value with this name already exists:");
@@ -593,7 +600,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
             UpdateValueListForNode(browse_.current_node());
             return TRUE;
         }
-        if (EqualsInsensitive(old_name, appended_value_name_))
+        if (win32ui::EqualsInsensitive(old_name, appended_value_name_))
         {
             ListRow* updated = browse_.values().MutableRowAt(disp->item.iItem);
             if (updated)

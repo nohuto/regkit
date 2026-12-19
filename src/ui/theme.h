@@ -7,12 +7,4 @@
 #include <win32ui/window.h>
 
 #include <windows.h>
-
 #include <commctrl.h>
-
-namespace regkit
-{
-
-using win32ui::EnsureSubclass;
-
-}

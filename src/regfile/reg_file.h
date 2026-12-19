@@ -4,15 +4,20 @@
 #pragma once
 
 #include "registry/registry_value.h"
-#include "registry/virtual_registry.h"
 
 #include <windows.h>
 
 #include <atomic>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+
+namespace regkit
+{
+struct VirtualRegistryData;
+}
 
 namespace regkit::regfile
 {

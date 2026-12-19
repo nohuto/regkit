@@ -3,9 +3,11 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
-#include "win32/text_transform.h"
+#include "frame/detail/control_detail.h"
+#include "frame/detail/draw_detail.h"
+#include "registry/registry_path.h"
 
+#include <win32ui/system/strings.h>
 #include <win32ui/window_metrics.h>
 #include <win32ui/window_placement.h>
 
@@ -88,8 +90,8 @@ void MainWindow::Impl::RefreshMatchingTreeNodes(HTREEITEM selected)
             continue;
         }
         const std::wstring path = NativePath(*node);
-        if ((!path.empty() && (util::EqualsInsensitive(path, native) || util::EqualsInsensitive(path, kernel))) ||
-            (!kernel.empty() && util::EqualsInsensitive(win32ui::TreeItemText(tree, item), wanted) && util::EqualsInsensitive(KernelName(*node), kernel)))
+        if ((!path.empty() && (win32ui::EqualsInsensitive(path, native) || win32ui::EqualsInsensitive(path, kernel))) ||
+            (!kernel.empty() && win32ui::EqualsInsensitive(win32ui::TreeItemText(tree, item), wanted) && win32ui::EqualsInsensitive(KernelName(*node), kernel)))
         {
             matches.emplace_back(depth, item);
         }
@@ -309,7 +311,7 @@ void MainWindow::Impl::ExpandTreePaths(const std::vector<std::wstring>& paths)
     wanted.reserve(paths.size());
     for (const auto& path : paths)
     {
-        std::wstring lower = ToLower(path);
+        std::wstring lower = win32ui::ToLower(path);
         while (!lower.empty() && wanted.insert(lower).second)
         {
             const size_t separator = lower.rfind(L'\\');
@@ -334,7 +336,7 @@ void MainWindow::Impl::ExpandTreePaths(const std::vector<std::wstring>& paths)
         HTREEITEM item = pending.back();
         pending.pop_back();
         RegistryNode* node = browse_.tree().NodeFromItem(item);
-        if (node && wanted.find(ToLower(registry_path::Build(*node))) == wanted.end())
+        if (node && wanted.find(win32ui::ToLower(registry_path::Build(*node))) == wanted.end())
         {
             continue;
         }

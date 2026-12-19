@@ -3,10 +3,9 @@
 
 #include "win32/key_handle_snapshot.h"
 
-#include "win32/process_rights.h"
-
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system_api.h>
 
 #include <tlhelp32.h>
@@ -188,7 +187,7 @@ KeyHandleSnapshot SnapshotKeyHandles(const std::atomic_bool& cancel)
         snapshot.error = ERROR_PROC_NOT_FOUND;
         return snapshot;
     }
-    const util::PrivilegeScope debug({SE_DEBUG_NAME});
+    const win32ui::PrivilegeScope debug({SE_DEBUG_NAME});
     std::vector<HandleEntry> keys;
     snapshot.error = LoadKeyEntries(&keys);
     if (snapshot.error != ERROR_SUCCESS)
@@ -263,7 +262,7 @@ KeyHandleSnapshot SnapshotKeyHandles(const std::atomic_bool& cancel)
 DWORD CloseKeyHandles(const std::vector<KeyHandle>& targets, bool* uncertain)
 {
     *uncertain = false;
-    const util::PrivilegeScope debug({SE_DEBUG_NAME});
+    const win32ui::PrivilegeScope debug({SE_DEBUG_NAME});
     std::vector<HandleEntry> keys;
     DWORD result = LoadKeyEntries(&keys);
     if (result != ERROR_SUCCESS)

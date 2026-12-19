@@ -10,23 +10,21 @@
 #include "registry/key_algorithms.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
-#include "win32/file_text.h"
-#include "win32/process_rights.h"
 #include "win32/registry_native.h"
 #include "win32/registry_view.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/console.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/file_io.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_launch.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
-#include <cstdio>
+#include <iterator>
 #include <numeric>
 #include <optional>
 #include <ranges>
@@ -114,8 +112,8 @@ bool ParseKey(const std::wstring& text, KeyRef* key, bool local_only = false)
     key->hive = root;
     wchar_t local[MAX_COMPUTERNAME_LENGTH + 1] = {};
     DWORD local_size = static_cast<DWORD>(_countof(local));
-    key->machine = !machine.empty() && machine != L"." && !util::EqualsInsensitive(machine, L"localhost") ? machine : GetComputerNameW(local, &local_size) ? std::wstring(local, local_size)
-                                                                                                                                                           : std::wstring();
+    key->machine = !machine.empty() && machine != L"." && !win32ui::EqualsInsensitive(machine, L"localhost") ? machine : GetComputerNameW(local, &local_size) ? std::wstring(local, local_size)
+                                                                                                                                                              : std::wstring();
     key->subkey = split == std::wstring_view::npos ? std::wstring() : std::wstring(view.substr(split + 1));
     key->display = registry_path::JoinSubkey(registry_path::RootName(root), key->subkey);
     key->connection.reset();
@@ -222,7 +220,7 @@ void SelectValue(const Options& options, std::vector<RegistryValue>* values)
     if (options.has_value)
     {
         const std::wstring wanted = options.default_value ? std::wstring() : options.value_name;
-        std::erase_if(*values, [&](const RegistryValue& value) { return !util::EqualsInsensitive(value.name, wanted); });
+        std::erase_if(*values, [&](const RegistryValue& value) { return !win32ui::EqualsInsensitive(value.name, wanted); });
     }
 }
 
@@ -279,7 +277,7 @@ struct Query
     {
         if (options.exact)
         {
-            return options.case_sensitive ? text == options.find : util::EqualsInsensitive(text, options.find);
+            return options.case_sensitive ? text == options.find : win32ui::EqualsInsensitive(text, options.find);
         }
         return WildcardMatch(options.case_sensitive ? text : win32ui::ToLowerText(text), pattern);
     }
@@ -359,7 +357,7 @@ LONG QueryKey(const KeyRef& key, Query& query, bool name_matched)
             true,
             &result,
             [&](const ValueInfo& info, const BYTE* data, DWORD size) {
-                if (wanted_type(info.type) && (!options.has_value || util::EqualsInsensitive(info.name, options.value_name)))
+                if (wanted_type(info.type) && (!options.has_value || win32ui::EqualsInsensitive(info.name, options.value_name)))
                 {
                     contents.values.push_back({info.name, info.type, data ? std::vector<BYTE>(data, data + size) : std::vector<BYTE>()});
                 }
@@ -559,12 +557,12 @@ LONG Confirm(const wchar_t* question, std::wstring_view detail)
         {
             return ERROR_HANDLE_EOF;
         }
-        const std::wstring line = util::TrimWhitespace(std::wstring_view(answer, count));
-        if (util::EqualsInsensitive(line, L"y") || util::EqualsInsensitive(line, L"yes"))
+        const std::wstring line = win32ui::TrimWhitespace(std::wstring_view(answer, count));
+        if (win32ui::EqualsInsensitive(line, L"y") || win32ui::EqualsInsensitive(line, L"yes"))
         {
             return ERROR_SUCCESS;
         }
-        if (util::EqualsInsensitive(line, L"n") || util::EqualsInsensitive(line, L"no"))
+        if (win32ui::EqualsInsensitive(line, L"n") || win32ui::EqualsInsensitive(line, L"no"))
         {
             return ERROR_CANCELLED;
         }
@@ -791,7 +789,7 @@ int CmdCopy(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    if (from.hive == to.hive && util::EqualsInsensitive(from.machine, to.machine) && (util::EqualsInsensitive(from.subkey, to.subkey) || (options.recurse && (from.subkey.empty() || registry_path::HasComponentPrefix(to.subkey, from.subkey)))))
+    if (from.hive == to.hive && win32ui::EqualsInsensitive(from.machine, to.machine) && (win32ui::EqualsInsensitive(from.subkey, to.subkey) || (options.recurse && (from.subkey.empty() || registry_path::HasComponentPrefix(to.subkey, from.subkey)))))
     {
         PrintError(L"The registry entry cannot be copied onto itself or into its own subkey.");
         return kFailed;
@@ -889,7 +887,7 @@ int CmdExportOrSave(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    if (!options.force && !util::IsMissing(positional[1].c_str()))
+    if (!options.force && !win32ui::IsMissing(positional[1].c_str()))
     {
         const LONG status = Confirm(util::TrNoop(L"File already exists. Overwrite (Yes/No)?"), positional[1]);
         if (status != ERROR_SUCCESS)
@@ -974,7 +972,7 @@ int CmdHive(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    const util::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
+    const win32ui::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
     return CommandResult(load ? RegLoadKeyW(key.root, key.subkey.c_str(), positional[1].c_str()) : RegUnLoadKeyW(key.root, key.subkey.c_str()));
 }
 
@@ -1013,15 +1011,15 @@ class NameIndex
         : items_(items), name_(name), order_(items.size())
     {
         std::iota(order_.begin(), order_.end(), size_t{0});
-        std::sort(order_.begin(), order_.end(), [&](size_t a, size_t b) { return util::CompareInsensitive(name_(items_[a]), name_(items_[b])) < 0; });
+        std::sort(order_.begin(), order_.end(), [&](size_t a, size_t b) { return win32ui::CompareInsensitive(name_(items_[a]), name_(items_[b])) < 0; });
     }
 
     const Item* Find(const std::wstring& name) const
     {
         const auto found = std::lower_bound(order_.begin(), order_.end(), name, [&](size_t index, const std::wstring& key) {
-            return util::CompareInsensitive(name_(items_[index]), key) < 0;
+            return win32ui::CompareInsensitive(name_(items_[index]), key) < 0;
         });
-        return found != order_.end() && util::CompareInsensitive(name_(items_[*found]), name) == 0 ? &items_[*found] : nullptr;
+        return found != order_.end() && win32ui::CompareInsensitive(name_(items_[*found]), name) == 0 ? &items_[*found] : nullptr;
     }
 
   private:
@@ -1137,7 +1135,7 @@ int CmdCompare(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    if (util::EqualsInsensitive(left.display, right.display))
+    if (win32ui::EqualsInsensitive(left.display, right.display))
     {
         PrintError(L"The registry entry is being compared with itself.");
         return kFailed;
@@ -1212,8 +1210,8 @@ int CmdFlags(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    const bool set_verb = positional.size() > 1 && util::EqualsInsensitive(positional[1], L"SET");
-    if (positional.empty() || (!set_verb && positional.size() > 1 && (positional.size() > 2 || !util::EqualsInsensitive(positional[1], L"QUERY"))))
+    const bool set_verb = positional.size() > 1 && win32ui::EqualsInsensitive(positional[1], L"SET");
+    if (positional.empty() || (!set_verb && positional.size() > 1 && (positional.size() > 2 || !win32ui::EqualsInsensitive(positional[1], L"QUERY"))))
     {
         PrintError(L"Invalid syntax.");
         return kFailed;
@@ -1224,7 +1222,7 @@ int CmdFlags(const std::vector<std::wstring>& args)
         return kFailed;
     }
     const std::wstring_view first = std::wstring_view(key.subkey).substr(0, key.subkey.find(L'\\'));
-    if (key.connection || key.root != HKEY_LOCAL_MACHINE || !util::EqualsInsensitive(first, L"Software"))
+    if (key.connection || key.root != HKEY_LOCAL_MACHINE || !win32ui::EqualsInsensitive(first, L"Software"))
     {
         PrintError(L"This operation can only be performed on subkeys of HKLM\\Software.");
         return kFailed;
@@ -1235,7 +1233,7 @@ int CmdFlags(const std::vector<std::wstring>& args)
         set = 0;
         for (size_t index = 2; index < positional.size(); ++index)
         {
-            const auto flag = std::find_if(std::begin(kControlFlags), std::end(kControlFlags), [&](const ControlFlag& entry) { return util::EqualsInsensitive(positional[index], entry.name); });
+            const auto flag = std::find_if(std::begin(kControlFlags), std::end(kControlFlags), [&](const ControlFlag& entry) { return win32ui::EqualsInsensitive(positional[index], entry.name); });
             if (flag == std::end(kControlFlags))
             {
                 PrintError(L"Invalid syntax.");
@@ -1271,7 +1269,7 @@ int CmdConvert(const std::vector<std::wstring>& args)
         PrintError(L"Usage: convert <input> <output> [/y], both .reg, .bat, .cmd or .ps1.");
         return kFailed;
     }
-    if (!options.force && !util::IsMissing(positional[1].c_str()))
+    if (!options.force && !win32ui::IsMissing(positional[1].c_str()))
     {
         PrintError(positional[1] + L" already exists. Use /y to overwrite.");
         return kFailed;
@@ -1420,12 +1418,12 @@ int RunWithRights(VerbHandler run, const std::vector<std::wstring>& args, const 
     {
         return Fail(ERROR_NOT_SUPPORTED);
     }
-    if (!util::IsProcessPrivileged())
+    if (!win32ui::IsProcessPrivileged())
     {
         PrintError(option + L" needs an elevated terminal.");
         return kFailed;
     }
-    std::optional<util::PrivilegeScope> privileges;
+    std::optional<win32ui::PrivilegeScope> privileges;
     if (backup_restore && !impersonate)
     {
         privileges.emplace(std::initializer_list<const wchar_t*>{SE_BACKUP_NAME, SE_RESTORE_NAME});
@@ -1460,15 +1458,15 @@ bool Execute(const std::vector<std::wstring>& args, int* exit_code)
     size_t first = 0;
     for (; first < args.size(); ++first)
     {
-        if (util::EqualsInsensitive(args[first], L"--system"))
+        if (win32ui::EqualsInsensitive(args[first], L"--system"))
         {
             impersonate = win32ui::ImpersonateSystem;
         }
-        else if (util::EqualsInsensitive(args[first], L"--ti"))
+        else if (win32ui::EqualsInsensitive(args[first], L"--ti"))
         {
             impersonate = win32ui::ImpersonateTrustedInstaller;
         }
-        else if (util::EqualsInsensitive(args[first], L"--backup-restore"))
+        else if (win32ui::EqualsInsensitive(args[first], L"--backup-restore"))
         {
             backup_restore = true;
         }
@@ -1478,7 +1476,7 @@ bool Execute(const std::vector<std::wstring>& args, int* exit_code)
         }
     }
     std::vector<std::wstring> verb_args(args.begin() + static_cast<ptrdiff_t>(first), args.end());
-    if (!verb_args.empty() && util::EqualsInsensitive(verb_args[0], L"reg"))
+    if (!verb_args.empty() && win32ui::EqualsInsensitive(verb_args[0], L"reg"))
     {
         verb_args.erase(verb_args.begin());
     }
@@ -1506,7 +1504,7 @@ bool Execute(const std::vector<std::wstring>& args, int* exit_code)
 
     for (size_t i = 0; i < args.size(); ++i)
     {
-        if (IsSwitch(args[i], L"m") || IsSwitch(args[i], L"c") || util::StartsWithInsensitive(args[i], L"/l:") || util::StartsWithInsensitive(args[i], L"/r:"))
+        if (IsSwitch(args[i], L"m") || IsSwitch(args[i], L"c") || win32ui::StartsWithInsensitive(args[i], L"/l:") || win32ui::StartsWithInsensitive(args[i], L"/r:"))
         {
             continue;
         }

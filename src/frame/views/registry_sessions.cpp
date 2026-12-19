@@ -3,15 +3,24 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "frame/detail/draw_detail.h"
+#include "frame/detail/file_detail.h"
+#include "registry/hive_files.h"
+#include "registry/registry_path.h"
+#include "ui/feedback.h"
 #include "win32/file_dialog.h"
-#include "win32/text_transform.h"
+#include "win32/process_rights.h"
+#include "win32/registry_native.h"
+#include "win32/registry_view.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/file_io.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/process_token.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/window.h>
 
 #include <algorithm>
@@ -29,12 +38,12 @@ bool SaveHiveAtomically(HKEY root, const std::wstring& path, std::wstring* error
     DWORD probe = ERROR_FILE_EXISTS;
     for (int attempt = 0; attempt < 16 && probe == ERROR_FILE_EXISTS; ++attempt)
     {
-        temp = path + util::RandomFileSuffix(L".part");
+        temp = path + win32ui::RandomFileSuffix(L".part");
         probe = GetFileAttributesW(temp.c_str()) == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_FILE_EXISTS;
     }
     if (probe != ERROR_FILE_NOT_FOUND)
     {
-        *error = FormatWin32Error(probe);
+        *error = win32ui::FormatWin32Error(probe);
         return false;
     }
     if (RegistryStore::SaveOfflineHive(root, temp, error))
@@ -43,7 +52,7 @@ bool SaveHiveAtomically(HKEY root, const std::wstring& path, std::wstring* error
         {
             return true;
         }
-        *error = FormatWin32Error(GetLastError());
+        *error = win32ui::FormatWin32Error(GetLastError());
     }
     DeleteFileW(temp.c_str());
     return false;
@@ -122,11 +131,11 @@ std::vector<std::wstring> MainWindow::Impl::BuildVisibleTreePathParts(const std:
     }
 
     std::wstring root_label = TreeRootLabel();
-    if (!root_label.empty() && !parts.empty() && EqualsInsensitive(parts.front(), root_label))
+    if (!root_label.empty() && !parts.empty() && win32ui::EqualsInsensitive(parts.front(), root_label))
     {
         parts.erase(parts.begin());
     }
-    if (!parts.empty() && EqualsInsensitive(parts.front(), L"Computer"))
+    if (!parts.empty() && win32ui::EqualsInsensitive(parts.front(), L"Computer"))
     {
         parts.erase(parts.begin());
     }
@@ -134,7 +143,7 @@ std::vector<std::wstring> MainWindow::Impl::BuildVisibleTreePathParts(const std:
     if (session_->mode == RegistryMode::kRemote && !session_->remote_machine.empty())
     {
         std::wstring machine = StripMachinePrefix(session_->remote_machine);
-        if (!machine.empty() && !parts.empty() && EqualsInsensitive(parts.front(), machine))
+        if (!machine.empty() && !parts.empty() && win32ui::EqualsInsensitive(parts.front(), machine))
         {
             parts.erase(parts.begin());
         }
@@ -143,9 +152,9 @@ std::vector<std::wstring> MainWindow::Impl::BuildVisibleTreePathParts(const std:
     {
         const auto& root_name = session_->offline_root_name;
         const auto matches_label = [&](const RegistryRootEntry& root) {
-            return EqualsInsensitive(root.display_name, parts[1]);
+            return win32ui::EqualsInsensitive(root.display_name, parts[1]);
         };
-        if (!root_name.empty() && EqualsInsensitive(parts[0], root_name) &&
+        if (!root_name.empty() && win32ui::EqualsInsensitive(parts[0], root_name) &&
             std::ranges::any_of(session_->roots, matches_label))
         {
             parts.erase(parts.begin());
@@ -154,10 +163,10 @@ std::vector<std::wstring> MainWindow::Impl::BuildVisibleTreePathParts(const std:
 
     if (!parts.empty())
     {
-        if (!EqualsInsensitive(parts.front(), kRootKeysGroupLabel) &&
-            !EqualsInsensitive(parts.front(), kRealGroupLabel))
+        if (!win32ui::EqualsInsensitive(parts.front(), kRootKeysGroupLabel) &&
+            !win32ui::EqualsInsensitive(parts.front(), kRealGroupLabel))
         {
-            if (EqualsInsensitive(parts.front(), L"REGISTRY"))
+            if (win32ui::EqualsInsensitive(parts.front(), L"REGISTRY"))
             {
                 parts.insert(parts.begin(), kRealGroupLabel);
             }
@@ -698,7 +707,7 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     }
     if (result != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, FormatWin32Error(result));
+        ui::ShowError(hwnd_, win32ui::FormatWin32Error(result));
         OfferRemoteServiceRestore(*session);
         return false;
     }
@@ -731,7 +740,7 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
         return false;
     }
     const auto pending = std::ranges::find_if(pending_remote_services_, [&](const auto& service) {
-        return util::EqualsInsensitive(service.first, machine);
+        return win32ui::EqualsInsensitive(service.first, machine);
     });
     if (pending != pending_remote_services_.end())
     {
@@ -743,7 +752,7 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     ShowSession(session);
     if (hku_result != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrDetail(L"Connected to HKEY_LOCAL_MACHINE, but HKEY_USERS was unavailable.", FormatWin32Error(hku_result)));
+        ui::ShowError(hwnd_, util::TrDetail(L"Connected to HKEY_LOCAL_MACHINE, but HKEY_USERS was unavailable.", win32ui::FormatWin32Error(hku_result)));
         return open_new_tab || IsSelectedRegistryTab(index, tree);
     }
     return true;
@@ -768,7 +777,7 @@ bool MainWindow::Impl::OfferRemoteServiceStart(const std::wstring& machine, Regi
     SetCursor(previous);
     if (started != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrDetail(L"The Remote Registry service couldn't be started.", FormatWin32Error(started)));
+        ui::ShowError(hwnd_, util::TrDetail(L"The Remote Registry service couldn't be started.", win32ui::FormatWin32Error(started)));
         return false;
     }
     session->remote_service_start_type = service.start_type;
@@ -783,7 +792,7 @@ void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool 
     }
     const DWORD start_type = *session.remote_service_start_type;
     session.remote_service_start_type.reset();
-    if (replacement && util::EqualsInsensitive(replacement->remote_machine, session.remote_machine))
+    if (replacement && win32ui::EqualsInsensitive(replacement->remote_machine, session.remote_machine))
     {
         replacement->remote_service_start_type = start_type;
         return;
@@ -791,7 +800,7 @@ void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool 
     for (TabEntry& entry : tabs_)
     {
         if (hand_over && entry.session && entry.session.get() != &session && entry.session->mode == RegistryMode::kRemote &&
-            util::EqualsInsensitive(entry.session->remote_machine, session.remote_machine))
+            win32ui::EqualsInsensitive(entry.session->remote_machine, session.remote_machine))
         {
             entry.session->remote_service_start_type = start_type;
             return;
@@ -807,7 +816,7 @@ void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool 
     const LONG stopped = util::StopRemoteRegistryService(session.remote_machine, start_type);
     if (stopped != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrDetail(L"The Remote Registry service couldn't be stopped.", FormatWin32Error(stopped)));
+        ui::ShowError(hwnd_, util::TrDetail(L"The Remote Registry service couldn't be stopped.", win32ui::FormatWin32Error(stopped)));
     }
 }
 bool MainWindow::Impl::SwitchToOfflineRegistry()
@@ -848,13 +857,13 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
         OfferRemoteServiceRestore(*current);
     }
 
-    std::wstring selection_path = util::TrimTrailingSeparators(path);
+    std::wstring selection_path = win32ui::TrimTrailingSeparators(path);
     if (selection_path.empty())
     {
         return false;
     }
 
-    bool is_dir = util::IsDirectory(selection_path.c_str());
+    bool is_dir = win32ui::IsDirectory(selection_path.c_str());
     std::vector<OfflineHiveCandidate> candidates;
     if (is_dir)
     {
@@ -867,7 +876,7 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
     }
     else
     {
-        std::wstring mount_name = TrimWhitespace(util::FileBaseName(selection_path));
+        std::wstring mount_name = win32ui::TrimWhitespace(win32ui::FileBaseName(selection_path));
         if (mount_name.empty())
         {
             mount_name = L"OfflineHive";
@@ -980,7 +989,7 @@ void MainWindow::Impl::NavigateToAddress()
     std::wstring path;
     std::wstring value_name;
     bool value_missing = false;
-    if (ResolveJumpTarget(util::WindowText(browse_.address()), &path, &value_name, &value_missing))
+    if (ResolveJumpTarget(win32ui::WindowText(browse_.address()), &path, &value_name, &value_missing))
     {
         if (!SelectTreePath(path))
         {

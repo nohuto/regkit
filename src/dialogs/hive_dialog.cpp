@@ -8,7 +8,6 @@
 #include "resource.h"
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
-#include "win32/process_rights.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/autocomplete.h>
@@ -16,9 +15,8 @@
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/window.h>
-
-#include <utility>
 
 namespace regkit
 {
@@ -76,7 +74,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             return TRUE;
         }
         *root = IsDlgButtonChecked(dialog, IDC_LOAD_HIVE_HKU) == BST_CHECKED ? HKEY_USERS : HKEY_LOCAL_MACHINE;
-        const util::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
+        const win32ui::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
         if (!privileges.held())
         {
             ui::ShowError(dialog, util::Tr(L"Loading a hive needs the backup and restore privileges. Run RegKit elevated."));

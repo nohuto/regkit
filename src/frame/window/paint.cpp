@@ -3,12 +3,20 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "frame/detail/control_detail.h"
+#include "ui/presets.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/edit.h>
 #include <win32ui/gdi/fonts.h>
+#include <win32ui/theme/palette.h>
+#include <win32ui/theme/theme.h>
+#include <win32ui/theme/theme_presets.h>
 #include <win32ui/window_metrics.h>
+
+#include <uxtheme.h>
+
+#include <utility>
 
 namespace regkit
 {
@@ -65,7 +73,7 @@ void MainWindow::Impl::LoadThemePresets()
     }
 }
 
-bool MainWindow::Impl::SaveThemePresets(const std::vector<ThemePreset>& presets)
+bool MainWindow::Impl::SaveThemePresets(const std::vector<win32ui::ThemePreset>& presets)
 {
     std::wstring error;
     if (!ThemePresetStore::ExportToFile(ThemePresetStore::Path(), presets, &error))
@@ -82,7 +90,7 @@ bool MainWindow::Impl::ApplyThemePresetByName(const std::wstring& name, bool per
     {
         return false;
     }
-    const ThemePreset* it = FindThemePreset(theme_presets_, name);
+    const win32ui::ThemePreset* it = win32ui::FindThemePreset(theme_presets_, name);
     theme_mode_ = win32ui::ThemeMode::kCustom;
     settings_.theme_preset = it->name;
     win32ui::SetThemeMode(theme_mode_, &it->colors);
@@ -94,7 +102,7 @@ bool MainWindow::Impl::ApplyThemePresetByName(const std::wstring& name, bool per
     return true;
 }
 
-bool MainWindow::Impl::UpdateThemePresets(const std::vector<ThemePreset>& presets, const std::wstring& active_name)
+bool MainWindow::Impl::UpdateThemePresets(const std::vector<win32ui::ThemePreset>& presets, const std::wstring& active_name)
 {
     if (!SaveThemePresets(presets))
     {

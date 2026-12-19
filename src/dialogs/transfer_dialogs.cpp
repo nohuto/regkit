@@ -11,15 +11,15 @@
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
 #include "ui/feedback.h"
-#include "win32/process_rights.h"
+#include "win32/file_dialog.h"
 #include "win32/registry_native.h"
-#include "win32/registry_view.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/paths.h>
+#include <win32ui/system/process_token.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <utility>
@@ -185,13 +185,13 @@ bool ReadExport(RegistryNode node, bool recurse, const std::vector<std::wstring>
         if (!names.empty())
         {
             std::erase_if(contents.values, [&](const RegistryValue& value) {
-                return std::none_of(names.begin(), names.end(), [&](const std::wstring& name) { return util::EqualsInsensitive(name, value.name); });
+                return std::none_of(names.begin(), names.end(), [&](const std::wstring& name) { return win32ui::EqualsInsensitive(name, value.name); });
             });
             if (contents.values.size() != names.size())
             {
                 for (const auto& name : names)
                 {
-                    if (std::none_of(contents.values.begin(), contents.values.end(), [&](const RegistryValue& value) { return util::EqualsInsensitive(name, value.name); }))
+                    if (std::none_of(contents.values.begin(), contents.values.end(), [&](const RegistryValue& value) { return win32ui::EqualsInsensitive(name, value.name); }))
                     {
                         skipped->push_back(regfile::Describe({Kind::kValue, display, {name}}, util::Tr(L"the selected value was not found")));
                     }
@@ -285,14 +285,14 @@ bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vec
     editors::ExportRequest options;
     if (!ui::ReportUnlessCancelled(
             owner,
-            win32::ChooseFileToSave(owner, regfile::kConvertFilter, ExportFileName(first_name, L".reg"), &options.path, open_after, true, false)
+            win32::ChooseFileToSave(owner, regfile::kConvertFilter, ExportFileName(first_name, L".reg"), &options.path, open_after, {.offer_regkit = true, .overwrite_prompt = false})
         ))
     {
         return false;
     }
     if (!regfile::FormatFromPath(options.path, &options.format))
     {
-        options.path = util::EnsureFileExtension(options.path, L".reg");
+        options.path = win32ui::EnsureFileExtension(options.path, L".reg");
     }
     if (options.format != regfile::Format::kReg && open_after && *open_after == win32::OpenAfter::kRegKit)
     {
@@ -379,7 +379,7 @@ bool UnloadHive(HKEY root, const std::wstring& subkey, std::wstring* error)
         *error = win32ui::FormatWin32Error(ERROR_INVALID_NAME);
         return false;
     }
-    const util::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
+    const win32ui::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
     if (!privileges.held())
     {
         if (error)

@@ -3,12 +3,13 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "ui/column_set.h"
+
+#include <win32ui/list_view/list_view.h>
+#include <win32ui/theme/theme.h>
 
 namespace regkit
 {
-
-using namespace window_detail;
 
 ui::ColumnSet* MainWindow::Impl::ColumnSetFor(HWND list)
 {

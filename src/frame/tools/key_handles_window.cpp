@@ -9,10 +9,8 @@
 #include "ui/feedback.h"
 #include "win32/key_handle_snapshot.h"
 #include "win32/process_rights.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
-#include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/list_view/sort.h>
@@ -23,7 +21,6 @@
 #include <win32ui/system/worker.h>
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
-#include <win32ui/window_metrics.h>
 
 #include <algorithm>
 #include <array>
@@ -97,7 +94,7 @@ struct State
     bool scanning = false;
     int sort_column = kPid;
     bool ascending = true;
-    util::SortKeys sort_earlier;
+    win32ui::SortKeys sort_earlier;
 };
 
 std::wstring DecodeAccess(ACCESS_MASK mask)
@@ -195,7 +192,7 @@ int CompareRows(const Row& left, const Row& right, int column)
     case kAccess:
         return Compare(left.handle.access, right.handle.access);
     default:
-        return util::CompareListText(left.text[column], right.text[column]);
+        return win32ui::CompareListText(left.text[column], right.text[column]);
     }
 }
 
@@ -249,12 +246,12 @@ void Layout(HWND dialog, const State* state)
 
 bool Matches(const Row& row, const std::wstring& filter)
 {
-    return filter.empty() || std::any_of(row.text.begin(), row.text.end(), [&](const std::wstring& text) { return util::ContainsInsensitive(text, filter); });
+    return filter.empty() || std::any_of(row.text.begin(), row.text.end(), [&](const std::wstring& text) { return win32ui::ContainsInsensitive(text, filter); });
 }
 
 void FilterRows(State* state, std::wstring filter)
 {
-    const bool narrower = !state->filter.empty() && util::ContainsInsensitive(filter, state->filter);
+    const bool narrower = !state->filter.empty() && win32ui::ContainsInsensitive(filter, state->filter);
     std::vector<size_t> shown;
     std::ranges::copy_if(narrower ? state->shown : state->order, std::back_inserter(shown), [&](size_t index) {
         return Matches(state->rows[index], filter);
@@ -267,10 +264,10 @@ void FilterRows(State* state, std::wstring filter)
 void SortRows(State* state, int column, bool toggle)
 {
     win32ui::UpdateListSortState(column, toggle, &state->sort_column, &state->ascending, &state->sort_earlier);
-    const util::SortKeys none;
-    const util::SortKeys& earlier = toggle ? none : state->sort_earlier;
+    const win32ui::SortKeys none;
+    const win32ui::SortKeys& earlier = toggle ? none : state->sort_earlier;
     const auto before = [&](size_t left, size_t right) {
-        return util::CompareSorted(state->sort_column, state->ascending, earlier, [&](int key) { return CompareRows(state->rows[left], state->rows[right], key); }) < 0;
+        return win32ui::CompareSorted(state->sort_column, state->ascending, earlier, [&](int key) { return CompareRows(state->rows[left], state->rows[right], key); }) < 0;
     };
     std::stable_sort(state->order.begin(), state->order.end(), before);
     std::stable_sort(state->shown.begin(), state->shown.end(), before);

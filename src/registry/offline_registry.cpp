@@ -4,17 +4,15 @@
 #include "registry/registry_backends.h"
 
 #include "registry/key_algorithms.h"
-#include "win32/shell_paths.h"
 #include "win32/translation.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system_api.h>
 
-#include <winternl.h>
-
 #include <algorithm>
-#include <iterator>
+#include <cwchar>
 #include <mutex>
 #include <shared_mutex>
 #include <vector>
@@ -50,8 +48,8 @@ class OffregApi
   public:
     OffregApi()
     {
-        const std::wstring directory = util::ModuleDirectory();
-        const std::wstring path = directory.empty() ? std::wstring() : util::JoinPath(directory, L"offreg.dll");
+        const std::wstring directory = win32ui::ModuleDirectory();
+        const std::wstring path = directory.empty() ? std::wstring() : win32ui::JoinPath(directory, L"offreg.dll");
         const DWORD attributes = path.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(path.c_str());
         if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
         {

@@ -5,7 +5,8 @@
 
 #include "registry/registry_store.h"
 #include "search/regex.h"
-#include "win32/text_transform.h"
+
+#include <win32ui/list_view/sort.h>
 
 #include <atomic>
 #include <cstdint>
@@ -186,6 +187,6 @@ int CompareLocation(const Result& left, const Result& right);
 void KeepRankedResult(ResultBatch* rows, Result&& result, uint64_t limit);
 void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomic_bool& cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status, ResultBatch* ranked, bool* incomplete);
 
-void SortResults(std::vector<Result>* results, int column, bool ascending, const util::SortKeys& earlier = {}, const std::vector<Source>& sources = {});
+void SortResults(std::vector<Result>* results, int column, bool ascending, const win32ui::SortKeys& earlier = {}, const std::vector<Source>& sources = {});
 
 }

@@ -3,19 +3,25 @@
 
 #include "frame/tools/launch_bridge.h"
 
-#include "frame/window_detail.h"
+#include "dialogs/security_dialog.h"
+#include "frame/detail/control_detail.h"
 #include "frame/window_impl.h"
 #include "registry/key_access.h"
 #include "registry/resource_list.h"
 #include "registry/value_format.h"
+#include "ui/feedback.h"
+#include "win32/process_rights.h"
+#include "win32/registry_native.h"
+#include "win32/registry_view.h"
 #include "win32/shell_integration.h"
+#include "win32/shell_paths.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/table_dialog.h>
-#include <win32ui/gdi/fonts.h>
 #include <win32ui/system/date_time.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/process_launch.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/system/strings.h>
@@ -95,7 +101,7 @@ bool ApplyControlFlag(void* context, HWND dialog, size_t row, bool checked)
     const LONG status = RegistryStore::SetKeyControlFlags(key->node, flags);
     if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(dialog, FormatWin32Error(status));
+        ui::ShowError(dialog, win32ui::FormatWin32Error(status));
         return false;
     }
     key->control_flags = flags;
@@ -208,7 +214,7 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
         if (!other_details.native.native_name.empty())
         {
             const std::wstring& path32 = node.view ? native.native_name : other_details.native.native_name;
-            wow64 = util::EqualsInsensitive(native.native_name, other_details.native.native_name) ? std::wstring(util::Tr(L"Shared by both views")) : util::TrLabel(L"32-bit view", registry_path::DisplayName(path32));
+            wow64 = win32ui::EqualsInsensitive(native.native_name, other_details.native.native_name) ? std::wstring(util::Tr(L"Shared by both views")) : util::TrLabel(L"32-bit view", registry_path::DisplayName(path32));
         }
         add(flags, L"WOW64", wow64);
     }
@@ -273,7 +279,7 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
     }
     else if (!RegistryStore::IsVirtualRoot(node.root))
     {
-        const std::wstring detail = FormatWin32Error(static_cast<DWORD>(access_error));
+        const std::wstring detail = win32ui::FormatWin32Error(static_cast<DWORD>(access_error));
         tables.push_back({util::Tr(L"Access"), {util::Tr(L"Error")}, {{std::wstring(util::Tr(L"The key's permissions couldn't be read.")) + (detail.empty() ? L"" : L" " + detail)}}});
     }
     spec.tables = tables;
@@ -288,7 +294,7 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
 bool MainWindow::Impl::ShowResourceList(const RegistryValue& value)
 {
     const std::wstring identifier = value.name.empty() ? std::wstring(util::Tr(L"(Default)")) : registry_path::DisplayName(value.name);
-    auto decoded = resource_list::Decode(value_format::NormalizeType(value.type), value.data.data(), value.data.size(), util::EndsWithInsensitive(value.name, L".Translated"));
+    auto decoded = resource_list::Decode(value_format::NormalizeType(value.type), value.data.data(), value.data.size(), win32ui::EndsWithInsensitive(value.name, L".Translated"));
     const std::vector<win32ui::TextTable> tables = decoded ? std::move(*decoded) : std::vector<win32ui::TextTable>{{util::Tr(L"Error"), {util::Tr(L"Error")}, {{util::Tr(L"The resource data is malformed.")}}}};
     bool edit_binary = false;
     ui::ReportUnlessCancelled(hwnd_, win32ui::ShowTables(hwnd_, {.title = util::Tr(L"Edit Value"), .identifier = identifier, .tables = tables, .action_label = util::Tr(L"Edit Binary..."), .action = EditResourceBinary, .context = &edit_binary}));
@@ -322,7 +328,7 @@ const RestartTarget kTrustedInstallerTarget = {
 
 bool LaunchTarget(HWND owner, const RestartTarget& target, const std::wstring& arguments, std::wstring* failure, DWORD* restore_error)
 {
-    const std::wstring exe = util::ModulePath();
+    const std::wstring exe = win32ui::ModulePath();
     if (exe.empty())
     {
         *failure = util::Tr(L"Failed to locate the executable path.");
@@ -384,7 +390,7 @@ std::wstring RestartSessionPath(win32::RestartParent parent)
         parent.pid = GetCurrentProcessId();
         parent.created = win32ui::ProcessCreationTime(parent.pid);
     }
-    return util::JoinPath(folder, L"session_" + std::to_wstring(parent.pid) + L"_" + std::to_wstring(parent.created) + L".ini");
+    return win32ui::JoinPath(folder, L"session_" + std::to_wstring(parent.pid) + L"_" + std::to_wstring(parent.created) + L".ini");
 }
 
 bool MainWindow::Impl::LaunchRestart()
@@ -441,13 +447,13 @@ bool MainWindow::Impl::PublishRestartSession()
 
 void MainWindow::Impl::ReplaceRegEdit(bool enable)
 {
-    std::wstring exe_path = util::ModulePath();
+    std::wstring exe_path = win32ui::ModulePath();
     if (exe_path.empty())
     {
         ui::ShowError(hwnd_, util::Tr(L"Failed to locate the executable path."));
         return;
     }
-    const bool writable_location = enable && util::IsWritableByNonAdmins(exe_path);
+    const bool writable_location = enable && win32ui::IsWritableByNonAdmins(exe_path);
     if (writable_location &&
         ui::PromptKeyChoice(
             hwnd_,
@@ -489,21 +495,21 @@ void MainWindow::Impl::ReplaceRegEdit(bool enable)
     }
     if (result != ERROR_SUCCESS && result != ERROR_CANCELLED)
     {
-        ui::ShowError(hwnd_, FormatWin32Error(result));
+        ui::ShowError(hwnd_, win32ui::FormatWin32Error(result));
     }
 }
 
 void MainWindow::Impl::SetEditContextMenu(bool enable)
 {
     LONG cleanup_result = ERROR_SUCCESS;
-    const LONG result = win32::SetEditMenu(util::ModulePath(), enable, &cleanup_result);
+    const LONG result = win32::SetEditMenu(win32ui::ModulePath(), enable, &cleanup_result);
     if (result != ERROR_SUCCESS)
     {
-        std::wstring message = FormatWin32Error(result);
+        std::wstring message = win32ui::FormatWin32Error(result);
         if (cleanup_result != ERROR_SUCCESS)
         {
             message += L"\nThe incomplete context menu entry couldn't be removed:\n";
-            message += FormatWin32Error(cleanup_result);
+            message += win32ui::FormatWin32Error(cleanup_result);
         }
         ui::ShowError(hwnd_, message);
     }

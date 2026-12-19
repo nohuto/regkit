@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include "registry/registry_value.h"
-#include "registry/virtual_registry.h"
 #include "win32/registry_native.h"
 #include "win32/registry_view.h"
 
@@ -18,6 +16,9 @@
 
 namespace regkit
 {
+
+struct RegistryValue;
+struct VirtualRegistryData;
 
 struct RegistryNode
 {

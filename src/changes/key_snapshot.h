@@ -3,12 +3,17 @@
 
 #pragma once
 
-#include "registry/registry_store.h"
+#include "registry/registry_value.h"
 
 #include <atomic>
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace regkit
+{
+struct RegistryNode;
+}
 
 namespace regkit::changes
 {

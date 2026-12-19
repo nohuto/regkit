@@ -4,7 +4,8 @@
 #pragma once
 
 #include "registry/registry_store.h"
-#include "registry/virtual_registry.h"
+
+#include <memory>
 
 namespace regkit::registry_backend
 {

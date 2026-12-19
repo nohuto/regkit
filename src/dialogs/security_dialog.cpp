@@ -5,14 +5,14 @@
 
 #include "registry/key_access.h"
 #include "registry/registry_path.h"
+#include "registry/registry_store.h"
 #include "ui/feedback.h"
-#include "win32/process_rights.h"
 #include "win32/registry_native.h"
-#include "win32/registry_view.h"
 #include "win32/translation.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system_api.h>
 
 #include <accctrl.h>
@@ -21,7 +21,9 @@
 #include <winternl.h>
 
 #include <cstring>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace regkit
@@ -384,9 +386,9 @@ bool ShowRegistryPermissions(HWND owner, const RegistryNode& node)
         return false;
     }
 
-    const util::PrivilegeScope privilege({SE_TAKE_OWNERSHIP_NAME});
-    const util::PrivilegeScope restore({SE_RESTORE_NAME});
-    const util::PrivilegeScope audit({SE_SECURITY_NAME});
+    const win32ui::PrivilegeScope privilege({SE_TAKE_OWNERSHIP_NAME});
+    const win32ui::PrivilegeScope restore({SE_RESTORE_NAME});
+    const win32ui::PrivilegeScope audit({SE_SECURITY_NAME});
     RegistrySecurityInformation info(node, path, audit.held());
     DWORD error = RegistryStore::IsOfflineRoot(node.root) ? ERROR_SUCCESS : info.Open();
     if (error == ERROR_SUCCESS)

@@ -9,7 +9,6 @@
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/strings.h>
 
-#include <cwchar>
 #include <span>
 
 namespace regkit::win32
@@ -22,22 +21,22 @@ OpenAfter g_open_after = OpenAfter::kNone;
 
 }
 
-DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after, bool regkit, bool overwrite_prompt)
+DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after, SaveOptions options)
 {
     static const win32ui::FileDialogChoice kChoices[] = {
         {static_cast<DWORD>(OpenAfter::kNone), util::TrNoop(L"Don't open")},
         {static_cast<DWORD>(OpenAfter::kEditor), util::TrNoop(L"In text editor")},
         {static_cast<DWORD>(OpenAfter::kRegKit), util::TrNoop(L"In RegKit"), L"*.reg"},
     };
-    DWORD choice = static_cast<DWORD>(!regkit && g_open_after == OpenAfter::kRegKit ? OpenAfter::kNone : g_open_after);
+    DWORD choice = static_cast<DWORD>(!options.offer_regkit && g_open_after == OpenAfter::kRegKit ? OpenAfter::kNone : g_open_after);
     win32ui::FileDialogSpec spec;
     spec.filters = filters;
     spec.initial_name = suggested_name;
-    spec.overwrite_prompt = overwrite_prompt;
+    spec.overwrite_prompt = options.overwrite_prompt;
     if (open_after)
     {
         spec.choice_label = util::TrNoop(L"Open after saving:");
-        spec.choices = std::span(kChoices).first(regkit ? 3 : 2);
+        spec.choices = std::span(kChoices).first(options.offer_regkit ? 3 : 2);
         spec.choice = &choice;
     }
     const DWORD error = win32ui::ChooseFileToSave(owner, spec, path);

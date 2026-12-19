@@ -4,10 +4,18 @@
 #include "frame/window_impl.h"
 
 #include "frame/commands/command_detail.h"
-#include "win32/text_transform.h"
+#include "registry/registry_path.h"
+#include "registry/value_format.h"
+#include "ui/feedback.h"
 #include "win32/translation.h"
 
+#include <win32ui/menu/popup_menu.h>
 #include <win32ui/system/shell_open.h>
+#include <win32ui/system/strings.h>
+
+#include <algorithm>
+#include <cwctype>
+#include <utility>
 
 namespace regkit
 {
@@ -21,9 +29,9 @@ std::vector<std::wstring> FindLinks(std::wstring_view text)
     std::vector<std::wstring> links;
     for (size_t start = 0; start < text.size() && links.size() <= cmd::kOpenLinkMax - cmd::kOpenLinkBase; ++start)
     {
-        const size_t scheme = util::StartsWithInsensitive(text.substr(start), L"https://")  ? 8
-                              : util::StartsWithInsensitive(text.substr(start), L"http://") ? 7
-                                                                                            : 0;
+        const size_t scheme = win32ui::StartsWithInsensitive(text.substr(start), L"https://")  ? 8
+                              : win32ui::StartsWithInsensitive(text.substr(start), L"http://") ? 7
+                                                                                               : 0;
         if (!scheme || (start > 0 && iswalnum(text[start - 1])))
         {
             continue;
@@ -199,7 +207,7 @@ void MainWindow::Impl::ShowTreeContextMenu(HTREEITEM item, POINT screen_pt)
 bool MainWindow::Impl::CanOpenHiveFile(const RegistryNode& node)
 {
     bool is_root = false;
-    const bool is_current_user_root = node.subkey.empty() && (node.root == HKEY_CURRENT_USER || util::EqualsInsensitive(node.root_name, L"HKEY_CURRENT_USER"));
+    const bool is_current_user_root = node.subkey.empty() && (node.root == HKEY_CURRENT_USER || win32ui::EqualsInsensitive(node.root_name, L"HKEY_CURRENT_USER"));
     return !LookupHivePath(node, &is_root).empty() && is_root && !is_current_user_root;
 }
 
@@ -360,7 +368,7 @@ void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
         entry = change_history_.entries()[static_cast<size_t>(index)];
     }
 
-    const bool missing_rename = entry && util::StartsWithInsensitive(entry->action, L"Rename value ") && entry->revert_value.name.empty();
+    const bool missing_rename = entry && win32ui::StartsWithInsensitive(entry->action, L"Rename value ") && entry->revert_value.name.empty();
     HMENU menu = CreatePopupMenu();
     if (entry)
     {

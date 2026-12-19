@@ -5,6 +5,7 @@
 
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
+#include "trace/trace_data.h"
 #include "win32/file_text.h"
 #include "win32/translation.h"
 

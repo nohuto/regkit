@@ -5,20 +5,20 @@
 
 #include "regfile/reg_file.h"
 #include "registry/registry_path.h"
-#include "win32/file_text.h"
-#include "win32/process_rights.h"
 #include "win32/registry_native.h"
 #include "win32/registry_view.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/file_io.h>
+#include <win32ui/system/paths.h>
+#include <win32ui/system/process_token.h>
+#include <win32ui/system/strings.h>
 
-#include <cwchar>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace regkit
@@ -52,7 +52,7 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
         *error = util::Tr(L"The system directory couldn't be resolved.");
         return false;
     }
-    const std::wstring reg = util::JoinPath(system_dir, L"reg.exe");
+    const std::wstring reg = win32ui::JoinPath(system_dir, L"reg.exe");
     std::wstring command_line = L"\"" + reg + L"\" " + args;
 
     // a child created with the process token would ignore cli impersonation
@@ -138,7 +138,7 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
     }
     if (code != 0)
     {
-        const std::wstring detail = util::TrimWhitespace(win32ui::MultiByteToWide(output, CP_OEMCP));
+        const std::wstring detail = win32ui::TrimWhitespace(win32ui::MultiByteToWide(output, CP_OEMCP));
         *error = detail.empty() ? util::TrDetail(L"reg.exe exited with an error.", std::to_wstring(code)) : detail;
     }
     return code == 0;
@@ -149,14 +149,14 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
 std::wstring ExportFileName(const std::wstring& name, const wchar_t* extension)
 {
     const std::wstring safe = win32ui::SafeFileName(name);
-    return util::EnsureFileExtension(safe.empty() ? L"RegistryExport" : safe, extension);
+    return win32ui::EnsureFileExtension(safe.empty() ? L"RegistryExport" : safe, extension);
 }
 
 std::wstring DefaultExportPath(const std::wstring& key_path, const wchar_t* extension)
 {
     const std::wstring file_name = ExportFileName(registry_path::Leaf(key_path), extension);
     const std::wstring documents = win32ui::ShellUserDocuments();
-    return documents.empty() ? file_name : util::JoinPath(documents, file_name);
+    return documents.empty() ? file_name : win32ui::JoinPath(documents, file_name);
 }
 
 bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM view, const std::wstring& current_user_sid)
@@ -183,7 +183,7 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
             if (text[line] == L'[' && end != std::wstring::npos)
             {
                 const std::wstring_view name = std::wstring_view(text).substr(root, end - root);
-                if (util::EqualsInsensitive(name, L"HKEY_CURRENT_USER"))
+                if (win32ui::EqualsInsensitive(name, L"HKEY_CURRENT_USER"))
                 {
                     text.replace(root, end - root, L"HKEY_USERS\\" + current_user_sid);
                     changed = true;
@@ -198,7 +198,7 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
             DWORD code = win32ui::TempDirectory(&temp);
             if (code == ERROR_SUCCESS)
             {
-                temp = util::JoinPath(temp, L"regkit-import" + util::RandomFileSuffix(L".reg"));
+                temp = win32ui::JoinPath(temp, L"regkit-import" + win32ui::RandomFileSuffix(L".reg"));
                 code = win32ui::WriteTextFileAtomic(temp.c_str(), text, win32ui::TextEncoding::kUtf16);
             }
             if (code != ERROR_SUCCESS)
@@ -220,7 +220,7 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
 
 LONG SaveKeyToHive(HKEY root, const std::wstring& subkey, REGSAM view, const std::wstring& path)
 {
-    const util::PrivilegeScope privileges({SE_BACKUP_NAME});
+    const win32ui::PrivilegeScope privileges({SE_BACKUP_NAME});
     if (!privileges.held())
     {
         return ERROR_PRIVILEGE_NOT_HELD;
@@ -237,7 +237,7 @@ LONG SaveKeyToHive(HKEY root, const std::wstring& subkey, REGSAM view, const std
     {
         if (existed)
         {
-            staged = path + util::RandomFileSuffix(L".part");
+            staged = path + win32ui::RandomFileSuffix(L".part");
         }
         status = RegSaveKeyExW(handle.get(), staged.c_str(), nullptr, REG_LATEST_FORMAT);
         if (!existed || status != ERROR_ALREADY_EXISTS)
@@ -264,7 +264,7 @@ LONG SaveKeyToHive(HKEY root, const std::wstring& subkey, REGSAM view, const std
 
 LONG RestoreKeyFromHive(HKEY root, const std::wstring& subkey, REGSAM view, const std::wstring& path)
 {
-    const util::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
+    const win32ui::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
     if (!privileges.held())
     {
         return ERROR_PRIVILEGE_NOT_HELD;
@@ -276,7 +276,7 @@ LONG RestoreKeyFromHive(HKEY root, const std::wstring& subkey, REGSAM view, cons
 
 LONG SaveKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, win32ui::UniqueFile* file)
 {
-    const util::PrivilegeScope privileges({SE_BACKUP_NAME});
+    const win32ui::PrivilegeScope privileges({SE_BACKUP_NAME});
     if (!privileges.held())
     {
         return ERROR_PRIVILEGE_NOT_HELD;
@@ -293,7 +293,7 @@ LONG SaveKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, win32ui::Un
         return status;
     }
     // exclusive and deleted with its last handle, nothing can swap the content before a restore
-    path = util::JoinPath(path, L"regkit-undo" + util::RandomFileSuffix(L".hiv"));
+    path = win32ui::JoinPath(path, L"regkit-undo" + win32ui::RandomFileSuffix(L".hiv"));
     win32ui::UniqueFile created(CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr));
     if (!created)
     {
@@ -309,7 +309,7 @@ LONG SaveKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, win32ui::Un
 
 LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE file, std::wstring* native_name)
 {
-    const util::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
+    const win32ui::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
     if (!privileges.held())
     {
         return ERROR_PRIVILEGE_NOT_HELD;
@@ -322,7 +322,7 @@ LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE f
     }
     // ancestors are followed on open, a link put above the key leads elsewhere
     const std::wstring name = util::QueryKeyName(handle.get());
-    if (name.empty() || (!native_name->empty() && !util::EqualsInsensitive(name, *native_name)))
+    if (name.empty() || (!native_name->empty() && !win32ui::EqualsInsensitive(name, *native_name)))
     {
         return ERROR_NOT_SUPPORTED;
     }

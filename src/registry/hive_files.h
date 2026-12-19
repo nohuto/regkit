@@ -3,13 +3,13 @@
 
 #pragma once
 
-#include "registry/registry_store.h"
-
 #include <string>
 #include <vector>
 
 namespace regkit
 {
+
+struct RegistryNode;
 
 struct OfflineHiveCandidate
 {

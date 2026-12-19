@@ -3,11 +3,10 @@
 
 #include "win32/shell_integration.h"
 
-#include "win32/process_rights.h"
-#include "win32/text_transform.h"
-
 #include <win32ui/handle_owner.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system/registry_value.h>
+#include <win32ui/system/strings.h>
 
 #include <shlobj.h>
 
@@ -57,7 +56,7 @@ bool RegistryStringEquals(const wchar_t* subkey, const wchar_t* value_name, cons
 {
     std::wstring value;
     return win32ui::ReadRegistryString(HKEY_CURRENT_USER, subkey, value_name, &value, RRF_NOEXPAND) == ERROR_SUCCESS &&
-           util::EqualsInsensitive(value, expected);
+           win32ui::EqualsInsensitive(value, expected);
 }
 
 // a null owner removes every verb
@@ -99,7 +98,7 @@ bool OwnsRegEditDebugger(const std::wstring& debugger, const std::wstring& exe_p
         ++end;
     }
     return end != start && exe_path.size() == static_cast<size_t>(end - start) &&
-           util::StartsWithInsensitive(start, exe_path);
+           win32ui::StartsWithInsensitive(start, exe_path);
 }
 
 LONG ReadRegEditDebugger(std::wstring* debugger)
@@ -231,7 +230,7 @@ LONG SetRegEditReplacement(const std::wstring& exe_path, bool enable, bool* conf
     {
         return DeleteOwnedRegEditDebugger(exe_path);
     }
-    if (!allow_writable_location && util::IsWritableByNonAdmins(exe_path))
+    if (!allow_writable_location && win32ui::IsWritableByNonAdmins(exe_path))
     {
         return ERROR_ACCESS_DENIED;
     }

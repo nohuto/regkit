@@ -3,30 +3,28 @@
 
 #include "dialogs/bitfield_editor.h"
 
+#include "dialogs/bitfield_definition.h"
 #include "dialogs/bitfield_definition_editor.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "resource.h"
-#include "ui/dialog_layout.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/file_dialog.h>
+#include <win32ui/list_view/list_view.h>
 #include <win32ui/list_view/sort.h>
 #include <win32ui/menu/popup_menu.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
-#include <win32ui/window_metrics.h>
 
 #include <commctrl.h>
 
 #include <algorithm>
-#include <cstdio>
-#include <cstring>
 #include <utility>
 
 namespace regkit::editors
@@ -69,7 +67,7 @@ struct Editor
     bool updating_combo = false;
     int sort_column = 0;
     bool sort_ascending = false;
-    util::SortKeys sort_earlier;
+    win32ui::SortKeys sort_earlier;
     std::vector<Definition> choices;
     int choice = 0;
 
@@ -129,7 +127,7 @@ int CALLBACK CompareBitRows(LPARAM left_data, LPARAM right_data, int column, voi
         const Field* right_field = editor->definition().FieldForBit(right);
         if (column == kColumnField)
         {
-            result = util::CompareListText(left_field ? left_field->name : std::wstring(), right_field ? right_field->name : std::wstring());
+            result = win32ui::CompareListText(left_field ? left_field->name : std::wstring(), right_field ? right_field->name : std::wstring());
         }
         else if (column == kColumnValue)
         {
@@ -140,7 +138,7 @@ int CALLBACK CompareBitRows(LPARAM left_data, LPARAM right_data, int column, voi
         }
         else if (column == kColumnMeaning)
         {
-            result = util::CompareListText(left_field ? RowMeaning(*left_field, editor->value) : std::wstring(), right_field ? RowMeaning(*right_field, editor->value) : std::wstring());
+            result = win32ui::CompareListText(left_field ? RowMeaning(*left_field, editor->value) : std::wstring(), right_field ? RowMeaning(*right_field, editor->value) : std::wstring());
         }
     }
     return result;
@@ -352,7 +350,7 @@ bool AcceptDefinition(HWND dialog, const Editor& editor, const Definition& defin
         ui::ShowError(dialog, editor.binary_mode ? util::Tr(L"The definition describes bytes outside this value.") : util::Tr(L"The definition was made for a different value width."));
         return false;
     }
-    if (!util::EqualsInsensitive(definition.value_name, editor.value_name))
+    if (!win32ui::EqualsInsensitive(definition.value_name, editor.value_name))
     {
         std::wstring message = util::Tr(L"This definition was made for a different value. Use it anyway?");
         message.append(L"\r\n\r\n")
@@ -393,7 +391,7 @@ void LoadFromFile(HWND dialog, Editor* editor)
         {
             continue;
         }
-        if (util::EqualsInsensitive(definition.value_name, editor->value_name))
+        if (win32ui::EqualsInsensitive(definition.value_name, editor->value_name))
         {
             named.push_back(std::move(definition));
         }

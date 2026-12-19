@@ -3,13 +3,13 @@
 
 #include "frame/tools/convert_dialog.h"
 
+#include "regfile/reg_file.h"
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
 #include "resource.h"
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 #include "workspace/dialog_state.h"
 
@@ -23,6 +23,7 @@
 #include <win32ui/system/file_io.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/system/worker.h>
 #include <win32ui/window.h>
 
@@ -41,7 +42,7 @@ constexpr UINT kKeysReady = WM_APP + 1;
 struct Suggestions : win32ui::PostedPayload
 {
     static constexpr auto kLess = [](const std::wstring& left, const std::wstring& right) {
-        return util::CompareInsensitive(left, right) < 0;
+        return win32ui::CompareInsensitive(left, right) < 0;
     };
 
     WPARAM generation = 0;
@@ -221,17 +222,17 @@ bool Convert(HWND dialog, State* state)
 {
     ConvertSettings& settings = *state->settings;
     settings.source = SourceAt(dialog);
-    settings.input_path = util::TrimWhitespace(win32ui::DialogItemText(dialog, IDC_CONVERT_INPUT));
+    settings.input_path = win32ui::TrimWhitespace(win32ui::DialogItemText(dialog, IDC_CONVERT_INPUT));
     settings.key_path = win32ui::DialogItemText(dialog, IDC_CONVERT_KEY);
     const bool registry = settings.source == ConvertSource::kRegistry;
     const bool seeded = registry && state->seed.root && settings.key_path == registry_path::Build(state->seed);
     if (!seeded && (registry || SendDlgItemMessageW(dialog, IDC_CONVERT_KEY, CB_GETCURSEL, 0, 0) == CB_ERR))
     {
-        settings.key_path = util::TrimWhitespace(settings.key_path);
+        settings.key_path = win32ui::TrimWhitespace(settings.key_path);
     }
     settings.recursive = IsDlgButtonChecked(dialog, IDC_CONVERT_RECURSIVE) == BST_CHECKED;
     settings.format = FormatAt(dialog);
-    settings.output_path = WithExtension(util::TrimWhitespace(win32ui::DialogItemText(dialog, IDC_CONVERT_OUTPUT)), settings.format);
+    settings.output_path = WithExtension(win32ui::TrimWhitespace(win32ui::DialogItemText(dialog, IDC_CONVERT_OUTPUT)), settings.format);
     settings.admin_check = IsDlgButtonChecked(dialog, IDC_CONVERT_ADMIN) == BST_CHECKED;
     settings.open_in_editor = IsDlgButtonChecked(dialog, IDC_CONVERT_OPEN) == BST_CHECKED;
     SetDlgItemTextW(dialog, IDC_CONVERT_OUTPUT, settings.output_path.c_str());
@@ -247,7 +248,7 @@ bool Convert(HWND dialog, State* state)
         return false;
     }
     std::error_code file_error;
-    if (!registry && (util::EqualsInsensitive(settings.input_path, settings.output_path) ||
+    if (!registry && (win32ui::EqualsInsensitive(settings.input_path, settings.output_path) ||
                       std::filesystem::equivalent(settings.input_path, settings.output_path, file_error)))
     {
         ui::ShowError(dialog, util::Tr(L"The output file can't be the input file."));

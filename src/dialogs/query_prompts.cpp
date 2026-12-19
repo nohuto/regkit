@@ -15,9 +15,9 @@
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_metrics.h>
 #include <win32ui/dialog/dialog_window.h>
+#include <win32ui/window_metrics.h>
 
 #include <commctrl.h>
-#include <windowsx.h>
 
 #include <algorithm>
 #include <utility>
@@ -114,7 +114,6 @@ INT_PTR CALLBACK BrowseKeyProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     {
         state = reinterpret_cast<BrowseKeyState*>(lparam);
         SetWindowLongPtrW(dialog, DWLP_USER, lparam);
-        // keep the opening size independent of frame metrics
         const int size = win32ui::Scale(420, win32ui::WindowDpi(dialog));
         SetWindowPos(dialog, nullptr, 0, 0, size, size, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         state->tree.Create(dialog, GetModuleHandleW(nullptr), IDC_BROWSE_KEY_TREE, false);

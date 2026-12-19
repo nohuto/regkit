@@ -3,21 +3,30 @@
 
 #include "frame/window_impl.h"
 
+#include "defaults/default_loader.h"
 #include "dialogs/bitfield_definition.h"
 #include "frame/commands/command_detail.h"
 #include "frame/tools/research_links.h"
 #include "frame/window/shortcut_bindings.h"
+#include "regfile/registry_transfer.h"
+#include "registry/registry_path.h"
+#include "ui/feedback.h"
+#include "win32/registry_view.h"
 #include "win32/shell_integration.h"
 #include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/menu/popup_menu.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_token.h>
+#include <win32ui/system/strings.h>
+#include <win32ui/theme/palette.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 namespace regkit
 {
@@ -39,7 +48,7 @@ struct CacheAvailability
 
 bool HasCachePattern(std::wstring_view name, std::wstring_view prefix, std::wstring_view suffix)
 {
-    return util::StartsWithInsensitive(name, prefix) && util::EndsWithInsensitive(name, suffix);
+    return win32ui::StartsWithInsensitive(name, prefix) && win32ui::EndsWithInsensitive(name, suffix);
 }
 
 CacheAvailability InspectCacheFiles(const std::wstring& folder)
@@ -49,20 +58,20 @@ CacheAvailability InspectCacheFiles(const std::wstring& folder)
     {
         return available;
     }
-    util::ForEachFile(util::JoinPath(folder, L"*").c_str(), [&](const WIN32_FIND_DATAW& data) {
+    win32ui::ForEachFile(win32ui::JoinPath(folder, L"*").c_str(), [&](const WIN32_FIND_DATAW& data) {
         if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
         {
             return true;
         }
         available.any = true;
         const wchar_t* name = data.cFileName;
-        available.tabs = available.tabs || util::EqualsInsensitive(name, L"tabs.ini") ||
+        available.tabs = available.tabs || win32ui::EqualsInsensitive(name, L"tabs.ini") ||
                          HasCachePattern(name, L"search_", L".tsv") ||
                          HasCachePattern(name, L"compare_", L".tsv");
-        available.history = available.history || util::EqualsInsensitive(name, L"history.tsv");
-        available.search_history = available.search_history || util::EqualsInsensitive(name, L"search_history.txt");
-        available.dialog_state = available.dialog_state || util::EqualsInsensitive(name, L"dialog_state.ini");
-        available.tree_state = available.tree_state || util::EqualsInsensitive(name, L"tree_state.ini");
+        available.history = available.history || win32ui::EqualsInsensitive(name, L"history.tsv");
+        available.search_history = available.search_history || win32ui::EqualsInsensitive(name, L"search_history.txt");
+        available.dialog_state = available.dialog_state || win32ui::EqualsInsensitive(name, L"dialog_state.ini");
+        available.tree_state = available.tree_state || win32ui::EqualsInsensitive(name, L"tree_state.ini");
         available.temporary = available.temporary || HasCachePattern(name, L"export_", L".reg");
         return true;
     });
@@ -205,9 +214,9 @@ void FillBitfieldMenu(HMENU menu)
     }
     for (size_t i = 0; i < files.size() && i <= static_cast<size_t>(cmd::kToolsBitfieldFileMax - cmd::kToolsBitfieldFileBase); ++i)
     {
-        std::wstring label = files[i].name.empty() ? util::FileBaseName(files[i].path) : files[i].name;
+        std::wstring label = files[i].name.empty() ? win32ui::FileBaseName(files[i].path) : files[i].name;
         label.append(L"   (").append(std::to_wstring(files[i].definitions.size())).append(L")");
-        AppendMenuW(menu, MF_STRING, cmd::kToolsBitfieldFileBase + i, MenuName(label).c_str());
+        AppendMenuW(menu, MF_STRING, cmd::kToolsBitfieldFileBase + i, win32ui::MenuName(label).c_str());
     }
 }
 
@@ -333,7 +342,7 @@ void MainWindow::Impl::BuildMenus()
     separator(language_menu);
     for (size_t i = 0; i < language_packs_.size() && cmd::kOptionsLanguageBase + static_cast<int>(i) <= cmd::kOptionsLanguageMax; ++i)
     {
-        frame::AppendRadioCommand(language_menu, cmd::kOptionsLanguageBase + static_cast<int>(i), MenuName(language_packs_[i].name).c_str());
+        frame::AppendRadioCommand(language_menu, cmd::kOptionsLanguageBase + static_cast<int>(i), win32ui::MenuName(language_packs_[i].name).c_str());
     }
     AppendSubmenu(look_menu, language_menu, util::Tr(L"&Language"));
     AppendMenuW(look_menu, MF_STRING, cmd::kViewFont, util::Tr(L"&Font..."));
@@ -652,9 +661,9 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
             return workspace::SerializeSettings(settings) != workspace::SerializeSettings(workspace::DefaultOptions(settings));
         }
     case cmd::kOptionsBackupRestore:
-        return util::IsProcessPrivileged();
+        return win32ui::IsProcessPrivileged();
     case cmd::kOptionsRestartUser:
-        return win32ui::IsProcessPrivileged() && util::IsUacEnabled();
+        return win32ui::IsProcessPrivileged() && win32ui::IsUacEnabled();
     case cmd::kOptionsRestartAdmin:
         return !win32ui::IsProcessElevated() || win32ui::IsProcessSystem() || win32ui::IsProcessTrustedInstaller();
     case cmd::kOptionsRestartSystem:
@@ -680,11 +689,11 @@ bool MainWindow::Impl::CommandChecked(int command) const
 {
     const RegistryMode mode = session_->mode;
     auto label_active = [&](const wchar_t* label) {
-        return std::ranges::any_of(active_traces_, [label](const auto& trace) { return util::EqualsInsensitive(trace.label, label); });
+        return std::ranges::any_of(active_traces_, [label](const auto& trace) { return win32ui::EqualsInsensitive(trace.label, label); });
     };
     auto path_active = [](const auto& sources, const std::wstring& path) {
         const auto full = win32ui::FullPath(path.c_str());
-        return std::ranges::any_of(sources, [&](const auto& source) { return EqualsInsensitive(source.source_path, full); });
+        return std::ranges::any_of(sources, [&](const auto& source) { return win32ui::EqualsInsensitive(source.source_path, full); });
     };
     const auto toggle = std::ranges::find(kPaneToggles, command, &PaneToggle::command);
     if (toggle != std::end(kPaneToggles))
@@ -743,11 +752,11 @@ bool MainWindow::Impl::CommandChecked(int command) const
     case cmd::kOptionsThemeCustom:
         return theme_mode_ == win32ui::ThemeMode::kCustom;
     case cmd::kOptionsIconSetClassic:
-        return util::EqualsInsensitive(settings_.icon_set, kIconSetClassic);
+        return win32ui::EqualsInsensitive(settings_.icon_set, kIconSetClassic);
     case cmd::kOptionsIconSetPhosphor:
-        return util::EqualsInsensitive(settings_.icon_set, kIconSetPhosphor);
+        return win32ui::EqualsInsensitive(settings_.icon_set, kIconSetPhosphor);
     case cmd::kOptionsIconSetCustom:
-        return util::EqualsInsensitive(settings_.icon_set, kIconSetCustom);
+        return win32ui::EqualsInsensitive(settings_.icon_set, kIconSetCustom);
     case cmd::kOptionsLanguageAuto:
         return settings_.language.empty();
     case cmd::kOptionsReadOnly:
@@ -763,9 +772,9 @@ bool MainWindow::Impl::CommandChecked(int command) const
     case cmd::kOptionsHkcuFollowsUser:
         return settings_.hkcu_follows_shell_user;
     case cmd::kOptionsReplaceRegEdit:
-        return win32::IsRegEditReplacementRegistered(util::ModulePath());
+        return win32::IsRegEditReplacementRegistered(win32ui::ModulePath());
     case cmd::kOptionsEditContextMenu:
-        return win32::IsEditMenuRegistered(util::ModulePath());
+        return win32::IsEditMenuRegistered(win32ui::ModulePath());
     case cmd::kOptionsSingleInstance:
         return settings_.single_instance;
     case cmd::kOptionsAutoComplete:
@@ -873,9 +882,9 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
         std::vector<std::wstring> labels;
         for (const std::wstring& path : recent_trace_paths_.items())
         {
-            const std::wstring name = util::FileName(path);
+            const std::wstring name = win32ui::FileName(path);
             labels.push_back(path.empty() ? std::wstring() : name.empty() ? std::wstring(util::Tr(L"Trace"))
-                                                                          : MenuName(name));
+                                                                          : win32ui::MenuName(name));
         }
         win32ui::ReplaceMenuRange(menu, cmd::kTraceRecentBase, cmd::kTraceRecentMax, cmd::kTraceLoadCustom, labels);
     }
@@ -884,14 +893,14 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
         std::vector<std::wstring> labels;
         for (const std::wstring& path : recent_default_paths_.items())
         {
-            std::wstring name = util::FileBaseName(path);
+            std::wstring name = win32ui::FileBaseName(path);
             const std::wstring build = defaults::ShortLabel(std::wstring(), path);
             if (!build.empty())
             {
                 name = build + L" - " + name;
             }
             labels.push_back(path.empty() ? std::wstring() : name.empty() ? std::wstring(util::Tr(L"Default"))
-                                                                          : MenuName(name));
+                                                                          : win32ui::MenuName(name));
         }
         win32ui::ReplaceMenuRange(menu, cmd::kDefaultRecentBase, cmd::kDefaultRecentMax, cmd::kDefaultLoadCustom, labels);
     }
@@ -905,7 +914,7 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
         const size_t shown = std::min(favorites_cache_.size(), static_cast<size_t>(cmd::kFavoritesItemMax - cmd::kFavoritesItemBase + 1));
         for (size_t i = 0; i < shown; ++i)
         {
-            paths.push_back(MenuName(favorites_cache_[i]));
+            paths.push_back(win32ui::MenuName(favorites_cache_[i]));
         }
         win32ui::ReplaceMenuRange(menu, cmd::kFavoritesItemBase, cmd::kFavoritesItemMax, cmd::kRegEditFavoriteBase, paths);
         regedit_favorites_.clear();
@@ -914,7 +923,7 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
         std::vector<std::wstring> names;
         for (const auto& favorite : regedit_favorites_)
         {
-            names.push_back(MenuName(favorite.name));
+            names.push_back(win32ui::MenuName(favorite.name));
         }
         win32ui::ReplaceMenuRange(menu, cmd::kRegEditFavoriteBase, cmd::kRegEditFavoriteMax, 0, names);
     }
@@ -922,13 +931,13 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
 
 void MainWindow::Impl::RefreshBundledDefaultsCache()
 {
-    std::wstring module_dir = util::ModuleDirectory();
+    std::wstring module_dir = win32ui::ModuleDirectory();
     if (module_dir.empty())
     {
         return;
     }
-    std::wstring assets = util::JoinPath(module_dir, L"assets");
-    std::wstring defaults_dir = util::JoinPath(assets, L"defaults");
+    std::wstring assets = win32ui::JoinPath(module_dir, L"assets");
+    std::wstring defaults_dir = win32ui::JoinPath(assets, L"defaults");
     std::error_code error;
     const auto options = std::filesystem::directory_options::skip_permission_denied;
     const std::filesystem::directory_iterator end;
@@ -945,7 +954,7 @@ void MainWindow::Impl::RefreshBundledDefaultsCache()
         }
         for (std::filesystem::directory_iterator file(folder->path(), options, error); file != end; file.increment(error))
         {
-            if (file->is_regular_file(error) && util::EqualsInsensitive(file->path().extension().c_str(), L".reg"))
+            if (file->is_regular_file(error) && win32ui::EqualsInsensitive(file->path().extension().c_str(), L".reg"))
             {
                 entries.push_back({folder->path().filename().wstring(), file->path().stem().wstring(), file->path().wstring()});
             }
@@ -965,8 +974,8 @@ void MainWindow::Impl::RefreshBundledDefaultsCache()
     }
 
     std::sort(entries.begin(), entries.end(), [](const BundledDefault& left, const BundledDefault& right) {
-        const int group = util::CompareInsensitive(left.group, right.group);
-        return group != 0 ? group < 0 : util::CompareInsensitive(left.label, right.label) < 0;
+        const int group = win32ui::CompareInsensitive(left.group, right.group);
+        return group != 0 ? group < 0 : win32ui::CompareInsensitive(left.label, right.label) < 0;
     });
     constexpr size_t kLimit = cmd::kDefaultBundledMax - cmd::kDefaultBundledBase + 1;
     if (entries.size() > kLimit)
@@ -1008,7 +1017,7 @@ HMENU MainWindow::Impl::BuildResetDefaultMenu(const std::vector<DefaultValueChoi
         {
             text.append(L" ").append(util::Tr(L"(Missing)"));
         }
-        AppendMenuW(menu, MF_STRING, cmd::kResetDefaultBase + static_cast<int>(i), MenuName(text).c_str());
+        AppendMenuW(menu, MF_STRING, cmd::kResetDefaultBase + static_cast<int>(i), win32ui::MenuName(text).c_str());
     }
     return menu;
 }

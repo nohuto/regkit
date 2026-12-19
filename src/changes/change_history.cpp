@@ -4,15 +4,17 @@
 #include "changes/change_history.h"
 
 #include "records/escaped_fields.h"
-#include "registry/value_format.h"
 #include "win32/file_text.h"
-#include "win32/text_transform.h"
 
+#include <win32ui/list_view/sort.h>
 #include <win32ui/system/date_time.h>
+#include <win32ui/system/file_io.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <span>
 #include <unordered_set>
+#include <utility>
 
 namespace regkit::changes
 {
@@ -24,11 +26,11 @@ int CompareEntry(const HistoryEntry& left, const HistoryEntry& right, int column
     switch (column)
     {
     case 1:
-        return util::CompareListText(left.action, right.action);
+        return win32ui::CompareListText(left.action, right.action);
     case 2:
-        return util::CompareListText(left.old_data, right.old_data);
+        return win32ui::CompareListText(left.old_data, right.old_data);
     case 3:
-        return util::CompareListText(left.new_data, right.new_data);
+        return win32ui::CompareListText(left.new_data, right.new_data);
     default:
         return left.timestamp < right.timestamp ? -1 : (left.timestamp > right.timestamp ? 1 : 0);
     }
@@ -132,10 +134,10 @@ void ChangeHistory::Replace(std::vector<HistoryEntry> entries, size_t maximum)
     Trim(&entries_, maximum);
 }
 
-void ChangeHistory::Sort(int column, bool ascending, const util::SortKeys& earlier)
+void ChangeHistory::Sort(int column, bool ascending, const win32ui::SortKeys& earlier)
 {
     std::stable_sort(entries_.begin(), entries_.end(), [&](const HistoryEntry& left, const HistoryEntry& right) {
-        return util::CompareSorted(column, ascending, earlier, [&](int key) { return CompareEntry(left, right, key); }) < 0;
+        return win32ui::CompareSorted(column, ascending, earlier, [&](int key) { return CompareEntry(left, right, key); }) < 0;
     });
 }
 

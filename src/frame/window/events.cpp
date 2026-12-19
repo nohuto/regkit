@@ -3,14 +3,20 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
-#include "win32/text_transform.h"
+#include "frame/commands/command_ids.h"
+#include "frame/detail/draw_detail.h"
+#include "resource.h"
+#include "win32/shell_paths.h"
+#include "win32/translation.h"
 
 #include <win32ui/dialog/edit.h>
 #include <win32ui/focus.h>
 #include <win32ui/system/process_token.h>
+#include <win32ui/theme/palette.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
+
+#include <shellapi.h>
 
 namespace regkit
 {

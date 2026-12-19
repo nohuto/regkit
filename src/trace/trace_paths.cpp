@@ -5,6 +5,8 @@
 
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
+#include "registry/registry_value.h"
+#include "trace/trace_parser.h"
 #include "win32/process_rights.h"
 
 #include <win32ui/system/process_token.h>

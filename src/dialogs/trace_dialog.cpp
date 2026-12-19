@@ -5,18 +5,17 @@
 
 #include "registry/registry_path.h"
 #include "resource.h"
+#include "trace/trace_data.h"
 #include "ui/feedback.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_window.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/tree_view/tree_view.h>
 
 #include <commctrl.h>
-#include <windowsx.h>
 
 #include <algorithm>
-#include <cwchar>
 #include <deque>
 #include <unordered_map>
 #include <unordered_set>
@@ -42,8 +41,6 @@ namespace
 {
 
 constexpr UINT kDialogProcessEntriesMessage = WM_APP + 3;
-
-using util::ToLower;
 
 struct TraceNodeData
 {
@@ -154,7 +151,7 @@ HTREEITEM EnsureKeyNode(TraceDialogState* state, const std::wstring& key_path, c
         size_t part_count = 0;
         if (index < align_start_tree)
         {
-            if (index == 0 && util::EqualsInsensitive(tree_parts[0], L"REGISTRY"))
+            if (index == 0 && win32ui::EqualsInsensitive(tree_parts[0], L"REGISTRY"))
             {
                 return L"";
             }
@@ -176,7 +173,7 @@ HTREEITEM EnsureKeyNode(TraceDialogState* state, const std::wstring& key_path, c
             current_tree.append(L"\\");
         }
         current_tree.append(tree_parts[i]);
-        std::wstring tree_lower = ToLower(current_tree);
+        std::wstring tree_lower = win32ui::ToLower(current_tree);
         auto it = state->key_nodes.find(tree_lower);
         if (it != state->key_nodes.end())
         {
@@ -222,7 +219,7 @@ bool AddEntry(TraceDialogState* state, const KeyValueDialogEntry& entry)
     {
         return false;
     }
-    const auto key_lower = ToLower(entry.key_path);
+    const auto key_lower = win32ui::ToLower(entry.key_path);
     auto& items = state->keys[key_lower];
     const bool new_item = std::ranges::find(items, key_item) == items.end();
     if (new_item)
@@ -239,7 +236,7 @@ bool AddEntry(TraceDialogState* state, const KeyValueDialogEntry& entry)
     if (entry.has_value && state->show_values)
     {
         auto& values = state->values_by_key[key_lower];
-        new_value = values.values_lower.insert(ToLower(entry.value_name)).second;
+        new_value = values.values_lower.insert(win32ui::ToLower(entry.value_name)).second;
         if (new_value)
         {
             values.values_display.push_back(entry.value_name);
@@ -288,10 +285,10 @@ void AppendCheckedNodes(HWND tree, HTREEITEM item, trace::Selection* selection, 
         TraceNodeData* data = GetNodeData(tree, item);
         if (data && TreeView_GetCheckState(tree, item))
         {
-            const std::wstring key_lower = ToLower(data->key_path);
+            const std::wstring key_lower = win32ui::ToLower(data->key_path);
             if (data->is_value)
             {
-                selection->values_by_key[key_lower].insert(ToLower(data->value_name));
+                selection->values_by_key[key_lower].insert(win32ui::ToLower(data->value_name));
             }
             else
             {
@@ -316,7 +313,7 @@ void AppendCheckedNodes(HWND tree, HTREEITEM item, trace::Selection* selection, 
             const auto parent = TreeView_GetParent(tree, item);
             if (parent && TreeView_GetCheckState(tree, parent))
             {
-                selection->excluded_keys.insert(ToLower(data->key_path));
+                selection->excluded_keys.insert(win32ui::ToLower(data->key_path));
             }
         }
         HTREEITEM child = TreeView_GetChild(tree, item);
@@ -449,7 +446,7 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
                     TraceNodeData* data = GetNodeData(state->tree, info->itemNew.hItem);
                     if (data && !data->is_value)
                     {
-                        const auto key = ToLower(data->key_path);
+                        const auto key = win32ui::ToLower(data->key_path);
                         const auto values = state->values_by_key.find(key);
                         if (values == state->values_by_key.end())
                         {

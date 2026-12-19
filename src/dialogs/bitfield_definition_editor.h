@@ -3,7 +3,15 @@
 
 #pragma once
 
-#include "dialogs/bitfield_definition.h"
+#include <windows.h>
+
+#include <string>
+
+namespace regkit::editors::bitfield
+{
+struct Definition;
+struct Field;
+}
 
 namespace regkit::editors
 {

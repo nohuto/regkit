@@ -6,11 +6,12 @@
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
 #include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "workspace/state_file.h"
 
+#include <win32ui/system/strings.h>
+
 #include <algorithm>
-#include <cwchar>
+#include <cstdlib>
 #include <span>
 #include <utility>
 
@@ -95,7 +96,7 @@ const Field* FindField(std::wstring_view key, std::span<const Field> fields)
 {
     for (const Field& field : fields)
     {
-        if (util::EqualsInsensitive(key, field.key))
+        if (win32ui::EqualsInsensitive(key, field.key))
         {
             return &field;
         }
@@ -106,7 +107,7 @@ const Field* FindField(std::wstring_view key, std::span<const Field> fields)
 bool Indexed(std::wstring_view key, std::wstring_view prefix, size_t* index)
 {
     uint64_t value = 0;
-    if (!util::StartsWithInsensitive(key, prefix) || !record_fields::ParseUnsigned(key.substr(prefix.size()), 4096, &value))
+    if (!win32ui::StartsWithInsensitive(key, prefix) || !record_fields::ParseUnsigned(key.substr(prefix.size()), 4096, &value))
     {
         return false;
     }
@@ -141,7 +142,7 @@ bool ParseSettings(std::wstring_view content, Settings* output, std::wstring* er
         const size_t separator = line.find(L'=');
         if (separator == std::wstring::npos)
         {
-            if (util::IsBlank(line))
+            if (win32ui::IsBlank(line))
             {
                 continue;
             }
@@ -151,13 +152,13 @@ bool ParseSettings(std::wstring_view content, Settings* output, std::wstring* er
             }
             return false;
         }
-        const std::wstring key = util::TrimWhitespace(std::wstring_view(line).substr(0, separator));
-        const std::wstring value = util::TrimWhitespace(std::wstring_view(line).substr(separator + 1));
+        const std::wstring key = win32ui::TrimWhitespace(std::wstring_view(line).substr(0, separator));
+        const std::wstring value = win32ui::TrimWhitespace(std::wstring_view(line).substr(separator + 1));
         const int number = _wtoi(value.c_str());
         size_t index = 0;
         if (const auto* bool_field = FindField<BoolField>(key, kBoolFields))
         {
-            settings.*(bool_field->member) = util::ParseBool(value);
+            settings.*(bool_field->member) = win32ui::ParseBool(value);
         }
         else if (const auto* positive_field = FindField<IntField>(key, kPositiveFields))
         {
@@ -174,23 +175,23 @@ bool ParseSettings(std::wstring_view content, Settings* output, std::wstring* er
         {
             settings.*(text_field->member) = value;
         }
-        else if (util::EqualsInsensitive(key, L"window_maximized"))
+        else if (win32ui::EqualsInsensitive(key, L"window_maximized"))
         {
-            settings.window_maximized = util::ParseBool(value);
+            settings.window_maximized = win32ui::ParseBool(value);
         }
-        else if (util::EqualsInsensitive(key, L"save_tabs"))
+        else if (win32ui::EqualsInsensitive(key, L"save_tabs"))
         {
-            settings.save_tabs = util::ParseBool(value);
+            settings.save_tabs = win32ui::ParseBool(value);
             settings.save_tab_kinds = settings.save_tabs ? kSaveTabsAll : 0;
         }
-        else if (util::EqualsInsensitive(key, L"save_tab_types"))
+        else if (win32ui::EqualsInsensitive(key, L"save_tab_types"))
         {
             settings.save_tab_kinds = number & kSaveTabsAll;
             settings.save_tabs = settings.save_tab_kinds != 0;
         }
-        else if (util::EqualsInsensitive(key, L"font_use_default"))
+        else if (win32ui::EqualsInsensitive(key, L"font_use_default"))
         {
-            settings.use_custom_font = !util::ParseBool(value);
+            settings.use_custom_font = !win32ui::ParseBool(value);
         }
         else if (Indexed(key, L"trace_recent_", &index))
         {
@@ -206,7 +207,7 @@ bool ParseSettings(std::wstring_view content, Settings* output, std::wstring* er
         }
         else if (Indexed(key, L"value_column_visible_", &index))
         {
-            SetIndexed(&settings.value_column_visible, index, util::ParseBool(value), true);
+            SetIndexed(&settings.value_column_visible, index, win32ui::ParseBool(value), true);
         }
     }
     if (settings.always_run_as_trustedinstaller)

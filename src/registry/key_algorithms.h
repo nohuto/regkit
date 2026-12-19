@@ -5,8 +5,8 @@
 
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
+#include "registry/registry_value.h"
 #include "win32/registry_native.h"
-#include "win32/text_transform.h"
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/strings.h>
@@ -30,7 +30,7 @@ inline constexpr SECURITY_INFORMATION kKeySecurityInformation =
 
 inline bool KernelHandle(const RegistryNode& node)
 {
-    return util::IsLocalRoot(node.root) || util::EqualsInsensitive(node.root_name, L"REGISTRY");
+    return util::IsLocalRoot(node.root) || win32ui::EqualsInsensitive(node.root_name, L"REGISTRY");
 }
 
 inline bool HasNull(std::wstring_view name)

@@ -4,9 +4,12 @@
 #include "browse/key_tree.h"
 
 #include "registry/registry_path.h"
-#include "win32/text_transform.h"
+
+#include <win32ui/system/strings.h>
+#include <win32ui/tree_view/tree_view.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace regkit
 {
@@ -17,14 +20,12 @@ constexpr int kFolderIconIndex = 0;
 constexpr int kRootKeysIconIndex = 7;
 constexpr int kRegistryIconIndex = 8;
 
-using util::ToLower;
-
 // labels show NUL as U+2400, the raw name keeps such siblings apart
 int CompareChild(const TVITEMW& item, std::wstring_view label, std::wstring_view name)
 {
-    const int order = util::CompareInsensitive(item.pszText, label);
+    const int order = win32ui::CompareInsensitive(item.pszText, label);
     const auto* node = reinterpret_cast<const RegistryNode*>(item.lParam);
-    return order != 0 || !node ? order : util::CompareInsensitive(registry_path::Leaf(node->subkey), name);
+    return order != 0 || !node ? order : win32ui::CompareInsensitive(registry_path::Leaf(node->subkey), name);
 }
 
 HTREEITEM InsertFolderItem(HWND tree, HTREEITEM parent, const wchar_t* label, int icon = kFolderIconIndex)
@@ -182,7 +183,7 @@ void RegistryTree::PopulateRoots(const std::vector<RegistryRootEntry>& roots)
         }
 
         if (!regedit_layout_ && root_entry.group == RegistryRootGroup::kReal && real_group_item_ &&
-            util::EqualsInsensitive(root_entry.display_name, kRealGroupLabel))
+            win32ui::EqualsInsensitive(root_entry.display_name, kRealGroupLabel))
         {
             TVITEMW item = {};
             item.mask = TVIF_PARAM | TVIF_CHILDREN;
@@ -390,7 +391,7 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         existing_lower.reserve(children.size());
         for (const auto& name : children)
         {
-            existing_lower.insert(ToLower(name));
+            existing_lower.insert(win32ui::ToLower(name));
         }
         virtual_child_provider_(*node, existing_lower, &virtual_children);
     }
@@ -412,8 +413,8 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         entries.push_back({name, registry_path::DisplayName(name), true});
     }
     std::sort(entries.begin(), entries.end(), [](const ChildEntry& left, const ChildEntry& right) {
-        const int order = util::CompareInsensitive(left.label, right.label);
-        return order != 0 ? order < 0 : util::CompareInsensitive(left.name, right.name) < 0;
+        const int order = win32ui::CompareInsensitive(left.label, right.label);
+        return order != 0 ? order < 0 : win32ui::CompareInsensitive(left.name, right.name) < 0;
     });
 
     if (!entries.empty())

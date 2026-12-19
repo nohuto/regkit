@@ -5,11 +5,11 @@
 
 #include "resource.h"
 #include "ui/autocomplete.h"
-#include "ui/dialog_layout.h"
 #include "ui/feedback.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/autocomplete.h>
+#include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/edit.h>
 #include <win32ui/system/strings.h>

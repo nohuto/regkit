@@ -4,15 +4,20 @@
 #include "workspace/favorites.h"
 
 #include "registry/key_algorithms.h"
+#include "registry/registry_value.h"
 #include "win32/file_text.h"
 #include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 #include "workspace/state_file.h"
 
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/file_io.h>
+#include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
+#include <cwchar>
+#include <utility>
 
 namespace regkit::workspace
 {
@@ -54,7 +59,7 @@ size_t MergeUnique(std::vector<std::wstring>* favorites, const std::vector<std::
     for (const std::wstring& entry : additions)
     {
         const bool present = std::any_of(favorites->begin(), favorites->end(), [&](const std::wstring& existing) {
-            return util::EqualsInsensitive(existing, entry);
+            return win32ui::EqualsInsensitive(existing, entry);
         });
         if (!entry.empty() && !present)
         {
@@ -74,7 +79,7 @@ std::wstring FavoritesStore::FavoritesPath()
 bool FavoritesStore::Load(std::vector<std::wstring>* favorites)
 {
     const std::wstring path = FavoritesPath();
-    return LoadFromFile(path, favorites) || (!path.empty() && util::IsMissing(path.c_str()));
+    return LoadFromFile(path, favorites) || (!path.empty() && win32ui::IsMissing(path.c_str()));
 }
 
 bool FavoritesStore::Save(const std::vector<std::wstring>& original, const std::vector<std::wstring>& updated)
@@ -87,7 +92,7 @@ bool FavoritesStore::Save(const std::vector<std::wstring>& original, const std::
     }
     auto merged = updated;
     const auto contains = [](const auto& entries, const auto& name) {
-        return std::any_of(entries.begin(), entries.end(), [&](const auto& entry) { return util::EqualsInsensitive(entry, name); });
+        return std::any_of(entries.begin(), entries.end(), [&](const auto& entry) { return win32ui::EqualsInsensitive(entry, name); });
     };
     std::erase_if(merged, [&](const auto& name) { return contains(original, name) && !contains(current, name); });
     std::erase_if(current, [&](const auto& name) { return contains(original, name); });
@@ -111,7 +116,7 @@ bool FavoritesStore::Remove(const std::wstring& path)
         return false;
     }
     const size_t removed =
-        std::erase_if(favorites, [&](const std::wstring& entry) { return util::EqualsInsensitive(entry, path); });
+        std::erase_if(favorites, [&](const std::wstring& entry) { return win32ui::EqualsInsensitive(entry, path); });
     return removed == 0 || SaveToFile(FavoritesPath(), favorites);
 }
 

@@ -6,15 +6,17 @@
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
 #include "win32/file_text.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/json/reader.h>
 #include <win32ui/json/writer.h>
+#include <win32ui/system/file_io.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <tuple>
 #include <unordered_set>
+#include <utility>
 
 namespace regkit::changes
 {
@@ -37,12 +39,12 @@ std::wstring NormalizeKeyPath(std::wstring path)
 
 std::wstring KeyIdentity(std::wstring_view source, std::wstring_view path)
 {
-    return std::to_wstring(source.size()) + L':' + util::ToLower(source) + util::ToLower(path);
+    return std::to_wstring(source.size()) + L':' + win32ui::ToLower(source) + win32ui::ToLower(path);
 }
 
 std::wstring ConditionKey(const CommentRule& rule)
 {
-    return (rule.key ? L"k\t" : L"v\t") + std::to_wstring(rule.name.size()) + L':' + util::ToLower(rule.name) + L'\t' +
+    return (rule.key ? L"k\t" : L"v\t") + std::to_wstring(rule.name.size()) + L':' + win32ui::ToLower(rule.name) + L'\t' +
            (rule.type ? std::to_wstring(*rule.type) : L"*") + L'\t' +
            (rule.data_size ? std::to_wstring(*rule.data_size) : L"*") + L'\t' +
            std::to_wstring(static_cast<int>(rule.key_scope)) + L'\t' + KeyIdentity(rule.source, NormalizeKeyPath(rule.key_path));
@@ -53,7 +55,7 @@ bool KeyMatches(const CommentRule& rule, const CommentTarget& target)
     switch (rule.key_scope)
     {
     case CommentKeyScope::kExact:
-        return util::EqualsInsensitive(target.source, rule.source) && util::EqualsInsensitive(target.path, rule.key_path);
+        return win32ui::EqualsInsensitive(target.source, rule.source) && win32ui::EqualsInsensitive(target.path, rule.key_path);
     case CommentKeyScope::kRecursive:
         return registry_path::HasComponentPrefix(registry_path::DisplayName(target.mounted_path.empty() ? target.path : target.mounted_path), rule.key_path);
     default:
@@ -175,12 +177,12 @@ CommentTarget::CommentTarget(std::wstring key_path, std::wstring value_name, DWO
 
 bool CommentTarget::Owns(const CommentRule& rule) const
 {
-    if (rule.key_scope != CommentKeyScope::kExact || !util::EqualsInsensitive(rule.source, source))
+    if (rule.key_scope != CommentKeyScope::kExact || !win32ui::EqualsInsensitive(rule.source, source))
     {
         return false;
     }
     return key ? registry_path::HasComponentPrefix(rule.key_path, path)
-               : !rule.key && util::EqualsInsensitive(rule.key_path, path) && util::EqualsInsensitive(rule.name, name);
+               : !rule.key && win32ui::EqualsInsensitive(rule.key_path, path) && win32ui::EqualsInsensitive(rule.name, name);
 }
 
 bool LoadComments(const std::wstring& path, std::vector<CommentRule>* rules, std::wstring* error)
@@ -249,7 +251,7 @@ const CommentRule* ValueComments::Match(const CommentTarget& target) const
         const auto match = key_index_.find(KeyIdentity(target.source, NormalizeKeyPath(target.path)));
         return match == key_index_.end() ? nullptr : &rules_[match->second];
     }
-    const auto candidates = index_.find(util::ToLower(target.name));
+    const auto candidates = index_.find(win32ui::ToLower(target.name));
     if (candidates == index_.end())
     {
         return nullptr;
@@ -290,7 +292,7 @@ void ValueComments::Reindex()
         }
         else
         {
-            index_[util::ToLower(rules_[index].name)].push_back(index);
+            index_[win32ui::ToLower(rules_[index].name)].push_back(index);
         }
     }
 }
@@ -319,7 +321,7 @@ bool ParseComments(std::wstring_view content, std::vector<CommentRule>* out, std
     }
     for (CommentRule& rule : rules)
     {
-        if (util::IsBlank(rule.text))
+        if (win32ui::IsBlank(rule.text))
         {
             rule.text.clear();
         }
@@ -333,17 +335,17 @@ bool ValidateCatalog(const std::vector<CommentRule>& rules)
     for (size_t left = 0; left < rules.size(); ++left)
     {
         const CommentRule& rule = rules[left];
-        if (util::IsBlank(rule.text))
+        if (win32ui::IsBlank(rule.text))
         {
             return false;
         }
         for (size_t right = left + 1; right < rules.size(); ++right)
         {
             const CommentRule& other = rules[right];
-            if (rule.key == other.key && util::EqualsInsensitive(rule.source, other.source) && util::EqualsInsensitive(rule.name, other.name) &&
+            if (rule.key == other.key && win32ui::EqualsInsensitive(rule.source, other.source) && win32ui::EqualsInsensitive(rule.name, other.name) &&
                 Specificity(rule) == Specificity(other) && (!rule.type || !other.type || rule.type == other.type) &&
                 (!rule.data_size || !other.data_size || rule.data_size == other.data_size) &&
-                (rule.key_scope == CommentKeyScope::kAny || util::EqualsInsensitive(rule.key_path, other.key_path)))
+                (rule.key_scope == CommentKeyScope::kAny || win32ui::EqualsInsensitive(rule.key_path, other.key_path)))
             {
                 return false;
             }

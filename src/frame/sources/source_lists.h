@@ -4,8 +4,8 @@
 #pragma once
 
 #include "dialogs/trace_dialog.h"
+#include "trace/trace_data.h"
 #include "ui/feedback.h"
-#include "win32/shell_paths.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_window.h>
@@ -120,9 +120,9 @@ void LoadSources(
         }
         try
         {
-            const bool direct = util::IsFile(entry.c_str());
+            const bool direct = win32ui::IsFile(entry.c_str());
             const std::wstring source = win32ui::FullPath(direct ? entry.c_str() : resolve(entry).c_str());
-            if (!direct && (source.empty() || !util::IsFile(source.c_str())))
+            if (!direct && (source.empty() || !win32ui::IsFile(source.c_str())))
             {
                 if (missing)
                 {
@@ -130,7 +130,7 @@ void LoadSources(
                 }
                 continue;
             }
-            std::wstring label = direct || entry.empty() ? util::FileBaseName(source) : entry;
+            std::wstring label = direct || entry.empty() ? win32ui::FileBaseName(source) : entry;
             if (label.empty())
             {
                 label = fallback;

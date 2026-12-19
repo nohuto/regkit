@@ -7,9 +7,7 @@
 #include "registry/value_decoder.h"
 #include "registry/value_format.h"
 #include "resource.h"
-#include "ui/dialog_layout.h"
 #include "ui/feedback.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/combo_box.h>
@@ -17,6 +15,8 @@
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/list_view/list_view.h>
+#include <win32ui/list_view/sort.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
 

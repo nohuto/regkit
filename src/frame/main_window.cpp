@@ -3,6 +3,7 @@
 
 #include "frame/main_window.h"
 
+#include "frame/detail/draw_detail.h"
 #include "frame/window_impl.h"
 
 namespace regkit

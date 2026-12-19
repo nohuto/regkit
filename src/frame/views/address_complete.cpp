@@ -3,12 +3,12 @@
 
 #include "frame/window_impl.h"
 
-#include "frame/window_detail.h"
+#include "registry/registry_path.h"
+
+#include <win32ui/system/strings.h>
 
 namespace regkit
 {
-using namespace window_detail;
-
 std::vector<std::wstring> MainWindow::Impl::BuildAddressSuggestions(std::wstring_view text) const
 {
     const wchar_t separator = text.find(L'\\') == std::wstring_view::npos && text.find(L'/') != std::wstring_view::npos ? L'/' : L'\\';
@@ -18,7 +18,7 @@ std::vector<std::wstring> MainWindow::Impl::BuildAddressSuggestions(std::wstring
     {
         std::unordered_set<std::wstring> seen;
         auto add = [&](const std::wstring& root) {
-            if (StartsWithInsensitive(root, text) && seen.insert(ToLower(root)).second)
+            if (win32ui::StartsWithInsensitive(root, text) && seen.insert(win32ui::ToLower(root)).second)
             {
                 items.push_back(root);
             }
@@ -43,7 +43,7 @@ std::vector<std::wstring> MainWindow::Impl::BuildAddressSuggestions(std::wstring
     for (const auto& raw_name : RegistryStore::EnumSubKeyNames(node, true))
     {
         std::wstring name = registry_path::DisplayName(raw_name);
-        if (StartsWithInsensitive(name, partial))
+        if (win32ui::StartsWithInsensitive(name, partial))
         {
             items.push_back(parent + name);
         }

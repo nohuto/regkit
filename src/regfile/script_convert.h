@@ -3,11 +3,10 @@
 
 #pragma once
 
-#include "regfile/reg_file.h"
 #include "win32/translation.h"
 
-#include <shtypes.h>
 #include <windows.h>
+#include <shtypes.h>
 
 #include <atomic>
 #include <string>
@@ -16,6 +15,8 @@
 
 namespace regkit::regfile
 {
+
+struct Operation;
 
 enum class Format
 {

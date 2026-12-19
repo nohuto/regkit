@@ -3,11 +3,12 @@
 
 #pragma once
 
-#include "search/replace.h"
-
 #include <windows.h>
 
-#include <string>
+namespace regkit::search
+{
+struct ReplaceOptions;
+}
 
 namespace regkit::workspace
 {

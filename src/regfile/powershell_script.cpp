@@ -1,21 +1,24 @@
 // Copyright (C) 2026 nohuto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include "regfile/reg_file.h"
 #include "regfile/script_convert.h"
 #include "registry/value_format.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <climits>
+#include <cwchar>
 #include <cwctype>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
 #include <new>
 #include <span>
 #include <unordered_map>
+#include <utility>
 
 namespace regkit::regfile
 {
@@ -345,7 +348,7 @@ std::vector<Token> Tokenize(std::wstring_view text, const std::atomic_bool* canc
             {
                 fail(util::Tr(L"Unterminated type name."));
             }
-            push(Kind::kType, util::TrimWhitespace(text.substr(index + 1, end - index - 1)));
+            push(Kind::kType, win32ui::TrimWhitespace(text.substr(index + 1, end - index - 1)));
             index = end + 1;
         }
         else if (character == L'@' && at(index + 1) == L'(')
@@ -388,7 +391,7 @@ std::vector<Token> Tokenize(std::wstring_view text, const std::atomic_bool* canc
             const bool hex = at(index) == L'0' && (at(index + 1) == L'x' || at(index + 1) == L'X');
             index += hex ? 2 : 0;
             const size_t digits = index;
-            while (hex ? util::HexDigitValue(at(index)) >= 0 : iswdigit(at(index)) != 0)
+            while (hex ? win32ui::HexDigitValue(at(index)) >= 0 : iswdigit(at(index)) != 0)
             {
                 ++index;
             }
@@ -467,7 +470,7 @@ std::span<const Item> Elements(const Item& item)
 
 std::wstring PropertyName(std::wstring name)
 {
-    return util::EqualsInsensitive(name, L"(default)") ? std::wstring() : std::move(name);
+    return win32ui::EqualsInsensitive(name, L"(default)") ? std::wstring() : std::move(name);
 }
 
 struct Argument
@@ -525,7 +528,7 @@ class Interpreter
     bool At(Kind kind, std::wstring_view text = {}, size_t ahead = 0) const
     {
         const Token& token = Peek(ahead);
-        return token.kind == kind && (text.empty() || util::EqualsInsensitive(token.text, text));
+        return token.kind == kind && (text.empty() || win32ui::EqualsInsensitive(token.text, text));
     }
 
     const Token& Take()
@@ -572,7 +575,7 @@ class Interpreter
         }
         if (At(Kind::kVariable) && At(Kind::kPunct, L"=", 1))
         {
-            std::wstring name = util::ToLower(Take().text);
+            std::wstring name = win32ui::ToLower(Take().text);
             // the block may not run, a variable it sets would apply to later lines unconditionally
             if (condition_ != Condition::kNone && name != L"null")
             {
@@ -715,7 +718,7 @@ class Interpreter
             Argument argument;
             if (At(Kind::kParameter))
             {
-                argument.name = util::ToLower(Take().text);
+                argument.name = win32ui::ToLower(Take().text);
                 const bool colon = argument.name.back() == L':';
                 if (colon)
                 {
@@ -750,7 +753,7 @@ class Interpreter
 
     Item Command()
     {
-        const std::wstring name = util::ToLower(Take().text);
+        const std::wstring name = win32ui::ToLower(Take().text);
         std::vector<Argument> arguments = Arguments();
         Pipeline();
         Execute(name, arguments);
@@ -802,7 +805,7 @@ class Interpreter
 
     const Item& Variable(const std::wstring& name) const
     {
-        const std::wstring lower = util::ToLower(name);
+        const std::wstring lower = win32ui::ToLower(name);
         if (lower == L"true" || lower == L"false")
         {
             static const Item yes{.type = Item::Type::kNumber, .number = 1, .cast = L"bool"};
@@ -828,7 +831,7 @@ class Interpreter
             return NumberItem(token.number, token.wide);
         case Kind::kVariable:
             {
-                if (util::EqualsInsensitive(token.text, L"null"))
+                if (win32ui::EqualsInsensitive(token.text, L"null"))
                 {
                     return {};
                 }
@@ -926,12 +929,12 @@ class Interpreter
         {
             Fail(util::Tr(L"Expected a member name."));
         }
-        return util::ToLower(Take().text);
+        return win32ui::ToLower(Take().text);
     }
 
     Item StaticMember(std::wstring type)
     {
-        type = util::ToLower(type);
+        type = win32ui::ToLower(type);
         if (!At(Kind::kPunct, L"::"))
         {
             Fail(util::TrLabel(L"Unexpected type", L"[" + type + L"]"));
@@ -941,7 +944,7 @@ class Interpreter
         {
             for (const RootProperty& root : kRoots)
             {
-                if (util::EqualsInsensitive(member, root.property))
+                if (win32ui::EqualsInsensitive(member, root.property))
                 {
                     return KeyItem(root.root);
                 }
@@ -956,7 +959,7 @@ class Interpreter
             const std::vector<Item> arguments = CallArguments();
             for (const RootProperty& root : kRoots)
             {
-                if (arguments.size() == 2 && util::EqualsInsensitive(arguments[0].text, root.property) && util::EqualsInsensitive(arguments[1].text, L"Default"))
+                if (arguments.size() == 2 && win32ui::EqualsInsensitive(arguments[0].text, root.property) && win32ui::EqualsInsensitive(arguments[1].text, L"Default"))
                 {
                     return KeyItem(root.root);
                 }
@@ -998,7 +1001,7 @@ class Interpreter
             const bool no_arguments = closes || member == L"flush";
             static constexpr std::wstring_view kChecks[] = {L"default", L"readsubtree", L"readwritesubtree"};
             const bool checked = (member == L"createsubkey" || member == L"opensubkey") && arguments.size() == 2 && arguments[1].type == Item::Type::kString &&
-                                 std::find(std::begin(kChecks), std::end(kChecks), util::ToLower(arguments[1].text)) != std::end(kChecks);
+                                 std::find(std::begin(kChecks), std::end(kChecks), win32ui::ToLower(arguments[1].text)) != std::end(kChecks);
             if ((!no_arguments && item.closed && *item.closed) || arguments.empty() != no_arguments || arguments.size() > (member == L"setvalue" ? size_t{3} : size_t{2}) ||
                 (arguments.size() == 2 && member != L"setvalue" && arguments[1].cast != L"bool" && !checked))
             {
@@ -1012,7 +1015,7 @@ class Interpreter
             {
                 Fail(util::TrLabel(L"Unsupported member", L"." + member));
             }
-            if (condition_ != Condition::kNone && changes && (!allowed || !util::EqualsInsensitive(member == L"deletevalue" ? item.text : path, tested_)))
+            if (condition_ != Condition::kNone && changes && (!allowed || !win32ui::EqualsInsensitive(member == L"deletevalue" ? item.text : path, tested_)))
             {
                 Fail(util::Tr(L"Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."));
             }
@@ -1029,7 +1032,7 @@ class Interpreter
             else if (member == L"setvalue" && arguments.size() >= 2)
             {
                 // the method converts through signed integers, only a boxed int32 stays numeric without a kind
-                const std::wstring kind = arguments.size() == 3 ? util::ToLower(Text(arguments[2])) : std::wstring();
+                const std::wstring kind = arguments.size() == 3 ? win32ui::ToLower(Text(arguments[2])) : std::wstring();
                 const bool inferred = kind.empty() || kind == L"unknown";
                 const Item& given = arguments[1];
                 if (((kind == L"binary" || kind == L"none") && given.cast != L"byte[]") || (kind == L"multistring" && given.cast != L"string[]"))
@@ -1133,8 +1136,8 @@ class Interpreter
 
     Item Cast(std::wstring type, Item value)
     {
-        type = util::ToLower(type);
-        if (util::StartsWithInsensitive(type, L"system."))
+        type = win32ui::ToLower(type);
+        if (win32ui::StartsWithInsensitive(type, L"system."))
         {
             type.erase(0, 7);
         }
@@ -1257,17 +1260,17 @@ class Interpreter
         for (const Item& element : Elements(item))
         {
             std::wstring text = Text(element);
-            if (util::StartsWithInsensitive(text, L"Microsoft.PowerShell.Core\\"))
+            if (win32ui::StartsWithInsensitive(text, L"Microsoft.PowerShell.Core\\"))
             {
                 text.erase(0, 26);
             }
-            if (util::StartsWithInsensitive(text, L"Registry::"))
+            if (win32ui::StartsWithInsensitive(text, L"Registry::"))
             {
                 text.erase(0, 10);
             }
             else if (const size_t colon = text.find(L':'); colon != std::wstring::npos)
             {
-                const std::wstring drive = util::ToLower(text.substr(0, colon));
+                const std::wstring drive = win32ui::ToLower(text.substr(0, colon));
                 const auto mapped = drives_.find(drive);
                 if (mapped == drives_.end())
                 {
@@ -1333,14 +1336,14 @@ class Interpreter
             const Item* drive = Find(arguments, {L"name"}, 0);
             const Item* provider = Find(arguments, {L"psprovider"}, 1);
             const Item* root = Find(arguments, {L"root"}, 2);
-            if (!drive || !provider || !root || !util::EqualsInsensitive(Text(*provider), L"Registry"))
+            if (!drive || !provider || !root || !win32ui::EqualsInsensitive(Text(*provider), L"Registry"))
             {
                 Fail(util::Tr(L"Only registry drives are supported."));
             }
             const std::wstring text = Text(*root);
             constexpr std::wstring_view kPrefix = L"Registry::";
             std::wstring_view root_path = text;
-            if (util::StartsWithInsensitive(root_path, kPrefix))
+            if (win32ui::StartsWithInsensitive(root_path, kPrefix))
             {
                 root_path.remove_prefix(kPrefix.size());
             }
@@ -1349,7 +1352,7 @@ class Interpreter
             {
                 Fail(util::Tr(L"Only registry drives are supported."));
             }
-            std::wstring drive_name = util::ToLower(Text(*drive));
+            std::wstring drive_name = win32ui::ToLower(Text(*drive));
             if (drives_.contains(drive_name))
             {
                 Fail(util::Tr(L"The drive name is already in use."));
@@ -1379,7 +1382,7 @@ class Interpreter
         for (const std::wstring& key : keys)
         {
             const std::wstring full = leaf ? key + L"\\" + Text(*leaf) : key;
-            if (condition_ != Condition::kNone && (!util::EqualsInsensitive(full, tested_) || default_value))
+            if (condition_ != Condition::kNone && (!win32ui::EqualsInsensitive(full, tested_) || default_value))
             {
                 Fail(util::Tr(L"Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."));
             }
@@ -1404,7 +1407,7 @@ class Interpreter
                 {
                     Fail(util::Tr(L"-Name and -Value are required."));
                 }
-                Set(key, PropertyName(Text(*property)), *value, type ? util::ToLower(Text(*type)) : std::wstring());
+                Set(key, PropertyName(Text(*property)), *value, type ? win32ui::ToLower(Text(*type)) : std::wstring());
             }
             else if (remove_property)
             {

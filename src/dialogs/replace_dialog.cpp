@@ -5,6 +5,7 @@
 
 #include "dialogs/query_prompts.h"
 #include "resource.h"
+#include "search/replace.h"
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
 #include "win32/translation.h"

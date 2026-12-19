@@ -7,13 +7,15 @@
 #include "regfile/reg_file.h"
 #include "registry/key_algorithms.h"
 #include "registry/registry_path.h"
+#include "registry/registry_store.h"
 #include "registry/value_format.h"
 #include "win32/file_text.h"
 #include "win32/registry_native.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/list_view/sort.h>
 #include <win32ui/system/error_text.h>
+#include <win32ui/system/file_io.h>
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
@@ -157,7 +159,7 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
             {
                 captured.data.assign(data, data + size);
             }
-            key.values[util::ToLower(captured.name)] = std::move(captured);
+            key.values[win32ui::ToLower(captured.name)] = std::move(captured);
             return true;
         };
         auto child = [&](const std::wstring& name) {
@@ -199,7 +201,7 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
             }
             return false;
         }
-        snapshot->keys[util::ToLower(relative)] = std::move(key);
+        snapshot->keys[win32ui::ToLower(relative)] = std::move(key);
 
         for (const auto& name : children)
         {
@@ -227,7 +229,7 @@ bool LoadRegFile(const regfile::Document& document, const std::wstring& base_pat
         {
             continue;
         }
-        const auto& source = document.keys.at(util::ToLower(original_path));
+        const auto& source = document.keys.at(win32ui::ToLower(original_path));
         if (source.removed && !source.recreated)
         {
             matched = matched || IsWithin(normalized, base_path, true) ||
@@ -250,11 +252,11 @@ bool LoadRegFile(const regfile::Document& document, const std::wstring& base_pat
         {
             relative = normalized.substr(base_path.size() + 1);
         }
-        snapshot->keys[util::ToLower(relative)] = Key{relative, source.values};
+        snapshot->keys[win32ui::ToLower(relative)] = Key{relative, source.values};
         for (std::wstring parent = relative; !parent.empty();)
         {
             parent = registry_path::Parent(parent);
-            const auto [name, inserted] = parents.insert(util::ToLower(parent));
+            const auto [name, inserted] = parents.insert(win32ui::ToLower(parent));
             if (!inserted)
             {
                 break;
@@ -282,7 +284,7 @@ bool LoadRegFile(const regfile::Document& document, const std::wstring& base_pat
     return true;
 }
 
-void SortRows(std::vector<Row>* rows, int column, bool ascending, const util::SortKeys& earlier)
+void SortRows(std::vector<Row>* rows, int column, bool ascending, const win32ui::SortKeys& earlier)
 {
     if (!rows || rows->size() < 2)
     {
@@ -302,8 +304,8 @@ void SortRows(std::vector<Row>* rows, int column, bool ascending, const util::So
         }
     };
     std::stable_sort(rows->begin(), rows->end(), [&](const Row& left, const Row& right) {
-        return util::CompareSorted(column, ascending, earlier, [&](int key) {
-                   return key == 4 ? static_cast<int>(left.matches) - static_cast<int>(right.matches) : util::CompareListText(field(left, key), field(right, key));
+        return win32ui::CompareSorted(column, ascending, earlier, [&](int key) {
+                   return key == 4 ? static_cast<int>(left.matches) - static_cast<int>(right.matches) : win32ui::CompareListText(field(left, key), field(right, key));
                }) < 0;
     });
 }
@@ -326,7 +328,7 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
         }
     }
     std::sort(keys.begin(), keys.end(), [](const auto& left, const auto& right) {
-        return util::CompareInsensitive(*left.second, *right.second) < 0;
+        return win32ui::CompareInsensitive(*left.second, *right.second) < 0;
     });
 
     std::vector<std::wstring_view> unreadable;
@@ -335,7 +337,7 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
         unreadable.insert(unreadable.end(), side->unreadable.begin(), side->unreadable.end());
     }
     const auto less = [](std::wstring_view left, std::wstring_view right) {
-        return util::CompareInsensitive(left, right) < 0;
+        return win32ui::CompareInsensitive(left, right) < 0;
     };
     std::sort(unreadable.begin(), unreadable.end(), less);
     auto unread = [&](std::wstring_view path) {

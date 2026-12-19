@@ -3,12 +3,12 @@
 
 #pragma once
 
-#include "registry/registry_store.h"
-
 #include <windows.h>
 
 namespace regkit
 {
+
+struct RegistryNode;
 
 bool ShowRegistryPermissions(HWND owner, const RegistryNode& node);
 

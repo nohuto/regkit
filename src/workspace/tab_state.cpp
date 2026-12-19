@@ -5,8 +5,9 @@
 
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
-#include "win32/text_transform.h"
 #include "workspace/state_file.h"
+
+#include <win32ui/system/strings.h>
 
 #include <climits>
 
@@ -44,7 +45,7 @@ const KindName* FindKind(std::wstring_view tag)
 {
     for (const KindName& name : kKindNames)
     {
-        if (util::EqualsInsensitive(tag, name.tag))
+        if (win32ui::EqualsInsensitive(tag, name.tag))
         {
             return &name;
         }
@@ -183,7 +184,7 @@ TabState ParseTabs(std::wstring_view content, std::wstring* error)
             }
         }
         const KindName* kind =
-            fields.size() >= 3 && util::EqualsInsensitive(fields[0], L"tab") ? FindKind(fields[1]) : nullptr;
+            fields.size() >= 3 && win32ui::EqualsInsensitive(fields[0], L"tab") ? FindKind(fields[1]) : nullptr;
         PersistedTab tab;
         if (!kind || !ParseTaggedFields(fields, &tab))
         {

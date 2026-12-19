@@ -11,16 +11,13 @@
 namespace regkit
 {
 
-using win32ui::FindThemePreset;
-using win32ui::ThemePreset;
-
 class ThemePresetStore
 {
   public:
     static std::wstring Path();
-    static win32ui::ThemePresetLoad Load(std::vector<ThemePreset>* presets, std::wstring* active_name, std::wstring* error = nullptr);
-    static bool ImportFromFile(const std::wstring& path, std::vector<ThemePreset>* presets, std::wstring* error);
-    static bool ExportToFile(const std::wstring& path, const std::vector<ThemePreset>& presets, std::wstring* error);
+    static win32ui::ThemePresetLoad Load(std::vector<win32ui::ThemePreset>* presets, std::wstring* active_name, std::wstring* error = nullptr);
+    static bool ImportFromFile(const std::wstring& path, std::vector<win32ui::ThemePreset>* presets, std::wstring* error);
+    static bool ExportToFile(const std::wstring& path, const std::vector<win32ui::ThemePreset>& presets, std::wstring* error);
 };
 
 }

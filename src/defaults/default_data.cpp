@@ -3,7 +3,7 @@
 
 #include "defaults/default_data.h"
 
-#include "win32/text_transform.h"
+#include <win32ui/system/strings.h>
 
 #include <mutex>
 #include <utility>
@@ -22,7 +22,7 @@ void Merge(Data* data, std::span<Entry> entries, AliasPath alias, std::unordered
     {
         if (entries[index].has_value && !entries[index].key_path.empty())
         {
-            aliases[index] = util::ToLower(alias(entries[index].key_path));
+            aliases[index] = win32ui::ToLower(alias(entries[index].key_path));
         }
     }
     std::unique_lock<std::shared_mutex> lock(*data->mutex);
@@ -33,7 +33,7 @@ void Merge(Data* data, std::span<Entry> entries, AliasPath alias, std::unordered
         {
             continue;
         }
-        const std::wstring key = util::ToLower(entry.key_path);
+        const std::wstring key = win32ui::ToLower(entry.key_path);
         if (affected_keys)
         {
             affected_keys->insert(key);
@@ -43,7 +43,7 @@ void Merge(Data* data, std::span<Entry> entries, AliasPath alias, std::unordered
         {
             continue;
         }
-        const std::wstring name = util::ToLower(entry.value_name);
+        const std::wstring name = win32ui::ToLower(entry.value_name);
         Value& value = values[name];
         value = {entry.type, std::move(entry.data), std::move(entry.raw)};
         if (!aliases[index].empty())

@@ -3,6 +3,7 @@
 
 #include "frame/window_impl.h"
 
+#include "dialogs/bitfield_definition.h"
 #include "dialogs/bitfield_definition_editor.h"
 #include "dialogs/decoder_dialog.h"
 #include "frame/commands/command_detail.h"
@@ -10,9 +11,12 @@
 #include "frame/tools/key_handles_window.h"
 #include "regfile/registry_transfer.h"
 #include "registry/registry_path.h"
+#include "ui/feedback.h"
 #include "win32/translation.h"
 
 #include <win32ui/window.h>
+
+#include <utility>
 
 namespace regkit
 {

@@ -3,8 +3,9 @@
 
 #include "registry/resource_list.h"
 
-#include "win32/text_transform.h"
 #include "win32/translation.h"
+
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <array>

@@ -3,12 +3,9 @@
 
 #pragma once
 
-#include "win32/file_dialog.h"
 #include "win32/translation.h"
 
 #include <windows.h>
-
-#include <commctrl.h>
 #include <shtypes.h>
 
 #include <span>
@@ -18,6 +15,11 @@
 
 namespace regkit
 {
+namespace win32
+{
+enum class OpenAfter;
+}
+
 namespace ui
 {
 

@@ -6,8 +6,9 @@
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
 #include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "workspace/state_file.h"
+
+#include <win32ui/system/strings.h>
 
 namespace regkit::workspace
 {
@@ -31,7 +32,7 @@ DialogState LoadDialogState(std::wstring* error)
     {
         const std::wstring_view line = lines[index];
         const size_t separator = line.find(L'=');
-        if (separator == std::wstring_view::npos && !util::IsBlank(line))
+        if (separator == std::wstring_view::npos && !win32ui::IsBlank(line))
         {
             if (error)
             {
@@ -43,7 +44,7 @@ DialogState LoadDialogState(std::wstring* error)
         if (separator != std::wstring_view::npos)
         {
             const std::wstring_view value = line.substr(separator + 1);
-            state.insert_or_assign(util::ToLower(util::TrimWhitespace(line.substr(0, separator))), std::wstring(value));
+            state.insert_or_assign(win32ui::ToLower(win32ui::TrimWhitespace(line.substr(0, separator))), std::wstring(value));
         }
     }
     NoteStateRead(path, false);
@@ -98,7 +99,7 @@ void DialogFields::Field(std::wstring_view key, bool* value)
 {
     std::wstring text = *value ? L"1" : L"0";
     Field(key, &text);
-    *value = util::ParseBool(text);
+    *value = win32ui::ParseBool(text);
 }
 
 void DialogFields::Field(std::wstring_view key, uint64_t* value)

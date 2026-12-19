@@ -4,12 +4,13 @@
 #include "regfile/reg_exe_syntax.h"
 
 #include "registry/value_format.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
+#include <cwctype>
+#include <utility>
 
 namespace regkit::reg_exe
 {
@@ -29,7 +30,7 @@ bool Fail(std::wstring* error, const std::wstring& message)
 
 bool IsSwitch(std::wstring_view text, std::wstring_view name)
 {
-    return !text.empty() && (text[0] == L'/' || text[0] == L'-') && util::EqualsInsensitive(text.substr(1), name);
+    return !text.empty() && (text[0] == L'/' || text[0] == L'-') && win32ui::EqualsInsensitive(text.substr(1), name);
 }
 
 bool ParseOptions(const std::vector<std::wstring>& args, Options* options, std::vector<std::wstring>* positional, Verb verb, std::wstring* error)
@@ -51,7 +52,7 @@ bool ParseOptions(const std::vector<std::wstring>& args, Options* options, std::
         };
         if (is_switch(arg))
         {
-            std::wstring name = util::ToLower(std::wstring_view(arg).substr(1));
+            std::wstring name = win32ui::ToLower(std::wstring_view(arg).substr(1));
             if (std::find(options->switches.begin(), options->switches.end(), name) != options->switches.end() || ((name == L"v" || name == L"ve" || name == L"va") && ++selectors > 1) ||
                 (name.starts_with(L"reg:") && ++views > 1) || ((name == L"oa" || name == L"od" || name == L"os" || name == L"on") && ++outputs > 1))
             {
@@ -235,7 +236,7 @@ bool BuildData(DWORD type, std::wstring_view text, std::wstring_view separator, 
     case REG_DWORD_BIG_ENDIAN:
     case REG_QWORD:
         {
-            std::wstring number = util::TrimWhitespace(text);
+            std::wstring number = win32ui::TrimWhitespace(text);
             if (!number.empty() && number.front() == L'+')
             {
                 number.erase(0, 1);
@@ -258,7 +259,7 @@ bool BuildData(DWORD type, std::wstring_view text, std::wstring_view separator, 
             std::wstring digits(text);
             for (wchar_t character : digits)
             {
-                if (util::HexDigitValue(character) < 0)
+                if (win32ui::HexDigitValue(character) < 0)
                 {
                     return Fail(error, util::TrLabel(L"Invalid binary data", text));
                 }

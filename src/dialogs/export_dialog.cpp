@@ -7,14 +7,14 @@
 #include "resource.h"
 #include "ui/feedback.h"
 #include "win32/file_dialog.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
+#include <win32ui/dialog/file_dialog.h>
 #include <win32ui/system/file_io.h>
 #include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/window.h>
 
 #include <algorithm>
@@ -62,7 +62,7 @@ void ApplyFormat(HWND dialog)
     std::wstring path = win32ui::DialogItemText(dialog, IDC_EXPORT_PATH);
     regfile::Format current = regfile::Format::kReg;
     const bool text_path = regfile::FormatFromPath(path, &current);
-    const bool hive_path = util::EndsWithInsensitive(path, L".hiv");
+    const bool hive_path = win32ui::EndsWithInsensitive(path, L".hiv");
     const bool matches = hive ? hive_path : text_path && current == format;
     if ((text_path || hive_path) && !matches)
     {
@@ -108,7 +108,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     {
         std::wstring path = win32ui::DialogItemText(dialog, IDC_EXPORT_PATH);
         const std::span<const COMDLG_FILTERSPEC> filter = HiveSelected(dialog) ? std::span<const COMDLG_FILTERSPEC>(ui::kHiveFileFilter) : std::span(regfile::kFormatFilters).subspan(static_cast<size_t>(TextFormat(dialog)), 1);
-        const DWORD chosen = win32::ChooseFileToSave(dialog, filter, path, &path, nullptr, false, false);
+        const DWORD chosen = win32ui::ChooseFileToSave(dialog, {.filters = filter, .initial_name = path, .overwrite_prompt = false}, &path);
         if (ui::ReportUnlessCancelled(dialog, chosen))
         {
             SetDlgItemTextW(dialog, IDC_EXPORT_PATH, path.c_str());
@@ -123,14 +123,14 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         regfile::Format typed = regfile::Format::kReg;
         if (!value->hive && !(regfile::FormatFromPath(value->path, &typed) && typed == value->format))
         {
-            value->path = util::EnsureFileExtension(value->path, regfile::FormatExtension(value->format));
+            value->path = win32ui::EnsureFileExtension(value->path, regfile::FormatExtension(value->format));
         }
         if (value->path.empty())
         {
             ui::ShowError(dialog, util::Tr(L"Select a destination file."));
             return TRUE;
         }
-        value->overwrite = !util::IsMissing(value->path.c_str());
+        value->overwrite = !win32ui::IsMissing(value->path.c_str());
         if (value->overwrite && !ui::ConfirmOverwrite(dialog, value->path))
         {
             return TRUE;

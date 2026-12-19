@@ -5,9 +5,10 @@
 
 #include "registry/key_algorithms.h"
 #include "win32/registry_native.h"
-#include "win32/registry_view.h"
 
 #include <win32ui/handle_owner.h>
+
+#include <utility>
 
 namespace regkit::registry_backend::live
 {

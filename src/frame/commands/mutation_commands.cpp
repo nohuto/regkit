@@ -3,13 +3,22 @@
 
 #include "frame/window_impl.h"
 
+#include "changes/key_snapshot.h"
+#include "dialogs/binary_editor.h"
+#include "dialogs/hive_dialog.h"
+#include "dialogs/value_editor.h"
 #include "frame/commands/command_detail.h"
+#include "registry/registry_backends.h"
+#include "registry/registry_path.h"
 #include "registry/resource_list.h"
-#include "win32/text_transform.h"
+#include "registry/value_format.h"
+#include "ui/feedback.h"
+#include "win32/process_rights.h"
 #include "win32/translation.h"
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 namespace regkit
 {

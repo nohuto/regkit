@@ -7,8 +7,7 @@
 #include "registry/key_algorithms.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
-#include "win32/file_text.h"
-#include "win32/text_transform.h"
+#include "registry/virtual_registry.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/error_text.h>
@@ -17,6 +16,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <cwctype>
+#include <utility>
 
 namespace regkit::regfile
 {
@@ -457,7 +458,7 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
     std::wstring logical;
     auto handle = [&](std::wstring_view raw) {
         const std::wstring_view line = win32ui::TrimView(raw);
-        if (line.empty() || line.front() == L';' || util::StartsWithInsensitive(line, L"Windows Registry Editor") || util::StartsWithInsensitive(line, L"REGEDIT4"))
+        if (line.empty() || line.front() == L';' || win32ui::StartsWithInsensitive(line, L"Windows Registry Editor") || win32ui::StartsWithInsensitive(line, L"REGEDIT4"))
         {
             return true;
         }
@@ -478,7 +479,7 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
             // native import skips abbreviated roots that normalization would accept
             const std::wstring normalized = registry_path::Normalize(path);
             const std::wstring_view root = std::wstring_view(path).substr(0, path.find(L'\\'));
-            if (!root.empty() && !normalized.empty() && !util::EqualsInsensitive(root, std::wstring_view(normalized).substr(0, normalized.find(L'\\'))))
+            if (!root.empty() && !normalized.empty() && !win32ui::EqualsInsensitive(root, std::wstring_view(normalized).substr(0, normalized.find(L'\\'))))
             {
                 return fail(line);
             }
@@ -539,7 +540,7 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
         }
         if (++number == 1)
         {
-            const std::wstring header = util::TrimWhitespace(physical);
+            const std::wstring header = win32ui::TrimWhitespace(physical);
             ansi = header == L"REGEDIT4";
             if (!ansi && header != L"Windows Registry Editor Version 5.00")
             {
@@ -638,7 +639,7 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
     {
         if (operation.kind == Operation::Kind::kKey || operation.kind == Operation::Kind::kRemoveKey)
         {
-            const std::wstring lower = util::ToLower(operation.path);
+            const std::wstring lower = win32ui::ToLower(operation.path);
             auto [iterator, inserted] = output->keys.try_emplace(lower);
             if (inserted)
             {
@@ -657,17 +658,17 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
             const std::wstring prefix = lower + L"\\";
             if (std::erase_if(output->keys, [&](const auto& entry) { return entry.first.starts_with(prefix); }))
             {
-                std::erase_if(output->key_order, [&](const std::wstring& path) { return !output->keys.contains(util::ToLower(path)); });
+                std::erase_if(output->key_order, [&](const std::wstring& path) { return !output->keys.contains(win32ui::ToLower(path)); });
             }
         }
         else if (operation.kind == Operation::Kind::kRemoveValue)
         {
-            current->values.erase(util::ToLower(operation.value.name));
+            current->values.erase(win32ui::ToLower(operation.value.name));
             current->removed_values.push_back(std::move(operation.value.name));
         }
         else
         {
-            current->values[util::ToLower(operation.value.name)] = std::move(operation.value);
+            current->values[win32ui::ToLower(operation.value.name)] = std::move(operation.value);
         }
     }
     return true;
@@ -756,12 +757,12 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<Virt
         const std::wstring key_path = normalized.empty() ? source_path : normalized;
         const size_t slash = key_path.find(L'\\');
         const std::wstring root_name = key_path.substr(0, slash);
-        const auto source = document.keys.find(util::ToLower(source_path));
+        const auto source = document.keys.find(win32ui::ToLower(source_path));
         if (root_name.empty() || source == document.keys.end())
         {
             continue;
         }
-        VirtualRegistryData*& data = by_root[util::ToLower(root_name)];
+        VirtualRegistryData*& data = by_root[win32ui::ToLower(root_name)];
         if (!data)
         {
             data = roots->emplace_back(std::make_shared<VirtualRegistryData>()).get();
@@ -779,7 +780,7 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<Virt
         VirtualRegistryKey* target = data->root.get();
         for (const std::wstring& part : parts)
         {
-            auto& child = target->children[util::ToLower(part)];
+            auto& child = target->children[win32ui::ToLower(part)];
             if (!child)
             {
                 child = std::make_unique<VirtualRegistryKey>();

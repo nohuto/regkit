@@ -5,6 +5,8 @@
 
 #include "win32/translation.h"
 
+#include <win32ui/system/file_io.h>
+
 namespace regkit::util
 {
 

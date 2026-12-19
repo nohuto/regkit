@@ -3,17 +3,28 @@
 
 #include "frame/window_impl.h"
 
+#include "changes/key_snapshot.h"
+#include "dialogs/transfer_dialogs.h"
 #include "frame/commands/command_detail.h"
+#include "regfile/registry_transfer.h"
 #include "regfile/script_convert.h"
-#include "win32/registry_view.h"
+#include "registry/hive_files.h"
+#include "registry/registry_path.h"
+#include "ui/feedback.h"
+#include "win32/file_dialog.h"
+#include "win32/process_rights.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/font_picker.h>
 #include <win32ui/dialog/text_prompt.h>
+#include <win32ui/gdi/fonts.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <iterator>
+#include <unordered_set>
 #include <utility>
 
 namespace regkit
@@ -59,7 +70,7 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
         ui::ShowError(hwnd_, HiveTransferError(status, path));
         return;
     }
-    AppendHistoryEntry(L"Restore key from hive file " + util::FileName(path), L"", path);
+    AppendHistoryEntry(L"Restore key from hive file " + win32ui::FileName(path), L"", path);
     bool redo_lost = false;
     if (can_undo)
     {
@@ -137,7 +148,7 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
         if (index < items.size())
         {
             const std::wstring path = items[index];
-            std::wstring label = util::FileBaseName(path);
+            std::wstring label = win32ui::FileBaseName(path);
             if (label.empty())
             {
                 label = recent_default ? L"Default" : L"Trace";
@@ -148,12 +159,12 @@ bool MainWindow::Impl::HandleDynamicCommand(int command_id)
             }
             if (recent_default && AddDefaultFromFile(label, path))
             {
-                recent_default_paths_.Add(TrimWhitespace(path));
+                recent_default_paths_.Add(win32ui::TrimWhitespace(path));
                 SaveSettings();
             }
             else if (!recent_default && AddTraceFromFile(label, path))
             {
-                recent_trace_paths_.Add(TrimWhitespace(path));
+                recent_trace_paths_.Add(win32ui::TrimWhitespace(path));
                 SaveSettings();
                 SaveActiveTraces();
             }
@@ -220,7 +231,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 ui::ShowRegFileMergeFailed(hwnd_, path, error);
                 return true;
             }
-            AppendHistoryEntry(L"Import .reg file " + util::FileName(path), L"", path);
+            AppendHistoryEntry(L"Import .reg file " + win32ui::FileName(path), L"", path);
             ui::ShowRegFileMergeSucceeded(hwnd_, path);
             return true;
         }
@@ -265,13 +276,13 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 int tab_index = TabCtrl_GetCurSel(tab_);
                 std::wstring path;
                 win32::OpenAfter open_after = win32::OpenAfter::kNone;
-                if (!ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, regfile::kConvertFilter, {}, &path, &open_after, true, false)))
+                if (!ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, regfile::kConvertFilter, {}, &path, &open_after, {.offer_regkit = true, .overwrite_prompt = false})))
                 {
                     return true;
                 }
                 if (ExportRegFileTab(tab_index, &path, &open_after))
                 {
-                    AppendHistoryEntry(L"Export .reg tab " + util::FileName(path), L"", path);
+                    AppendHistoryEntry(L"Export .reg tab " + win32ui::FileName(path), L"", path);
                     OpenSavedFile(path, open_after);
                 }
                 return true;
@@ -318,7 +329,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
                 {
                     const auto dedupe = [](std::vector<std::wstring>& items) {
                         std::unordered_set<std::wstring> seen;
-                        std::erase_if(items, [&seen](const std::wstring& item) { return !seen.insert(ToLower(item)).second; });
+                        std::erase_if(items, [&seen](const std::wstring& item) { return !seen.insert(win32ui::ToLower(item)).second; });
                     };
                     dedupe(selected_values);
                     dedupe(selected_keys);
@@ -352,7 +363,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
             std::wstring error;
             if (ImportCommentsFromFile(path, &imported, &error))
             {
-                AppendHistoryEntry(L"Import comments " + util::FileName(path), L"", path);
+                AppendHistoryEntry(L"Import comments " + win32ui::FileName(path), L"", path);
                 ui::ShowInfo(hwnd_, util::TrLabel(L"Comments imported", std::to_wstring(imported)));
             }
             else
@@ -372,7 +383,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id)
             }
             if (value_comments_.Save(path))
             {
-                AppendHistoryEntry(L"Export comments " + util::FileName(path), L"", path);
+                AppendHistoryEntry(L"Export comments " + win32ui::FileName(path), L"", path);
                 OpenSavedFile(path, open_after);
             }
             else
@@ -733,7 +744,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             std::vector<std::wstring> active;
             active.reserve(active_defaults_.size());
             std::ranges::transform(active_defaults_, std::back_inserter(active), &ActiveDefault::source_path);
-            std::wstring content = JoinLines(active);
+            std::wstring content = win32ui::JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Defaults"), .label = util::Tr(L"One default path per line."), .multiline = true}, &content) == 0)
             {
                 StartDefaultLoadWorker(&content);
@@ -745,7 +756,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             std::vector<std::wstring> active;
             active.reserve(active_traces_.size());
             std::ranges::transform(active_traces_, std::back_inserter(active), &ActiveTrace::source_path);
-            std::wstring content = JoinLines(active);
+            std::wstring content = win32ui::JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Traces"), .label = util::Tr(L"One trace path per line."), .multiline = true}, &content) == 0)
             {
                 StartTraceLoadWorker(&content);
@@ -760,12 +771,12 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
         {
             const bool trace = command_id == cmd::kTraceEditRecent;
             auto& recent = trace ? recent_trace_paths_ : recent_default_paths_;
-            std::wstring content = JoinLines(recent.items());
+            std::wstring content = win32ui::JoinLines(recent.items());
             const auto title = trace ? util::Tr(L"Edit Recent Traces") : util::Tr(L"Edit Recent Defaults");
             const auto label = trace ? util::Tr(L"One trace path per line.") : util::Tr(L"One default path per line.");
             if (win32ui::PromptText(hwnd_, {.title = title, .label = label, .multiline = true}, &content) == 0)
             {
-                recent.Assign(SplitLines(content));
+                recent.Assign(win32ui::SplitLines(content));
                 SaveSettings();
             }
             return true;

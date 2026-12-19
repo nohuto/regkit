@@ -4,18 +4,21 @@
 #include "frame/window_impl.h"
 
 #include "dialogs/export_dialog.h"
+#include "frame/detail/file_detail.h"
 #include "frame/sources/source_worker.h"
-#include "frame/window_detail.h"
+#include "frame/window/message_ids.h"
+#include "regfile/reg_file.h"
 #include "regfile/script_convert.h"
 #include "registry/hive_files.h"
+#include "registry/virtual_registry.h"
 #include "ui/feedback.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/file_io.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <new>
@@ -50,7 +53,7 @@ bool MainWindow::Impl::SaveRegFileTab(int tab_index)
         entry.reg_file_loading = false;
     }
     entry.reg_file_dirty = false;
-    AppendHistoryEntry(L"Save .reg file " + util::FileName(entry.reg_file_path), L"", entry.reg_file_path);
+    AppendHistoryEntry(L"Save .reg file " + win32ui::FileName(entry.reg_file_path), L"", entry.reg_file_path);
     return true;
 }
 
@@ -68,7 +71,7 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
     regfile::Format format = regfile::Format::kReg;
     if (!regfile::FormatFromPath(*path, &format))
     {
-        *path = util::EnsureFileExtension(*path, L".reg");
+        *path = win32ui::EnsureFileExtension(*path, L".reg");
     }
     if (format != regfile::Format::kReg)
     {
@@ -135,7 +138,7 @@ std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry)
             }
             for (const std::wstring& name : key.removed_values)
             {
-                if (!key.values.contains(ToLower(name)))
+                if (!key.values.contains(win32ui::ToLower(name)))
                 {
                     writer.AppendRemovedValue(name);
                 }
@@ -151,7 +154,7 @@ std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry)
             }
         }
         std::sort(children.begin(), children.end(), [](const VirtualRegistryKey* left, const VirtualRegistryKey* right) {
-            return util::CompareInsensitive(left->name, right->name) < 0;
+            return win32ui::CompareInsensitive(left->name, right->name) < 0;
         });
         for (const auto* child : children)
         {
@@ -256,7 +259,7 @@ const std::wstring& MainWindow::Impl::RegFileSessionKey(TabEntry& entry)
 {
     if (entry.reg_file_session_key.empty())
     {
-        entry.reg_file_session_key = ToLower(entry.reg_file_path) + L"|" + std::to_wstring(++reg_file_session_serial_);
+        entry.reg_file_session_key = win32ui::ToLower(entry.reg_file_path) + L"|" + std::to_wstring(++reg_file_session_serial_);
     }
     return entry.reg_file_session_key;
 }
@@ -267,12 +270,12 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
     {
         return false;
     }
-    if (!util::IsFile(path.c_str()))
+    if (!win32ui::IsFile(path.c_str()))
     {
         ui::ShowError(hwnd_, util::Tr(L"Registry file not found."));
         return false;
     }
-    std::wstring label = util::FileName(path);
+    std::wstring label = win32ui::FileName(path);
     if (label.empty())
     {
         label = util::Tr(L"Registry File");
@@ -281,7 +284,7 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
     if (!force_new_tab)
     {
         tab = std::ranges::find_if(tabs_, [&](const TabEntry& entry) {
-            return entry.kind == TabEntry::Kind::kRegFile && EqualsInsensitive(entry.reg_file_path, path);
+            return entry.kind == TabEntry::Kind::kRegFile && win32ui::EqualsInsensitive(entry.reg_file_path, path);
         });
     }
     TCITEMW item = {};
@@ -322,7 +325,7 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
     ApplyViewVisibility();
     UpdateStatus();
     StartRegFileParse(path, session_key);
-    AppendHistoryEntry(L"Open .reg file " + util::FileName(path), L"", path);
+    AppendHistoryEntry(L"Open .reg file " + win32ui::FileName(path), L"", path);
     if (opened_key)
     {
         *opened_key = session_key;

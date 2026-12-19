@@ -3,12 +3,19 @@
 
 #include "frame/window_impl.h"
 
+#include "defaults/default_data.h"
+#include "defaults/default_loader.h"
+#include "frame/commands/command_ids.h"
 #include "frame/sources/source_lists.h"
-#include "frame/window_detail.h"
+#include "trace/trace_data.h"
 #include "trace/trace_paths.h"
+#include "ui/feedback.h"
 #include "win32/translation.h"
 
 #include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
+
+#include <shared_mutex>
 
 namespace regkit
 {
@@ -22,10 +29,10 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
     }
     std::wstring source = path;
     std::wstring use_label = label;
-    if (!util::IsFile(source.c_str()))
+    if (!win32ui::IsFile(source.c_str()))
     {
         std::wstring bundled = ResolveBundledDefaultPath(path, bundled_defaults_);
-        if (!bundled.empty() && util::IsFile(bundled.c_str()))
+        if (!bundled.empty() && win32ui::IsFile(bundled.c_str()))
         {
             source = bundled;
             if (use_label.empty())
@@ -41,7 +48,7 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
     }
     if (use_label.empty())
     {
-        use_label = util::FileBaseName(source);
+        use_label = win32ui::FileBaseName(source);
     }
     if (use_label.empty())
     {
@@ -50,12 +57,12 @@ bool MainWindow::Impl::AddDefaultFromFile(const std::wstring& label, const std::
     source = win32ui::FullPath(source.c_str());
     for (const auto& defaults : active_defaults_)
     {
-        if (EqualsInsensitive(defaults.source_path, source))
+        if (win32ui::EqualsInsensitive(defaults.source_path, source))
         {
             return false;
         }
     }
-    std::wstring source_lower = ToLower(source);
+    std::wstring source_lower = win32ui::ToLower(source);
     if (default_parse_sessions_.find(source_lower) != default_parse_sessions_.end())
     {
         return false;
@@ -83,7 +90,7 @@ bool MainWindow::Impl::LoadDefaultFromPrompt()
     {
         return false;
     }
-    std::wstring label = util::FileBaseName(path);
+    std::wstring label = win32ui::FileBaseName(path);
     if (label.empty())
     {
         label = L"Custom";
@@ -92,7 +99,7 @@ bool MainWindow::Impl::LoadDefaultFromPrompt()
     {
         return false;
     }
-    recent_default_paths_.Add(util::TrimWhitespace(path));
+    recent_default_paths_.Add(win32ui::TrimWhitespace(path));
     SaveSettings();
     return true;
 }
@@ -119,7 +126,7 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
         return choices;
     }
     const std::wstring key_lower = trace::LookupPathLower(SourceLookupPath(*node), false);
-    const std::wstring value_lower = ToLower(value_name);
+    const std::wstring value_lower = win32ui::ToLower(value_name);
     std::vector<const ActiveDefault*> sources;
     std::unordered_map<std::wstring, size_t> counts;
     for (const auto& defaults : active_defaults_)
@@ -148,14 +155,14 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
             choice.present = true;
             choice.type = value->second.type;
             // only a parser can change the bytes in an existing source
-            choice.parsing = default_parse_sessions_.contains(ToLower(defaults.source_path));
+            choice.parsing = default_parse_sessions_.contains(win32ui::ToLower(defaults.source_path));
             if (!for_menu || choice.parsing)
             {
                 choice.data = value->second.raw;
             }
         }
         sources.push_back(&defaults);
-        ++counts[ToLower(choice.label)];
+        ++counts[win32ui::ToLower(choice.label)];
         choices.push_back(std::move(choice));
         if (choices.size() == cmd::kResetDefaultMax - cmd::kResetDefaultBase + 1)
         {
@@ -165,12 +172,12 @@ std::vector<MainWindow::Impl::DefaultValueChoice> MainWindow::Impl::CollectDefau
     for (size_t i = 0; i < choices.size(); ++i)
     {
         auto& label = choices[i].label;
-        if (counts[ToLower(label)] > 1)
+        if (counts[win32ui::ToLower(label)] > 1)
         {
             const auto& source = sources[i]->source_path;
-            const auto name = util::FileBaseName(source);
+            const auto name = win32ui::FileBaseName(source);
             const bool repeated = std::ranges::any_of(sources, [&](const ActiveDefault* other) {
-                return other != sources[i] && win32ui::EqualsInsensitive(util::FileBaseName(other->source_path), name);
+                return other != sources[i] && win32ui::EqualsInsensitive(win32ui::FileBaseName(other->source_path), name);
             });
             label += L" - " + (repeated ? source : name);
         }

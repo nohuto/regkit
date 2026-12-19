@@ -3,7 +3,6 @@
 
 #include "registry/key_access.h"
 
-#include "win32/process_rights.h"
 #include "win32/translation.h"
 
 #include <win32ui/handle_owner.h>
@@ -13,6 +12,7 @@
 #include <sddl.h>
 
 #include <initializer_list>
+#include <utility>
 
 namespace regkit::key_access
 {
@@ -109,7 +109,7 @@ std::vector<RunLevel> ForRunLevels(PSECURITY_DESCRIPTOR descriptor)
         levels.push_back({util::TrNoop(L"Current user"), Check(FromToken(token.get()).get(), descriptor)});
         TOKEN_LINKED_TOKEN linked = {};
         DWORD size = 0;
-        if (!win32ui::IsProcessElevated() && util::IsUacEnabled() && GetTokenInformation(token.get(), TokenLinkedToken, &linked, sizeof(linked), &size))
+        if (!win32ui::IsProcessElevated() && win32ui::IsUacEnabled() && GetTokenInformation(token.get(), TokenLinkedToken, &linked, sizeof(linked), &size))
         {
             const win32ui::UniqueHandle admin(linked.LinkedToken);
             levels.push_back({util::TrNoop(L"Administrator"), Check(FromToken(admin.get()).get(), descriptor)});

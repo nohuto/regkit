@@ -5,26 +5,14 @@
 
 #include "browse/browse_pane.h"
 #include "changes/change_history.h"
-#include "changes/key_snapshot.h"
 #include "changes/undo_stack.h"
 #include "changes/value_comments.h"
-#include "defaults/default_data.h"
-#include "dialogs/query_dialog.h"
-#include "dialogs/replace_dialog.h"
-#include "dialogs/trace_dialog.h"
 #include "frame/main_window.h"
 #include "frame/tools/update_checker.h"
-#include "registry/registry_path.h"
 #include "registry/registry_store.h"
-#include "registry/virtual_registry.h"
+#include "registry/registry_value.h"
 #include "search/compare.h"
 #include "search/search.h"
-#include "trace/trace_data.h"
-#include "ui/presets.h"
-#include "ui/theme.h"
-#include "win32/file_dialog.h"
-#include "win32/process_rights.h"
-#include "win32/translation.h"
 #include "work/key_watcher.h"
 #include "workspace/dialog_state.h"
 #include "workspace/favorites.h"
@@ -39,14 +27,17 @@
 #include <win32ui/menu/shortcuts.h>
 #include <win32ui/splitter/splitter.h>
 #include <win32ui/status_bar/status_bar.h>
+#include <win32ui/system/process_token.h>
 #include <win32ui/system/recent_list.h>
 #include <win32ui/system/worker.h>
 #include <win32ui/tab_strip/tab_strip.h>
+#include <win32ui/text/language_pack.h>
+#include <win32ui/theme/palette.h>
+#include <win32ui/theme/theme_presets.h>
 #include <win32ui/toolbar/toolbar.h>
 
-#include <commctrl.h>
-#include <uxtheme.h>
 #include <windows.h>
+#include <commctrl.h>
 
 #include <atomic>
 #include <condition_variable>
@@ -54,7 +45,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <shared_mutex>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -66,6 +56,34 @@ namespace regkit
 {
 
 struct RestartTarget;
+struct SearchDialogResult;
+struct VirtualRegistryData;
+
+namespace changes
+{
+struct KeySnapshot;
+}
+
+namespace defaults
+{
+struct Data;
+}
+
+namespace search
+{
+struct ReplaceOptions;
+}
+
+namespace trace
+{
+struct Data;
+struct Selection;
+}
+
+namespace win32
+{
+enum class OpenAfter;
+}
 
 namespace window_detail
 {
@@ -240,8 +258,8 @@ class MainWindow::Impl
     void ApplyThemeToChildren();
     void ApplySystemTheme();
     void LoadThemePresets();
-    bool SaveThemePresets(const std::vector<ThemePreset>& presets);
-    bool UpdateThemePresets(const std::vector<ThemePreset>& presets, const std::wstring& active_name);
+    bool SaveThemePresets(const std::vector<win32ui::ThemePreset>& presets);
+    bool UpdateThemePresets(const std::vector<win32ui::ThemePreset>& presets, const std::wstring& active_name);
     bool ApplyThemePresetByName(const std::wstring& name, bool persist);
     void ShowThemePresetsDialog();
     void ApplyAlwaysOnTop();
@@ -271,7 +289,7 @@ class MainWindow::Impl
     void StartValuePreviewWorker();
     void QueueValuePreviews(int first, int last);
     void QueueSearchPreviews(int first, int last);
-    void QueueSearchSort(SearchTab* tab, const util::SortKeys& earlier);
+    void QueueSearchSort(SearchTab* tab, const win32ui::SortKeys& earlier);
     void ApplySortedSearchRows(SearchTab* tab, std::vector<search::Result> rows, bool shown);
     void StartSearchSortWorker();
     void StartSearchTabLoadWorker();
@@ -660,7 +678,7 @@ class MainWindow::Impl
     bool compare_result_column_active_ = false;
     int history_sort_column_ = 0;
     bool history_sort_ascending_ = false;
-    util::SortKeys history_sort_earlier_;
+    win32ui::SortKeys history_sort_earlier_;
     int history_max_rows_ = 500;
     changes::ChangeHistory change_history_;
     std::shared_ptr<RegistrySession> local_session_ = std::make_shared<RegistrySession>();
@@ -678,14 +696,14 @@ class MainWindow::Impl
     bool splitter_dragging_ = false;
     win32ui::UniqueIcon address_go_icon_;
     HWND value_tooltip_ = nullptr;
-    std::unique_ptr<util::PrivilegeScope> backup_privileges_;
+    std::unique_ptr<win32ui::PrivilegeScope> backup_privileges_;
     std::wstring status_account_sid_;
     std::wstring status_classes_sid_;
     std::wstring status_account_;
     work::KeyWatcher key_watcher_;
     win32ui::DebouncedTask<workspace::TreeState> tree_state_saver_;
     win32ui::ThemeMode theme_mode_ = win32ui::ThemeMode::kSystem;
-    std::vector<util::LanguagePack> language_packs_;
+    std::vector<win32ui::LanguagePack> language_packs_;
     std::wstring icon_dir_;
     bool updating_value_list_ = false;
     bool value_list_loading_ = false;
@@ -710,7 +728,7 @@ class MainWindow::Impl
     bool history_unreadable_ = false;
     std::vector<std::wstring> file_errors_;
     bool file_errors_posted_ = false;
-    std::vector<ThemePreset> theme_presets_;
+    std::vector<win32ui::ThemePreset> theme_presets_;
     LPARAM pending_value_list_kind_ = 0;
     std::wstring pending_value_list_name_;
     // a rejected rename reopens label editing with this text, a tree retry needs this key still selected
@@ -798,7 +816,7 @@ class MainWindow::Impl
         bool incomplete = false;
         int sort_column = -1;
         bool sort_ascending = true;
-        util::SortKeys sort_earlier;
+        win32ui::SortKeys sort_earlier;
         uint64_t sort_revision = 0;
         bool sort_dirty = false;
         bool open_in_new_tab = false;
@@ -918,7 +936,7 @@ class MainWindow::Impl
         bool include_dates = false;
         int sort_column = 0;
         bool sort_ascending = true;
-        util::SortKeys sort_earlier;
+        win32ui::SortKeys sort_earlier;
         bool show_keys_in_list = false;
         bool include_details = false;
         bool show_simulated_keys = false;
@@ -984,7 +1002,7 @@ class MainWindow::Impl
         uint64_t generation = 0;
         int column = 0;
         bool ascending = true;
-        util::SortKeys earlier;
+        win32ui::SortKeys earlier;
         uint64_t sort_revision = 0;
         std::vector<search::Source> sources;
         std::vector<search::Result> rows;
@@ -1004,7 +1022,7 @@ class MainWindow::Impl
         std::unique_ptr<SearchTabLoadPayload> payload;
         int sort_column = -1;
         bool sort_ascending = true;
-        util::SortKeys sort_earlier;
+        win32ui::SortKeys sort_earlier;
         std::vector<search::Source> sources;
         HWND hwnd = nullptr;
     };

@@ -5,11 +5,11 @@
 
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
-#include "win32/shell_paths.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/list_view/sort.h>
 #include <win32ui/system/date_time.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/system/worker.h>
 
@@ -17,11 +17,7 @@
 
 #include <algorithm>
 #include <condition_variable>
-#include <cstring>
-#include <cwchar>
-#include <cwctype>
 #include <exception>
-#include <functional>
 #include <iterator>
 #include <map>
 #include <mutex>
@@ -36,7 +32,7 @@ namespace regkit::search
 bool SameSource(const Source& first, const Source& second) noexcept
 {
     return first.kind == second.kind && first.view == second.view && first.instance == second.instance &&
-           util::EqualsInsensitive(first.name, second.name);
+           win32ui::EqualsInsensitive(first.name, second.name);
 }
 
 std::wstring SourceLabel(const Source& source)
@@ -47,7 +43,7 @@ std::wstring SourceLabel(const Source& source)
         return source.name.empty() ? util::Tr(L"Network Registry") : source.name;
     case Source::Kind::kOffline:
     case Source::Kind::kRegFile:
-        return util::FileName(source.name);
+        return win32ui::FileName(source.name);
     default:
         break;
     }
@@ -138,7 +134,7 @@ Match Matcher::Find(std::wstring_view text) const
 
     if (match_whole_)
     {
-        const bool matched = match_case_ ? text == query_ : util::EqualsInsensitive(text, query_);
+        const bool matched = match_case_ ? text == query_ : win32ui::EqualsInsensitive(text, query_);
         if (matched)
         {
             location.matched = true;
@@ -273,12 +269,12 @@ int CompareNumeric(uint64_t left, uint64_t right)
 
 int CompareLocation(const Result& left, const Result& right)
 {
-    int result = util::CompareListText(left.key_path, right.key_path);
+    int result = win32ui::CompareListText(left.key_path, right.key_path);
     if (result == 0)
     {
         result = CompareNumeric(!IsKeyRow(left), !IsKeyRow(right));
     }
-    return result != 0 ? result : util::CompareInsensitive(left.value_name, right.value_name);
+    return result != 0 ? result : win32ui::CompareInsensitive(left.value_name, right.value_name);
 }
 
 namespace
@@ -291,21 +287,21 @@ int CompareResult(const Result& left, const Result& right, int column)
     case -1:
         return CompareLocation(left, right);
     case 1:
-        return util::CompareListText(DisplayName(left), DisplayName(right));
+        return win32ui::CompareListText(DisplayName(left), DisplayName(right));
     case 3:
-        return util::CompareListText(left.data_text, right.data_text);
+        return win32ui::CompareListText(left.data_text, right.data_text);
     case 4:
         return CompareNumeric(left.data_size, right.data_size);
     case 5:
         return CompareNumeric(win32ui::FileTimeTicks(left.modified), win32ui::FileTimeTicks(right.modified));
     default:
-        return util::CompareListText(left.key_path, right.key_path);
+        return win32ui::CompareListText(left.key_path, right.key_path);
     }
 }
 
 }
 
-void SortResults(std::vector<Result>* results, int column, bool ascending, const util::SortKeys& earlier, const std::vector<Source>& sources)
+void SortResults(std::vector<Result>* results, int column, bool ascending, const win32ui::SortKeys& earlier, const std::vector<Source>& sources)
 {
     if (!results || results->size() < 2)
     {
@@ -332,9 +328,9 @@ void SortResults(std::vector<Result>* results, int column, bool ascending, const
         return found->second;
     };
     std::stable_sort(results->begin(), results->end(), [&](const Result& left, const Result& right) {
-        return util::CompareSorted(column, ascending, earlier, [&](int key) {
-                   return key == 2   ? util::CompareListText(label_of(left), label_of(right))
-                          : key == 6 ? util::CompareListText(source_of(left), source_of(right))
+        return win32ui::CompareSorted(column, ascending, earlier, [&](int key) {
+                   return key == 2   ? win32ui::CompareListText(label_of(left), label_of(right))
+                          : key == 6 ? win32ui::CompareListText(source_of(left), source_of(right))
                                      : CompareResult(left, right, key);
                }) < 0;
     });
@@ -869,7 +865,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     local_cutoff = cutoff_path;
                     local_cutoff_version = cutoff_version.load();
                 }
-                if (!local_cutoff.empty() && util::CompareListText(path_text(), local_cutoff) > 0)
+                if (!local_cutoff.empty() && win32ui::CompareListText(path_text(), local_cutoff) > 0)
                 {
                     continue;
                 }
@@ -898,7 +894,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     {
                         return false;
                     }
-                    saw_link = saw_link || (value.type == REG_LINK && util::EqualsInsensitive(value.name, L"SymbolicLinkValue"));
+                    saw_link = saw_link || (value.type == REG_LINK && win32ui::EqualsInsensitive(value.name, L"SymbolicLinkValue"));
                     if ((criteria.skip_links && value.type == REG_LINK) || !IsTypeAllowed(criteria, value.type) ||
                         !IsSizeAllowed(criteria, data_size) || !is_key_in_range())
                     {

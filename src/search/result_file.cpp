@@ -4,9 +4,11 @@
 #include "search/result_file.h"
 
 #include "records/escaped_fields.h"
+#include "search/search.h"
 #include "win32/file_text.h"
 
 #include <win32ui/system/date_time.h>
+#include <win32ui/system/file_io.h>
 #include <win32ui/system/strings.h>
 
 #include <cstdint>

@@ -2,16 +2,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include "regfile/reg_exe_syntax.h"
+#include "regfile/reg_file.h"
 #include "regfile/script_convert.h"
 #include "registry/registry_path.h"
 #include "registry/value_format.h"
-#include "win32/text_transform.h"
 #include "win32/translation.h"
 
+#include <win32ui/system/strings.h>
+
 #include <algorithm>
+#include <cwchar>
 #include <cwctype>
 #include <ranges>
 #include <unordered_map>
+#include <utility>
 
 namespace regkit::regfile
 {
@@ -178,8 +182,8 @@ bool BatchData(const Value& value, std::wstring* type, std::wstring* text, std::
 
 bool ApplyReg(const std::vector<std::wstring>& args, std::vector<Operation>* output, std::wstring* message)
 {
-    const bool add = !args.empty() && util::EqualsInsensitive(args[0], L"add");
-    if (!add && (args.empty() || !util::EqualsInsensitive(args[0], L"delete")))
+    const bool add = !args.empty() && win32ui::EqualsInsensitive(args[0], L"add");
+    if (!add && (args.empty() || !win32ui::EqualsInsensitive(args[0], L"delete")))
     {
         *message = util::TrLabel(L"Unsupported reg command", L"reg " + (args.empty() ? std::wstring() : args[0]));
         return false;
@@ -241,7 +245,7 @@ struct Command
 
 bool IsReg(std::wstring_view executable)
 {
-    return util::EqualsInsensitive(executable, L"reg") || util::EqualsInsensitive(executable, L"reg.exe") || util::EndsWithInsensitive(executable, L"\\reg.exe");
+    return win32ui::EqualsInsensitive(executable, L"reg") || win32ui::EqualsInsensitive(executable, L"reg.exe") || win32ui::EndsWithInsensitive(executable, L"\\reg.exe");
 }
 
 // the line RenderBatch writes for a key without values, its redirects and grouping decide which branch runs
@@ -349,7 +353,7 @@ bool ExpandPercents(std::wstring_view line, const std::unordered_map<std::wstrin
             continue;
         }
         const std::wstring name(line.substr(index + 1, close - index - 1));
-        const auto variable = variables.find(util::ToLower(name));
+        const auto variable = variables.find(win32ui::ToLower(name));
         if (variable == variables.end())
         {
             *message = util::TrLabel(L"Variable can't be resolved", L"%" + name + L"%");
@@ -368,7 +372,7 @@ bool ExpandPercents(std::wstring_view line, const std::unordered_map<std::wstrin
 
 bool IsWord(std::wstring_view text, std::wstring_view word)
 {
-    return util::StartsWithInsensitive(text, word) && (text.size() == word.size() || text[word.size()] == L' ' || text[word.size()] == L'\t');
+    return win32ui::StartsWithInsensitive(text, word) && (text.size() == word.size() || text[word.size()] == L' ' || text[word.size()] == L'\t');
 }
 
 }
@@ -409,7 +413,7 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
             }
             line.pop_back();
         }
-        std::wstring text = util::TrimWhitespace(line);
+        std::wstring text = win32ui::TrimWhitespace(line);
         text.erase(0, text.find_first_not_of(L"@ \t"));
         if (text.empty() || text.front() == L':' || IsWord(text, L"rem") || text == kAdminCheck)
         {
@@ -436,7 +440,7 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
         {
             std::wstring ensured;
             const std::vector<std::wstring> query = SplitArguments(commands.front().text);
-            if (query.size() != 3 || !IsReg(query[0]) || !util::EqualsInsensitive(query[1], L"query") || !NormalizeKeyPath(query[2], &ensured) || (delayed && text.find(L'!') != std::wstring::npos) ||
+            if (query.size() != 3 || !IsReg(query[0]) || !win32ui::EqualsInsensitive(query[1], L"query") || !NormalizeKeyPath(query[2], &ensured) || (delayed && text.find(L'!') != std::wstring::npos) ||
                 text != EnsureKeyLine(Quote(registry_path::Format(ensured, registry_path::Style::kAbbreviated))))
             {
                 return fail(util::TrLabel(L"Unsupported command", chained->separator));
@@ -446,10 +450,10 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
         }
         for (size_t at = 0; at < commands.size(); ++at)
         {
-            std::wstring command = util::TrimWhitespace(commands[at].text);
+            std::wstring command = win32ui::TrimWhitespace(commands[at].text);
             command.erase(0, command.find_first_not_of(L"@ \t"));
             const size_t space = command.find_first_of(L" \t");
-            const std::wstring verb = util::ToLower(command.substr(0, space));
+            const std::wstring verb = win32ui::ToLower(command.substr(0, space));
             const std::wstring rest = space == std::wstring::npos ? std::wstring() : command.substr(space + 1);
             const bool reg = IsReg(verb);
             // delayed expansion rewrites every ! at run time
@@ -460,7 +464,7 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
             if (reg)
             {
                 const std::vector<std::wstring> args = SplitArguments(rest);
-                if (!args.empty() && util::EqualsInsensitive(args[0], L"query"))
+                if (!args.empty() && win32ui::EqualsInsensitive(args[0], L"query"))
                 {
                     return fail(util::Tr(L"reg query is only supported in the form RegKit writes for empty keys."));
                 }
@@ -471,7 +475,7 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
             }
             else if (verb == L"set")
             {
-                std::wstring assignment = util::TrimWhitespace(rest);
+                std::wstring assignment = win32ui::TrimWhitespace(rest);
                 if (!assignment.empty() && assignment.front() == L'/')
                 {
                     return fail(util::Tr(L"set /a and set /p aren't supported."));
@@ -483,13 +487,13 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
                 const size_t equals = assignment.find(L'=');
                 if (equals != std::wstring::npos && equals != 0)
                 {
-                    variables[util::ToLower(assignment.substr(0, equals))] = assignment.substr(equals + 1);
+                    variables[win32ui::ToLower(assignment.substr(0, equals))] = assignment.substr(equals + 1);
                 }
             }
             else if (verb == L"setlocal")
             {
                 scopes.emplace_back(variables, delayed);
-                delayed = util::ContainsInsensitive(rest, L"enabledelayedexpansion") || (delayed && !util::ContainsInsensitive(rest, L"disabledelayedexpansion"));
+                delayed = win32ui::ContainsInsensitive(rest, L"enabledelayedexpansion") || (delayed && !win32ui::ContainsInsensitive(rest, L"disabledelayedexpansion"));
             }
             else if (verb == L"endlocal")
             {
@@ -504,9 +508,9 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
             {
                 return true;
             }
-            else if (!util::StartsWithInsensitive(verb, L"echo") && verb != L"title" && verb != L"cls" && verb != L"color" &&
+            else if (!win32ui::StartsWithInsensitive(verb, L"echo") && verb != L"title" && verb != L"cls" && verb != L"color" &&
                      verb != L"pause" && verb != L"chcp" && verb != L"timeout" &&
-                     !(verb == L"net" && util::EqualsInsensitive(util::TrimWhitespace(rest), L"session")) && !verb.empty())
+                     !(verb == L"net" && win32ui::EqualsInsensitive(win32ui::TrimWhitespace(rest), L"session")) && !verb.empty())
             {
                 return fail(util::TrLabel(L"Unsupported command", verb));
             }

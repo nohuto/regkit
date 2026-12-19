@@ -3,12 +3,12 @@
 
 #pragma once
 
-#include "trace/trace_parser.h"
-
 #include <string>
 
 namespace regkit::trace
 {
+
+struct Normalizers;
 
 std::wstring NormalizeKeyPathBasic(const std::wstring& text);
 std::wstring LookupPathLower(const std::wstring& text, bool resolve_links);

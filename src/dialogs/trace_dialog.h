@@ -3,12 +3,15 @@
 
 #pragma once
 
-#include "trace/trace_data.h"
-
 #include <windows.h>
 
 #include <string>
 #include <vector>
+
+namespace regkit::trace
+{
+struct Selection;
+}
 
 namespace regkit
 {

@@ -4,13 +4,16 @@
 #include "registry/registry_path.h"
 
 #include "registry/registry_store.h"
+#include "registry/registry_value.h"
 #include "win32/process_rights.h"
-#include "win32/text_transform.h"
+
+#include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <array>
 #include <cwctype>
 #include <ranges>
+#include <utility>
 
 namespace regkit::registry_path
 {
@@ -46,7 +49,7 @@ const RootNames* FindRoot(std::wstring_view name, size_t count)
     for (size_t index = 0; index < count && !name.empty(); ++index)
     {
         const RootNames& entry = Roots()[index];
-        if (util::EqualsInsensitive(name, entry.name) || util::EqualsInsensitive(name, entry.abbreviation))
+        if (win32ui::EqualsInsensitive(name, entry.name) || win32ui::EqualsInsensitive(name, entry.abbreviation))
         {
             return &entry;
         }
@@ -56,15 +59,15 @@ const RootNames* FindRoot(std::wstring_view name, size_t count)
 
 std::wstring CanonicalRoot(std::wstring_view root)
 {
-    if (util::EqualsInsensitive(root, L"MACHINE"))
+    if (win32ui::EqualsInsensitive(root, L"MACHINE"))
     {
         return L"HKEY_LOCAL_MACHINE";
     }
-    if (util::EqualsInsensitive(root, L"USER") || util::EqualsInsensitive(root, L"USERS"))
+    if (win32ui::EqualsInsensitive(root, L"USER") || win32ui::EqualsInsensitive(root, L"USERS"))
     {
         return L"HKEY_USERS";
     }
-    if (util::EqualsInsensitive(root, L"REGISTRY"))
+    if (win32ui::EqualsInsensitive(root, L"REGISTRY"))
     {
         return L"REGISTRY";
     }
@@ -133,7 +136,7 @@ void SortNames(std::vector<std::wstring>* names)
 
 bool HasComponentPrefix(std::wstring_view path, std::wstring_view prefix)
 {
-    return util::StartsWithInsensitive(path, prefix) && (path.size() == prefix.size() || path[prefix.size()] == L'\\');
+    return win32ui::StartsWithInsensitive(path, prefix) && (path.size() == prefix.size() || path[prefix.size()] == L'\\');
 }
 
 bool LinkLeavesUserHives(std::wstring_view source_native, std::wstring_view target_native)
@@ -141,20 +144,20 @@ bool LinkLeavesUserHives(std::wstring_view source_native, std::wstring_view targ
     const auto user = [](std::wstring_view path) {
         constexpr std::wstring_view kUsers = L"\\REGISTRY\\USER\\";
         constexpr std::wstring_view kClasses = L"_Classes";
-        if (!util::StartsWithInsensitive(path, kUsers))
+        if (!win32ui::StartsWithInsensitive(path, kUsers))
         {
             return std::wstring_view();
         }
         std::wstring_view hive = path.substr(kUsers.size());
         hive = hive.substr(0, hive.find(L'\\'));
-        if (hive.size() > kClasses.size() && util::EndsWithInsensitive(hive, kClasses))
+        if (hive.size() > kClasses.size() && win32ui::EndsWithInsensitive(hive, kClasses))
         {
             hive.remove_suffix(kClasses.size());
         }
         return hive;
     };
     const std::wstring_view source_user = user(source_native);
-    return !source_user.empty() && !util::EqualsInsensitive(source_user, user(target_native));
+    return !source_user.empty() && !win32ui::EqualsInsensitive(source_user, user(target_native));
 }
 
 std::wstring DisplayName(std::wstring_view name)
@@ -212,7 +215,7 @@ ClassSource ClassesSource(std::wstring_view native_path)
     {
         return ClassSource::kMachine;
     }
-    return util::ContainsInsensitive(native_path, L"_Classes") ? ClassSource::kUser : ClassSource::kNone;
+    return win32ui::ContainsInsensitive(native_path, L"_Classes") ? ClassSource::kUser : ClassSource::kNone;
 }
 
 namespace
@@ -245,7 +248,7 @@ std::wstring VirtualStorePath(std::wstring_view native_path)
 
 std::wstring GlobalKeyPath(std::wstring_view path)
 {
-    if (path.size() <= kVirtualStore.size() || !util::StartsWithInsensitive(path, kVirtualStore))
+    if (path.size() <= kVirtualStore.size() || !win32ui::StartsWithInsensitive(path, kVirtualStore))
     {
         return {};
     }
@@ -273,7 +276,7 @@ std::wstring BuildNative(const RegistryNode& node, bool machine_classes)
     {
         return {};
     }
-    if (util::EqualsInsensitive(node.root_name, L"REGISTRY"))
+    if (win32ui::EqualsInsensitive(node.root_name, L"REGISTRY"))
     {
         return Join(L"\\REGISTRY", node.subkey);
     }
@@ -373,7 +376,7 @@ std::wstring Leaf(std::wstring_view path)
 std::wstring Clean(std::wstring_view input)
 {
     // wrappers keep edge spaces, key and value names can end in one
-    std::wstring path = util::TrimWhitespace(input);
+    std::wstring path = win32ui::TrimWhitespace(input);
     if (path.size() >= 2 &&
         ((path.front() == L'[' && path.back() == L']') || (path.front() == L'"' && path.back() == L'"') ||
          (path.front() == L'\'' && path.back() == L'\'')))
@@ -401,11 +404,11 @@ std::wstring Clean(std::wstring_view input)
     }
     path = std::move(collapsed);
 
-    if (util::StartsWithInsensitive(path, L"reg:"))
+    if (win32ui::StartsWithInsensitive(path, L"reg:"))
     {
         path.erase(0, path.find_first_not_of(L" \t", 4));
     }
-    if (util::StartsWithInsensitive(path, L"Registry::"))
+    if (win32ui::StartsWithInsensitive(path, L"Registry::"))
     {
         path.erase(0, 10);
     }
@@ -413,11 +416,11 @@ std::wstring Clean(std::wstring_view input)
     {
         path.erase(path.begin());
     }
-    if (util::StartsWithInsensitive(path, L"My Computer\\"))
+    if (win32ui::StartsWithInsensitive(path, L"My Computer\\"))
     {
         path.erase(0, 12);
     }
-    else if (util::StartsWithInsensitive(path, L"Computer\\"))
+    else if (win32ui::StartsWithInsensitive(path, L"Computer\\"))
     {
         path.erase(0, 9);
     }
@@ -428,7 +431,7 @@ std::wstring Normalize(std::wstring_view input, std::wstring_view current_user_s
 {
     std::wstring path = Clean(input);
 
-    if (util::StartsWithInsensitive(path, L"REGISTRY\\"))
+    if (win32ui::StartsWithInsensitive(path, L"REGISTRY\\"))
     {
         const std::wstring native = path.substr(9);
         const auto native_rest = [&](std::wstring_view prefix) { return TrimLeadingSeparators(std::wstring_view(native).substr(prefix.size())); };
@@ -455,7 +458,7 @@ std::wstring Normalize(std::wstring_view input, std::wstring_view current_user_s
                                                   ? std::wstring_view(native)
                                                   : std::wstring_view(native).substr(0, native_split);
         const std::wstring canonical = CanonicalRoot(native_root);
-        if (!canonical.empty() && !util::EqualsInsensitive(canonical, L"REGISTRY"))
+        if (!canonical.empty() && !win32ui::EqualsInsensitive(canonical, L"REGISTRY"))
         {
             const std::wstring_view rest = native_split == std::wstring::npos
                                                ? std::wstring_view{}
@@ -541,13 +544,13 @@ bool ParseRoot(std::wstring_view input, RegistryNode* node)
     const RootNames* entry = FindRoot(root, kBrowsableRoots);
     node->root = entry ? entry->root : nullptr;
     // native REGISTRY paths intentionally have no Win32 root handle
-    return entry || util::EqualsInsensitive(root, L"REGISTRY");
+    return entry || win32ui::EqualsInsensitive(root, L"REGISTRY");
 }
 
 bool ResolveJumpTarget(std::wstring_view target, const std::function<std::wstring(const std::wstring&)>& normalize, const std::function<bool(const std::wstring&, RegistryNode*)>& key_exists, std::wstring* key_path, std::wstring* value_name, bool* value_missing)
 {
     const auto unwrap = [](std::wstring text, std::wstring_view pairs) {
-        text = util::TrimWhitespace(text);
+        text = win32ui::TrimWhitespace(text);
         for (size_t pair = 0; pair + 1 < pairs.size(); pair += 2)
         {
             if (text.size() >= 2 && text.front() == pairs[pair] && text.back() == pairs[pair + 1])
