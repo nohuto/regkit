@@ -35,6 +35,23 @@
       "cacheVariables": {
         "FETCHCONTENT_SOURCE_DIR_WIN32UI": "${sourceDir}/../win32-ui"
       }
+    },
+    {
+      "name": "asan",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS_INIT": "/fsanitize=address"
+      }
+    },
+    {
+      "name": "x64-asan",
+      "displayName": "x64 AddressSanitizer",
+      "inherits": ["x64-dev", "asan"]
+    },
+    {
+      "name": "x86-asan",
+      "displayName": "x86 AddressSanitizer",
+      "inherits": ["x86-dev", "asan"]
     }
   ],
   "buildPresets": [
@@ -56,6 +73,16 @@
     {
       "name": "x86-dev",
       "configurePreset": "x86-dev",
+      "configuration": "Release"
+    },
+    {
+      "name": "x64-asan",
+      "configurePreset": "x64-asan",
+      "configuration": "Release"
+    },
+    {
+      "name": "x86-asan",
+      "configurePreset": "x86-asan",
       "configuration": "Release"
     }
   ]

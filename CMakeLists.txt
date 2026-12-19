@@ -102,7 +102,10 @@ add_custom_target(regkit_assets
 add_dependencies(RegKit regkit_assets)
 
 if (MSVC)
-    target_link_options(RegKit PRIVATE "/MANIFEST:NO" "/DEPENDENTLOADFLAG:0x800")
+    target_link_options(RegKit PRIVATE "/MANIFEST:NO")
+    if (NOT CMAKE_CXX_FLAGS MATCHES "/fsanitize=address")
+        target_link_options(RegKit PRIVATE "/DEPENDENTLOADFLAG:0x800")
+    endif()
 endif()
 
 regkit_verify_layers(win32 records work ui registry regfile search trace defaults changes workspace browse dialogs frame cli launch)
