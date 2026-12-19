@@ -128,6 +128,14 @@ class RegistryStore
     static std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted = true);
     using ValueStreamCallback = std::function<bool(const ValueInfo& info, const BYTE* data, DWORD data_size)>;
     using SubkeyStreamCallback = std::function<bool(const std::wstring& name)>;
+    struct EnumerationOptions
+    {
+        bool values = false;
+        bool data = false;
+        bool subkeys = false;
+        bool ordered = true;
+        bool open_link = false;
+    };
     struct KeyEnumResult
     {
         KeyInfo info;
@@ -141,7 +149,7 @@ class RegistryStore
         const std::atomic_size_t* value_revision = nullptr;
         size_t observed_revision = 0;
     };
-    static bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, KeyEnumResult* out_info, const ValueStreamCallback& value_callback, const SubkeyStreamCallback& subkey_callback, DWORD max_data_size = MAXDWORD, EnumerationScratch* scratch = nullptr, bool ordered = true, bool open_link = false);
+    static bool EnumKeyStreaming(const RegistryNode& node, const EnumerationOptions& options, KeyEnumResult* out_info, const ValueStreamCallback& value_callback, const SubkeyStreamCallback& subkey_callback, DWORD max_data_size = MAXDWORD, EnumerationScratch* scratch = nullptr);
     static bool IsOfflineRoot(HKEY root);
     // missing turns true only for an opened key without the value
     static bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing = nullptr);

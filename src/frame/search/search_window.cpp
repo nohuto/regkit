@@ -1414,7 +1414,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                     values.push_back(std::move(value));
                     return !cancel.load();
                 };
-                const bool listed = RegistryStore::EnumKeyStreaming(node, true, true, false, &enum_result, collect, {}, MAXDWORD, nullptr, true, true);
+                const bool listed = RegistryStore::EnumKeyStreaming(node, {.values = true, .data = true, .open_link = true}, &enum_result, collect, {});
                 if (!cancel.load() && (!listed || enum_result.error != ERROR_SUCCESS))
                 {
                     ++payload->failures;

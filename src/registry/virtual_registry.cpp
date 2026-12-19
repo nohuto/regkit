@@ -134,7 +134,7 @@ std::vector<std::wstring> EnumSubKeyNames(const VirtualRegistryData& data, const
     return ChildNames(*key, sorted);
 }
 
-bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, bool ordered)
+bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node, const RegistryStore::EnumerationOptions& options, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size)
 {
     // callbacks run unlocked, a full search queue waits for the ui thread, which locks exclusively to edit
     std::vector<std::pair<RegistryValue, DWORD>> values;
@@ -157,22 +157,22 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
                 out_info->observed_revision = out_info->value_revision->load();
             }
         }
-        if (include_values && value_callback)
+        if (options.values && value_callback)
         {
             values.reserve(key->values.size());
             for (const auto& entry : key->values)
             {
                 const RegistryValue& value = entry.second;
-                const bool data_available = include_data && value.data.size() <= max_data_size;
+                const bool data_available = options.data && value.data.size() <= max_data_size;
                 values.push_back({{value.name, value.type, data_available ? value.data : std::vector<BYTE>()}, static_cast<DWORD>(value.data.size())});
             }
         }
-        if (include_subkeys && subkey_callback)
+        if (options.subkeys && subkey_callback)
         {
-            children = ChildNames(*key, ordered);
+            children = ChildNames(*key, options.ordered);
         }
     }
-    if (ordered)
+    if (options.ordered)
     {
         std::sort(values.begin(), values.end(), [](const auto& left, const auto& right) { return win32ui::CompareInsensitive(left.first.name, right.first.name) < 0; });
     }

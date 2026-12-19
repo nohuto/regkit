@@ -166,9 +166,11 @@ std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
     return key ? SubKeyNames(key, sorted) : std::vector<std::wstring>();
 }
 
-bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool open_link)
+bool EnumKeyStreaming(const RegistryNode& node, const RegistryStore::EnumerationOptions& options, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch)
 {
-    LiveKey key(node, kKeyReadAccess, open_link);
+    LiveKey key(node, kKeyReadAccess, options.open_link);
+    bool include_values = options.values;
+    bool include_subkeys = options.subkeys;
     if (key && out_info && out_info->want_options && (out_info->link_target || KernelHandle(node)))
     {
         KeyInspection inspection;
@@ -196,7 +198,7 @@ bool EnumKeyStreaming(const RegistryNode& node, bool include_values, bool includ
     {
         out_info->error = key.error();
     }
-    return key && EnumerateKey(key, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
+    return key && EnumerateKey(key, include_values, options.data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
 }
 
 bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)

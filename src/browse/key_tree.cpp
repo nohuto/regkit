@@ -371,18 +371,13 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
     std::vector<std::wstring> children;
     const bool enumerated = RegistryStore::EnumKeyStreaming(
         *node,
-        false,
-        false,
-        true,
+        {.subkeys = true, .ordered = false},
         nullptr,
         RegistryStore::ValueStreamCallback(),
         [&](const std::wstring& name) {
             children.push_back(name);
             return true;
-        },
-        MAXDWORD,
-        nullptr,
-        false
+        }
     );
     std::vector<std::wstring> virtual_children;
     if (virtual_child_provider_ && (enumerated || node->simulated))

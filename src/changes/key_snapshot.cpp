@@ -56,9 +56,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     std::vector<std::wstring> children;
     snapshot.complete = RegistryStore::EnumKeyStreaming(
                             node,
-                            true,
-                            true,
-                            true,
+                            {.values = true, .data = true, .subkeys = true, .open_link = true},
                             &result,
                             [&](const ValueInfo& info, const BYTE* data, DWORD size) {
                                 if (!reserved)
@@ -82,11 +80,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
                             [&](const std::wstring& name) {
                                 children.push_back(name);
                                 return !cancelled();
-                            },
-                            MAXDWORD,
-                            nullptr,
-                            true,
-                            true
+                            }
                         ) &&
                         result.error == ERROR_SUCCESS && snapshot.complete;
 
@@ -187,19 +181,13 @@ bool ListChildren(const RegistryNode& node, std::vector<std::wstring>* children,
     result.want_options = is_volatile != nullptr;
     const bool enumerated = RegistryStore::EnumKeyStreaming(
         node,
-        false,
-        false,
-        true,
+        {.subkeys = true, .ordered = false, .open_link = true},
         &result,
         {},
         [children](const std::wstring& name) {
             children->push_back(name);
             return true;
-        },
-        MAXDWORD,
-        nullptr,
-        false,
-        true
+        }
     );
     if (is_volatile)
     {

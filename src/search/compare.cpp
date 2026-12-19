@@ -167,7 +167,7 @@ bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_nod
             return true;
         };
         enumeration.want_link = !virtual_root;
-        const bool enumerated = RegistryStore::EnumKeyStreaming(node, true, true, recursive, &enumeration, capture, child, MAXDWORD, nullptr, true, true);
+        const bool enumerated = RegistryStore::EnumKeyStreaming(node, {.values = true, .data = true, .subkeys = recursive, .open_link = true}, &enumeration, capture, child);
         if (cancel.load())
         {
             return false;

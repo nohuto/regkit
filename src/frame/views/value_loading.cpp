@@ -106,18 +106,13 @@ void MainWindow::Impl::StartValueListWorker()
         std::vector<std::wstring> subkeys;
         const bool subkeys_readable = RegistryStore::EnumKeyStreaming(
             task->snapshot,
-            false,
-            false,
-            true,
+            {.subkeys = true, .ordered = false},
             nullptr,
             RegistryStore::ValueStreamCallback(),
             [&](const std::wstring& name) {
                 subkeys.push_back(name);
                 return true;
-            },
-            MAXDWORD,
-            nullptr,
-            false
+            }
         );
         std::unordered_set<std::wstring> existing_keys;
         existing_keys.reserve(subkeys.size());
@@ -366,7 +361,7 @@ void MainWindow::Impl::StartValueListWorker()
         std::wstring link_target;
         RegistryStore::KeyEnumResult listed;
         listed.link_target = &link_target;
-        RegistryStore::EnumKeyStreaming(task->snapshot, true, true, false, &listed, append_value, RegistryStore::SubkeyStreamCallback(), max_data_size);
+        RegistryStore::EnumKeyStreaming(task->snapshot, {.values = true, .data = true}, &listed, append_value, RegistryStore::SubkeyStreamCallback(), max_data_size);
         // trace only simulated keys are expected to be absent
         payload->error = task->snapshot.simulated ? ERROR_SUCCESS : listed.error;
 

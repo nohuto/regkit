@@ -1010,17 +1010,13 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
 
                 const bool enumerated = RegistryStore::EnumKeyStreaming(
                     node,
-                    want_values,
-                    want_data,
-                    want_subkeys,
+                    {.values = want_values, .data = want_data, .subkeys = want_subkeys, .ordered = false, .open_link = criteria.skip_links},
                     &enum_result,
                     want_values ? RegistryStore::ValueStreamCallback(value_cb) : RegistryStore::ValueStreamCallback(),
                     want_subkeys ? RegistryStore::SubkeyStreamCallback(subkey_cb)
                                  : RegistryStore::SubkeyStreamCallback(),
                     enum_max_data,
-                    &scratch,
-                    false,
-                    criteria.skip_links
+                    &scratch
                 );
                 if (!enumerated || enum_result.error != ERROR_SUCCESS)
                 {

@@ -187,7 +187,7 @@ std::vector<std::wstring> RegistryStore::EnumSubKeyNames(const RegistryNode& nod
     );
 }
 
-bool RegistryStore::EnumKeyStreaming(const RegistryNode& node, bool include_values, bool include_data, bool include_subkeys, KeyEnumResult* out_info, const ValueStreamCallback& value_callback, const SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, bool ordered, bool open_link)
+bool RegistryStore::EnumKeyStreaming(const RegistryNode& node, const EnumerationOptions& options, KeyEnumResult* out_info, const ValueStreamCallback& value_callback, const SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch)
 {
     if (out_info)
     {
@@ -202,14 +202,14 @@ bool RegistryStore::EnumKeyStreaming(const RegistryNode& node, bool include_valu
     return Dispatch(
         node,
         [&](const VirtualRegistryData& data) {
-            return registry_backend::virtual_store::EnumKeyStreaming(data, node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, ordered);
+            return registry_backend::virtual_store::EnumKeyStreaming(data, node, options, out_info, value_callback, subkey_callback, max_data_size);
         },
         [&] {
-            return registry_backend::offline::EnumKeyStreaming(node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
+            return registry_backend::offline::EnumKeyStreaming(node, options, out_info, value_callback, subkey_callback, max_data_size, scratch);
         },
         [&] {
-            const bool listed = registry_backend::live::EnumKeyStreaming(node, include_values, include_data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch, open_link);
-            if (!open_link && out_info && out_info->link_target)
+            const bool listed = registry_backend::live::EnumKeyStreaming(node, options, out_info, value_callback, subkey_callback, max_data_size, scratch);
+            if (!options.open_link && out_info && out_info->link_target)
             {
                 out_info->link_status = registry_backend::live::QuerySymbolicLinkTarget(node, out_info->link_target);
             }

@@ -551,7 +551,7 @@ LONG MainWindow::Impl::MakeUniqueValueName(const RegistryNode& node, std::wstrin
     std::unordered_set<std::wstring> names;
     RegistryStore::KeyEnumResult result;
     bool reserved = false;
-    const bool listed = RegistryStore::EnumKeyStreaming(node, true, false, false, &result, [&](const ValueInfo& value, const BYTE*, DWORD) {
+    const bool listed = RegistryStore::EnumKeyStreaming(node, {.values = true}, &result, [&](const ValueInfo& value, const BYTE*, DWORD) {
         if (!reserved && result.info_valid)
         {
             names.reserve(result.info.value_count);
