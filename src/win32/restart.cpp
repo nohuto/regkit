@@ -140,7 +140,7 @@ std::wstring RestartArguments(const wchar_t* target_arg, bool restore_session)
 
 std::wstring RestartArguments(const wchar_t* target_arg, const RestartOptions& restart)
 {
-    std::wstring arguments = BaseArguments(target_arg, restart.parent.pid ? restart.parent : ThisProcess(), true);
+    std::wstring arguments = BaseArguments(target_arg, restart.parent.pid ? restart.parent : ThisProcess(), restart.restore_session);
     for (const auto& arg : restart.launch_args)
     {
         win32ui::AppendArgument(&arguments, arg);

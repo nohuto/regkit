@@ -442,23 +442,22 @@ void SaveCurrent(HWND dialog, Editor* editor)
     }
 }
 
-void EditOrCreate(HWND dialog, Editor* editor, bool create)
+Definition NewDefinition(const Editor& editor)
 {
     Definition definition;
-    if (create)
+    definition.value_name = editor.value_name;
+    definition.bit_width = editor.width;
+    definition.byte_offset = editor.offset;
+    if (!editor.key_path.empty())
     {
-        definition.value_name = editor->value_name;
-        definition.bit_width = editor->width;
-        definition.byte_offset = editor->offset;
-        if (!editor->key_path.empty())
-        {
-            definition.key_paths.push_back(editor->key_path);
-        }
+        definition.key_paths.push_back(editor.key_path);
     }
-    else
-    {
-        definition = editor->definition();
-    }
+    return definition;
+}
+
+void EditOrCreate(HWND dialog, Editor* editor, bool create)
+{
+    Definition definition = create ? NewDefinition(*editor) : editor->definition();
     if (!EditBitfieldDefinition(dialog, &definition, !editor->binary_mode))
     {
         return;
@@ -544,10 +543,6 @@ void ApplyState(HWND dialog, Editor* editor, unsigned bit, size_t state_index)
 void EditRowField(HWND dialog, Editor* editor, unsigned bit)
 {
     Definition& definition = editor->definition();
-    if (definition.value_name.empty() && definition.bit_width != editor->width)
-    {
-        definition.bit_width = editor->width;
-    }
     int index = definition.FieldIndexForBit(bit);
     Field field;
     if (index >= 0)
@@ -560,6 +555,11 @@ void EditRowField(HWND dialog, Editor* editor, unsigned bit)
     }
     if (!EditBitfieldField(dialog, &definition, &index, std::move(field)))
     {
+        return;
+    }
+    if (editor->choice == 0)
+    {
+        AddChoice(dialog, editor, std::exchange(definition, NewDefinition(*editor)));
         return;
     }
     FillList(dialog, editor);
@@ -697,9 +697,7 @@ void HandleItemChanged(HWND dialog, Editor* editor, const NMLISTVIEW* info)
 
 void PopulateChoices(HWND dialog, Editor* editor)
 {
-    Definition none;
-    none.bit_width = editor->width;
-    editor->choices.push_back(std::move(none));
+    editor->choices.push_back(NewDefinition(*editor));
     for (Definition& definition : bitfield::Matching(editor->key_path, editor->value_name))
     {
         if (FitsWindow(*editor, definition))

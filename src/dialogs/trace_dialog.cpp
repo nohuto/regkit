@@ -42,7 +42,7 @@ namespace regkit
 namespace
 {
 
-constexpr UINT kDialogProcessEntriesMessage = WM_APP + 3;
+constexpr UINT_PTR kEntriesTimer = 1;
 
 struct TraceNodeData
 {
@@ -342,10 +342,9 @@ void ProcessPendingEntries(HWND hwnd, TraceDialogState* state)
             break;
         }
     }
-    if (!state->pending_entries.empty() && !PostMessageW(hwnd, kDialogProcessEntriesMessage, 0, 0))
+    if (state->pending_entries.empty())
     {
-        win32ui::EndDialogWindow(hwnd, IDABORT);
-        return;
+        KillTimer(hwnd, kEntriesTimer);
     }
     UpdateStatus(state);
 }
@@ -491,9 +490,13 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
             }
             break;
         }
-    case kDialogProcessEntriesMessage:
-        ProcessPendingEntries(hwnd, state);
-        return TRUE;
+    case WM_TIMER:
+        if (wparam == kEntriesTimer)
+        {
+            ProcessPendingEntries(hwnd, state);
+            return TRUE;
+        }
+        break;
     default:
         break;
     }
@@ -523,7 +526,7 @@ void TraceDialogPostEntries(HWND dialog, std::vector<KeyValueDialogEntry> entrie
     {
         return;
     }
-    if (state->pending_entries.empty() && !PostMessageW(dialog, kDialogProcessEntriesMessage, 0, 0))
+    if (state->pending_entries.empty() && !SetTimer(dialog, kEntriesTimer, USER_TIMER_MINIMUM, nullptr))
     {
         win32ui::EndDialogWindow(dialog, IDABORT);
         return;

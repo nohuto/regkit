@@ -85,6 +85,7 @@ bool ValueList::MergeRows(std::vector<ListRow> rows)
     };
     if (HasFilter() || !std::equal(rows.begin(), rows.end(), rows_.begin(), rows_.end(), same))
     {
+        ListView_CancelEditLabel(hwnd_);
         using Identity = std::tuple<LPARAM, std::wstring, bool>;
         const win32ui::ListSelection before = win32ui::CaptureListSelection(hwnd_);
         const auto identity_at = [this](int index) {

@@ -265,7 +265,7 @@ void MainWindow::Impl::CaptureRegistryTabState(int index, bool tree_state)
     {
         CaptureTreeState(*entry.tree, &entry.selected_path, tree_state ? &entry.expanded_paths : nullptr);
     }
-    if (entry.tree != &browse_.tree())
+    if (entry.tree != &browse_.tree() || (value_list_loading_ && win32ui::EqualsInsensitive(entry.selected_path, pending_value_selection_key_)))
     {
         return;
     }
@@ -440,6 +440,9 @@ bool MainWindow::Impl::ActivateTabTree(int index)
     RECT rect = {};
     win32ui::ChildRect(hwnd_, previous.hwnd(), &rect);
     const bool focused = GetFocus() == previous.hwnd();
+    pending_value_list_name_.clear();
+    browse_.values().Clear();
+    ResetHiveListCache();
     browse_.SetActiveTree(entry.tree);
     SetWindowPos(entry.tree->hwnd(), nullptr, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_NOZORDER | SWP_NOACTIVATE);
     // use style bit, IsWindowVisible is false before the main window is shown

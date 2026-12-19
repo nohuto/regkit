@@ -74,8 +74,13 @@ bool ApplyDataDirOverride(const std::wstring& dir)
     return handle && SetEnvironmentVariableW(L"REGKIT_DATA_DIR", dir.c_str());
 }
 
-bool IsRegEditLaunchArg(const std::wstring& arg)
+bool IsRegEditLaunch(const std::vector<std::wstring>& args)
 {
+    if (args.empty())
+    {
+        return false;
+    }
+    const auto& arg = args.front();
     const bool drive_absolute = win32ui::IsDriveAbsolute(arg);
     const bool unc_absolute =
         arg.size() >= 3 && ((arg[0] == L'\\' && arg[1] == L'\\') || (arg[0] == L'/' && arg[1] == L'/'));
@@ -121,11 +126,12 @@ struct LaunchArgs
     std::wstring error;
 };
 
-LaunchArgs ParseLaunchArgs(const win32::RestartOptions& restart, bool intercepted_regedit)
+LaunchArgs ParseLaunchArgs(const win32::RestartOptions& restart)
 {
     LaunchArgs launch;
     std::wstring unquoted;
     const auto& args = restart.launch_args;
+    const bool intercepted_regedit = IsRegEditLaunch(args);
     for (size_t index = intercepted_regedit ? 1 : 0; index < args.size(); ++index)
     {
         const std::wstring& arg = args[index];
@@ -145,11 +151,15 @@ LaunchArgs ParseLaunchArgs(const win32::RestartOptions& restart, bool intercepte
         }
         if (arg[0] == L'-' || arg[0] == L'/')
         {
+            if (win32ui::EqualsInsensitive(arg, kEditRegFileArg))
+            {
+                launch.edit_reg = true;
+                continue;
+            }
             const std::wstring_view name = std::wstring_view(arg).substr(1);
             const bool regedit_switch = intercepted_regedit || win32ui::EqualsInsensitive(name, L"m") || win32ui::EqualsInsensitive(name, L"c") ||
                                         win32ui::StartsWithInsensitive(name, L"l:") || win32ui::StartsWithInsensitive(name, L"r:");
-            launch.edit_reg = launch.edit_reg || win32ui::EqualsInsensitive(arg, kEditRegFileArg);
-            if (!regedit_switch && !launch.edit_reg)
+            if (!regedit_switch)
             {
                 launch.error = util::TrLabel(L"Invalid option", arg);
                 return launch;
@@ -440,8 +450,7 @@ int Run(HINSTANCE instance, int cmd_show)
     win32ui::SetListGridIcons(IDI_ICON_DARK_GRID, IDI_ICON_LIGHT_GRID);
 
     int cli_exit = 0;
-    const bool intercepted = !args.empty() && IsRegEditLaunchArg(args.front());
-    if (intercepted ? cli::Execute({args.begin() + 1, args.end()}, &cli_exit) : cli::Execute(args, &cli_exit))
+    if (IsRegEditLaunch(args) ? cli::Execute({args.begin() + 1, args.end()}, &cli_exit) : cli::Execute(args, &cli_exit))
     {
         return cli_exit;
     }
@@ -457,7 +466,7 @@ int Run(HINSTANCE instance, int cmd_show)
         win32ui::SetTextHook(win32ui::Translate);
     }
     ApplyStartupTheme(startup_settings);
-    LaunchArgs launch = ParseLaunchArgs(restart, intercepted);
+    LaunchArgs launch = ParseLaunchArgs(restart);
     if (!launch.error.empty())
     {
         ShowStartupError(launch.error);
@@ -525,8 +534,8 @@ int Run(HINSTANCE instance, int cmd_show)
         instance_mutex.reset(CreateMutexW(nullptr, TRUE, MainWindow::InstanceName().c_str()));
         const DWORD mutex_error = GetLastError();
         // mutex creation can precede window registration in a concurrent launch
-        if ((mutex_error == ERROR_ALREADY_EXISTS || mutex_error == ERROR_ACCESS_DENIED) && !restart.restore_session &&
-            HandOffToRunningInstance(&launch.jump_target, &edit_files, restart_parent, restart_parent.pid == 0 ? 3000 : 0))
+        const bool wait = (mutex_error == ERROR_ALREADY_EXISTS || mutex_error == ERROR_ACCESS_DENIED) && restart_parent.pid == 0;
+        if (!restart.restore_session && HandOffToRunningInstance(&launch.jump_target, &edit_files, restart_parent, wait ? 3000 : 0))
         {
             return 0;
         }

@@ -13,6 +13,7 @@
 
 #include <cstring>
 #include <cwchar>
+#include <optional>
 #include <unordered_set>
 #include <utility>
 
@@ -59,9 +60,22 @@ std::wstring ResolveDevicePath(const std::wstring& path)
     return path;
 }
 
+std::optional<bool> HiveSignature(const std::wstring& path)
+{
+    const win32ui::UniqueHandle file(CreateFileW(win32ui::ExtendedPath(path.c_str()).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    char signature[4] = {};
+    DWORD read = 0;
+    if (!file || !ReadFile(file.get(), signature, sizeof(signature), &read, nullptr))
+    {
+        return std::nullopt;
+    }
+    return read == sizeof(signature) && std::memcmp(signature, "regf", sizeof(signature)) == 0;
+}
+
 void AddOfflineHiveCandidate(std::vector<OfflineHiveCandidate>* out, std::unordered_set<std::wstring>* seen, const std::wstring& path, const std::wstring& label)
 {
-    if (!out || !seen || !win32ui::IsFile(path.c_str()) || !IsHiveFile(path))
+    // let the hive loader report unreadable candidates
+    if (!win32ui::IsFile(path.c_str()) || !HiveSignature(path).value_or(true))
     {
         return;
     }
@@ -152,11 +166,7 @@ void CollectLooseHivesInFolder(const std::wstring& folder, std::vector<OfflineHi
 
 bool IsHiveFile(const std::wstring& path)
 {
-    const win32ui::UniqueHandle file(CreateFileW(win32ui::ExtendedPath(path.c_str()).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
-    char signature[4] = {};
-    DWORD read = 0;
-    return file && ReadFile(file.get(), signature, sizeof(signature), &read, nullptr) && read == sizeof(signature) &&
-           std::memcmp(signature, "regf", sizeof(signature)) == 0;
+    return HiveSignature(path).value_or(false);
 }
 
 std::wstring NormalizeHiveFilePath(const std::wstring& raw_path)
@@ -196,13 +206,7 @@ std::wstring NormalizeHiveFilePath(const std::wstring& raw_path)
             path = std::wstring(windows_dir) + suffix;
         }
     }
-    std::wstring expanded = win32ui::ExpandEnvironment(path.c_str());
-    if (!expanded.empty())
-    {
-        path = std::move(expanded);
-    }
-    path = ResolveDevicePath(path);
-    return path;
+    return ResolveDevicePath(path);
 }
 
 std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> ReadHiveList(HKEY hklm)
@@ -229,6 +233,14 @@ std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> ReadHiveLi
             while (!path.empty() && path.back() == L'\0')
             {
                 path.pop_back();
+            }
+            if (value.type == REG_EXPAND_SZ)
+            {
+                std::wstring expanded = win32ui::ExpandEnvironment(path.c_str());
+                if (!expanded.empty())
+                {
+                    path = std::move(expanded);
+                }
             }
             path = NormalizeHiveFilePath(path);
             if (path.empty())

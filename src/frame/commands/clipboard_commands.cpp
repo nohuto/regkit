@@ -274,6 +274,8 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
             workspace::DialogFields last(&state, false);
             SearchDialogFields(last, &options);
             const auto session = session_;
+            const RegistryTree* tree = &browse_.tree();
+            const auto selected = browse_.current_node() ? std::optional(*browse_.current_node()) : std::nullopt;
             SearchSources sources;
             sources.roots = browse_.roots();
             sources.traces = !settings_.simple_mode && !sources_.traces().empty();
@@ -292,7 +294,11 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
                 workspace::DialogFields store(&state, true);
                 SearchDialogFields(store, &options);
                 ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
-                StartSearch(options);
+                const RegistryNode* scope = selected && options.start_key.empty() ? &*selected : nullptr;
+                if (options.scope != SearchScope::kCurrentKey || EnsureSameTarget(session.get(), tree, scope))
+                {
+                    StartSearch(options);
+                }
             }
             return true;
         }
@@ -453,7 +459,12 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             }
             else if (result != ReplayResult::kSuccess && result != ReplayResult::kCancelled)
             {
-                ui::ShowError(hwnd_, redo ? util::TrError(L"The change couldn't be redone.", error) : util::TrError(L"The change couldn't be undone.", error));
+                std::wstring message = redo ? util::TrError(L"The change couldn't be redone.", error) : util::TrError(L"The change couldn't be undone.", error);
+                if (!temporary.empty())
+                {
+                    message += L"\n" + util::TrLabel(L"Temporary name", registry_path::DisplayName(temporary));
+                }
+                ui::ShowError(hwnd_, message);
             }
             return true;
         }

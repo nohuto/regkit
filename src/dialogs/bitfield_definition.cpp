@@ -745,7 +745,7 @@ const std::vector<DefinitionFile>& BundledFiles()
 std::vector<Definition> Matching(const std::wstring& key_path, const std::wstring& value_name)
 {
     std::vector<Definition> matches;
-    for (const DefinitionFile& file : BundledFiles())
+    for (const DefinitionFile& file : LoadBundledFiles())
     {
         for (const Definition& definition : file.definitions)
         {

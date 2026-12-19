@@ -126,7 +126,7 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
             return status;
         }
     case Type::kRenameKey:
-        return RegistryStore::RenameKey(ChildNode(operation.node, redo ? operation.name : operation.new_name), redo ? operation.new_name : operation.name);
+        return RegistryStore::RenameKey(ChildNode(operation.node, redo ? operation.name : operation.new_name), redo ? operation.new_name : operation.name, temporary);
     case Type::kCreateValue:
     case Type::kDeleteValue:
     case Type::kModifyValue:

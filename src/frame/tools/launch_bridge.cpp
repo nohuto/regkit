@@ -285,10 +285,11 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
     }
     spec.tables = tables;
     spec.action = settings_.read_only || RegistryStore::IsVirtualRoot(node.root) ? nullptr : OpenKeyPermissions;
+    const auto session = session_;
     ui::ReportUnlessCancelled(hwnd_, win32ui::ShowTables(hwnd_, spec));
     if (context.security_changed)
     {
-        MarkOfflineDirty();
+        MarkSessionDirty(*session);
     }
 }
 

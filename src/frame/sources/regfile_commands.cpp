@@ -84,8 +84,9 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
         return false;
     }
     const auto& entry = tabs_[static_cast<size_t>(tab_index)];
-    if (path->empty() || entry.reg_file_loading || !entry.session || entry.session->reg_file_data.empty())
+    if (path->empty() || entry.reg_file_loading || !entry.reg_file_loaded || !entry.session)
     {
+        ui::ShowError(hwnd_, util::Tr(L"The registry file couldn't be exported."));
         return false;
     }
     std::wstring content = BuildRegFileContent(entry);

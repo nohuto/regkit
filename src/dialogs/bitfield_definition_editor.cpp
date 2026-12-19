@@ -1108,6 +1108,10 @@ INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, 
         ChangeWidth(dialog, state);
         return TRUE;
     }
+    if (state->filtering && (id == IDC_DEF_OPEN || id == IDC_DEF_SAVE_AS || id == IDOK || id == IDCANCEL))
+    {
+        RenameFromCombo(dialog, state);
+    }
     switch (id)
     {
     case IDC_DEF_ADD:
@@ -1129,10 +1133,6 @@ INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, 
     case IDC_DEF_SAVE_AS:
     case IDOK:
         {
-            if (state->filtering)
-            {
-                RenameFromCombo(dialog, state);
-            }
             const bool save = id == IDC_DEF_SAVE_AS || (!state->single && (!state->saved || state->dirty));
             const bool accepted = save ? SaveDefinition(dialog, state) : CommitDefinition(dialog, state);
             if (accepted && id == IDOK)

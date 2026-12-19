@@ -187,6 +187,13 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
             }
         }
         break;
+    case WM_ENABLE:
+        // the editor commits after reenabling the frame, retry setup outside its modal loop
+        if (wparam && updates_.SetupPending() && close_.phase < ClosePhase::kClosing)
+        {
+            PostMessageW(hwnd_, frame::message_id::kUpdateCheckReady, 0, 0);
+        }
+        break;
     case WM_CLOSE:
         OnClose();
         return 0;
@@ -263,7 +270,7 @@ void MainWindow::Impl::SearchTab::AppendBatch(search::ResultBatch&& rows)
 
 void MainWindow::Impl::FinishSearch(SearchTab* tab)
 {
-    tab->run->session.Join();
+    tab->run->session.CancelAndJoin();
     for (auto& batch : tab->run->batches)
     {
         tab->AppendBatch(std::move(batch));
@@ -429,7 +436,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
         {
             updates_.Apply(win32ui::TakePayload<frame::UpdateCheckPayload>(lparam).get());
             // a second close request could repeat a vetoed prompt
-            if (updates_.SetupPending() && close_.action == CloseAction::kNone)
+            if (updates_.SetupPending() && close_.action == CloseAction::kNone && IsWindowEnabled(hwnd_))
             {
                 SendMessageW(hwnd_, WM_CLOSE, 0, 0);
             }

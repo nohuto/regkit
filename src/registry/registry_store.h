@@ -180,7 +180,7 @@ class RegistryStore
     static bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error = nullptr);
     static bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, const std::vector<BYTE>& descriptor, const FILETIME* last_write = nullptr);
     static LONG DeleteKey(const RegistryNode& node, bool* may_have_removed = nullptr);
-    static LONG RenameKey(const RegistryNode& node, const std::wstring& new_name);
+    static LONG RenameKey(const RegistryNode& node, const std::wstring& new_name, std::wstring* temporary_path = nullptr);
     static LONG DeleteValue(const RegistryNode& node, const std::wstring& value_name);
     static LONG SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data);
     static LONG SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values);

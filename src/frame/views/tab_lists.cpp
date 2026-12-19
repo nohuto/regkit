@@ -146,6 +146,45 @@ void RestoreKeyedSelection(HWND list, const StableListSelection& state, KeyAt ke
     }
 }
 
+void SortDisplayedValues(browse::Pane& pane, const win32ui::SortKeys& earlier)
+{
+    auto& values = pane.values();
+    const auto key_at = [&](int index) {
+        const ListRow* row = values.RowAt(index);
+        return row ? ValueRowIdentity(*row) : std::wstring();
+    };
+    const auto selection = CaptureKeyedSelection(values.hwnd(), key_at);
+    SortValueRows(&values.rows(), pane.columns().sort_column, pane.columns().sort_ascending, earlier);
+    values.InvalidateFilterCache();
+    values.RebuildFilter();
+    RestoreKeyedSelection(values.hwnd(), selection, key_at);
+}
+
+}
+
+void MainWindow::Impl::RefreshValueListComments()
+{
+    auto& values = browse_.values();
+    if (!browse_.current_node() || !ApplyValueComments(&values.rows()))
+    {
+        return;
+    }
+    if (browse_.columns().SortsBy(kValueColComment))
+    {
+        ListView_CancelEditLabel(values.hwnd());
+        SortDisplayedValues(browse_, browse_.columns().sort_earlier);
+        return;
+    }
+    values.InvalidateFilterCache();
+    if (values.HasFilter())
+    {
+        ListView_CancelEditLabel(values.hwnd());
+        values.RebuildFilter();
+    }
+    else if (values.hwnd())
+    {
+        RedrawWindow(values.hwnd(), nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
+    }
 }
 
 void MainWindow::Impl::SortValueList(int column)
@@ -159,44 +198,26 @@ void MainWindow::Impl::SortValueList(int column)
     const auto name = std::find_if(earlier.begin(), earlier.end(), [](const auto& key) { return key.first == kValueColName; });
     earlier.erase(name == earlier.end() ? name : name + 1, earlier.end());
 
-    if (value_list_loading_ && browse_.current_node())
+    win32ui::UpdateListViewSort(browse_.values().hwnd(), column, browse_.columns().sort_ascending);
+    const auto& rows = browse_.values().rows();
+    const auto needs_data = [](const ListRow& row) {
+        return row.kind == rowkind::kValue && (!row.data_ready || row.data_preview);
+    };
+    if (browse_.current_node() && (value_list_loading_ || (column == kValueColData && std::ranges::any_of(rows, needs_data))))
     {
+        merge_value_list_ = !rows.empty();
         UpdateValueListForNode(browse_.current_node());
         return;
     }
 
-    StableListSelection selection = CaptureKeyedSelection(browse_.values().hwnd(), [this](int index) {
-        const ListRow* row = browse_.values().RowAt(index);
-        return row ? ValueRowIdentity(*row) : std::wstring();
-    });
-    auto& rows = browse_.values().rows();
-    if (browse_.columns().sort_column == kValueColData)
-    {
-        const bool needs_data = std::ranges::any_of(rows, [](const ListRow& row) {
-            return row.kind == rowkind::kValue && (!row.data_ready || row.data_preview);
-        });
-        if (needs_data && browse_.current_node())
-        {
-            UpdateValueListForNode(browse_.current_node());
-            return;
-        }
-    }
     const bool was_updating = updating_value_list_;
     updating_value_list_ = true;
-    SortValueRows(&rows, browse_.columns().sort_column, browse_.columns().sort_ascending, {});
-    browse_.values().InvalidateFilterCache();
-    browse_.values().RebuildFilter();
-    RestoreKeyedSelection(browse_.values().hwnd(), selection, [this](int index) {
-        const ListRow* row = browse_.values().RowAt(index);
-        return row ? ValueRowIdentity(*row) : std::wstring();
-    });
+    SortDisplayedValues(browse_, {});
     updating_value_list_ = was_updating;
     if (!was_updating)
     {
         UpdateStatus();
     }
-
-    win32ui::UpdateListViewSort(browse_.values().hwnd(), browse_.columns().sort_column, browse_.columns().sort_ascending);
 }
 
 void MainWindow::Impl::SortHistoryList(int column)
@@ -545,7 +566,6 @@ void MainWindow::Impl::RemoveSelectedHistoryItems()
         }
         change_history_.entries() = std::move(remaining);
     }
-    ListView_SetItemState(history_list_, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
     RebuildHistoryList();
 }
 
@@ -556,6 +576,7 @@ void MainWindow::Impl::RebuildHistoryList()
         return;
     }
     const int count = static_cast<int>(change_history_.entries().size());
+    win32ui::ApplyListSelection(history_list_, {});
     ListView_SetItemCountEx(history_list_, count, LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
     RedrawWindow(history_list_, nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
 }
@@ -573,7 +594,6 @@ void MainWindow::Impl::RefreshHistory()
         {
             change_history_.Replace(std::move(entries), static_cast<size_t>(history_max_rows_));
             change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
-            ListView_SetItemState(history_list_, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
         }
     }
     if (!error.empty())

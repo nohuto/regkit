@@ -405,10 +405,8 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
                 RetryRename(browse_.tree().hwnd(), text.c_str());
                 return FALSE;
             }
-            const LONG status = RegistryStore::RenameKey(*node, new_name);
-            if (status != ERROR_SUCCESS)
+            if (!CommitKeyRename(*node, new_name))
             {
-                ui::ShowError(hwnd_, util::TrError(L"Failed to rename key.", status));
                 return FALSE;
             }
             UpdateLeafName(node, new_name);
@@ -477,6 +475,26 @@ std::wstring MainWindow::Impl::ValueEditName(std::wstring_view name)
         text += ch;
     }
     return text;
+}
+
+bool MainWindow::Impl::CommitKeyRename(const RegistryNode& node, const std::wstring& new_name)
+{
+    std::wstring temporary;
+    const LONG status = RegistryStore::RenameKey(node, new_name, &temporary);
+    if (status == ERROR_SUCCESS)
+    {
+        return true;
+    }
+    std::wstring message = util::TrError(L"Failed to rename key.", status);
+    if (!temporary.empty())
+    {
+        message += L"\n" + util::TrLabel(L"Temporary name", temporary);
+        MarkOfflineDirty();
+        RefreshWholeTree();
+        UpdateValueListForNode(browse_.current_node());
+    }
+    ui::ShowError(hwnd_, message);
+    return false;
 }
 
 bool MainWindow::Impl::CommitValueRename(const ValueTarget& target, const wchar_t* text, int index)
@@ -704,15 +722,18 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         }
         if (!win32ui::EqualsInsensitive(new_name, old_name) && KeyNameExists(*browse_.current_node(), new_name))
         {
+            const auto* tree = &browse_.tree();
+            const RegistryNode parent = *browse_.current_node();
             ReportNameTaken(hwnd_, util::Tr(L"A key with this name already exists:"), util::Tr(L"Rename Key"), new_name);
-            ScheduleValueListRename(rowkind::kKey, old_name);
-            RetryRename(browse_.values().hwnd(), text.c_str());
+            if (!IsSearchTabSelected() && tree == &browse_.tree() && browse_.current_node() && SameNode(parent, *browse_.current_node()))
+            {
+                ScheduleValueListRename(rowkind::kKey, old_name);
+                RetryRename(browse_.values().hwnd(), text.c_str());
+            }
             return FALSE;
         }
-        const LONG status = RegistryStore::RenameKey(ChildNode(*browse_.current_node(), old_name), new_name);
-        if (status != ERROR_SUCCESS)
+        if (!CommitKeyRename(ChildNode(*browse_.current_node(), old_name), new_name))
         {
-            ui::ShowError(hwnd_, util::TrError(L"Failed to rename key.", status));
             return FALSE;
         }
         AppendHistoryEntry(L"Rename key " + registry_path::DisplayName(old_name), registry_path::DisplayName(old_name), registry_path::DisplayName(new_name));

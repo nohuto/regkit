@@ -1275,27 +1275,6 @@ bool MainWindow::Impl::ImportCommentsFromFile(const std::wstring& path, size_t* 
     return true;
 }
 
-void MainWindow::Impl::RefreshValueListComments()
-{
-    if (!browse_.current_node())
-    {
-        return;
-    }
-    const bool changed = ApplyValueComments(&browse_.values().rows());
-    if (changed)
-    {
-        browse_.values().InvalidateFilterCache();
-    }
-    if (browse_.values().HasFilter())
-    {
-        browse_.values().RebuildFilter();
-    }
-    else if (changed && browse_.values().hwnd())
-    {
-        RedrawWindow(browse_.values().hwnd(), nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
-    }
-}
-
 bool MainWindow::Impl::ApplyValueComments(std::vector<ListRow>* rows) const
 {
     const std::wstring path = CommentKeyPath(*browse_.current_node());
@@ -1324,11 +1303,6 @@ bool MainWindow::Impl::ApplyValueComments(std::vector<ListRow>* rows) const
             row.comment = std::move(display);
             changed = true;
         }
-    }
-    if (browse_.columns().SortsBy(kValueColComment))
-    {
-        SortValueRows(rows, browse_.columns().sort_column, browse_.columns().sort_ascending, browse_.columns().sort_earlier);
-        changed = true;
     }
     return changed;
 }

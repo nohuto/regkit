@@ -192,6 +192,7 @@ class MainWindow::Impl
         LONG write_error = ERROR_SUCCESS;
         int failures = 0;
         int partial_renames = 0;
+        std::wstring temporary_key;
         int rejected = 0;
         search::regex::Status regex_status = search::regex::Status::kNoMatch;
         bool cancelled = false;
@@ -425,6 +426,7 @@ class MainWindow::Impl
     void CommitValueEdit(const ValueTarget& target, RegistryValue draft, RegistryValue* previous, int command_id, bool trace);
     bool HandleRenameCommand(const ValueTarget* target);
     static std::wstring ValueEditName(std::wstring_view name);
+    bool CommitKeyRename(const RegistryNode& node, const std::wstring& new_name);
     bool CommitValueRename(const ValueTarget& target, const wchar_t* text, int index);
     struct SearchValueChange
     {

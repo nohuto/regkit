@@ -32,6 +32,7 @@ struct Key
     std::vector<std::wstring> removed_values;
     bool removed = false;
     bool recreated = false;
+    bool created_parent = false;
 };
 
 struct Operation

@@ -350,9 +350,13 @@ LONG RegistryStore::DeleteKey(const RegistryNode& node, bool* may_have_removed)
     );
 }
 
-LONG RegistryStore::RenameKey(const RegistryNode& node, const std::wstring& new_name)
+LONG RegistryStore::RenameKey(const RegistryNode& node, const std::wstring& new_name, std::wstring* temporary_path)
 {
     NoteKeyChange();
+    if (temporary_path)
+    {
+        temporary_path->clear();
+    }
     if (node.subkey.empty() || new_name.empty())
     {
         return ERROR_INVALID_PARAMETER;
@@ -371,7 +375,11 @@ LONG RegistryStore::RenameKey(const RegistryNode& node, const std::wstring& new_
         status = RenameKey(moved, new_name);
         if (status != ERROR_SUCCESS)
         {
-            RenameKey(moved, old_name);
+            const LONG rollback = RenameKey(moved, old_name);
+            if (rollback != ERROR_SUCCESS && temporary_path)
+            {
+                *temporary_path = registry_path::Build(moved);
+            }
         }
         return status;
     }

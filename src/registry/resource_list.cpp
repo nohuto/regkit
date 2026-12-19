@@ -229,7 +229,7 @@ struct Tables
 };
 
 // descriptor byte count, including trailing device specific data
-size_t DecodePartial(Reader& reader, size_t offset, size_t width, size_t descriptor, Tables& out)
+size_t DecodePartial(Reader& reader, size_t offset, size_t width, size_t descriptor, bool last, Tables& out)
 {
     const BYTE type = reader.At<BYTE>(offset);
     const BYTE share = reader.At<BYTE>(offset + 1);
@@ -266,7 +266,7 @@ size_t DecodePartial(Reader& reader, size_t offset, size_t width, size_t descrip
     case kDeviceSpecific:
         {
             const ULONG length = reader.At<ULONG>(u);
-            if (length > reader.size || offset + descriptor > reader.size - length)
+            if (!last || length > reader.size || offset + descriptor > reader.size - length)
             {
                 reader.ok = false;
                 return descriptor;
@@ -294,7 +294,7 @@ size_t DecodeFull(Reader& reader, size_t offset, size_t width, Tables& out)
     size_t position = offset + 16;
     for (ULONG partial = 0; partial < count && reader.ok; ++partial)
     {
-        position += DecodePartial(reader, position, width, descriptor, out);
+        position += DecodePartial(reader, position, width, descriptor, partial + 1 == count, out);
         reader.ok = reader.ok && position <= reader.size;
     }
     return position - offset;

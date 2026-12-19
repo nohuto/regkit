@@ -314,6 +314,7 @@ void RunDecoder(HWND dialog, State* state)
         if (icon)
         {
             const auto entry = static_cast<size_t>(SendMessageW(combo, CB_GETCURSEL, 0, 0));
+            state->cached.reset();
             state->original = entry < state->entries.size() ? state->entries[entry] : L"";
         }
     }

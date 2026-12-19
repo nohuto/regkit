@@ -196,9 +196,11 @@ void MainWindow::Impl::ShowTreeContextMenu(HTREEITEM item, POINT screen_pt)
     AppendKeyMenu(menu, key);
     ApplySimpleMode(menu);
 
+    const auto session = session_;
+    const RegistryTree* tree = &browse_.tree();
+    const auto selected = node ? std::optional(*node) : std::nullopt;
     const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
-
-    if (command != 0)
+    if (command && EnsureSameTarget(session.get(), tree, selected ? &*selected : nullptr))
     {
         HandleMenuCommand(command);
     }
@@ -305,25 +307,26 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         }
         return;
     }
+    const auto selected = browse_.current_node() ? std::optional(*browse_.current_node()) : std::nullopt;
     std::optional<RegistryNode> child;
     if (row && row->kind == rowkind::kKey)
     {
         KeyMenu key;
-        key.powershell_drive = browse_.current_node() && registry_path::HasPowerShellDrive(registry_path::Build(*browse_.current_node()));
+        key.powershell_drive = selected && registry_path::HasPowerShellDrive(registry_path::Build(*selected));
         key.simulated = row->simulated;
         key.can_modify = !settings_.read_only;
-        key.has_security = browse_.current_node() && !RegistryStore::IsVirtualRoot(browse_.current_node()->root);
+        key.has_security = selected && !RegistryStore::IsVirtualRoot(selected->root);
         key.can_comment = !row->extra.empty();
         key.can_rename = !row->extra.empty();
         key.expand_label = util::Tr(L"E&xpand Key");
-        if (browse_.current_node() && !key.simulated)
+        if (selected && !row->extra.empty())
         {
-            if (!row->extra.empty())
-            {
-                child = ChildNode(*browse_.current_node(), row->extra);
-            }
-            key.source_hive = browse_.current_node()->root == HKEY_CLASSES_ROOT;
-            key.hive_file = CanOpenHiveFile(child ? *child : *browse_.current_node());
+            child = ChildNode(*selected, row->extra);
+        }
+        if (selected && !key.simulated)
+        {
+            key.source_hive = selected->root == HKEY_CLASSES_ROOT;
+            key.hive_file = CanOpenHiveFile(child ? *child : *selected);
         }
         AppendKeyMenu(menu, key);
     }
@@ -363,7 +366,18 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     }
     ApplySimpleMode(menu);
 
+    const auto session = session_;
+    const RegistryTree* tree = &browse_.tree();
     const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
+    if (!command || !EnsureSameTarget(session.get(), tree, selected ? &*selected : nullptr))
+    {
+        return;
+    }
+    if (child && !SameNode(SelectedKeyNode(), *child))
+    {
+        ui::ShowError(hwnd_, util::Tr(L"The selection changed. Reopen the menu and choose again."));
+        return;
+    }
     if (child && ((command >= cmd::kNewKey && command <= cmd::kNewExpandString) || command == cmd::kNewVolatileKey || command == cmd::kNewSymbolicLink))
     {
         if (!SelectTreePath(registry_path::Build(*child)) || !browse_.current_node() || !SameNode(*browse_.current_node(), *child))
@@ -372,10 +386,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
             return;
         }
     }
-    if (command != 0)
-    {
-        HandleMenuCommand(command);
-    }
+    HandleMenuCommand(command);
 }
 
 void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)

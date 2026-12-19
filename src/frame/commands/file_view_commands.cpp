@@ -285,7 +285,19 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
             const bool find = target && !target->tab_id;
             if (!find && IsRegFileTabSelected())
             {
-                int tab_index = TabCtrl_GetCurSel(tab_);
+                const int tab_index = TabCtrl_GetCurSel(tab_);
+                const auto& tab = tabs_[static_cast<size_t>(tab_index)];
+                if (tab.reg_file_loading || !tab.reg_file_loaded)
+                {
+                    ui::ShowError(hwnd_, tab.reg_file_loading ? util::Tr(L"Wait for the registry file to finish loading before exporting.") : util::Tr(L"Failed to read registry file."));
+                    return true;
+                }
+                const auto source = TabSource(tab);
+                HistoryEntry entry;
+                if (browse_.current_node())
+                {
+                    entry.key_path = registry_path::Build(*browse_.current_node());
+                }
                 std::wstring path;
                 win32::OpenAfter open_after = win32::OpenAfter::kNone;
                 if (!ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, regfile::kConvertFilter, {}, &path, &open_after, {.offer_regkit = true, .overwrite_prompt = false})))
@@ -294,7 +306,9 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
                 }
                 if (ExportRegFileTab(tab_index, &path, &open_after))
                 {
-                    AppendHistoryEntry(L"Export .reg tab " + win32ui::FileName(path), L"", path);
+                    entry.action = L"Export .reg tab " + win32ui::FileName(path);
+                    entry.new_data = path;
+                    AppendHistoryEntry(std::move(entry), &source);
                     OpenSavedFile(path, open_after);
                 }
                 return true;
@@ -774,6 +788,11 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             std::wstring content = win32ui::JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Defaults"), .label = util::Tr(L"One default path per line."), .multiline = true}, &content) == 0)
             {
+                if (!std::ranges::equal(active, sources_.defaults(), {}, {}, &frame::SourceLists::ActiveDefault::source_path))
+                {
+                    ui::ShowError(hwnd_, util::Tr(L"The active defaults changed. Reopen the list and try again."));
+                    return true;
+                }
                 StartDefaultLoadWorker(&content);
             }
             return true;
@@ -786,6 +805,11 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             std::wstring content = win32ui::JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Traces"), .label = util::Tr(L"One trace path per line."), .multiline = true}, &content) == 0)
             {
+                if (!std::ranges::equal(active, sources_.traces(), {}, {}, &frame::SourceLists::ActiveTrace::source_path))
+                {
+                    ui::ShowError(hwnd_, util::Tr(L"The active traces changed. Reopen the list and try again."));
+                    return true;
+                }
                 StartTraceLoadWorker(&content);
             }
             return true;

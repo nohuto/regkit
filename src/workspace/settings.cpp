@@ -359,7 +359,8 @@ DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings*
             update(field.member);
         }
         update(&Settings::window_maximized);
-        update(&Settings::save_tab_kinds);
+        const int changed = settings.save_tab_kinds ^ previous->save_tab_kinds;
+        merged.save_tab_kinds = (merged.save_tab_kinds & ~changed) | (settings.save_tab_kinds & changed);
         update(&Settings::use_custom_font);
         update(&Settings::recent_traces);
         update(&Settings::recent_defaults);

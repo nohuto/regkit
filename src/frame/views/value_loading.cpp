@@ -84,6 +84,7 @@ void MainWindow::Impl::StartValueListWorker()
         return;
     }
     auto build = [&generation = value_list_generation_](ValueListTask* task, const std::atomic_bool& stopping) {
+        const auto cancelled = [&] { return stopping.load() || task->generation != generation.load(); };
         auto& payload = task->payload;
         const std::wstring parent_native = win32ui::ToLower(registry_path::BuildNative(task->snapshot));
         const bool children_may_be_hives = task->hive_list && !parent_native.empty() &&
@@ -111,9 +112,13 @@ void MainWindow::Impl::StartValueListWorker()
             RegistryStore::ValueStreamCallback(),
             [&](const std::wstring& name) {
                 subkeys.push_back(name);
-                return true;
+                return !cancelled();
             }
         );
+        if (cancelled())
+        {
+            return;
+        }
         std::unordered_set<std::wstring> existing_keys;
         existing_keys.reserve(subkeys.size());
         for (const auto& name : subkeys)
@@ -254,6 +259,10 @@ void MainWindow::Impl::StartValueListWorker()
         {
             for (const auto& name : subkeys)
             {
+                if (cancelled())
+                {
+                    return;
+                }
                 ListRow row;
                 row.name = registry_path::DisplayName(name);
                 const RegistryNode child = registry_path::ChildNode(task->snapshot, name);
@@ -356,8 +365,12 @@ void MainWindow::Impl::StartValueListWorker()
             }
             payload->rows.emplace_back(std::move(row));
             ++payload->value_count;
-            return !stopping.load() && task->generation == generation.load();
+            return !cancelled();
         };
+        if (cancelled())
+        {
+            return;
+        }
         std::wstring link_target;
         RegistryStore::KeyEnumResult listed;
         listed.link_target = &link_target;
@@ -623,19 +636,22 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             {
                 SendMessageW(list_hwnd, WM_SETREDRAW, FALSE, 0);
             }
+            if (browse_.current_node())
+            {
+                ApplyValueComments(&owned->rows);
+                if (browse_.columns().SortsBy(kValueColComment))
+                {
+                    SortValueRows(&owned->rows, browse_.columns().sort_column, browse_.columns().sort_ascending, browse_.columns().sort_earlier);
+                }
+            }
             bool merged = false;
             if (merge)
             {
-                ApplyValueComments(&owned->rows);
                 merged = browse_.values().MergeRows(std::move(owned->rows));
             }
             else
             {
                 browse_.values().SetRows(std::move(owned->rows));
-            }
-            if (!merged)
-            {
-                RefreshValueListComments();
             }
             current_key_count_ = owned->key_count;
             current_value_count_ = owned->value_count;

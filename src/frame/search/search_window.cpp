@@ -1576,7 +1576,11 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                 change.history.old_data = leaf;
                 change.history.new_data = rename.second;
                 change.history.key_path = registry_path::Build(parent);
-                committed_write(RegistryStore::RenameKey(rename.first, rename.second));
+                committed_write(RegistryStore::RenameKey(rename.first, rename.second, &payload->temporary_key));
+                if (!payload->temporary_key.empty())
+                {
+                    break;
+                }
             }
         }
         catch (...)
@@ -1673,12 +1677,12 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
         session->undo.Push(std::move(steps));
     }
     UpdateToolbarStates();
-    if (session && (!payload->changes.empty() || payload->partial_renames > 0))
+    if (session && (!payload->changes.empty() || payload->partial_renames > 0 || !payload->temporary_key.empty()))
     {
         MarkSessionDirty(*session);
     }
     // renamed keys can lie anywhere in the visible tree, not just under selection
-    if (renamed_keys)
+    if (renamed_keys || !payload->temporary_key.empty())
     {
         RefreshWholeTree();
     }
@@ -1718,6 +1722,10 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
         if (payload->partial_renames > 0)
         {
             message += L"\n" + util::TrLabel(L"Copied to the new name, the old name couldn't be removed", std::to_wstring(payload->partial_renames));
+        }
+        if (!payload->temporary_key.empty())
+        {
+            message += L"\n" + util::TrLabel(L"Temporary name", payload->temporary_key);
         }
         if (payload->write_error != ERROR_SUCCESS)
         {

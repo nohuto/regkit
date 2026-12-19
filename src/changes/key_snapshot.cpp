@@ -34,7 +34,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     if (util::IsLocalRoot(node.root) && util::OpenRegistryPath(node.root, node.subkey, KEY_NOTIFY | ViewOf(node), true, &watch) == ERROR_SUCCESS)
     {
         changed.reset(CreateEventW(nullptr, TRUE, FALSE, nullptr));
-        if (changed && RegNotifyChangeKeyValue(watch.get(), FALSE, REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_SECURITY, changed.get(), TRUE) != ERROR_SUCCESS)
+        if (changed && RegNotifyChangeKeyValue(watch.get(), TRUE, REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_SECURITY, changed.get(), TRUE) != ERROR_SUCCESS)
         {
             changed.reset();
         }
@@ -183,7 +183,7 @@ bool CanPasteIntoRegFile(const KeySnapshot& snapshot)
 {
     constexpr std::wstring_view kInvalid(L"\0\r\n", 3);
     return snapshot.name.find_first_of(kInvalid) == std::wstring::npos &&
-           std::ranges::none_of(snapshot.values, [&](const RegistryValue& value) { return value.name.find_first_of(kInvalid) != std::wstring::npos; }) &&
+           std::ranges::none_of(snapshot.values, [](const RegistryValue& value) { return value.name.find(L'\0') != std::wstring::npos; }) &&
            std::ranges::all_of(snapshot.children, CanPasteIntoRegFile);
 }
 

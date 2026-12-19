@@ -676,6 +676,7 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
             if (operation.kind == Operation::Kind::kKey)
             {
                 current->recreated = current->removed;
+                current->created_parent = true;
                 return true;
             }
             current->values.clear();
@@ -690,7 +691,8 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
             auto child = positions.lower_bound(prefix);
             while (child != positions.end() && child->first.starts_with(prefix))
             {
-                output->keys.erase(child->first);
+                const auto descendant = output->keys.extract(child->first);
+                current->created_parent |= descendant.mapped().created_parent;
                 output->key_order[child->second].clear();
                 child = positions.erase(child);
             }
@@ -848,6 +850,7 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<Virt
             return false;
         }
         VirtualRegistryKey* target = data->root.get();
+        VirtualRegistryKey* parent = nullptr;
         for (const std::wstring& part : parts)
         {
             auto& child = target->children[win32ui::ToLower(part)];
@@ -856,6 +859,7 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<Virt
                 child = std::make_unique<VirtualRegistryKey>();
                 child->name = part;
             }
+            parent = target;
             target = child.get();
         }
         Key& key = source->second;
@@ -863,6 +867,11 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<Virt
         target->removed_values.insert(target->removed_values.end(), key.removed_values.begin(), key.removed_values.end());
         target->removed |= key.removed;
         target->create |= !key.removed || key.recreated;
+        // removing a subtree keeps any ancestors created along the way
+        if (!target->create && key.created_parent && parts.size() > 1)
+        {
+            parent->create = true;
+        }
     }
     return true;
 }

@@ -865,7 +865,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         {
             if (deleted_item)
             {
-                TreeView_DeleteItem(browse_.tree().hwnd(), deleted_item);
+                browse_.tree().DeleteItem(deleted_item);
             }
             const std::wstring next_path = neighbour_path.empty() ? registry_path::Build(parent) : neighbour_path;
             const bool moved = !next_path.empty() && SelectTreePath(next_path);

@@ -199,8 +199,10 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
         }
         return false;
     }
+    bool complete = true;
     const auto fail = [&](LONG result) {
-        if (out_info && out_info->error == ERROR_SUCCESS && result != ERROR_NO_MORE_ITEMS)
+        complete = false;
+        if (out_info && out_info->error == ERROR_SUCCESS)
         {
             out_info->error = result;
         }
@@ -303,7 +305,7 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
             }
         }
     }
-    return true;
+    return complete;
 }
 
 struct KeyContents
@@ -440,7 +442,13 @@ LONG RenameValue(const Key& key, const std::wstring& old_name, const std::wstrin
     {
         return status == ERROR_SUCCESS || status == ERROR_MORE_DATA ? ERROR_ALREADY_EXISTS : status;
     }
-    status = key.SetValue(new_name, type, data.empty() ? nullptr : data.data(), static_cast<DWORD>(data.size()));
+    const DWORD size = static_cast<DWORD>(data.size());
+    // offreg and win32 can include a null just past the declared string length
+    if (size && (type == REG_SZ || type == REG_EXPAND_SZ || type == REG_MULTI_SZ))
+    {
+        data.resize(data.size() + sizeof(wchar_t), 0xff);
+    }
+    status = key.SetValue(new_name, type, data.empty() ? nullptr : data.data(), size);
     if (status != ERROR_SUCCESS)
     {
         return status;

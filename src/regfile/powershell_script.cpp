@@ -499,9 +499,9 @@ class Interpreter
                 ++position_;
                 continue;
             }
-            if (Statement())
+            if (Statement(cancel))
             {
-                break;
+                return !cancel || !cancel->load();
             }
             if (!At(Kind::kNewline) && !At(Kind::kEnd))
             {
@@ -560,7 +560,7 @@ class Interpreter
         *used += bytes;
     }
 
-    bool Statement()
+    bool Statement(const std::atomic_bool* cancel)
     {
         statement_bytes_ = stored_bytes_;
         if (At(Kind::kWord, L"exit") || At(Kind::kWord, L"return"))
@@ -569,8 +569,7 @@ class Interpreter
         }
         if (At(Kind::kWord, L"if"))
         {
-            IfStatement();
-            return false;
+            return IfStatement(cancel);
         }
         if (At(Kind::kVariable) && At(Kind::kPunct, L"=", 1))
         {
@@ -608,7 +607,7 @@ class Interpreter
         return false;
     }
 
-    void IfStatement()
+    bool IfStatement(const std::atomic_bool* cancel)
     {
         if (condition_ != Condition::kNone)
         {
@@ -673,6 +672,10 @@ class Interpreter
         condition_ = negate ? Condition::kMissing : Condition::kExists;
         while (!At(Kind::kPunct, L"}"))
         {
+            if (cancel && cancel->load())
+            {
+                return true;
+            }
             if (At(Kind::kEnd))
             {
                 Fail(util::Tr(L"Expected '}'."));
@@ -682,7 +685,7 @@ class Interpreter
                 Take();
                 continue;
             }
-            if (Statement())
+            if (Statement(cancel))
             {
                 Fail(util::TrLabel(L"Unexpected token", Peek().text));
             }
@@ -693,6 +696,7 @@ class Interpreter
         {
             Fail(util::Tr(L"else blocks aren't supported."));
         }
+        return false;
     }
 
     void Pipeline()

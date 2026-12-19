@@ -317,6 +317,24 @@ void RegistryTree::CollectSubtree(HTREEITEM item, std::vector<RegistryNode*>* no
     }
 }
 
+void RegistryTree::DeleteItem(HTREEITEM item)
+{
+    std::vector<RegistryNode*> released;
+    CollectSubtree(item, &released);
+    if (!TreeView_DeleteItem(hwnd_, item))
+    {
+        return;
+    }
+    for (RegistryNode* stale : released)
+    {
+        if (stale == current_node_)
+        {
+            current_node_ = nullptr;
+        }
+        nodes_.erase(stale);
+    }
+}
+
 HTREEITEM RegistryTree::InsertChild(HTREEITEM parent, std::wstring_view name)
 {
     RegistryNode* parent_node = NodeFromItem(parent);
@@ -416,7 +434,6 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
     {
         nodes_.reserve(nodes_.size() + entries.size());
     }
-    std::vector<RegistryNode*> released;
     HTREEITEM child = TreeView_GetChild(hwnd_, parent);
     // inserting after a handle walks sibling items
     const bool fresh = !child;
@@ -447,8 +464,7 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         if (order < 0)
         {
             HTREEITEM next = TreeView_GetNextSibling(hwnd_, child);
-            CollectSubtree(child, &released);
-            TreeView_DeleteItem(hwnd_, child);
+            DeleteItem(child);
             child = next;
             continue;
         }
@@ -476,10 +492,6 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
             }
         }
         ++index;
-    }
-    for (RegistryNode* stale : released)
-    {
-        nodes_.erase(stale);
     }
     SetChildState(hwnd_, parent, node, !entries.empty());
     // a missing item leaves the branch unloaded so the next expand retries it

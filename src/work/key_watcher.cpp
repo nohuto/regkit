@@ -94,6 +94,16 @@ void KeyWatcher::Run()
     REGSAM view = 0;
     bool on_target = false;
     bool armed = false;
+    auto post = [&] {
+        while (!PostMessageW(window, message, static_cast<WPARAM>(generation), 0))
+        {
+            if (GetLastError() != ERROR_NOT_ENOUGH_QUOTA || generation != generation_.load() || WaitForSingleObject(stop_.get(), 50) != WAIT_TIMEOUT)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
     const HANDLE events[] = {stop_.get(), retarget_.get(), change.get(), rearm_.get()};
     constexpr DWORD kFilter = REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_ATTRIBUTES | REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_SECURITY;
     while (change)
@@ -116,12 +126,7 @@ void KeyWatcher::Run()
         }
         else if (signaled == WAIT_OBJECT_0 + 2)
         {
-            const bool posted = PostMessageW(window, message, static_cast<WPARAM>(generation), 0) != FALSE;
-            if (!posted && GetLastError() == ERROR_NOT_ENOUGH_QUOTA)
-            {
-                WaitForSingleObject(stop_.get(), 50);
-                continue;
-            }
+            const bool posted = post();
             ResetEvent(change.get());
             armed = false;
             if (posted)
@@ -155,6 +160,11 @@ void KeyWatcher::Run()
         if (!armed)
         {
             key.reset();
+        }
+        else if (signaled == WAIT_OBJECT_0 + 1)
+        {
+            // the list may have read the key before notifications started
+            post();
         }
     }
 }

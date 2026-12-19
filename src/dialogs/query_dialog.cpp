@@ -13,6 +13,7 @@
 #include "win32/shell_paths.h"
 #include "win32/translation.h"
 #include "workspace/dialog_state.h"
+#include "workspace/state_file.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/combo_box.h>
@@ -22,7 +23,6 @@
 #include <win32ui/dialog/tooltip.h>
 #include <win32ui/menu/popup_menu.h>
 #include <win32ui/system/date_time.h>
-#include <win32ui/system/file_io.h>
 #include <win32ui/system/recent_list.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/theme/theme.h>
@@ -49,7 +49,6 @@ struct SearchDialogState
     HWND dialog = nullptr;
     SearchDialogResult* out = nullptr;
     SearchSources sources;
-    win32ui::RecentList history{20};
     std::vector<std::wstring> root_names;
     std::vector<bool> root_selected;
     std::vector<DWORD> data_types;
@@ -76,37 +75,40 @@ std::wstring SearchHistoryPath()
     return util::GetCacheFolder(L"search_history.txt");
 }
 
-std::vector<std::wstring> LoadSearchHistory(HWND owner)
+win32ui::RecentList LoadSearchHistory(const std::wstring& path, std::wstring* error)
 {
+    win32ui::RecentList history{20};
     std::wstring content;
-    std::wstring error;
-    const std::wstring path = SearchHistoryPath();
     if (path.empty())
     {
-        return {};
+        return history;
     }
-    if (!util::ReadStateFile(path, &content, &error))
+    const bool loaded = util::ReadStateFile(path, &content, error);
+    workspace::NoteStateRead(path, !loaded);
+    if (!loaded)
     {
-        ui::ShowError(owner, util::TrDetail(L"RegKit couldn't read this file and didn't use it.", path + L"\n" + error));
-        return {};
+        return history;
     }
     auto lines = win32ui::LineViews(content);
     std::erase(lines, std::wstring_view{});
-    return {lines.begin(), lines.end()};
+    history.Assign({lines.begin(), lines.end()});
+    return history;
 }
 
-void SaveSearchHistory(HWND owner, const std::vector<std::wstring>& items)
+DWORD SaveSearchHistory(const std::wstring& path, std::wstring_view query)
 {
-    std::wstring content;
-    for (const auto& item : items)
+    if (query.empty())
     {
-        content.append(item).append(L"\n");
+        return ERROR_SUCCESS;
     }
-    const std::wstring path = SearchHistoryPath();
-    if (!content.empty())
+    const workspace::StateLock lock(util::GetCacheFolder());
+    if (!lock.owned())
     {
-        ui::ReportSaveFailure(owner, path, path.empty() ? ERROR_PATH_NOT_FOUND : win32ui::WriteTextFileAtomic(path.c_str(), content));
+        return ERROR_LOCK_VIOLATION;
     }
+    auto history = LoadSearchHistory(path, nullptr);
+    history.Add(query);
+    return workspace::WriteStateFile(path, win32ui::JoinLines(history.items(), L"\n") + L"\n");
 }
 
 void UpdateScopeComboText(SearchDialogState* state)
@@ -370,15 +372,22 @@ void LoadInitialState(SearchDialogState* state)
     const SearchDialogResult& initial = *state->out;
     const auto& prefs = initial.preferences;
     const auto& criteria = initial.criteria;
-    state->history.Assign(LoadSearchHistory(state->dialog));
-    win32ui::SetComboItems(Item(state, IDC_FIND_WHAT), state->history.items());
+    const std::wstring history_path = SearchHistoryPath();
+    std::wstring error;
+    const auto history = LoadSearchHistory(history_path, &error);
+    if (!error.empty())
+    {
+        // find disables its owner after initialization
+        ui::ShowError(GetWindow(state->dialog, GW_OWNER), util::TrDetail(L"RegKit couldn't read this file and didn't use it.", history_path + L"\n" + error));
+    }
+    win32ui::SetComboItems(Item(state, IDC_FIND_WHAT), history.items());
     if (!criteria.query.empty() || (state->sources.anomalies && prefs.anomalies))
     {
         SetWindowTextW(Item(state, IDC_FIND_WHAT), criteria.query.c_str());
     }
-    else if (!state->history.items().empty())
+    else if (!history.items().empty())
     {
-        SetWindowTextW(Item(state, IDC_FIND_WHAT), state->history.items().front().c_str());
+        SetWindowTextW(Item(state, IDC_FIND_WHAT), history.items().front().c_str());
     }
 
     auto roots = RegistryStore::DefaultRoots(state->sources.extra_hives);
@@ -757,8 +766,8 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
                     {
                         return TRUE;
                     }
-                    state->history.Add(result.criteria.query);
-                    SaveSearchHistory(hwnd, state->history.items());
+                    const std::wstring path = SearchHistoryPath();
+                    ui::ReportSaveFailure(hwnd, path, SaveSearchHistory(path, result.criteria.query));
 
                     *state->out = std::move(result);
                     win32ui::EndDialogWindow(hwnd, IDOK);

@@ -386,7 +386,7 @@ void MainWindow::Impl::CaptureTreeStateNow()
 bool MainWindow::Impl::CaptureLocalTreeState(workspace::TreeState* state, bool shown_only) const
 {
     const int local = FindLocalRegistryTabIndex();
-    if (!settings_.save_tree_state || local < 0 || (shown_only && local != TabCtrl_GetCurSel(tab_)))
+    if (!settings_.save_tree_state || startup_tree_restore_pending_ || local < 0 || (shown_only && local != TabCtrl_GetCurSel(tab_)))
     {
         return false;
     }

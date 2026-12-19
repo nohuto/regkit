@@ -616,11 +616,15 @@ bool ResolveJumpTarget(std::wstring_view target, const std::function<std::wstrin
     for (size_t slash = normalized.rfind(L'\\'); slash != std::wstring::npos && slash > 0;
          slash = normalized.rfind(L'\\', slash - 1))
     {
-        if (key_exists(normalized.substr(0, slash), &node) &&
-            (RegistryStore::QueryValue(node, normalized.substr(slash + 1), &value, &missing) || !missing))
+        if (!key_exists(normalized.substr(0, slash), &node))
+        {
+            continue;
+        }
+        std::wstring name = RawName(std::wstring_view(normalized).substr(slash + 1));
+        if (RegistryStore::QueryValue(node, name, &value, &missing) || !missing)
         {
             *key_path = normalized.substr(0, slash);
-            *value_name = normalized.substr(slash + 1);
+            *value_name = std::move(name);
             return true;
         }
     }

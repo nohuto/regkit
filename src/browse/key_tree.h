@@ -62,6 +62,7 @@ class RegistryTree
     uint64_t synced_revision = 0;
     RegistryNode* NodeFromItem(HTREEITEM item) const;
     HTREEITEM InsertChild(HTREEITEM parent, std::wstring_view name);
+    void DeleteItem(HTREEITEM item);
     void Resync(HTREEITEM item, bool load = true);
     void OnItemExpanding(const NMTREEVIEWW* info);
     void OnGetDispInfo(NMTVDISPINFOW* info);

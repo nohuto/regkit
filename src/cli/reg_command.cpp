@@ -726,7 +726,7 @@ int CmdDelete(const std::vector<std::wstring>& args)
     return CommandResult(status);
 }
 
-LONG CopyTree(const KeyRef& from, HKEY to_parent, const std::wstring& to_name, const Options& options)
+LONG CopyTree(const KeyRef& from, const KeyRef& to, const Options& options)
 {
     KeyContents contents;
     LONG status = registry_backend::ReadKeyContents(from.root, from.subkey, options.view, true, &contents);
@@ -734,7 +734,7 @@ LONG CopyTree(const KeyRef& from, HKEY to_parent, const std::wstring& to_name, c
     if (status == ERROR_SUCCESS)
     {
         const REGSAM access = KEY_WRITE | options.view | (options.force ? 0 : KEY_QUERY_VALUE);
-        status = util::CreateRegistryKey(to_parent, to_name, access, REG_OPTION_NON_VOLATILE, &created, nullptr);
+        status = util::CreateRegistryKey(to.root, to.subkey, access, REG_OPTION_NON_VOLATILE, &created, nullptr);
     }
     const registry_backend::RegistryKeyHandle target(std::move(created));
     for (size_t index = 0; status == ERROR_SUCCESS && index < contents.values.size(); ++index)
@@ -742,7 +742,7 @@ LONG CopyTree(const KeyRef& from, HKEY to_parent, const std::wstring& to_name, c
         const RegistryValue& value = contents.values[index];
         if (!options.force)
         {
-            const LONG confirm = ConfirmValue(target, value.name, from.display);
+            const LONG confirm = ConfirmValue(target, value.name, to.display);
             if (confirm == ERROR_CANCELLED)
             {
                 continue;
@@ -756,7 +756,9 @@ LONG CopyTree(const KeyRef& from, HKEY to_parent, const std::wstring& to_name, c
     }
     for (size_t index = 0; options.recurse && status == ERROR_SUCCESS && index < contents.subkeys.size(); ++index)
     {
-        status = CopyTree(ChildRef(from, contents.subkeys[index]), target.get(), contents.subkeys[index], options);
+        const auto& name = contents.subkeys[index];
+        const KeyRef child{.root = target.get(), .subkey = name, .display = registry_path::JoinSubkey(to.display, name)};
+        status = CopyTree(ChildRef(from, name), child, options);
     }
     return status;
 }
@@ -796,7 +798,7 @@ int CmdCopy(const std::vector<std::wstring>& args)
         PrintError(L"The registry entry cannot be copied onto itself or into its own subkey.");
         return kFailed;
     }
-    return CommandResult(CopyTree(from, to.root, to.subkey, options));
+    return CommandResult(CopyTree(from, to, options));
 }
 
 LONG WriteOutput(const std::wstring& path, bool overwrite, const auto& write)
