@@ -618,6 +618,9 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         }
     case cmd::kRegistryOtherView:
         return mode == RegistryMode::kLocal && node != nullptr;
+    case cmd::kFavoritesAdd:
+    case cmd::kFavoritesRemove:
+        return FavoriteNode() != nullptr;
     case cmd::kEditGoToVirtualStore:
         return !VirtualStoreTarget().empty();
     case cmd::kEditGoToGlobalKey:
@@ -867,10 +870,11 @@ void MainWindow::Impl::UpdateToolbarStates()
     }
 }
 
-void MainWindow::Impl::RefreshFavoritesCache()
+std::wstring MainWindow::Impl::RefreshFavoritesCache()
 {
     std::wstring error;
     favorites_loaded_ = FavoritesStore::Load(&favorites_cache_, &error);
+    return error;
 }
 
 void MainWindow::Impl::FillMenuLists(HMENU menu)

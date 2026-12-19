@@ -32,6 +32,12 @@ void MainWindow::Impl::ShowFavoritesImported(size_t imported)
     ui::ShowInfo(hwnd_, imported ? util::TrLabel(L"New favorites imported", std::to_wstring(imported)) : std::wstring(util::Tr(L"There are no new favorites to import.")));
 }
 
+const RegistryNode* MainWindow::Impl::FavoriteNode() const
+{
+    const RegistryNode* node = browse_.current_node();
+    return node && session_->mode == RegistryMode::kLocal && !node->simulated && !RegistryStore::IsVirtualRoot(node->root) ? node : nullptr;
+}
+
 bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
 {
     static constexpr COMDLG_FILTERSPEC kFavoritesFilter[] = {{util::TrNoop(L"Favorites Files (*.txt)"), L"*.txt"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
@@ -41,8 +47,8 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
     case cmd::kFavoritesAdd:
     case cmd::kFavoritesRemove:
         {
-            const RegistryNode* node = browse_.current_node();
-            if (!node || session_->mode != RegistryMode::kLocal || node->simulated || RegistryStore::IsVirtualRoot(node->root))
+            const RegistryNode* node = FavoriteNode();
+            if (!node)
             {
                 return true;
             }
@@ -55,7 +61,12 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
         }
     case cmd::kFavoritesEdit:
         {
-            RefreshFavoritesCache();
+            error = RefreshFavoritesCache();
+            if (!favorites_loaded_)
+            {
+                ui::ShowError(hwnd_, util::TrDetail(L"RegKit couldn't read this file and didn't use it.", error));
+                return true;
+            }
             const auto original = favorites_cache_;
             std::vector<std::wstring> lines;
             for (const auto& favorite : original)
@@ -67,7 +78,7 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             {
                 if (!FavoritesStore::Save(original, content, &error))
                 {
-                    ui::ShowError(hwnd_, util::Tr(L"Failed to save favorites."));
+                    ui::ShowError(hwnd_, util::TrDetail(L"Failed to save favorites.", error));
                     return true;
                 }
                 RefreshFavoritesCache();
@@ -84,7 +95,7 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             workspace::FavoriteImport imported;
             if (!FavoritesStore::ImportFromFile(path, &imported, &error))
             {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to import favorites."));
+                ui::ShowError(hwnd_, util::TrDetail(L"Failed to import favorites.", error));
                 return true;
             }
             RefreshFavoritesCache();
@@ -118,7 +129,7 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             }
             if (!FavoritesStore::ExportToFile(path, &error))
             {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to export favorites."));
+                ui::ShowError(hwnd_, util::TrDetail(L"Failed to export favorites.", error));
             }
             else
             {

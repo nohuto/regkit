@@ -32,7 +32,6 @@ struct FavoriteImport
 class FavoritesStore
 {
   public:
-    static std::wstring FavoritesPath();
     static bool Load(std::vector<Favorite>* favorites, std::wstring* error);
     static bool Save(const std::vector<Favorite>& original, std::wstring_view content, std::wstring* error);
     static bool Add(Favorite favorite, std::wstring* error);

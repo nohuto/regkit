@@ -404,7 +404,8 @@ class MainWindow::Impl
     void ClearTrace();
     bool LoadDefaultFromPrompt();
     void ClearDefaults();
-    void RefreshFavoritesCache();
+    const RegistryNode* FavoriteNode() const;
+    std::wstring RefreshFavoritesCache();
     void FillMenuLists(HMENU menu);
     void RefreshBundledDefaultsCache();
     void BuildMenus();
