@@ -1294,7 +1294,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
     }
 
     const HWND hwnd = hwnd_;
-    const uint64_t started = replace_session_.Start(L"ReplaceThread", [this, start, options, base, hwnd, session = std::weak_ptr<RegistrySession>(session_), source = HistorySource()](uint64_t generation, std::atomic_bool& cancel) mutable {
+    const uint64_t started = replace_session_.Start(L"ReplaceThread", [&replace_result = replace_result_, start, options, base, hwnd, session = std::weak_ptr<RegistrySession>(session_), source = HistorySource()](uint64_t generation, std::atomic_bool& cancel) mutable {
         std::unique_ptr<ReplacePayload> payload;
         size_t committed = 0;
         try
@@ -1540,7 +1540,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
         {
             Sleep(50);
         }
-        replace_result_ = std::move(payload);
+        replace_result = std::move(payload);
     });
     if (!started)
     {

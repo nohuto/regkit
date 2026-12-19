@@ -633,7 +633,7 @@ class MainWindow::Impl
     ReplayResult ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, LONG* error);
     bool SameNode(const RegistryNode& left, const RegistryNode& right) const;
     bool EnsureSameTarget(const RegistrySession* session, const RegistryTree* tree, const RegistryNode* node);
-    LONG MakeUniqueValueName(const RegistryNode& node, std::wstring* name) const;
+    static LONG MakeUniqueValueName(const RegistryNode& node, std::wstring* name);
     std::optional<std::wstring> MakeUniqueKeyName(const RegistryNode& node, std::wstring_view base) const;
     bool ResolvePathToNode(std::wstring_view path, RegistryNode* node) const;
     static bool ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, std::wstring_view path, RegistryNode* node);

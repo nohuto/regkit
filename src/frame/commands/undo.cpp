@@ -481,7 +481,7 @@ bool MainWindow::Impl::EnsureSameTarget(const RegistrySession* session, const Re
     return false;
 }
 
-LONG MainWindow::Impl::MakeUniqueValueName(const RegistryNode& node, std::wstring* name) const
+LONG MainWindow::Impl::MakeUniqueValueName(const RegistryNode& node, std::wstring* name)
 {
     std::unordered_set<std::wstring> names;
     RegistryStore::KeyEnumResult result;
