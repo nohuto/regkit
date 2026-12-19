@@ -37,6 +37,8 @@ struct HistoryEntry
     int source_kind = -1;
     std::wstring source_name;
     REGSAM source_view = 0;
+    std::wstring source_instance;
+    std::wstring raw_subkey;
 };
 
 namespace changes

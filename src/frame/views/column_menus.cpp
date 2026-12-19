@@ -3,6 +3,7 @@
 
 #include "frame/window_impl.h"
 
+#include "frame/detail/draw_detail.h"
 #include "ui/column_set.h"
 
 #include <win32ui/list_view/list_view.h>
@@ -36,6 +37,7 @@ void MainWindow::Impl::OnListColumnsChanged(HWND list)
         return;
     }
     const std::vector<win32ui::ListColumn> columns = win32ui::ListColumns(list);
+    bool load_metadata = false;
     for (size_t i = 0; i < columns.size() && i < set->items.size(); ++i)
     {
         // unavailable columns retain user visibility choices for other views
@@ -43,12 +45,21 @@ void MainWindow::Impl::OnListColumnsChanged(HWND list)
         {
             continue;
         }
+        if (columns[i].visible && !set->items[i].visible && (i == window_detail::kValueColDate || i == window_detail::kValueColDetails))
+        {
+            load_metadata = true;
+        }
         set->items[i].visible = columns[i].visible;
         // saved widths use DIPs, hidden columns report their last visible width
         set->items[i].width_dip = columns[i].width_dip > 0 ? columns[i].width_dip : set->items[i].width_dip;
     }
     if (list == browse_.values().hwnd())
     {
+        if (load_metadata && settings_.show_keys_in_list && browse_.current_node())
+        {
+            merge_value_list_ = true;
+            UpdateValueListForNode(browse_.current_node());
+        }
         SaveSettings();
     }
 }

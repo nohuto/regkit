@@ -35,6 +35,7 @@ struct PersistedTab
     int registry_view = 0;
     int value_top_index = 0;
     bool is_compare = false;
+    bool incomplete = false;
     int compare_filter = 0;
     std::vector<int> source_kinds;
     std::vector<std::wstring> source_names;

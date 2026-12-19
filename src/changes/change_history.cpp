@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <span>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -130,8 +131,25 @@ std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entrie
 
 void ChangeHistory::Replace(std::vector<HistoryEntry> entries, size_t maximum)
 {
+    Trim(&entries, maximum);
+    // only matching live rows can supply identities absent from the shared file
+    std::unordered_map<uint64_t, HistoryEntry*> live;
+    for (auto& entry : entries_)
+    {
+        if (!entry.source_instance.empty() || !entry.raw_subkey.empty())
+        {
+            live.emplace(entry.timestamp, &entry);
+        }
+    }
+    for (auto& entry : entries)
+    {
+        const auto found = live.find(entry.timestamp);
+        if (found != live.end() && SerializeHistory({found->second, 1}) == SerializeHistory({&entry, 1}))
+        {
+            entry = std::move(*found->second);
+        }
+    }
     entries_ = std::move(entries);
-    Trim(&entries_, maximum);
 }
 
 void ChangeHistory::Sort(int column, bool ascending, const win32ui::SortKeys& earlier)

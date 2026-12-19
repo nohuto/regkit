@@ -1064,6 +1064,7 @@ void MainWindow::Impl::ApplySearchSortPayload(LPARAM lparam)
         found->sort_dirty = true;
         return;
     }
+    found->sort_dirty = false;
     ApplySortedSearchRows(&*found, std::move(owned->rows), shown);
 }
 
@@ -1094,6 +1095,8 @@ void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const win32ui::SortKeys& 
     task->sort_revision = tab->sort_revision;
     task->sources = tab->sources;
     task->hwnd = hwnd_;
+    // a sort in another tab can supersede this one without posting a result
+    tab->sort_dirty = true;
     search_sort_loader_.Submit(std::move(task));
 }
 
