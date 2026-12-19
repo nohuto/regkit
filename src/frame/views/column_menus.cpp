@@ -53,7 +53,7 @@ void MainWindow::Impl::OnListColumnsChanged(HWND list)
     }
 }
 
-void MainWindow::Impl::AttachMainList(HWND list)
+bool MainWindow::Impl::AttachMainList(HWND list)
 {
     if (!main_list_hooks_.cell_text)
     {
@@ -65,8 +65,12 @@ void MainWindow::Impl::AttachMainList(HWND list)
         };
         main_list_hooks_.columns_changed = [](void* context, HWND target) { static_cast<MainWindow::Impl*>(context)->OnListColumnsChanged(target); };
     }
-    win32ui::AttachListView(list, &main_list_hooks_);
+    if (!win32ui::AttachListView(list, &main_list_hooks_))
+    {
+        return false;
+    }
     win32ui::ShowListGridButton(list);
+    return true;
 }
 
 }

@@ -283,7 +283,7 @@ class MainWindow::Impl
     void ApplySearchColumns(const SearchTab* compare_tab, bool show_result);
     void UpdateValueListForNode(RegistryNode* node);
     void FinishValueListLoad(bool success);
-    void AttachMainList(HWND list);
+    bool AttachMainList(HWND list);
     void ResetValueFilter();
     void FocusFirstValue();
     void StartValuePreviewWorker();

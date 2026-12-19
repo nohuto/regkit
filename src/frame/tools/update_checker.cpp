@@ -97,15 +97,16 @@ std::wstring ReleasePage(const std::wstring& tag)
     return plain ? std::wstring(kReleasesPage) + L"/tag/" + tag : kReleasesPage;
 }
 
-bool IsReleaseUrl(std::wstring_view host, bool secure)
+std::wstring FetchRelease(std::wstring_view url, size_t max_bytes, const std::atomic_bool& cancel, const auto& output)
 {
-    constexpr const wchar_t* kHosts[] = {L"github.com", L"api.github.com", L"objects.githubusercontent.com", L"release-assets.githubusercontent.com"};
-    return secure && std::any_of(std::begin(kHosts), std::end(kHosts), [&](const wchar_t* allowed) { return win32ui::EqualsInsensitive(host, allowed); });
-}
-
-std::wstring HttpError(DWORD error)
-{
-    if (error == ERROR_ACCESS_DENIED)
+    bool rejected = false;
+    const auto allow = [&](std::wstring_view host, bool secure) {
+        constexpr const wchar_t* kHosts[] = {L"github.com", L"api.github.com", L"objects.githubusercontent.com", L"release-assets.githubusercontent.com"};
+        rejected = !secure || std::ranges::none_of(kHosts, [&](const wchar_t* allowed) { return win32ui::EqualsInsensitive(host, allowed); });
+        return !rejected;
+    };
+    const DWORD error = win32ui::HttpGet(url, L"RegKit", allow, max_bytes, cancel, output);
+    if (rejected)
     {
         return util::Tr(L"The release location isn't a trusted RegKit download address.");
     }
@@ -209,7 +210,7 @@ void Deliver(HWND owner, uint64_t generation, std::unique_ptr<UpdateCheckPayload
     }
 }
 
-win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, size_t remaining, const win32ui::Sha256Digest& expected, win32ui::Sha256Hash* hash, const std::atomic_bool& cancel)
+win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, size_t remaining, const win32ui::Sha256Digest& expected, win32ui::Sha256Hash& hash, const std::atomic_bool& cancel)
 {
     win32ui::UniqueFile file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
     LARGE_INTEGER size = {};
@@ -226,14 +227,14 @@ win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, size_t remaining
         {
             return {};
         }
-        if (hash->Update({buffer, read}))
+        if (hash.Update({buffer, read}))
         {
             return {};
         }
         remaining -= read;
     }
     win32ui::Sha256Digest digest;
-    if (hash->Finish(&digest) || digest != expected)
+    if (hash.Finish(&digest) || digest != expected)
     {
         return {};
     }
@@ -271,9 +272,9 @@ std::wstring DownloadFile(const std::wstring& url, win32ui::UniqueFile file, con
         }
         return sink_error;
     };
-    if (const DWORD error = win32ui::HttpGet(url, L"RegKit", IsReleaseUrl, kMaxSetupBytes, cancel, consume))
+    if (std::wstring error = FetchRelease(url, kMaxSetupBytes, cancel, consume); !error.empty())
     {
-        return sink_error ? win32ui::FormatWin32Error(sink_error) : HttpError(error);
+        return sink_error ? win32ui::FormatWin32Error(sink_error) : error;
     }
     win32ui::Sha256Digest digest;
     if (const DWORD error = hash.Finish(&digest))
@@ -291,7 +292,7 @@ std::wstring DownloadFile(const std::wstring& url, win32ui::UniqueFile file, con
             return win32ui::FormatWin32Error(error);
         }
         file.reset();
-        payload->verified = OpenVerifiedSetup(payload->download_path, total, digest, &hash, cancel);
+        payload->verified = OpenVerifiedSetup(payload->download_path, total, digest, hash, cancel);
         if (!payload->verified)
         {
             return util::Tr(L"The downloaded setup changed after RegKit verified it and wasn't started.");
@@ -410,7 +411,7 @@ void UpdateChecker::Check(bool silent)
         try
         {
             std::string json;
-            error = HttpError(win32ui::HttpGet(kLatestReleaseUrl, L"RegKit", IsReleaseUrl, kMaxReleaseJsonBytes, cancel, &json));
+            error = FetchRelease(kLatestReleaseUrl, kMaxReleaseJsonBytes, cancel, &json);
             std::wstring digest;
             if (error.empty() && (!ReadRelease(json, payload.get(), &digest) || !VersionParts(payload->version)))
             {

@@ -116,7 +116,10 @@ bool MainWindow::Impl::OnCreate()
     win32ui::KeepSingleLine(browse_.address());
     win32ui::KeepSingleLine(browse_.filter());
     win32ui::SelectAllOnFocus(browse_.address());
-    AttachMainList(browse_.values().hwnd());
+    if (!AttachMainList(browse_.values().hwnd()))
+    {
+        return false;
+    }
     // hidden RegEdit tree supports tools navigating through tree messages
     regedit_compat_tree_.Create(hwnd_, instance_, kRegEditCompatTreeId, false);
     if (!regedit_compat_tree_.hwnd())
@@ -216,8 +219,14 @@ bool MainWindow::Impl::OnCreate()
         nullptr
     );
 
-    AttachMainList(history_list_);
-    AttachMainList(search_results_list_);
+    if (!AttachMainList(history_list_))
+    {
+        return false;
+    }
+    if (!AttachMainList(search_results_list_))
+    {
+        return false;
+    }
     // install after library subclass to run first, update external navigation before text search
     for (HWND list : {browse_.values().hwnd(), history_list_, search_results_list_})
     {
