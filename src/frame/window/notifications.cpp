@@ -245,6 +245,11 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
     const std::wstring value_name = value_row ? row->value_name : std::wstring();
     const SearchTab& search_tab = search_tabs_[static_cast<size_t>(index)];
     const search::Source source = row && row->source < search_tab.sources.size() ? search_tab.sources[row->source] : search::Source{};
+    if (!SearchUserMatches(source, path))
+    {
+        ui::ShowError(hwnd_, util::TrDetail(L"The source key couldn't be opened.", path));
+        return true;
+    }
     bool opened = false;
     if (source.kind != search::Source::Kind::kLocal || source.view)
     {
@@ -643,7 +648,8 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
     }
     if (header->code == LVN_BEGINLABELEDITW)
     {
-        if (settings_.read_only || Replacing(session_))
+        const bool find = header->hwndFrom == search_results_list_;
+        if (settings_.read_only || Replacing(find && value_rename_ ? value_rename_->session.lock() : session_))
         {
             return TRUE;
         }
@@ -653,7 +659,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
             return TRUE;
         }
         HWND edit = ListView_GetEditControl(header->hwndFrom);
-        if (header->hwndFrom == search_results_list_)
+        if (find)
         {
             const auto* hit = SearchResultAt(disp->item.iItem);
             if (!value_rename_ || !hit || value_rename_->generation != ShownSearchTab()->generation || hit->row_id != value_rename_->values.front().row_id)

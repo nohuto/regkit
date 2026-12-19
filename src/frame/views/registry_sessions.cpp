@@ -1064,7 +1064,8 @@ void MainWindow::Impl::PromptMissingPath(const std::wstring& path)
         SelectTreePath(nearest);
         return;
     }
-    const LONG status = CreateRegistryPath(path);
+    RegistryNode node;
+    const LONG status = ResolvePathToNode(path, &node) ? CreateRegistryPath(node) : ERROR_INVALID_PARAMETER;
     if (status != ERROR_SUCCESS)
     {
         ui::ShowError(hwnd_, util::TrError(L"Failed to create registry key.", status));

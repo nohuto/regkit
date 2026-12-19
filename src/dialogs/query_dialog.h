@@ -61,6 +61,7 @@ struct SearchDialogResult
     SearchPreferences preferences;
     search::Criteria criteria;
     std::wstring start_key;
+    RegistryNode start_node;
     std::vector<std::wstring> root_paths;
     bool search_standard_hives = true;
     bool search_registry_root = false;

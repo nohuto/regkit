@@ -613,9 +613,10 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
     else
     {
-        const UINT open_flags = MF_STRING | (slot < 0 ? MF_GRAYED : 0);
+        const UINT flags = MF_STRING | (SearchUserMatches(target_source, target_path) ? 0 : MF_GRAYED);
+        const UINT open_flags = flags | (slot < 0 ? MF_GRAYED : 0);
         win32ui::AppendMenuItem(menu, open_flags, kSearchOpenKey, util::Tr(L"Open &Key"), find_value || SearchResultOpensInNewTab() ? nullptr : L"Enter");
-        win32ui::AppendMenuItem(menu, MF_STRING, kSearchOpenKeyNewTab, util::Tr(L"Open Key in New &Tab"), L"Ctrl+Shift+G");
+        win32ui::AppendMenuItem(menu, flags, kSearchOpenKeyNewTab, util::Tr(L"Open Key in New &Tab"), L"Ctrl+Shift+G");
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     if (!is_key_row && !find_value)
@@ -653,7 +654,8 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
 
     auto open_key = [&](bool new_tab) {
-        return OpenSourceEntry(target_source, target_path, row_value_name, new_tab, !is_key_row, false, raw_subkey.get());
+        return (compare_row || SearchUserMatches(target_source, target_path)) &&
+               OpenSourceEntry(target_source, target_path, row_value_name, new_tab, !is_key_row, false, raw_subkey.get());
     };
     auto run_on_key = [&](int command) {
         if (!compare_row)

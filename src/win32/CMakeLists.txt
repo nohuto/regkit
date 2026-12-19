@@ -9,4 +9,4 @@ regkit_add_library(regkit_win32
     shell_paths.cpp
     translation.cpp
 )
-target_link_libraries(regkit_win32 PUBLIC win32ui::win32ui)
+target_link_libraries(regkit_win32 PUBLIC win32ui::win32ui PRIVATE ktmw32)

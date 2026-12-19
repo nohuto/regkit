@@ -340,11 +340,18 @@ void SortResults(std::vector<Result>* results, int column, bool ascending, const
 namespace
 {
 
+struct Ancestor
+{
+    std::wstring path;
+    std::shared_ptr<const Ancestor> parent;
+};
+
 struct NodeTask
 {
     RegistryNode node;
     uint16_t source;
     unsigned depth = 0;
+    std::shared_ptr<const Ancestor> ancestors;
     bool no_store_copy = false;
 };
 
@@ -879,6 +886,11 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
 
                 RegistryStore::KeyEnumResult enum_result;
                 enum_result.value_revision = criteria.value_revision;
+                std::wstring resolved_path;
+                if (want_subkeys && !criteria.skip_links)
+                {
+                    enum_result.resolved_path = &resolved_path;
+                }
                 bool key_range_checked = false;
                 bool key_in_range = true;
 
@@ -1010,7 +1022,18 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     {
                         return false;
                     }
-                    children.push_back({registry_path::ChildNode(node, name), entry.source, entry.depth + 1});
+                    if (children.empty() && !resolved_path.empty())
+                    {
+                        for (auto ancestor = entry.ancestors.get(); ancestor; ancestor = ancestor->parent.get())
+                        {
+                            if (win32ui::EqualsInsensitive(ancestor->path, resolved_path))
+                            {
+                                return false;
+                            }
+                        }
+                        entry.ancestors = std::make_shared<Ancestor>(std::move(resolved_path), std::move(entry.ancestors));
+                    }
+                    children.push_back({registry_path::ChildNode(node, name), entry.source, entry.depth + 1, entry.ancestors});
                     return true;
                 };
 

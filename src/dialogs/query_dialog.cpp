@@ -5,6 +5,7 @@
 
 #include "dialogs/query_prompts.h"
 #include "records/escaped_fields.h"
+#include "registry/registry_path.h"
 #include "registry/registry_store.h"
 #include "resource.h"
 #include "ui/autocomplete.h"
@@ -23,7 +24,6 @@
 #include <win32ui/dialog/tooltip.h>
 #include <win32ui/menu/popup_menu.h>
 #include <win32ui/system/date_time.h>
-#include <win32ui/system/recent_list.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
@@ -75,9 +75,13 @@ std::wstring SearchHistoryPath()
     return util::GetCacheFolder(L"search_history.txt");
 }
 
-win32ui::RecentList LoadSearchHistory(const std::wstring& path, std::wstring* error)
+std::vector<std::wstring> LoadSearchHistory(const std::wstring& path, std::wstring* error, std::wstring_view query = {})
 {
-    win32ui::RecentList history{20};
+    std::vector<std::wstring> history;
+    if (!query.empty())
+    {
+        history.emplace_back(query);
+    }
     std::wstring content;
     if (path.empty())
     {
@@ -89,9 +93,17 @@ win32ui::RecentList LoadSearchHistory(const std::wstring& path, std::wstring* er
     {
         return history;
     }
-    auto lines = win32ui::LineViews(content);
-    std::erase(lines, std::wstring_view{});
-    history.Assign({lines.begin(), lines.end()});
+    for (const auto line : win32ui::LineViews(content))
+    {
+        if (!line.empty() && std::ranges::find(history, line) == history.end())
+        {
+            history.emplace_back(line);
+            if (history.size() == 20)
+            {
+                break;
+            }
+        }
+    }
     return history;
 }
 
@@ -106,9 +118,8 @@ DWORD SaveSearchHistory(const std::wstring& path, std::wstring_view query)
     {
         return ERROR_LOCK_VIOLATION;
     }
-    auto history = LoadSearchHistory(path, nullptr);
-    history.Add(query);
-    return workspace::WriteStateFile(path, win32ui::JoinLines(history.items(), L"\n") + L"\n");
+    const auto history = LoadSearchHistory(path, nullptr, query);
+    return workspace::WriteStateFile(path, win32ui::JoinLines(history, L"\n") + L"\n");
 }
 
 void UpdateScopeComboText(SearchDialogState* state)
@@ -380,14 +391,14 @@ void LoadInitialState(SearchDialogState* state)
         // find disables its owner after initialization
         ui::ShowError(GetWindow(state->dialog, GW_OWNER), util::TrDetail(L"RegKit couldn't read this file and didn't use it.", history_path + L"\n" + error));
     }
-    win32ui::SetComboItems(Item(state, IDC_FIND_WHAT), history.items());
+    win32ui::SetComboItems(Item(state, IDC_FIND_WHAT), history);
     if (!criteria.query.empty() || (state->sources.anomalies && prefs.anomalies))
     {
         SetWindowTextW(Item(state, IDC_FIND_WHAT), criteria.query.c_str());
     }
-    else if (!history.items().empty())
+    else if (!history.empty())
     {
-        SetWindowTextW(Item(state, IDC_FIND_WHAT), history.items().front().c_str());
+        SetWindowTextW(Item(state, IDC_FIND_WHAT), history.front().c_str());
     }
 
     auto roots = RegistryStore::DefaultRoots(state->sources.extra_hives);
@@ -724,15 +735,19 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
             }
             switch (LOWORD(wparam))
             {
+            case IDC_FIND_SCOPE_EDIT:
+                if (HIWORD(wparam) == EN_CHANGE)
+                {
+                    state->out->start_node = {};
+                }
+                break;
             case IDC_FIND_BROWSE:
                 {
-                    std::wstring selected;
+                    RegistryNode selected;
                     if (query_prompts::ShowRegistryKey(hwnd, &selected, state->sources.roots))
                     {
-                        if (!selected.empty())
-                        {
-                            SetWindowTextW(Item(state, IDC_FIND_SCOPE_EDIT), selected.c_str());
-                        }
+                        SetWindowTextW(Item(state, IDC_FIND_SCOPE_EDIT), registry_path::Build(selected).c_str());
+                        state->out->start_node = std::move(selected);
                         SetChecked(Item(state, IDC_FIND_SCOPE_KEY), true);
                         SetChecked(Item(state, IDC_FIND_SCOPE_TOP), false);
                         UpdateDialogEnableState(state);
@@ -769,6 +784,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
                     const std::wstring path = SearchHistoryPath();
                     ui::ReportSaveFailure(hwnd, path, SaveSearchHistory(path, result.criteria.query));
 
+                    result.start_node = std::move(state->out->start_node);
                     *state->out = std::move(result);
                     win32ui::EndDialogWindow(hwnd, IDOK);
                     return TRUE;

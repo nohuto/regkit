@@ -237,9 +237,9 @@ std::wstring MainWindow::Impl::CommandTooltipText(int command_id)
     }
 }
 
-bool MainWindow::Impl::EnsureWritable()
+bool MainWindow::Impl::EnsureWritable(const ValueTarget* target)
 {
-    if (Replacing(session_))
+    if (Replacing(target ? target->session.lock() : session_))
     {
         ui::ShowWarning(hwnd_, util::Tr(L"Replace is already running."));
         return false;

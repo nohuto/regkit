@@ -95,6 +95,7 @@ class SourceLists
     {
         return active_defaults_;
     }
+    std::vector<ActiveDefault> SavedDefaults() const;
     bool traces_parsing() const
     {
         return !trace_parse_sessions_.empty();
@@ -181,7 +182,7 @@ class SourceLists
     // a picker can save before startup results reach the ui thread
     std::wstring pending_traces_;
     std::wstring pending_trace_settings_;
-    std::wstring pending_defaults_;
+    std::vector<ActiveDefault> pending_defaults_;
     win32ui::Session trace_load_session_;
     std::unordered_map<std::wstring, std::unique_ptr<TraceParseSession>> trace_parse_sessions_;
     win32ui::Session default_load_session_;

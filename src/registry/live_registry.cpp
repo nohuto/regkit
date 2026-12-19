@@ -169,6 +169,10 @@ std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
 bool EnumKeyStreaming(const RegistryNode& node, const RegistryStore::EnumerationOptions& options, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch)
 {
     LiveKey key(node, options.subkeys ? kKeyReadAccess : KEY_QUERY_VALUE, options.open_link);
+    if (key && out_info && out_info->resolved_path && KernelHandle(node))
+    {
+        *out_info->resolved_path = util::QueryKeyName(key.get());
+    }
     bool include_values = options.values;
     bool include_subkeys = options.subkeys;
     if (key && out_info && out_info->want_options && (out_info->link_target || KernelHandle(node)))

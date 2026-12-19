@@ -8,11 +8,11 @@
 #include <win32ui/system/registry_value.h>
 #include <win32ui/system/strings.h>
 
+#include <ktmw32.h>
 #include <shlobj.h>
 
 #include <cwctype>
 #include <span>
-#include <vector>
 
 namespace regkit::win32
 {
@@ -166,19 +166,18 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
     LONG result = ERROR_SUCCESS;
     if (enable)
     {
-        std::vector<EditMenu> created;
+        win32ui::UniqueHandle transaction(CreateTransaction(nullptr, nullptr, 0, 0, 0, 0, nullptr));
+        if (!transaction)
+        {
+            return GetLastError();
+        }
         for (const EditMenu& menu : kEditMenus)
         {
             win32ui::UniqueHKey key;
-            DWORD disposition = 0;
-            result = RegCreateKeyExW(HKEY_CURRENT_USER, menu.key, 0, nullptr, 0, KEY_SET_VALUE | KEY_CREATE_SUB_KEY, nullptr, key.put(), &disposition);
+            result = RegCreateKeyTransactedW(HKEY_CURRENT_USER, menu.key, 0, nullptr, 0, KEY_SET_VALUE | KEY_CREATE_SUB_KEY, nullptr, key.put(), nullptr, transaction.get(), nullptr);
             if (result != ERROR_SUCCESS)
             {
                 break;
-            }
-            if (disposition == REG_CREATED_NEW_KEY)
-            {
-                created.push_back(menu);
             }
             result = win32ui::WriteRegistryString(key.get(), nullptr, nullptr, kEditMenuLabel);
             if (result == ERROR_SUCCESS)
@@ -191,20 +190,25 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
             }
             if (result == ERROR_SUCCESS)
             {
-                result = win32ui::WriteRegistryString(key.get(), L"command", nullptr, EditMenuCommand(exe_path).c_str());
+                win32ui::UniqueHKey command;
+                result = RegCreateKeyTransactedW(key.get(), L"command", 0, nullptr, 0, KEY_SET_VALUE, nullptr, command.put(), nullptr, transaction.get(), nullptr);
+                if (result == ERROR_SUCCESS)
+                {
+                    result = win32ui::WriteRegistryString(command.get(), nullptr, nullptr, EditMenuCommand(exe_path).c_str());
+                }
             }
             if (result != ERROR_SUCCESS)
             {
                 break;
             }
         }
-        if (result != ERROR_SUCCESS)
+        if (result == ERROR_SUCCESS && !CommitTransaction(transaction.get()))
         {
-            const LONG cleanup = DeleteEditMenu(created, nullptr);
-            if (cleanup_error)
-            {
-                *cleanup_error = cleanup;
-            }
+            result = GetLastError();
+        }
+        if (result != ERROR_SUCCESS && !RollbackTransaction(transaction.get()) && cleanup_error)
+        {
+            *cleanup_error = GetLastError();
         }
     }
     else

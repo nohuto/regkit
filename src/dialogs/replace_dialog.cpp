@@ -4,6 +4,7 @@
 #include "dialogs/replace_dialog.h"
 
 #include "dialogs/query_prompts.h"
+#include "registry/registry_path.h"
 #include "resource.h"
 #include "search/replace.h"
 #include "ui/autocomplete.h"
@@ -69,6 +70,7 @@ bool Accept(HWND dialog, search::ReplaceOptions* out)
         ui::ShowWarning(dialog, util::Tr(L"Select what should be replaced."));
         return false;
     }
+    result.start_node = std::move(out->start_node);
     *out = std::move(result);
     return true;
 }
@@ -85,11 +87,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     if (message == WM_INITDIALOG)
     {
         state = reinterpret_cast<ReplaceDialogState*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, lparam);
         const auto* options = state->options;
         SetDlgItemTextW(dialog, IDC_REPLACE_FIND, options->find_text.c_str());
         SetDlgItemTextW(dialog, IDC_REPLACE_WITH, options->replace_text.c_str());
         SetDlgItemTextW(dialog, IDC_REPLACE_KEY, options->start_key.c_str());
+        SetWindowLongPtrW(dialog, DWLP_USER, lparam);
         for (const auto& check : kChecks)
         {
             CheckDlgButton(dialog, check.id, options->*check.field ? BST_CHECKED : BST_UNCHECKED);
@@ -116,12 +118,19 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     case IDC_REPLACE_DATA:
         UpdateValueDataOptions(dialog);
         return TRUE;
+    case IDC_REPLACE_KEY:
+        if (HIWORD(wparam) == EN_CHANGE)
+        {
+            state->options->start_node = {};
+        }
+        return TRUE;
     case IDC_REPLACE_BROWSE:
         {
-            std::wstring selected;
-            if (query_prompts::ShowRegistryKey(dialog, &selected, state->roots) && !selected.empty())
+            RegistryNode selected;
+            if (query_prompts::ShowRegistryKey(dialog, &selected, state->roots))
             {
-                SetDlgItemTextW(dialog, IDC_REPLACE_KEY, selected.c_str());
+                SetDlgItemTextW(dialog, IDC_REPLACE_KEY, registry_path::Build(selected).c_str());
+                state->options->start_node = std::move(selected);
             }
             return TRUE;
         }

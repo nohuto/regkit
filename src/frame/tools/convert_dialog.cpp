@@ -491,14 +491,9 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 
 }
 
-void ShowConvertDialog(HWND owner, ConvertSettings* settings, const RegistryNode* seed)
+void ShowConvertDialog(HWND owner, ConvertSettings* settings, const RegistryNode& seed)
 {
-    State state;
-    state.settings = settings;
-    if (seed)
-    {
-        state.seed = *seed;
-    }
+    State state{settings, seed};
     win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_CONVERT), DialogProc, reinterpret_cast<LPARAM>(&state));
 }
 

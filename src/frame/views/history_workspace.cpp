@@ -260,7 +260,7 @@ void MainWindow::Impl::AppendHistoryEntries(std::vector<HistoryEntry> entries, c
     RebuildHistoryList();
 }
 
-bool MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry, HistoryEntry* prepared) const
+std::optional<RegistryNode> MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry, HistoryEntry* prepared) const
 {
     search::Source source = CurrentTabSource();
     source.name = HistorySourceName(source, entry.key_path);
@@ -269,15 +269,20 @@ bool MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry, HistoryEn
     };
     if (entry.source_kind < 0 || IsSearchTabSelected() || !same_source(entry))
     {
-        return false;
+        return std::nullopt;
     }
     if (entry.raw_subkey.empty() && entry.key_path.find(registry_path::kNullSymbol) != std::wstring::npos)
     {
-        return false;
+        return std::nullopt;
     }
-    if (entry.key_path.empty() || entry.revert_kind == HistoryEntry::RevertKind::kNone)
+    RegistryNode node;
+    if (entry.revert_kind == HistoryEntry::RevertKind::kNone || !ResolvePathToNode(entry.key_path, &node))
     {
-        return false;
+        return std::nullopt;
+    }
+    if (!entry.raw_subkey.empty())
+    {
+        node.subkey = entry.raw_subkey;
     }
     *prepared = entry;
 
@@ -286,21 +291,16 @@ bool MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry, HistoryEn
     later_entries.reserve(change_history_.entries().size());
     for (const HistoryEntry& candidate : change_history_.entries())
     {
+        if (candidate.timestamp == entry.timestamp && candidate.key_path == entry.key_path && candidate.value_name == entry.value_name && candidate.revert_kind == HistoryEntry::RevertKind::kNone)
+        {
+            return std::nullopt;
+        }
         if (candidate.timestamp <= entry.timestamp || (candidate.source_kind >= 0 && !same_source(candidate)))
         {
             continue;
         }
-        if (win32ui::StartsWithInsensitive(candidate.action, L"Rename key"))
-        {
-            // tree renames record the renamed key, list renames record its parent
-            const auto parent = candidate.action == L"Rename key" ? registry_path::Parent(candidate.key_path) : candidate.key_path;
-            if (registry_path::HasComponentPrefix(entry.key_path, registry_path::JoinSubkey(parent, candidate.old_data)) ||
-                registry_path::HasComponentPrefix(entry.key_path, registry_path::JoinSubkey(parent, candidate.new_data)))
-            {
-                return false;
-            }
-        }
-        else if (win32ui::EqualsInsensitive(candidate.key_path, entry.key_path) && win32ui::EqualsInsensitive(candidate.raw_subkey, entry.raw_subkey))
+        if (win32ui::EqualsInsensitive(candidate.key_path, entry.key_path) &&
+            (candidate.raw_subkey.empty() || win32ui::EqualsInsensitive(candidate.raw_subkey, entry.raw_subkey)))
         {
             later_entries.push_back(&candidate);
         }
@@ -320,7 +320,7 @@ bool MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry, HistoryEn
             {
                 if (win32ui::EqualsInsensitive(candidate->old_data, registry_path::DisplayName(prepared->value_name)) || win32ui::EqualsInsensitive(candidate->value_name, prepared->value_name))
                 {
-                    return false;
+                    return std::nullopt;
                 }
                 continue;
             }
@@ -330,42 +330,32 @@ bool MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry, HistoryEn
                 {
                     continue;
                 }
-                if (candidate->source_kind < 0)
+                if (candidate->source_kind < 0 || (!entry.raw_subkey.empty() && candidate->raw_subkey.empty()))
                 {
-                    return false;
+                    return std::nullopt;
                 }
                 prepared->value_name = candidate->value_name;
             }
             else if (win32ui::EqualsInsensitive(candidate->value_name, prepared->value_name))
             {
-                return false;
+                return std::nullopt;
             }
         }
         else if (candidate->revert_kind == HistoryEntry::RevertKind::kDeleteValue && win32ui::EqualsInsensitive(candidate->value_name, prepared->value_name))
         {
-            return false;
+            return std::nullopt;
         }
     }
     if (prepared->revert_kind == HistoryEntry::RevertKind::kSetValue)
     {
         prepared->revert_value.name = prepared->value_name;
-        if (prepared->value_name == entry.value_name)
-        {
-            return true;
-        }
     }
-
-    RegistryNode node;
-    if (!ResolvePathToNode(prepared->key_path, &node))
+    if ((prepared->revert_kind == HistoryEntry::RevertKind::kDeleteValue || prepared->value_name != entry.value_name) &&
+        !RegistryStore::QueryValue(node, prepared->value_name, nullptr))
     {
-        return false;
+        return std::nullopt;
     }
-    if (!prepared->raw_subkey.empty())
-    {
-        node.subkey = prepared->raw_subkey;
-    }
-    RegistryValue current;
-    return RegistryStore::QueryValue(node, prepared->value_name, &current);
+    return node;
 }
 
 bool MainWindow::Impl::OpenHistoryTarget(const HistoryEntry& entry)
@@ -408,8 +398,13 @@ bool MainWindow::Impl::OpenHistoryTarget(const HistoryEntry& entry)
 
 bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
 {
+    if (!EnsureWritable())
+    {
+        return false;
+    }
     HistoryEntry prepared;
-    if (!EnsureWritable() || !PrepareHistoryRevert(entry, &prepared))
+    const auto node = PrepareHistoryRevert(entry, &prepared);
+    if (!node)
     {
         return false;
     }
@@ -428,33 +423,17 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     const auto data_text = [](const RegistryValue& value) {
         return value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size()));
     };
-    LONG status = ERROR_FILE_NOT_FOUND;
-    HistoryEntry revert_entry;
-    RegistryValue current;
     const bool set = prepared.revert_kind == HistoryEntry::RevertKind::kSetValue;
-    RegistryNode node;
-    if ((set || prepared.revert_kind == HistoryEntry::RevertKind::kDeleteValue) && ResolvePathToNode(prepared.key_path, &node))
+    changes::UndoOperation op;
+    op.node = *node;
+    bool missing = false;
+    if (!RegistryStore::QueryValue(*node, prepared.value_name, &op.old_value, &missing) && (!missing || !set))
     {
-        if (!prepared.raw_subkey.empty())
-        {
-            node.subkey = prepared.raw_subkey;
-        }
-        const auto& name = set ? prepared.revert_value.name : prepared.value_name;
-        if (RegistryStore::QueryValue(node, name, &current))
-        {
-            revert_entry.old_data = data_text(current);
-        }
-        if (set)
-        {
-            status = RegistryStore::SetValue(node, name, prepared.revert_value.type, prepared.revert_value.data);
-            revert_entry.new_data = data_text(prepared.revert_value);
-        }
-        else
-        {
-            status = RegistryStore::DeleteValue(node, name);
-        }
+        ui::ShowError(hwnd_, util::TrError(L"Failed to revert history entry.", missing ? ERROR_FILE_NOT_FOUND : ERROR_CANTREAD));
+        return false;
     }
-
+    const LONG status = set ? RegistryStore::SetValue(*node, prepared.value_name, prepared.revert_value.type, prepared.revert_value.data)
+                            : RegistryStore::DeleteValue(*node, prepared.value_name);
     if (status != ERROR_SUCCESS)
     {
         ui::ShowError(hwnd_, util::TrError(L"Failed to revert history entry.", status));
@@ -462,23 +441,26 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     }
 
     MarkOfflineDirty();
-    ValueTarget target{session_, 0, node, CurrentTabSource()};
+    ValueTarget target{session_, 0, *node, CurrentTabSource()};
+    HistoryEntry revert_entry;
+    if (!missing)
+    {
+        revert_entry.old_data = data_text(op.old_value);
+    }
     if (set)
     {
+        op.type = missing ? changes::UndoOperation::Type::kCreateValue : changes::UndoOperation::Type::kModifyValue;
+        op.new_value = std::move(prepared.revert_value);
+        revert_entry.new_data = data_text(op.new_value);
         target.values.push_back({prepared.value_name});
-        UpdateSearchValue(target, prepared.revert_value, false);
+        UpdateSearchValue(target, op.new_value, false);
     }
     else
     {
-        changes::UndoOperation deletion;
-        deletion.type = changes::UndoOperation::Type::kDeleteValue;
-        deletion.node = node;
-        deletion.old_value.name = prepared.value_name;
-        UpdateComments({&deletion, 1}, target.source, true);
-        SearchValueChange change;
-        change.deleted.insert(win32ui::ToLower(prepared.value_name));
-        ReconcileSearchValues(target, std::move(change));
+        op.type = changes::UndoOperation::Type::kDeleteValue;
+        ReconcileSearchOperations(target, {&op, 1}, true);
     }
+    PushUndo(std::move(op), &target);
     revert_entry.action = L"Revert: " + entry.action;
     revert_entry.key_path = prepared.key_path;
     revert_entry.value_name = prepared.value_name;
@@ -647,10 +629,7 @@ void MainWindow::Impl::ApplySearchTabLoad(std::unique_ptr<SearchTabLoadPayload> 
         return;
     }
     tab.results = std::move(owned->rows);
-    for (const auto& change : tab.pending_changes)
-    {
-        tab.ApplyValueChange(tab.results, change);
-    }
+    tab.ApplyChanges(tab.results, tab.pending_changes);
     tab.pending_changes.clear();
     for (auto& row : tab.results)
     {
@@ -687,7 +666,7 @@ bool MainWindow::Impl::ClearTabsCache()
     bool cleared = DeleteCacheFile(tabs);
     if (!ReserveTabFiles(folder, tabs, &reserved))
     {
-        return cleared;
+        return false;
     }
     for (const wchar_t* pattern_name : {L"search_*.tsv", L"compare_*.tsv", L"session_*.tsv"})
     {
@@ -1065,7 +1044,8 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
             const auto& original = search_tab.cache_file;
             const bool update = !original.empty() && !search_tab.pending_changes.empty();
             std::wstring& file = search_tab.is_compare ? saved.compare_cache_file : saved.search_cache_file;
-            if (!original.empty() && !update && original.starts_with(L"session_") == session)
+            if (!original.empty() && !update && original.starts_with(L"session_") == session &&
+                original.ends_with(workspace::kIncompleteSearchSuffix) == search_tab.incomplete)
             {
                 if (!search_tab.cache_reader && win32ui::IsMissing(SearchTabCachePath(original).c_str()))
                 {
@@ -1077,7 +1057,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
             {
                 file = session ? L"session_" : L"";
                 file += search_tab.is_compare ? L"compare_" : L"search_";
-                file += win32ui::RandomFileSuffix(L".tsv");
+                file += win32ui::RandomFileSuffix(search_tab.incomplete ? workspace::kIncompleteSearchSuffix : L".tsv");
                 std::wstring destination = SearchTabCachePath(file);
                 if (GetFileAttributesW(destination.c_str()) != INVALID_FILE_ATTRIBUTES || GetLastError() != ERROR_FILE_NOT_FOUND)
                 {
@@ -1092,10 +1072,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
                     {
                         return false;
                     }
-                    for (const auto& change : search_tab.pending_changes)
-                    {
-                        search_tab.ApplyValueChange(rows, change);
-                    }
+                    search_tab.ApplyChanges(rows, search_tab.pending_changes);
                     written = search::SaveResults(destination, rows);
                 }
                 else if (!original.empty())
@@ -1120,7 +1097,6 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
             }
             saved.kind = workspace::PersistedTab::Kind::kSearch;
             saved.is_compare = search_tab.is_compare;
-            saved.incomplete = search_tab.incomplete;
             saved.compare_filter = static_cast<int>(search_tab.compare_filter);
             for (const search::Source& source : search_tab.sources)
             {

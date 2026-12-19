@@ -788,7 +788,13 @@ int CmdCopy(const std::vector<std::wstring>& args)
         {
             root = registry_path::RootName(key.hive);
         }
-        return registry_path::JoinSubkey(root, registry_path::Join(registry_path::Split(key.subkey)));
+        auto parts = registry_path::Split(key.subkey);
+        constexpr std::wstring_view kClasses = L"_Classes";
+        if (key.hive == HKEY_USERS && !parts.empty() && win32ui::StartsWithInsensitive(parts.front(), L"S-1-") && win32ui::EndsWithInsensitive(parts.front(), kClasses))
+        {
+            parts.front().replace(parts.front().size() - kClasses.size(), kClasses.size(), L"\\Software\\Classes");
+        }
+        return registry_path::JoinSubkey(root, registry_path::Join(parts));
     };
     const std::wstring source = copy_path(from);
     const std::wstring destination = copy_path(to);

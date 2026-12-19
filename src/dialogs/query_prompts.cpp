@@ -92,7 +92,7 @@ namespace
 struct BrowseKeyState
 {
     RegistryTree tree;
-    std::wstring selected_path;
+    RegistryNode selected;
 };
 
 void LayoutBrowseKey(HWND dialog, int width, int height, const win32ui::FontSet& fonts)
@@ -131,7 +131,7 @@ INT_PTR CALLBACK BrowseKeyProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     }
     if (message == WM_COMMAND && LOWORD(wparam) == IDOK)
     {
-        if (state->selected_path.empty())
+        if (!state->selected.root)
         {
             ui::ShowWarning(dialog, util::Tr(L"Select a key."));
         }
@@ -161,7 +161,7 @@ INT_PTR CALLBACK BrowseKeyProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     case TVN_SELCHANGEDW:
         {
             const RegistryNode* node = state->tree.OnSelectionChanged(reinterpret_cast<NMTREEVIEWW*>(lparam));
-            state->selected_path = node ? registry_path::Build(*node) : std::wstring();
+            state->selected = node ? *node : RegistryNode{};
             return TRUE;
         }
     default:
@@ -173,22 +173,24 @@ INT_PTR CALLBACK BrowseKeyProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
 
 bool ShowRegistryKey(HWND owner, std::wstring* selected_path)
 {
-    return ShowRegistryKey(owner, selected_path, RegistryStore::DefaultRoots());
-}
-
-bool ShowRegistryKey(HWND owner, std::wstring* selected_path, const std::vector<RegistryRootEntry>& roots)
-{
-    if (!selected_path)
+    RegistryNode selected;
+    if (!selected_path || !ShowRegistryKey(owner, &selected, RegistryStore::DefaultRoots()))
     {
         return false;
     }
+    *selected_path = registry_path::Build(selected);
+    return true;
+}
+
+bool ShowRegistryKey(HWND owner, RegistryNode* selected, const std::vector<RegistryRootEntry>& roots)
+{
     BrowseKeyState state;
     state.tree.roots() = roots;
     if (win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_BROWSE_KEY), BrowseKeyProc, reinterpret_cast<LPARAM>(&state), LayoutBrowseKey) != IDOK)
     {
         return false;
     }
-    *selected_path = std::move(state.selected_path);
+    *selected = std::move(state.selected);
     return true;
 }
 

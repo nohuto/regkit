@@ -428,36 +428,33 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         const bool group = operation.type == Type::kGroup;
         const auto members = group ? std::span(operation.steps) : std::span(&operation, 1);
         const size_t end = group ? steps : (*error == ERROR_SUCCESS ? 1 : 0);
-        UpdateComments(members.subspan(redo ? start : members.size() - end, end - start), source, redo);
+        const auto completed = members.subspan(redo ? start : members.size() - end, end - start);
+        UpdateComments(completed, source, redo);
         const bool partial_rename = *left_both_names || !temporary->empty();
         changed = changed || partial_rename;
-        if (search_tabs_.empty())
-        {
-            return *error == ERROR_SUCCESS;
-        }
-        const size_t affected = partial_rename ? end + 1 : end;
-        for (size_t i = start; i < affected; ++i)
+        for (size_t i = start; i < end; ++i)
         {
             const auto& op = members[redo ? i : members.size() - 1 - i];
-            ValueTarget target{session_, 0, op.node, source};
-            target.source.view = op.node.view;
             if (op.type == Type::kRenameValue)
             {
+                auto history_source = source;
+                history_source.view = op.node.view;
+                const auto& old_name = redo ? op.name : op.new_name;
+                const auto& name = redo ? op.new_name : op.name;
+                AppendValueHistoryEntry(L"Rename value " + old_name, old_name, name, op.node, name, HistoryEntry::RevertKind::kNone, nullptr, &history_source);
+            }
+        }
+        ReconcileSearchOperations({session_, 0, {}, source}, completed, redo);
+        if (partial_rename && !search_tabs_.empty())
+        {
+            const auto& op = members[redo ? end : members.size() - 1 - end];
+            if (op.type == Type::kRenameValue)
+            {
+                ValueTarget target{session_, 0, op.node, source};
+                target.source.view = op.node.view;
                 target.values.push_back({redo ? op.name : op.new_name});
                 const auto& name = redo ? op.new_name : op.name;
-                RefreshRenamedValue(target, i == end && !temporary->empty() ? *temporary : name, i == end && *left_both_names);
-            }
-            else if ((op.type == Type::kCreateValue && !redo) || (op.type == Type::kDeleteValue && redo))
-            {
-                SearchValueChange change;
-                change.deleted.insert(win32ui::ToLower(redo ? op.old_value.name : op.new_value.name));
-                ReconcileSearchValues(target, std::move(change));
-            }
-            else if (op.type == Type::kModifyValue || op.type == Type::kCreateValue || op.type == Type::kDeleteValue)
-            {
-                const auto& value = redo ? op.new_value : op.old_value;
-                target.values.push_back({value.name});
-                UpdateSearchValue(target, value, false);
+                RefreshRenamedValue(target, temporary->empty() ? name : *temporary, *left_both_names);
             }
         }
         return *error == ERROR_SUCCESS;

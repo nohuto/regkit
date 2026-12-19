@@ -237,7 +237,7 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
     case cmd::kEditPermissions:
     case cmd::kEditKeyInfo:
     case cmd::kEditOpenSourceHive:
-        if (command_id == cmd::kEditPermissions && !EnsureWritable())
+        if (command_id == cmd::kEditPermissions && !EnsureWritable(target))
         {
             return true;
         }
@@ -313,7 +313,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
     {
     case cmd::kEditPaste:
         {
-            if (!EnsureWritable())
+            if (!EnsureWritable(target))
             {
                 return true;
             }
@@ -386,9 +386,10 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             workspace::DialogFields last(&state, false);
             ReplaceDialogFields(last, &options);
             const std::optional<RegistryNode> selected = browse_.current_node() ? std::optional<RegistryNode>(*browse_.current_node()) : std::nullopt;
-            if (options.start_key.empty() && selected)
+            if (selected && (options.start_key.empty() || options.start_key == registry_path::Build(*selected)))
             {
                 options.start_key = registry_path::Build(*selected);
+                options.start_node = *selected;
             }
             const auto session = session_;
             const RegistryTree* tree = &browse_.tree();
@@ -397,7 +398,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             {
                 return true;
             }
-            const RegistryNode* scope = selected && (options.start_key.empty() || options.start_key == registry_path::Build(*selected)) ? &*selected : nullptr;
+            const RegistryNode* scope = selected && (options.start_key.empty() || SameNode(options.start_node, *selected)) ? &*selected : nullptr;
             if (!EnsureSameTarget(session.get(), tree, scope))
             {
                 return true;

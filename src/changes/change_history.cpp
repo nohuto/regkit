@@ -4,6 +4,7 @@
 #include "changes/change_history.h"
 
 #include "records/escaped_fields.h"
+#include "registry/registry_path.h"
 #include "win32/file_text.h"
 
 #include <win32ui/list_view/sort.h>
@@ -89,6 +90,38 @@ void Stamp(HistoryEntry* entry)
     entry->time_text = win32ui::FormatDateTime(local);
 }
 
+void InvalidateRenamedKeys(std::span<HistoryEntry> entries, std::span<const HistoryEntry> changes)
+{
+    for (const auto& rename : changes)
+    {
+        if (!win32ui::StartsWithInsensitive(rename.action, L"Rename key"))
+        {
+            continue;
+        }
+        // tree renames record the renamed key, list renames record its parent
+        const auto parent = rename.action == L"Rename key" ? registry_path::Parent(rename.key_path) : rename.key_path;
+        const auto from = registry_path::JoinSubkey(parent, rename.old_data);
+        const auto to = registry_path::JoinSubkey(parent, rename.new_data);
+        for (auto& entry : entries)
+        {
+            if (entry.revert_kind == HistoryEntry::RevertKind::kNone || entry.timestamp >= rename.timestamp)
+            {
+                continue;
+            }
+            if (rename.source_kind >= 0 && (rename.source_kind != entry.source_kind || rename.source_view != entry.source_view ||
+                                            !win32ui::EqualsInsensitive(rename.source_name, entry.source_name) ||
+                                            (!rename.source_instance.empty() && !entry.source_instance.empty() && rename.source_instance != entry.source_instance)))
+            {
+                continue;
+            }
+            if (registry_path::HasComponentPrefix(entry.key_path, from) || registry_path::HasComponentPrefix(entry.key_path, to))
+            {
+                entry.revert_kind = HistoryEntry::RevertKind::kNone;
+            }
+        }
+    }
+}
+
 void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)
 {
     uint64_t kind = 0;
@@ -125,6 +158,7 @@ std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entrie
         Stamp(&entry);
     }
     entries_.insert(entries_.end(), entries.begin(), entries.end());
+    InvalidateRenamedKeys(entries_, entries);
     Trim(&entries_, maximum);
     return entries;
 }
@@ -132,6 +166,7 @@ std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entrie
 void ChangeHistory::Replace(std::vector<HistoryEntry> entries, size_t maximum)
 {
     Trim(&entries, maximum);
+    InvalidateRenamedKeys(entries, entries);
     // only matching live rows can supply identities absent from the shared file
     std::unordered_map<uint64_t, HistoryEntry*> live;
     for (auto& entry : entries_)
@@ -228,13 +263,18 @@ DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry
     entries.insert(entries.end(), appended.begin(), appended.end());
     if (!removed.empty())
     {
+        // a key rename can disable revert between reading and removing a row
+        const auto identity = [](HistoryEntry entry) {
+            entry.revert_kind = HistoryEntry::RevertKind::kNone;
+            return SerializeHistory({&entry, 1});
+        };
         std::unordered_multiset<std::wstring> selected;
         for (const auto& entry : removed)
         {
-            selected.insert(SerializeHistory({&entry, 1}));
+            selected.insert(identity(entry));
         }
         std::erase_if(entries, [&](const HistoryEntry& entry) {
-            const auto found = selected.find(SerializeHistory({&entry, 1}));
+            const auto found = selected.find(identity(entry));
             if (found == selected.end())
             {
                 return false;
@@ -243,6 +283,8 @@ DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry
             return true;
         });
     }
+    InvalidateRenamedKeys(entries, appended);
+    InvalidateRenamedKeys(entries, removed);
     if (entries.empty())
     {
         if (!DeleteFileW(path.c_str()))

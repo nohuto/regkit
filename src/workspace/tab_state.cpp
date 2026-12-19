@@ -106,6 +106,7 @@ bool ParseTaggedFields(const std::vector<std::wstring>& fields, PersistedTab* ta
         else if (key == L"cache")
         {
             tab->search_cache_file = value;
+            tab->incomplete = value.ends_with(kIncompleteSearchSuffix);
         }
         else if (key == L"ccache")
         {
@@ -245,7 +246,6 @@ std::wstring SerializeTabs(const TabState& state)
         AppendNumber(&fields, L"view=", tab.registry_view);
         AppendNumber(&fields, L"top=", tab.value_top_index);
         AppendNumber(&fields, L"cmp=", tab.is_compare ? 1 : 0);
-        AppendNumber(&fields, L"incomplete=", tab.incomplete ? 1 : 0);
         AppendNumber(&fields, L"cmpf=", tab.compare_filter);
         for (size_t i = 0; i < tab.source_kinds.size(); ++i)
         {

@@ -4,6 +4,7 @@
 #include "search/result_file.h"
 
 #include "records/escaped_fields.h"
+#include "registry/registry_path.h"
 #include "search/search.h"
 #include "win32/file_text.h"
 
@@ -48,6 +49,15 @@ bool ParseVersionedRecord(std::vector<std::wstring>&& fields, Result* out)
     }
     Result result;
     result.key_path = std::move(fields[0]);
+    if (fields.size() == 13)
+    {
+        const auto display = registry_path::DisplayName(fields[12]);
+        if (result.key_path.find(registry_path::kNullSymbol) == std::wstring::npos || (!display.empty() && !result.key_path.ends_with(L"\\" + display)))
+        {
+            return false;
+        }
+        result.raw_subkey = std::make_shared<const std::wstring>(std::move(fields[12]));
+    }
     result.value_name = std::move(fields[1]);
     result.data_text = std::move(fields[2]);
     result.type = static_cast<DWORD>(type);
@@ -80,9 +90,9 @@ bool ParseResults(const std::wstring& content, std::vector<Result>* out, std::ws
         {
             continue;
         }
-        auto fields = record_fields::DecodeRecord(line, 12);
+        auto fields = record_fields::DecodeRecord(line, 13);
         Result record;
-        if (fields.size() != 12 || !ParseVersionedRecord(std::move(fields), &record))
+        if ((fields.size() != 12 && fields.size() != 13) || !ParseVersionedRecord(std::move(fields), &record))
         {
             if (error)
             {
@@ -106,6 +116,12 @@ std::wstring SerializeResults(const std::vector<Result>& results)
             &content,
             {result.key_path, result.value_name, result.data_text, std::to_wstring(result.type), std::to_wstring(result.data_size), std::to_wstring(modified), std::to_wstring(static_cast<int>(result.match_field)), std::to_wstring(result.match_start), std::to_wstring(result.match_length), std::to_wstring(static_cast<int>(result.kind)), std::to_wstring(static_cast<int>(result.data_state)), std::to_wstring(result.source)}
         );
+        if (result.raw_subkey)
+        {
+            content.back() = L'\t';
+            content += record_fields::Escape(*result.raw_subkey);
+            content.push_back(L'\n');
+        }
     }
     return content;
 }

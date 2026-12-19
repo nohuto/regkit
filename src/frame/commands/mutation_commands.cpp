@@ -176,8 +176,7 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
             {
                 return true;
             }
-            std::wstring path = registry_path::Build(target);
-            const LONG status = CreateRegistryPath(path);
+            const LONG status = CreateRegistryPath(target);
             if (status != ERROR_SUCCESS)
             {
                 ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
@@ -301,7 +300,7 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
             {
                 return false;
             }
-            if (EnsureWritable() && destination)
+            if (destination && EnsureWritable(destination))
             {
                 CreateValue(*destination, {std::wstring(value->base_name), value->type, std::vector<BYTE>(value->bytes)}, false);
             }
@@ -315,7 +314,7 @@ void MainWindow::Impl::CreateValue(const ValueTarget& target, RegistryValue valu
     const auto& node = target.node;
     if (node.simulated)
     {
-        const LONG status = CreateRegistryPath(registry_path::Build(node));
+        const LONG status = CreateRegistryPath(node);
         if (status != ERROR_SUCCESS)
         {
             ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
@@ -458,7 +457,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id, const ValueTarget* ta
             }
             if (trace && node.simulated)
             {
-                const LONG status = CreateRegistryPath(path);
+                const LONG status = CreateRegistryPath(node);
                 if (status != ERROR_SUCCESS)
                 {
                     ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
@@ -651,7 +650,7 @@ bool MainWindow::Impl::HandleRenameCommand(const ValueTarget* target)
 
 bool MainWindow::Impl::HandleResetDefaultCommand(int command_id, const ValueTarget& target)
 {
-    if (!settings_.default_reset_enabled || !EnsureWritable())
+    if (!settings_.default_reset_enabled || !EnsureWritable(&target))
     {
         return true;
     }
@@ -680,7 +679,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id, const ValueTarg
             return true;
         }
         if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), registry_path::DisplayName(name)) ||
-            (!target.tab_id && !EnsureWritable()) || !EnsureSameTarget(target))
+            (!target.tab_id && !EnsureWritable(&target)) || !EnsureSameTarget(target))
         {
             return true;
         }
@@ -746,7 +745,7 @@ void MainWindow::Impl::RecoverFailedDelete(const RegistryNode& key, const change
 
 bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
 {
-    if (!EnsureWritable() || (!target && !browse_.current_node()))
+    if (!EnsureWritable(target) || (!target && !browse_.current_node()))
     {
         return true;
     }
@@ -779,7 +778,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         {
             return true;
         }
-        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Values"), names) || (find && !EnsureWritable()) || !EnsureSameTarget(*target))
+        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Values"), names) || (find && !EnsureWritable(target)) || !EnsureSameTarget(*target))
         {
             return true;
         }
@@ -889,7 +888,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
     }
     const auto& name = target->values.front().name;
     if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), registry_path::DisplayName(name)) ||
-        (find && !EnsureWritable()) || !EnsureSameTarget(*target))
+        (find && !EnsureWritable(target)) || !EnsureSameTarget(*target))
     {
         return true;
     }
@@ -936,15 +935,7 @@ LONG MainWindow::Impl::DeleteValues(const ValueTarget& target, std::span<Registr
     if (!steps.empty())
     {
         AppendHistoryEntries(std::move(history), target.source);
-        if (!search_tabs_.empty())
-        {
-            SearchValueChange change;
-            for (const auto& step : steps)
-            {
-                change.deleted.insert(win32ui::ToLower(step.old_value.name));
-            }
-            ReconcileSearchValues(target, std::move(change));
-        }
+        ReconcileSearchOperations(target, steps, true);
         const bool single = !reset && target.values.size() == 1;
         if (single)
         {

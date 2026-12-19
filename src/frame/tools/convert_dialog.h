@@ -39,7 +39,7 @@ struct ConvertSettings
     bool open_in_editor = false;
 };
 
-void ShowConvertDialog(HWND owner, ConvertSettings* settings, const RegistryNode* seed);
+void ShowConvertDialog(HWND owner, ConvertSettings* settings, const RegistryNode& seed);
 void ConvertDialogFields(workspace::DialogFields& fields, ConvertSettings* settings);
 
 }

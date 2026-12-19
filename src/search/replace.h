@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "registry/registry_store.h"
+
 #include <string>
 
 namespace regkit::search
@@ -13,6 +15,7 @@ struct ReplaceOptions
     std::wstring find_text;
     std::wstring replace_text;
     std::wstring start_key;
+    RegistryNode start_node;
     bool recursive = true;
     bool match_case = false;
     bool match_whole = false;

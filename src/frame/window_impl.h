@@ -435,15 +435,17 @@ class MainWindow::Impl
         RegistryNode node;
         std::wstring original;
         search::Result value;
-        std::unordered_set<std::wstring> deleted;
+        bool deleted = false;
+        void SetValue(const RegistryValue& entry);
     };
     void UpdateSearchValue(const ValueTarget& target, const RegistryValue& value, bool append);
     void RefreshRenamedValue(const ValueTarget& target, const std::wstring& name, bool both);
-    void ReconcileSearchValues(const ValueTarget& target, SearchValueChange change, bool append = false);
+    void ReconcileSearchOperations(const ValueTarget& target, std::span<const changes::UndoOperation> steps, bool redo);
+    void ReconcileSearchValues(const ValueTarget& target, std::span<SearchValueChange> changes, bool append = false);
     bool HandleDeleteCommand(const ValueTarget* target);
     LONG DeleteValues(const ValueTarget& target, std::span<RegistryValue> entries, bool reset = false);
     void RefreshValueTarget(const ValueTarget& target);
-    bool EnsureWritable();
+    bool EnsureWritable(const ValueTarget* target = nullptr);
     bool ShowsRegFile() const;
     void ApplySimpleMode(HMENU menu) const;
     ui::ColumnSet* ColumnSetFor(HWND list);
@@ -454,7 +456,7 @@ class MainWindow::Impl
     std::optional<search::Source> HistorySource() const;
     static HistoryEntry ValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value = nullptr);
     void AppendValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value = nullptr, const search::Source* source = nullptr);
-    bool PrepareHistoryRevert(const HistoryEntry& entry, HistoryEntry* prepared) const;
+    std::optional<RegistryNode> PrepareHistoryRevert(const HistoryEntry& entry, HistoryEntry* prepared) const;
     bool OpenHistoryTarget(const HistoryEntry& entry);
     bool RevertHistoryEntry(const HistoryEntry& entry);
     void ShowTreeContextMenu(HTREEITEM item, POINT screen_pt);
@@ -501,7 +503,7 @@ class MainWindow::Impl
     std::vector<std::wstring> RegistryPathContexts() const;
     static std::wstring NormalizeRegistryPath(std::wstring_view input, std::wstring_view sid, const std::vector<std::wstring>& contexts);
     bool FindNearestExistingPath(const std::wstring& path, std::wstring* nearest_path) const;
-    LONG CreateRegistryPath(const std::wstring& path);
+    LONG CreateRegistryPath(const RegistryNode& node);
     bool SelectInFocusedList(bool invert);
     void FocusPane(HWND pane);
     bool IsCompareTabSelected();
@@ -636,6 +638,7 @@ class MainWindow::Impl
     std::optional<std::wstring> MakeUniqueKeyName(const RegistryNode& node, std::wstring_view base) const;
     bool ResolvePathToNode(std::wstring_view path, RegistryNode* node) const;
     static bool ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, std::wstring_view path, RegistryNode* node);
+    static bool SearchUserMatches(const search::Source& source, std::wstring_view path);
     static bool ResolveSearchNode(const search::Source& source, const search::Result& row, const std::vector<RegistryRootEntry>& roots, RegistryNode* node);
     std::vector<std::vector<RegistryRootEntry>> SearchSourceRoots(const SearchTab& tab, SourceHold* hold);
     bool BindPreviewSources(SearchTab& tab, const std::vector<std::shared_ptr<RegistrySession>>& sessions);
@@ -800,7 +803,7 @@ class MainWindow::Impl
     struct SearchTab
     {
         void AppendBatch(search::ResultBatch&& rows);
-        bool ApplyValueChange(search::ResultBatch& rows, const SearchValueChange& change);
+        bool ApplyChanges(search::ResultBatch& rows, std::span<const SearchValueChange> changes);
 
         std::wstring label;
         std::vector<search::Result> results;
@@ -949,6 +952,8 @@ class MainWindow::Impl
         HWND hwnd = nullptr;
     };
     win32ui::LatestTask<SearchSortTask> search_sort_loader_;
+    uint64_t search_sort_generation_ = 0;
+    uint64_t search_sort_revision_ = 0;
     struct SearchTabLoadTask
     {
         std::unique_ptr<SearchTabLoadPayload> payload;

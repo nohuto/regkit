@@ -803,6 +803,15 @@ void MainWindow::Impl::ApplySearchPreviewPayload(LPARAM lparam)
     }
 }
 
+void MainWindow::Impl::SearchValueChange::SetValue(const RegistryValue& entry)
+{
+    value.value_name = entry.name;
+    value.type = entry.type;
+    value.data_size = static_cast<DWORD>(entry.data.size());
+    value.data_text = ValuePreview(entry);
+    value.data_state = search::DataState::kLoaded;
+}
+
 void MainWindow::Impl::UpdateSearchValue(const ValueTarget& target, const RegistryValue& value, bool append)
 {
     if (search_tabs_.empty())
@@ -810,13 +819,10 @@ void MainWindow::Impl::UpdateSearchValue(const ValueTarget& target, const Regist
         return;
     }
     SearchValueChange change;
-    auto& row = change.value;
-    row.value_name = value.name;
-    row.type = value.type;
-    row.data_size = static_cast<DWORD>(value.data.size());
-    row.data_text = ValuePreview(value);
-    row.data_state = search::DataState::kLoaded;
-    ReconcileSearchValues(target, std::move(change), append);
+    change.node = target.node;
+    change.original = append ? value.name : target.values.front().name;
+    change.SetValue(value);
+    ReconcileSearchValues(target, {&change, 1}, append);
 }
 
 void MainWindow::Impl::RefreshRenamedValue(const ValueTarget& target, const std::wstring& name, bool both)
@@ -840,9 +846,11 @@ void MainWindow::Impl::RefreshRenamedValue(const ValueTarget& target, const std:
     else
     {
         SearchValueChange change;
+        change.node = target.node;
+        change.original = old.name;
         change.value.value_name = both ? old.name : name;
         change.value.data_state = search::DataState::kNotLoaded;
-        ReconcileSearchValues(target, std::move(change));
+        ReconcileSearchValues(target, {&change, 1});
     }
 }
 
@@ -1064,18 +1072,18 @@ void MainWindow::Impl::StartSearchSortWorker()
 void MainWindow::Impl::ApplySearchSortPayload(LPARAM lparam)
 {
     auto owned = win32ui::TakePayload<SearchSortPayload>(lparam);
-    if (!owned)
+    if (!owned || owned->generation != search_sort_generation_ || owned->sort_revision != search_sort_revision_)
     {
         return;
     }
+    search_sort_generation_ = 0;
     const auto found = std::find_if(search_tabs_.begin(), search_tabs_.end(), [&](const SearchTab& tab) { return tab.generation == owned->generation; });
-    if (found == search_tabs_.end() || found->results.size() != owned->rows.size() || found->sort_revision != owned->sort_revision ||
-        !BindPreviewSources(*found, owned->sessions))
+    if (found == search_tabs_.end() || found->results.size() != owned->rows.size() || found->sort_revision != owned->sort_revision)
     {
         return;
     }
     const bool shown = ShownSearchTab() == &*found;
-    if (shown && ListView_GetEditControl(search_results_list_))
+    if ((shown && ListView_GetEditControl(search_results_list_)) || !BindPreviewSources(*found, owned->sessions))
     {
         found->sort_dirty = true;
         return;
@@ -1086,9 +1094,17 @@ void MainWindow::Impl::ApplySearchSortPayload(LPARAM lparam)
 
 void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const win32ui::SortKeys& earlier)
 {
-    if (!tab)
+    if (!tab || (tab->generation == search_sort_generation_ && tab->sort_revision == search_sort_revision_))
     {
         return;
+    }
+    if (search_sort_generation_ && search_sort_generation_ != tab->generation)
+    {
+        const auto previous = std::ranges::find(search_tabs_, search_sort_generation_, &SearchTab::generation);
+        if (previous != search_tabs_.end() && previous->sort_revision == search_sort_revision_)
+        {
+            previous->sort_dirty = true;
+        }
     }
     auto task = std::make_unique<SearchSortTask>();
     task->rows = tab->results;
@@ -1111,8 +1127,8 @@ void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const win32ui::SortKeys& 
     task->sort_revision = tab->sort_revision;
     task->sources = tab->sources;
     task->hwnd = hwnd_;
-    // a sort in another tab can supersede this one without posting a result
-    tab->sort_dirty = true;
+    search_sort_generation_ = tab->generation;
+    search_sort_revision_ = tab->sort_revision;
     search_sort_loader_.Submit(std::move(task));
 }
 

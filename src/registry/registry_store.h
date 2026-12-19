@@ -149,6 +149,7 @@ class RegistryStore
         KeyCreateOptions options;
         LinkStatus link_status = LinkStatus::kUnknown;
         std::wstring* link_target = nullptr;
+        std::wstring* resolved_path = nullptr;
         const std::atomic_size_t* value_revision = nullptr;
         size_t observed_revision = 0;
     };

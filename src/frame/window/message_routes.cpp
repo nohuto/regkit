@@ -256,15 +256,13 @@ MainWindow::Impl::SearchTab* MainWindow::Impl::ShownSearchTab()
 
 void MainWindow::Impl::SearchTab::AppendBatch(search::ResultBatch&& rows)
 {
-    for (const auto& change : pending_changes)
-    {
-        ApplyValueChange(rows, change);
-    }
+    ApplyChanges(rows, pending_changes);
     for (auto& row : rows)
     {
         row.row_id = next_row_id++;
     }
     results.insert(results.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+    ++sort_revision;
     sort_dirty = true;
 }
 

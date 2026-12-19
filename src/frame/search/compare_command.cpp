@@ -458,6 +458,27 @@ const MainWindow::Impl::TabEntry* MainWindow::Impl::SearchSourceTab(const Search
     return owner == tabs_.end() ? nullptr : &*owner;
 }
 
+bool MainWindow::Impl::SearchUserMatches(const search::Source& source, std::wstring_view path)
+{
+    if (source.kind != search::Source::Kind::kLocal)
+    {
+        return true;
+    }
+    const std::wstring_view users = source.name;
+    const auto split = users.find(L',');
+    if (registry_path::HasComponentPrefix(path, L"HKEY_CURRENT_USER"))
+    {
+        const auto user = users.substr(0, split);
+        return !user.empty() && user == util::GetCurrentUserSidString();
+    }
+    if (registry_path::HasComponentPrefix(path, L"HKEY_CLASSES_ROOT"))
+    {
+        const auto classes = split == users.npos ? users : users.substr(split + 1);
+        return !classes.empty() && classes == util::GetClassesUserSidString();
+    }
+    return true;
+}
+
 bool MainWindow::Impl::ResolveSearchNode(const search::Source& source, const search::Result& row, const std::vector<RegistryRootEntry>& roots, RegistryNode* node)
 {
     std::wstring_view path = row.key_path;
@@ -493,15 +514,19 @@ bool MainWindow::Impl::ResolveSearchNode(const search::Source& source, const sea
         {
             return false;
         }
-        if (source.kind == search::Source::Kind::kLocal && (root.root == HKEY_CURRENT_USER || root.root == HKEY_CLASSES_ROOT) &&
-            !source.name.empty() && source.name != util::GetCurrentUserSidString())
+        if (!SearchUserMatches(source, path))
+        {
+            return false;
+        }
+        const auto subkey = path.substr(std::min(path.size(), prefix.size() + 1));
+        if (row.raw_subkey && row.raw_subkey->size() != subkey.size())
         {
             return false;
         }
         node->root = root.root;
         node->root_name = root.path_name;
         node->view = root.view;
-        node->subkey = row.raw_subkey ? *row.raw_subkey : path.substr(std::min(path.size(), prefix.size() + 1));
+        node->subkey = row.raw_subkey ? *row.raw_subkey : subkey;
     }
     return node->root != nullptr;
 }

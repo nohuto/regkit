@@ -298,7 +298,8 @@ bool MainWindow::Impl::FinishSourceChange(frame::SourceLists::Refresh refresh)
     }
     if (refresh == Refresh::kTreeAndValues || refresh == Refresh::kTreeValuesAndSettings)
     {
-        RefreshTreeSelection();
+        RegistryStore::NoteKeyChange();
+        RefreshWholeTree();
     }
     UpdateValueListForNode(browse_.current_node());
     if (refresh == Refresh::kValuesAndSettings || refresh == Refresh::kTreeValuesAndSettings)

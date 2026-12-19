@@ -782,13 +782,14 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
         return true;
     case cmd::kDefaultEditActive:
         {
+            const auto saved = sources_.SavedDefaults();
             std::vector<std::wstring> active;
-            active.reserve(sources_.defaults().size());
-            std::ranges::transform(sources_.defaults(), std::back_inserter(active), &frame::SourceLists::ActiveDefault::source_path);
+            active.reserve(saved.size());
+            std::ranges::transform(saved, std::back_inserter(active), &frame::SourceLists::ActiveDefault::source_path);
             std::wstring content = win32ui::JoinLines(active);
             if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Defaults"), .label = util::Tr(L"One default path per line."), .multiline = true}, &content) == 0)
             {
-                if (!std::ranges::equal(active, sources_.defaults(), {}, {}, &frame::SourceLists::ActiveDefault::source_path))
+                if (!std::ranges::equal(active, sources_.SavedDefaults(), {}, {}, &frame::SourceLists::ActiveDefault::source_path))
                 {
                     ui::ShowError(hwnd_, util::Tr(L"The active defaults changed. Reopen the list and try again."));
                     return true;

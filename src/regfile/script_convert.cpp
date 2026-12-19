@@ -169,6 +169,10 @@ bool NormalizeKeyPath(std::wstring_view text, std::wstring* path)
     {
         path->append(text.substr(split));
     }
+    if (text.find(L"\\\\") != std::wstring_view::npos)
+    {
+        *path = registry_path::Join(registry_path::Split(*path));
+    }
     return true;
 }
 

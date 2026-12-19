@@ -83,18 +83,12 @@ bool MainWindow::Impl::FindNearestExistingPath(const std::wstring& path, std::ws
     return false;
 }
 
-LONG MainWindow::Impl::CreateRegistryPath(const std::wstring& path)
+LONG MainWindow::Impl::CreateRegistryPath(const RegistryNode& node)
 {
-    RegistryNode node;
-    if (!ResolvePathToNode(path, &node))
-    {
-        return ERROR_INVALID_PARAMETER;
-    }
-    const std::vector<std::wstring> parts = registry_path::Split(node.subkey);
     RegistryNode current = node;
     current.subkey.clear();
     bool created = false;
-    for (const auto& part : parts)
+    for (const auto& part : registry_path::Split(node.subkey))
     {
         RegistryNode child = registry_path::ChildNode(current, part);
         KeyInfo info = {};
@@ -435,6 +429,18 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
     auto& sources = search_tab->sources;
     auto& sessions = search_tab->source_sessions;
     bool& remote_nodes = *out_remote;
+    auto& user = sources.emplace_back().name;
+    sessions.emplace_back();
+    user = util::GetCurrentUserSidString();
+    const auto classes = util::GetClassesUserSidString();
+    if (classes != user)
+    {
+        user += L"," + classes;
+    }
+    if (!options.search_standard_hives && !options.search_registry_root && !options.search_offline_hives && !options.search_reg_files && !options.search_remote_registry)
+    {
+        return true;
+    }
     auto source_index = [&](const search::Source& wanted) -> uint16_t {
         const auto found = std::ranges::find_if(sources, [&](const auto& source) { return search::SameSource(source, wanted); });
         if (found != sources.end())
@@ -458,7 +464,11 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             return false;
         }
         RegistryNode node;
-        if (browse_.current_node() && (registry_scope_path.empty() || registry_scope_path == registry_path::Build(*browse_.current_node())))
+        if (options.start_node.root)
+        {
+            node = options.start_node;
+        }
+        else if (options.start_key.empty() && browse_.current_node())
         {
             node = *browse_.current_node();
         }
@@ -479,8 +489,12 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             ui::ShowError(hwnd_, util::Tr(L"Select a starting key first."));
             return false;
         }
-        const auto source = TabSource(*owner);
+        auto source = TabSource(*owner);
         using Kind = search::Source::Kind;
+        if (source.kind == Kind::kLocal)
+        {
+            source.name = user;
+        }
         if ((source.kind == Kind::kLocal && !(node.root == registry_root_.get() ? options.search_registry_root : options.search_standard_hives)) ||
             (source.kind == Kind::kRegFile && !options.search_reg_files) ||
             (source.kind == Kind::kOffline && !options.search_offline_hives) ||
@@ -604,6 +618,11 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             }
         }
     }
+    if (start_nodes.empty())
+    {
+        ui::ShowError(hwnd_, util::Tr(L"No keys to search in the selected sources."));
+        return false;
+    }
     return true;
 }
 
@@ -629,8 +648,6 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         return;
     }
 
-    bool want_registry = options.search_standard_hives || options.search_registry_root ||
-                         options.search_offline_hives || options.search_reg_files || options.search_remote_registry;
     bool want_trace = options.search_trace_values && !sources_.traces().empty() && !anomalies;
     std::wstring registry_scope_path;
     std::wstring scope_path;
@@ -657,19 +674,13 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
 
     std::vector<search::StartNode> start_nodes;
     SearchTab created;
-    created.sources.emplace_back();
-    created.source_sessions.emplace_back();
     bool remote_nodes = false;
-    if (want_registry && !CollectSearchStartNodes(options, registry_scope_path, &start_nodes, &created, &remote_nodes))
+    if (!CollectSearchStartNodes(options, registry_scope_path, &start_nodes, &created, &remote_nodes))
     {
         return;
     }
 
-    if (want_registry && start_nodes.empty())
-    {
-        ui::ShowError(hwnd_, util::Tr(L"No keys to search in the selected sources."));
-        return;
-    }
+    const bool want_registry = !start_nodes.empty();
     if (!want_registry && !want_trace)
     {
         return;
@@ -1304,7 +1315,11 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
     }
 
     RegistryNode start;
-    if (browse_.current_node() && (options.start_key.empty() || options.start_key == registry_path::Build(*browse_.current_node())))
+    if (options.start_node.root)
+    {
+        start = options.start_node;
+    }
+    else if (options.start_key.empty() && browse_.current_node())
     {
         start = *browse_.current_node();
     }
@@ -1648,27 +1663,15 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
     const auto session = payload->session.lock();
     for (auto& change : payload->changes)
     {
-        const auto& op = change.undo;
-        if (session && payload->source && !search_tabs_.empty())
-        {
-            ValueTarget target{session, 0, op.node, *payload->source};
-            target.source.view = op.node.view;
-            if (op.type == changes::UndoOperation::Type::kRenameValue)
-            {
-                target.values.push_back({op.name});
-                RefreshRenamedValue(target, op.new_name, false);
-            }
-            else if (op.type == changes::UndoOperation::Type::kModifyValue)
-            {
-                target.values.push_back({op.new_value.name});
-                UpdateSearchValue(target, op.new_value, false);
-            }
-        }
         steps.push_back(std::move(change.undo));
         history.push_back(std::move(change.history));
     }
     if (payload->source)
     {
+        if (session)
+        {
+            ReconcileSearchOperations({session, 0, {}, *payload->source}, steps, true);
+        }
         UpdateComments(steps, *payload->source, true);
     }
     AppendHistoryEntries(std::move(history), payload->source);

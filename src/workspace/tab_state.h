@@ -12,6 +12,8 @@
 namespace regkit::workspace
 {
 
+inline constexpr wchar_t kIncompleteSearchSuffix[] = L".incomplete.tsv";
+
 struct PersistedTab
 {
     enum class Kind
