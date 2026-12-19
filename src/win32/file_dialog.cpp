@@ -49,12 +49,18 @@ DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, s
 
 std::wstring FormatDialogError(DWORD error)
 {
-    // hresults outside FACILITY_WIN32 keep their bits through Win32FromHResult
+    std::wstring detail = win32ui::FormatWin32Error(error);
+    // conversion leaves hresults outside the win32 facility intact
     if ((error & 0x80000000u) == 0)
     {
-        return win32ui::FormatWin32Error(error);
+        return detail;
     }
-    return util::TrDetail(L"The file dialog failed.", win32ui::FormatWin32Error(error) + L" (" + win32ui::FormatHex(error, 8) + L")");
+    const std::wstring code = win32ui::FormatHex(error, 8);
+    if (!detail.ends_with(code))
+    {
+        detail += L" (" + code + L")";
+    }
+    return util::TrDetail(L"The file dialog failed.", detail);
 }
 
 }
