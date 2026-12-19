@@ -13,11 +13,11 @@
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/focus.h>
 #include <win32ui/gdi/buffered_paint.h>
-#include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/system/single_instance.h>
 #include <win32ui/system/strings.h>
+#include <win32ui/system/worker.h>
 #include <win32ui/theme/palette.h>
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
@@ -444,24 +444,10 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
         }
         return 0;
     case frame::message_id::kReplaceReady:
-        if (!lparam && replace_session_.IsCurrent(wparam))
-        {
-            replace_session_.Join();
-            replace_result_pending_ = false;
-            ui::ShowError(hwnd_, win32ui::FormatWin32Error(ERROR_OUTOFMEMORY));
-            return 0;
-        }
-        ApplyReplacePayload(win32ui::TakePayload<ReplacePayload>(lparam));
+        ApplyReplacePayload(wparam, lparam);
         return 0;
     case frame::message_id::kCompareReady:
-        if (!lparam && compare_session_.IsCurrent(wparam))
-        {
-            compare_session_.Join();
-            SetStatusMessage(L"");
-            ui::ShowError(hwnd_, util::Tr(L"Registry comparison failed."));
-            return 0;
-        }
-        ApplyComparePayload(win32ui::TakePayload<ComparePayload>(lparam));
+        ApplyComparePayload(wparam, lparam);
         return 0;
     default:
         return std::nullopt;

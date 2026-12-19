@@ -1551,8 +1551,16 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
     replace_target_ = session_;
 }
 
-void MainWindow::Impl::ApplyReplacePayload(std::unique_ptr<ReplacePayload> owned)
+void MainWindow::Impl::ApplyReplacePayload(WPARAM wparam, LPARAM lparam)
 {
+    if (!lparam && replace_session_.IsCurrent(wparam))
+    {
+        replace_session_.Join();
+        replace_result_pending_ = false;
+        ui::ShowError(hwnd_, win32ui::FormatWin32Error(ERROR_OUTOFMEMORY));
+        return;
+    }
+    auto owned = win32ui::TakePayload<ReplacePayload>(lparam);
     if (!owned || !replace_session_.IsCurrent(owned->generation))
     {
         return;
@@ -1652,7 +1660,7 @@ void MainWindow::Impl::StopReplace()
     MSG message = {};
     while (PeekMessageW(&message, hwnd_, frame::message_id::kReplaceReady, frame::message_id::kReplaceReady, PM_REMOVE))
     {
-        CommitReplacePayload(std::unique_ptr<ReplacePayload>(reinterpret_cast<ReplacePayload*>(message.lParam)), false);
+        CommitReplacePayload(win32ui::TakePayload<ReplacePayload>(message.lParam), false);
     }
     replace_result_pending_ = false;
 }

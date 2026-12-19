@@ -26,6 +26,16 @@ using namespace command_detail;
 namespace
 {
 
+struct ComparePayload : win32ui::PostedPayload
+{
+    uint64_t generation = 0;
+    std::wstring error;
+    std::vector<search::compare::Row> rows;
+    search::compare::RowFilter filter = search::compare::RowFilter::kDifferences;
+    std::vector<search::Source> sources;
+    std::wstring unreadable;
+};
+
 bool ResolveRemoteNode(const std::wstring& machine, const std::wstring& base, win32ui::UniqueHKey* key, RegistryNode* node, std::wstring* error)
 {
     const size_t slash = base.find(L'\\');
@@ -284,8 +294,16 @@ void MainWindow::Impl::StartCompareRegistries()
     SetStatusMessage(util::Tr(L"Compare Registries..."), 0);
 }
 
-void MainWindow::Impl::ApplyComparePayload(std::unique_ptr<ComparePayload> payload)
+void MainWindow::Impl::ApplyComparePayload(WPARAM wparam, LPARAM lparam)
 {
+    if (!lparam && compare_session_.IsCurrent(wparam))
+    {
+        compare_session_.Join();
+        SetStatusMessage(L"");
+        ui::ShowError(hwnd_, util::Tr(L"Registry comparison failed."));
+        return;
+    }
+    auto payload = win32ui::TakePayload<ComparePayload>(lparam);
     if (!payload || !compare_session_.IsCurrent(payload->generation))
     {
         return;

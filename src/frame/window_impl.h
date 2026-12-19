@@ -206,15 +206,6 @@ class MainWindow::Impl
         search::regex::Status regex_status = search::regex::Status::kNoMatch;
         bool cancelled = false;
     };
-    struct ComparePayload : win32ui::PostedPayload
-    {
-        uint64_t generation = 0;
-        std::wstring error;
-        std::vector<search::compare::Row> rows;
-        search::compare::RowFilter filter = search::compare::RowFilter::kDifferences;
-        std::vector<search::Source> sources;
-        std::wstring unreadable;
-    };
 
     static LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
     static LRESULT CALLBACK AddressEditProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR subclass_id, DWORD_PTR ref_data);
@@ -318,7 +309,7 @@ class MainWindow::Impl
     bool CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, std::vector<search::Source>* out_sources, bool* out_remote);
     void StartSearch(const SearchDialogResult& options);
     void StartReplace(const search::ReplaceOptions& options);
-    void ApplyReplacePayload(std::unique_ptr<ReplacePayload> owned);
+    void ApplyReplacePayload(WPARAM wparam, LPARAM lparam);
     void CommitReplacePayload(std::unique_ptr<ReplacePayload> payload, bool show_failures);
     void StopReplace();
     void CancelSearch(SearchTab* tab);
@@ -501,7 +492,7 @@ class MainWindow::Impl
     void FocusPane(HWND pane);
     bool IsCompareTabSelected();
     void StartCompareRegistries();
-    void ApplyComparePayload(std::unique_ptr<ComparePayload> payload);
+    void ApplyComparePayload(WPARAM wparam, LPARAM lparam);
     static std::wstring OfflineSourcePath(const RegistrySession& session, std::wstring path, std::wstring_view hive_path);
     static std::wstring OfflineTreePrefix(const RegistrySession& session);
     bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row = false, bool accept_pending = false);
