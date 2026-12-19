@@ -95,6 +95,10 @@ bool ParseTaggedFields(const std::vector<std::wstring>& fields, PersistedTab* ta
         {
             tab->selected_values.push_back(value);
         }
+        else if (key == L"link")
+        {
+            tab->selected_link = value == L"1";
+        }
         else if (key == L"exp")
         {
             tab->expanded_paths.push_back(value);
@@ -145,6 +149,10 @@ bool ParseTaggedFields(const std::vector<std::wstring>& fields, PersistedTab* ta
         }
         else if (key == L"srcv")
         {
+            if (value != L"0" && value != std::to_wstring(KEY_WOW64_32KEY))
+            {
+                return false;
+            }
             tab->source_views.push_back(Number(value));
         }
         else
@@ -220,6 +228,7 @@ std::wstring SerializeTabs(const TabState& state)
         {
             fields.push_back(L"sel=" + value);
         }
+        AppendNumber(&fields, L"link=", tab.selected_link);
         for (const std::wstring& path : tab.expanded_paths)
         {
             AppendField(&fields, L"exp=", path);

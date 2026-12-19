@@ -25,6 +25,7 @@ struct PersistedTab
     std::wstring label;
     std::wstring selected_path;
     std::vector<std::wstring> selected_values;
+    bool selected_link = false;
     std::vector<std::wstring> expanded_paths;
     std::wstring search_cache_file;
     std::wstring compare_cache_file;

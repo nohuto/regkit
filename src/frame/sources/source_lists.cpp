@@ -89,27 +89,10 @@ bool RemoveSource(const std::wstring& path, auto& sessions, auto& sources)
     return std::erase_if(sources, [&](const auto& source) { return win32ui::EqualsInsensitive(source.source_path, target); }) != 0;
 }
 
-bool ReadActiveEntries(const std::wstring& path, std::vector<std::wstring>* entries, std::wstring* error)
-{
-    std::wstring content;
-    if (!util::ReadStateFile(path, &content, error) || content.empty())
-    {
-        return false;
-    }
-    *entries = win32ui::SplitLines(content);
-    std::erase_if(*entries, [](const std::wstring& line) { return line.starts_with(L'#'); });
-    return true;
-}
-
 using DefaultSelections = std::unordered_map<std::wstring, trace::Selection>;
 
-bool ReadDefaultSelections(const std::wstring& path, std::vector<std::wstring>* entries, DefaultSelections* selections, std::wstring* error)
+bool ReadDefaultSelections(const std::wstring& content, std::vector<std::wstring>* entries, DefaultSelections* selections, std::wstring* error)
 {
-    std::wstring content;
-    if (!util::ReadStateFile(path, &content, error))
-    {
-        return false;
-    }
     trace::Selection* current = nullptr;
     size_t line = 0;
     for (const auto raw : win32ui::LineViews(content))
@@ -268,7 +251,8 @@ void frame::SourceLists::StartTraceLoadWorker(HWND hwnd, const std::wstring* edi
         return;
     }
     std::unordered_map<std::wstring, trace::Selection> selections;
-    if (!LoadTraceSettings(&selections, report_error) && edit)
+    std::wstring settings;
+    if (!LoadTraceSettings(&settings, &selections, report_error) && edit)
     {
         return;
     }
@@ -281,13 +265,24 @@ void frame::SourceLists::StartTraceLoadWorker(HWND hwnd, const std::wstring* edi
         entries = win32ui::SplitLines(*edit);
         payload->previous = active_traces_;
     }
-    else if (!ReadActiveEntries(active_path, &entries, &error))
+    else
     {
-        if (!error.empty())
+        std::wstring content;
+        if (!util::ReadStateFile(active_path, &content, &error))
         {
             report_error(active_path, error);
+            return;
         }
-        return;
+        if (content.empty())
+        {
+            return;
+        }
+        entries = win32ui::SplitLines(content);
+        std::erase_if(entries, [](const std::wstring& line) { return line.starts_with(L'#'); });
+        content.push_back(L'\n');
+        pending_traces_ = std::move(content);
+        settings.push_back(L'\n');
+        pending_trace_settings_ = std::move(settings);
     }
     auto task = [payload = std::move(payload), entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
         auto load = [&](const std::wstring& source, const std::wstring& label, const std::wstring& source_lower) {
@@ -327,8 +322,11 @@ void frame::SourceLists::StartDefaultLoadWorker(HWND hwnd, const std::wstring* e
     const std::wstring active_path = ActiveDefaultsPath();
     std::vector<std::wstring> entries;
     std::wstring error;
+    std::wstring content;
     DefaultSelections selections;
-    if (!ReadDefaultSelections(active_path, edit ? nullptr : &entries, &selections, &error) || (!edit && entries.empty()))
+    if (!util::ReadStateFile(active_path, &content, &error) ||
+        !ReadDefaultSelections(content, edit ? nullptr : &entries, &selections, &error) ||
+        (!edit && entries.empty()))
     {
         if (!error.empty())
         {
@@ -346,14 +344,13 @@ void frame::SourceLists::StartDefaultLoadWorker(HWND hwnd, const std::wstring* e
         entries = win32ui::SplitLines(*edit);
         payload->previous = active_defaults_;
     }
+    else
+    {
+        content.push_back(L'\n');
+        pending_defaults_ = std::move(content);
+    }
     auto task = [catalog = bundled_defaults_, payload = std::move(payload), entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
-        auto resolve = [&](const std::wstring& label) {
-            if (payload->previous && label.find_first_of(L"\\/:") != std::wstring::npos)
-            {
-                return std::wstring();
-            }
-            return ResolveBundledDefaultPath(label, catalog);
-        };
+        auto resolve = [&](const std::wstring& label) { return ResolveBundledDefaultPath(label, catalog); };
         auto load = [&](const std::wstring& source, const std::wstring& label, const std::wstring& source_lower) {
             std::vector<defaults::Entry> parsed;
             std::wstring error;
@@ -430,27 +427,24 @@ void frame::SourceLists::ApplyLoad(UINT message, LPARAM lparam, HWND hwnd, const
         }
         const bool save = loaded->previous || !active.empty();
         active = std::move(loaded->sources);
-        if (save)
-        {
-            if (message == frame::message_id::kTraceLoadReady)
-            {
-                SaveActiveTraces(hwnd);
-                if (loaded->previous)
-                {
-                    SaveTraceSettings(hwnd);
-                }
-            }
-            else
-            {
-                SaveActiveDefaults(hwnd);
-            }
-        }
         if (message == frame::message_id::kTraceLoadReady)
         {
+            pending_traces_.clear();
+            pending_trace_settings_.clear();
+            if (save)
+            {
+                SaveActiveTraces(hwnd);
+                SaveTraceSettings(hwnd);
+            }
             refresh_frame(loaded->previous ? Refresh::kTreeValuesAndSettings : Refresh::kTreeAndValues);
         }
         else
         {
+            pending_defaults_.clear();
+            if (save)
+            {
+                SaveActiveDefaults(hwnd);
+            }
             refresh_frame(loaded->previous ? Refresh::kValuesAndSettings : Refresh::kValues);
         }
     };
@@ -631,7 +625,7 @@ frame::SourceLists::Refresh frame::SourceLists::ApplyParseBatch(UINT message, LP
             sessions.erase(it);
             if (browse.current_node())
             {
-                return Refresh::kValues;
+                return kTrace ? Refresh::kTreeAndValues : Refresh::kValues;
             }
         }
         else if (IsWindow(dialog))
@@ -674,16 +668,15 @@ std::wstring frame::SourceLists::TraceSettingsPath()
     return util::GetAppDataFolder(L"trace_settings.ini");
 }
 
-bool frame::SourceLists::LoadTraceSettings(std::unordered_map<std::wstring, trace::Selection>* selections, const ReportError& report_error)
+bool frame::SourceLists::LoadTraceSettings(std::wstring* content, std::unordered_map<std::wstring, trace::Selection>* selections, const ReportError& report_error)
 {
     std::wstring path = TraceSettingsPath();
     if (path.empty())
     {
         return true;
     }
-    std::wstring content;
     std::wstring error;
-    if (!util::ReadStateFile(path, &content, &error))
+    if (!util::ReadStateFile(path, content, &error))
     {
         report_error(path, error);
         return false;
@@ -731,7 +724,7 @@ bool frame::SourceLists::LoadTraceSettings(std::unordered_map<std::wstring, trac
         has_entry = false;
     };
 
-    for (const std::wstring_view raw : win32ui::LineViews(content))
+    for (const std::wstring_view raw : win32ui::LineViews(*content))
     {
         ++line_number;
         if (raw.starts_with(L"exclude="))
@@ -814,7 +807,7 @@ void frame::SourceLists::SaveTraceSettings(HWND hwnd) const
     {
         return;
     }
-    std::wstring content;
+    std::wstring content = pending_trace_settings_;
     for (const auto& trace : active_traces_)
     {
         if (!trace.data || !trace.selection)
@@ -875,7 +868,7 @@ void frame::SourceLists::SaveActiveTraces(HWND hwnd) const
     const std::wstring path = ActiveTracesPath();
     if (!path.empty())
     {
-        const auto content = SerializeActiveList(active_traces_, ResolveBundledTracePath);
+        const auto content = pending_traces_ + SerializeActiveList(active_traces_, ResolveBundledTracePath);
         ui::ReportSaveFailure(hwnd, path, workspace::WriteStateFile(path, content));
     }
 }
@@ -887,7 +880,7 @@ void frame::SourceLists::SaveActiveDefaults(HWND hwnd) const
     {
         return;
     }
-    std::wstring content = SerializeActiveList(active_defaults_, [this](const std::wstring& label) { return ResolveBundledDefaultPath(label, bundled_defaults_); });
+    std::wstring content = pending_defaults_ + SerializeActiveList(active_defaults_, [this](const std::wstring& label) { return ResolveBundledDefaultPath(label, bundled_defaults_); });
     auto append = [&](std::initializer_list<std::wstring_view> fields) {
         content.append(L"#selection=");
         record_fields::AppendRecord(&content, fields);

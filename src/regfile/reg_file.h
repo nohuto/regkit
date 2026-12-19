@@ -24,6 +24,8 @@ namespace regkit::regfile
 
 using Value = RegistryValue;
 
+inline constexpr size_t kMaxRetained = sizeof(void*) == 8 ? size_t{1024} << 20 : size_t{256} << 20;
+
 struct Key
 {
     std::unordered_map<std::wstring, Value> values;
@@ -77,7 +79,7 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
 bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* cancel, std::wstring* error);
 bool ReadText(const std::wstring& path, std::wstring* content, std::wstring* error, const std::atomic_bool* cancel = nullptr);
 bool Load(const std::wstring& path, Document* output, std::wstring* error, const std::atomic_bool* cancel = nullptr);
-std::wstring RenderReg(const std::vector<Operation>& operations);
+std::wstring RenderReg(const std::vector<Operation>& operations, std::vector<std::wstring>* skipped, std::vector<size_t>* omitted);
 
 bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<VirtualRegistryData>>* roots, std::wstring* error, const std::atomic_bool* cancel);
 

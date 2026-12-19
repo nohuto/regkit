@@ -224,7 +224,7 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
                 op.type = changes::UndoOperation::Type::kCreateKey;
                 op.node = *browse_.current_node();
                 op.key_snapshot.name = name;
-                op.key_snapshot.is_volatile = made_volatile;
+                op.key_snapshot.options.is_volatile = made_volatile;
                 PushUndo(std::move(op));
                 HWND focus = GetFocus();
                 bool edit_in_list = (focus == browse_.values().hwnd()) && settings_.show_keys_in_list && browse_.values().hwnd();
@@ -313,6 +313,16 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
 void MainWindow::Impl::CreateValue(const ValueTarget& target, RegistryValue value, bool paste)
 {
     const auto& node = target.node;
+    if (node.simulated)
+    {
+        const LONG status = CreateRegistryPath(registry_path::Build(node));
+        if (status != ERROR_SUCCESS)
+        {
+            ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
+            return;
+        }
+        UpdateSimulatedChain(TreeView_GetSelection(browse_.tree().hwnd()));
+    }
     LONG status = MakeUniqueValueName(node, &value.name);
     if (status == ERROR_SUCCESS)
     {
@@ -330,6 +340,7 @@ void MainWindow::Impl::CreateValue(const ValueTarget& target, RegistryValue valu
     changes::UndoOperation op;
     op.type = changes::UndoOperation::Type::kCreateValue;
     op.node = node;
+    op.node.simulated = false;
     UpdateSearchValue(target, value, true);
     op.new_value = paste ? std::move(value) : value;
     PushUndo(std::move(op), &target);
@@ -752,6 +763,8 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         }
         std::vector<RegistryValue> entries;
         entries.reserve(target->values.size());
+        std::vector<std::wstring> names;
+        names.reserve(target->values.size());
         std::unordered_set<std::wstring> seen;
         for (const auto& selected : target->values)
         {
@@ -759,24 +772,24 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
             {
                 continue;
             }
-            RegistryValue entry;
-            if (!RegistryStore::QueryValue(target->node, selected.name, &entry))
-            {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to read all selected values."));
-                return true;
-            }
-            entries.push_back(std::move(entry));
+            entries.push_back({selected.name});
+            names.push_back(registry_path::DisplayName(selected.name));
         }
         if (entries.empty())
         {
             return true;
         }
-        std::vector<std::wstring> names;
-        names.reserve(entries.size());
-        std::ranges::transform(entries, std::back_inserter(names), &RegistryValue::name);
         if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Values"), names) || (find && !EnsureWritable()) || !EnsureSameTarget(*target))
         {
             return true;
+        }
+        for (auto& entry : entries)
+        {
+            if (!RegistryStore::QueryValue(target->node, entry.name, &entry))
+            {
+                ui::ShowError(hwnd_, util::Tr(L"Failed to read all selected values."));
+                return true;
+            }
         }
         const LONG first_error = DeleteValues(*target, entries);
         if (first_error != ERROR_SUCCESS)

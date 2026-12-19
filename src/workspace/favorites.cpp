@@ -377,26 +377,34 @@ bool FavoritesStore::Save(const std::vector<Favorite>& original, const std::vect
 
     // a retarget looks like a removal and an insertion, check for peer moves before dropping the original
     const auto existing = [](const Versions* row) { return row->before != nullptr; };
-    if (!std::ranges::all_of(mine, existing))
-    {
+    const auto moved_retarget = [&](const auto& edits, const auto& other, const Favorite* Versions::* side) {
+        if (std::ranges::all_of(edits, existing))
+        {
+            return false;
+        }
         const Favorite* furthest = original.data();
         const Favorite* removed = original.data();
-        for (const auto* row : peer)
+        for (const auto* row : other)
         {
             if (!row->before)
             {
                 continue;
             }
-            if (row->before < removed || (!row->mine && row->before < furthest))
+            if (row->before < removed || (!(row->*side) && row->before < furthest))
             {
-                return Conflict(error);
+                return true;
             }
             furthest = std::max(furthest, row->before);
-            if (!row->mine)
+            if (!(row->*side))
             {
                 removed = row->before;
             }
         }
+        return false;
+    };
+    if (moved_retarget(mine, peer, &Versions::mine) || moved_retarget(peer, mine, &Versions::peer))
+    {
+        return Conflict(error);
     }
 
     // shared rows anchor insertions from either window, deleted rows have no position

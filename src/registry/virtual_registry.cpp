@@ -13,6 +13,7 @@
 #include <mutex>
 #include <ranges>
 #include <shared_mutex>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -20,6 +21,8 @@ namespace regkit
 {
 namespace
 {
+
+constexpr std::wstring_view kInvalidKeyChars(L"\0\r\n", 3);
 
 struct RootEntry
 {
@@ -152,6 +155,12 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
             out_info->info.value_count = static_cast<DWORD>(key->values.size());
             out_info->info.last_write = {};
             out_info->info_valid = true;
+            if (out_info->want_options)
+            {
+                out_info->options.removed_values = key->removed_values;
+                out_info->options.removed = key->removed;
+                out_info->options.create = key->create;
+            }
             if (out_info->value_revision)
             {
                 out_info->observed_revision = out_info->value_revision->load();
@@ -220,8 +229,12 @@ bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const
     return true;
 }
 
-LONG CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& name)
+LONG CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options)
 {
+    if (name.find_first_of(kInvalidKeyChars) != std::wstring::npos)
+    {
+        return ERROR_INVALID_NAME;
+    }
     const auto depth = std::ranges::count_if(std::views::split(node.subkey, L'\\'), [](const auto& part) { return !part.empty(); });
     if (depth >= kMaxVirtualKeyDepth)
     {
@@ -240,6 +253,9 @@ LONG CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::w
     }
     auto child = std::make_unique<VirtualRegistryKey>();
     child->name = name;
+    child->removed_values = options.removed_values;
+    child->removed = options.removed;
+    child->create = options.create;
     parent->children.emplace(lower_name, std::move(child));
     return ERROR_SUCCESS;
 }
@@ -259,6 +275,10 @@ LONG DeleteKey(VirtualRegistryData& data, const RegistryNode& node)
 
 LONG RenameKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& new_name)
 {
+    if (new_name.find_first_of(kInvalidKeyChars) != std::wstring::npos)
+    {
+        return ERROR_INVALID_NAME;
+    }
     std::unique_lock lock(data.mutex);
     RegistryNode parent_node;
     std::wstring old_name;

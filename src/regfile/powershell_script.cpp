@@ -26,7 +26,6 @@ namespace
 {
 
 constexpr size_t kMaxInterpolated = 16 << 20;
-constexpr size_t kMaxRetained = sizeof(void*) == 8 ? size_t{1024} << 20 : size_t{256} << 20;
 constexpr wchar_t kNativeHelper[] =
     L"Add-Type -Namespace RegKit -Name Native -MemberDefinition '[DllImport(\"advapi32.dll\", CharSet = CharSet.Unicode)] "
     L"static extern int RegSetValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string name, int reserved, int type, byte[] data, int size); "
@@ -258,7 +257,7 @@ std::vector<Token> Tokenize(std::wstring_view text, const std::atomic_bool* canc
         if (character == L'@' && (IsSingleQuote(at(index + 1)) || IsDoubleQuote(at(index + 1))) && (at(index + 2) == L'\n' || at(index + 2) == L'\r'))
         {
             const bool literal = IsSingleQuote(at(index + 1));
-            const size_t body = text.find(L'\n', index) + 1;
+            const size_t body = index + (text.substr(index + 2, 2) == L"\r\n" ? 4 : 3);
             size_t close = body;
             while (!((literal ? IsSingleQuote(at(close)) : IsDoubleQuote(at(close))) && at(close + 1) == L'@'))
             {
@@ -1174,6 +1173,10 @@ class Interpreter
         }
         if (value.type == Item::Type::kNumber && (type == L"long" || type == L"int64" || type == L"uint32" || type == L"uint64" || type == L"ulong"))
         {
+            if ((type.starts_with(L'u') && value.number < 0) || (type == L"uint32" && value.number > UINT_MAX))
+            {
+                Fail(util::TrLabel(L"Invalid number", std::to_wstring(value.number)));
+            }
             return NumberItem(value.number, true);
         }
         if (type == L"microsoft.win32.registryvaluekind")
@@ -1268,13 +1271,13 @@ class Interpreter
             {
                 text.erase(0, 10);
             }
-            else if (const size_t colon = text.find(L':'); colon != std::wstring::npos)
+            else
             {
-                const std::wstring drive = win32ui::ToLower(text.substr(0, colon));
-                const auto mapped = drives_.find(drive);
+                const size_t colon = text.find(L':');
+                const auto mapped = colon == std::wstring::npos ? drives_.end() : drives_.find(win32ui::ToLower(text.substr(0, colon)));
                 if (mapped == drives_.end())
                 {
-                    Fail(util::TrLabel(L"Not a registry path", text));
+                    Fail(util::TrDetail(L"Not a registry path", text));
                 }
                 text.erase(0, colon + 1);
                 text = mapped->second + (text.empty() || text.front() == L'\\' ? L"" : L"\\") + text;
@@ -1290,7 +1293,7 @@ class Interpreter
             std::wstring path;
             if (!NormalizeKeyPath(text, &path))
             {
-                Fail(util::TrLabel(L"Not a registry path", text));
+                Fail(util::TrDetail(L"Not a registry path", text));
             }
             Charge(&statement_bytes_, sizeof(std::wstring) + path.size() * sizeof(wchar_t));
             paths.push_back(std::move(path));
@@ -1371,8 +1374,11 @@ class Interpreter
         const bool force = force_value && (force_value->type == Item::Type::kNull || force_value->number != 0);
         for (const Argument& argument : arguments)
         {
-            static constexpr std::wstring_view kKnown[] = {L"", L"path", L"literalpath", L"lp", L"pspath", L"name", L"value", L"type", L"propertytype", L"force", L"recurse", L"erroraction", L"ea", L"itemtype"};
-            if (std::find(std::begin(kKnown), std::end(kKnown), argument.name) == std::end(kKnown))
+            static constexpr std::wstring_view kCommon[] = {L"", L"path", L"literalpath", L"lp", L"pspath", L"force", L"erroraction", L"ea"};
+            const bool allowed = (argument.name == L"name" && !remove_item) || (argument.name == L"value" && (new_item || set_property)) ||
+                                 (argument.name == L"recurse" && remove_item) || ((argument.name == L"itemtype" || argument.name == L"type") && new_item) ||
+                                 ((argument.name == L"type" || argument.name == L"propertytype") && set_property);
+            if (!allowed && std::ranges::find(kCommon, argument.name) == std::end(kCommon))
             {
                 Fail(util::TrLabel(L"Unsupported parameter", L"-" + argument.name));
             }

@@ -25,6 +25,8 @@ namespace regkit::trace
 namespace
 {
 
+constexpr int kMaxKeyDepth = 512;
+
 const std::wstring& CurrentControlSet()
 {
     static const std::wstring current = [] {
@@ -136,6 +138,10 @@ std::wstring ResolveLinks(const std::wstring& path, std::unordered_map<std::wstr
             }
             const std::wstring remaining = registry_path::Join(parts, i + 1);
             current = remaining.empty() ? mapped : mapped + L"\\" + remaining;
+            if (std::ranges::count(current, L'\\') > kMaxKeyDepth)
+            {
+                return {};
+            }
             resolved = true;
         }
         if (!resolved)
@@ -173,7 +179,7 @@ std::wstring NormalizeKeyPathBasic(const std::wstring& text)
         path.replace(0, current_user.size(), L"HKEY_CURRENT_USER");
     }
     RegistryNode node;
-    if (!registry_path::ParseRoot(path, &node))
+    if (std::ranges::count(path, L'\\') > kMaxKeyDepth || !registry_path::ParseRoot(path, &node))
     {
         return {};
     }

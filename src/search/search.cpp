@@ -344,6 +344,7 @@ struct NodeTask
 {
     RegistryNode node;
     uint16_t source;
+    unsigned depth = 0;
     bool no_store_copy = false;
 };
 
@@ -1004,7 +1005,12 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     {
                         return false;
                     }
-                    children.push_back({registry_path::ChildNode(node, name), entry.source});
+                    // relative opens can follow a link cycle past the registry depth limit
+                    if (entry.depth >= 512)
+                    {
+                        return false;
+                    }
+                    children.push_back({registry_path::ChildNode(node, name), entry.source, entry.depth + 1});
                     return true;
                 };
 

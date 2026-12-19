@@ -66,7 +66,7 @@ bool QueryKeyInfo(const VirtualRegistryData& data, const RegistryNode& node, Key
 std::vector<std::wstring> EnumSubKeyNames(const VirtualRegistryData& data, const RegistryNode& node, bool sorted);
 bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node, const RegistryStore::EnumerationOptions& options, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size);
 bool QueryValue(const VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing);
-LONG CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& name);
+LONG CreateKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& name, const KeyCreateOptions& options);
 LONG DeleteKey(VirtualRegistryData& data, const RegistryNode& node);
 LONG RenameKey(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& new_name);
 LONG DeleteValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name);

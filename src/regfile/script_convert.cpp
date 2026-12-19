@@ -147,7 +147,7 @@ std::wstring RenderOperations(Format format, const std::vector<Operation>& opera
     case Format::kReg:
         break;
     }
-    return RenderReg(operations);
+    return RenderReg(operations, skipped, omitted);
 }
 
 DWORD SaveRendered(const std::wstring& path, Format format, const std::wstring& text)

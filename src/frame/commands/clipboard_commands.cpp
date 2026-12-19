@@ -46,6 +46,10 @@ void MainWindow::Impl::CaptureKeyForPaste(const RegistryNode& node)
 
 bool MainWindow::Impl::CaptureValueForPaste(const ValueTarget& target)
 {
+    if (target.values.front().simulated)
+    {
+        return false;
+    }
     RegistryValue value;
     bool absent = false;
     if (!GetValueEntry(target.node, target.values.front().name, &value, &absent) || (absent && !target.tab_id))

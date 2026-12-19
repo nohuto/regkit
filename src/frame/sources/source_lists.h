@@ -164,12 +164,16 @@ class SourceLists
     static std::wstring ActiveTracesPath();
     static std::wstring ActiveDefaultsPath();
     static std::wstring TraceSettingsPath();
-    bool LoadTraceSettings(std::unordered_map<std::wstring, trace::Selection>* selections, const ReportError& report_error);
+    bool LoadTraceSettings(std::wstring* content, std::unordered_map<std::wstring, trace::Selection>* selections, const ReportError& report_error);
     void SaveTraceSettings(HWND hwnd) const;
     void SaveActiveDefaults(HWND hwnd) const;
 
     std::vector<ActiveTrace> active_traces_;
     std::vector<ActiveDefault> active_defaults_;
+    // a picker can save before startup results reach the ui thread
+    std::wstring pending_traces_;
+    std::wstring pending_trace_settings_;
+    std::wstring pending_defaults_;
     win32ui::Session trace_load_session_;
     std::unordered_map<std::wstring, std::unique_ptr<TraceParseSession>> trace_parse_sessions_;
     win32ui::Session default_load_session_;

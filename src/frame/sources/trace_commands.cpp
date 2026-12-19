@@ -39,6 +39,10 @@ bool frame::SourceLists::AllowTraceSimulation(const RegistryNode& node, bool sho
 
 std::wstring frame::SourceLists::SourceLookupPath(const RegistryNode& node)
 {
+    if (node.subkey.find(L'\0') != std::wstring::npos)
+    {
+        return {};
+    }
     const std::wstring current = RegistryStore::OfflineControlSet(node);
     if (current.empty() || !registry_path::HasComponentPrefix(node.subkey, current))
     {
@@ -138,7 +142,7 @@ frame::SourceLists::Refresh frame::SourceLists::LoadBundledTrace(HWND hwnd, cons
 std::wstring frame::SourceLists::ResolveBundledDefaultPath(const std::wstring& label, const std::vector<BundledDefault>& catalog)
 {
     std::wstring file = win32ui::TrimWhitespace(label);
-    if (file.empty())
+    if (file.empty() || file.find_first_of(L"\\/:") != std::wstring::npos)
     {
         return L"";
     }
@@ -272,6 +276,8 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
 frame::SourceLists::Refresh frame::SourceLists::ClearTrace(HWND hwnd)
 {
     trace_load_session_.Cancel();
+    pending_traces_.clear();
+    pending_trace_settings_.clear();
     StopSessions(trace_parse_sessions_);
     active_traces_.clear();
     SaveActiveTraces(hwnd);

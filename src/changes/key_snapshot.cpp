@@ -48,7 +48,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     }
     RegistryStore::KeyEnumResult result;
     result.want_options = true;
-    if (!node.subkey.empty() && !RegistryStore::IsOfflineRoot(node.root))
+    if (!node.subkey.empty())
     {
         result.link_target = &snapshot.link_target;
     }
@@ -84,8 +84,11 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
                         ) &&
                         result.error == ERROR_SUCCESS && snapshot.complete;
 
-    snapshot.class_name = std::move(result.options.class_name);
-    snapshot.is_volatile = result.options.is_volatile;
+    if (result.link_status != LinkStatus::kNone && !node.subkey.empty() && RegistryStore::IsOfflineRoot(node.root))
+    {
+        return {.complete = false};
+    }
+    snapshot.options = std::move(result.options);
     if (parts)
     {
         snapshot.last_write = result.info.last_write;
@@ -145,7 +148,8 @@ LONG Restore(const RegistryNode& parent, const RegistryNode& node, const KeySnap
     {
         return ERROR_INVALID_PARAMETER;
     }
-    const KeyCreateOptions options = {snapshot.class_name, snapshot.is_volatile, !paste};
+    KeyCreateOptions options = snapshot.options;
+    options.exact = !paste;
     const bool link = !snapshot.link_target.empty();
     LONG status = link ? RegistryStore::CreateKeyLink(parent, snapshot.name, snapshot.link_target, options) : RegistryStore::CreateKey(parent, snapshot.name, options);
     if (status != ERROR_SUCCESS)
@@ -173,6 +177,14 @@ LONG Restore(const RegistryNode& parent, const RegistryNode& node, const KeySnap
         }
     }
     return WriteAttributes(node, snapshot, dropped) ? ERROR_SUCCESS : ERROR_GEN_FAILURE;
+}
+
+bool CanPasteIntoRegFile(const KeySnapshot& snapshot)
+{
+    constexpr std::wstring_view kInvalid(L"\0\r\n", 3);
+    return snapshot.name.find_first_of(kInvalid) == std::wstring::npos &&
+           std::ranges::none_of(snapshot.values, [&](const RegistryValue& value) { return value.name.find_first_of(kInvalid) != std::wstring::npos; }) &&
+           std::ranges::all_of(snapshot.children, CanPasteIntoRegFile);
 }
 
 bool ListChildren(const RegistryNode& node, std::vector<std::wstring>* children, bool* is_volatile)
@@ -236,6 +248,10 @@ LONG RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* c
     if (!snapshot.complete)
     {
         return ERROR_INVALID_DATA;
+    }
+    if (paste && RegistryStore::IsVirtualRoot(parent.root) && !CanPasteIntoRegFile(snapshot))
+    {
+        return ERROR_INVALID_NAME;
     }
     const SECURITY_INFORMATION skipped = dropped ? *dropped : 0;
     bool created = false;

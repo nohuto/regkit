@@ -18,6 +18,7 @@
 #include <cstring>
 #include <cwctype>
 #include <map>
+#include <set>
 #include <utility>
 
 namespace regkit::regfile
@@ -86,6 +87,11 @@ std::wstring Escape(std::wstring_view text)
     output.reserve(text.size());
     for (wchar_t character : text)
     {
+        if (character == L'\r' || character == L'\n')
+        {
+            output.append(character == L'\r' ? L"\\r" : L"\\n");
+            continue;
+        }
         if (character == L'\\' || character == L'"')
         {
             output.push_back(L'\\');
@@ -465,6 +471,10 @@ bool VisitOperations(std::wstring_view content, const std::atomic_bool* cancel, 
             {
                 return fail(line);
             }
+            if (path.front() != L'\\' && (path.ends_with(L'\\') || path.find(L"\\\\") != std::wstring::npos))
+            {
+                path = registry_path::Join(registry_path::Split(path));
+            }
             // native import skips abbreviated roots that normalization would accept
             const std::wstring normalized = registry_path::Normalize(path);
             const std::wstring_view root = std::wstring_view(path).substr(0, path.find(L'\\'));
@@ -473,8 +483,7 @@ bool VisitOperations(std::wstring_view content, const std::atomic_bool* cancel, 
                 return fail(line);
             }
             in_key = !removed;
-            visit({removed ? Operation::Kind::kRemoveKey : Operation::Kind::kKey, std::move(path)});
-            return true;
+            return visit({removed ? Operation::Kind::kRemoveKey : Operation::Kind::kKey, std::move(path)});
         }
         if (!in_key)
         {
@@ -496,8 +505,7 @@ bool VisitOperations(std::wstring_view content, const std::atomic_bool* cancel, 
         {
             return fail(logical);
         }
-        visit(std::move(operation));
-        return true;
+        return visit(std::move(operation));
     };
 
     bool continuing = false;
@@ -623,12 +631,25 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
         return false;
     }
     output->clear();
+    size_t retained = 0;
     return VisitOperations(content, cancel, error, [&](Operation&& operation) {
         if (operation.kind == Operation::Kind::kValue || operation.kind == Operation::Kind::kRemoveValue)
         {
             operation.path = output->back().path;
         }
+        const size_t bytes = sizeof(Operation) + (operation.path.size() + operation.value.name.size()) * sizeof(wchar_t) + operation.value.data.size();
+        if (bytes > kMaxRetained - retained)
+        {
+            output->clear();
+            if (error)
+            {
+                *error = util::Tr(L"Input is too large to decode.");
+            }
+            return false;
+        }
+        retained += bytes;
         output->push_back(std::move(operation));
+        return true;
     });
 }
 
@@ -655,7 +676,7 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
             if (operation.kind == Operation::Kind::kKey)
             {
                 current->recreated = current->removed;
-                return;
+                return true;
             }
             current->values.clear();
             current->removed_values.clear();
@@ -683,6 +704,7 @@ bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* 
         {
             current->values[win32ui::ToLower(operation.value.name)] = std::move(operation.value);
         }
+        return true;
     });
     if (!parsed)
     {
@@ -731,20 +753,47 @@ bool Load(const std::wstring& path, Document* output, std::wstring* error, const
     return ReadText(path, &content, error, cancel) && Parse(content, output, cancel, error);
 }
 
-std::wstring RenderReg(const std::vector<Operation>& operations)
+std::wstring RenderReg(const std::vector<Operation>& operations, std::vector<std::wstring>* skipped, std::vector<size_t>* omitted)
 {
     Writer writer;
     const std::wstring* current = nullptr;
-    for (const Operation& operation : operations)
+    const bool track_keys = std::ranges::any_of(operations, [](const Operation& operation) { return operation.kind == Operation::Kind::kRemoveValue; });
+    std::set<std::wstring> created;
+    for (size_t index = 0; index < operations.size(); ++index)
     {
+        const Operation& operation = operations[index];
         if (operation.kind == Operation::Kind::kRemoveKey)
         {
+            if (!created.empty())
+            {
+                const std::wstring prefix = win32ui::ToLower(operation.path) + L"\\";
+                auto child = created.lower_bound(prefix);
+                while (child != created.end() && child->starts_with(prefix))
+                {
+                    child = created.erase(child);
+                }
+            }
             writer.AppendRemovedKey(operation.path);
             current = nullptr;
             continue;
         }
         if (!current || *current != operation.path)
         {
+            if (track_keys && operation.path.find(L'\\') != std::wstring::npos)
+            {
+                const std::wstring path = win32ui::ToLower(operation.path) + L"\\";
+                const auto found = created.lower_bound(path);
+                if (operation.kind == Operation::Kind::kRemoveValue && (found == created.end() || !found->starts_with(path)))
+                {
+                    skipped->push_back(Describe(operation, util::Tr(L"deleting the value would create a missing key")));
+                    if (omitted)
+                    {
+                        omitted->push_back(index);
+                    }
+                    continue;
+                }
+                created.insert(found, path);
+            }
             writer.AppendKey(operation.path);
             current = &operation.path;
         }
@@ -813,7 +862,7 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<Virt
         target->values.merge(key.values);
         target->removed_values.insert(target->removed_values.end(), key.removed_values.begin(), key.removed_values.end());
         target->removed |= key.removed;
-        target->recreated |= key.recreated;
+        target->create |= !key.removed || key.recreated;
     }
     return true;
 }

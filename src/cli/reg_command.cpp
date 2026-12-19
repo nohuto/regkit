@@ -232,15 +232,15 @@ bool WildcardMatch(std::wstring_view text, std::wstring_view pattern)
     size_t resume = 0;
     while (t < text.size())
     {
-        if (p < pattern.size() && (pattern[p] == L'?' || pattern[p] == text[t]))
-        {
-            ++t;
-            ++p;
-        }
-        else if (p < pattern.size() && pattern[p] == L'*')
+        if (p < pattern.size() && pattern[p] == L'*')
         {
             star = p++;
             resume = t;
+        }
+        else if (p < pattern.size() && (pattern[p] == L'?' || pattern[p] == text[t]))
+        {
+            ++t;
+            ++p;
         }
         else if (star != std::wstring_view::npos)
         {
@@ -780,7 +780,18 @@ int CmdCopy(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
-    if (from.hive == to.hive && win32ui::EqualsInsensitive(from.machine, to.machine) && (win32ui::EqualsInsensitive(from.subkey, to.subkey) || (options.recurse && (from.subkey.empty() || registry_path::HasComponentPrefix(to.subkey, from.subkey)))))
+    const auto copy_path = [](const KeyRef& key) {
+        std::wstring root = registry_path::BuildNative({key.hive});
+        if (root.empty())
+        {
+            root = registry_path::RootName(key.hive);
+        }
+        return registry_path::JoinSubkey(root, registry_path::Join(registry_path::Split(key.subkey)));
+    };
+    const std::wstring source = copy_path(from);
+    const std::wstring destination = copy_path(to);
+    if (win32ui::EqualsInsensitive(from.machine, to.machine) &&
+        (options.recurse ? registry_path::HasComponentPrefix(destination, source) : win32ui::EqualsInsensitive(source, destination)))
     {
         PrintError(L"The registry entry cannot be copied onto itself or into its own subkey.");
         return kFailed;

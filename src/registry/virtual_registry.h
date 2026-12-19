@@ -24,7 +24,7 @@ struct VirtualRegistryKey
     std::unordered_map<std::wstring, std::unique_ptr<VirtualRegistryKey>> children;
     std::vector<std::wstring> removed_values;
     bool removed = false;
-    bool recreated = false;
+    bool create = false;
 };
 
 struct VirtualRegistryData

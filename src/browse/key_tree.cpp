@@ -456,6 +456,7 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         {
             if (RegistryNode* existing = NodeFromItem(child))
             {
+                existing->subkey = registry_path::JoinSubkey(node->subkey, entries[index].name);
                 existing->simulated = entries[index].simulated;
             }
             after = child;

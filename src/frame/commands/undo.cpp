@@ -15,6 +15,8 @@
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
+#include <iterator>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -126,15 +128,28 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
     case Type::kRenameKey:
         return RegistryStore::RenameKey(ChildNode(operation.node, redo ? operation.name : operation.new_name), redo ? operation.new_name : operation.name);
     case Type::kCreateValue:
-        return redo ? RegistryStore::SetValue(operation.node, operation.new_value.name, operation.new_value.type, operation.new_value.data)
-                    : RegistryStore::DeleteValue(operation.node, operation.new_value.name);
     case Type::kDeleteValue:
-        return redo ? RegistryStore::DeleteValue(operation.node, operation.old_value.name)
-                    : RegistryStore::SetValue(operation.node, operation.old_value.name, operation.old_value.type, operation.old_value.data);
     case Type::kModifyValue:
         {
-            const RegistryValue& value = redo ? operation.new_value : operation.old_value;
-            return RegistryStore::SetValue(operation.node, value.name, value.type, value.data);
+            const RegistryValue* expected = operation.type == Type::kCreateValue ? nullptr : &operation.old_value;
+            const RegistryValue* replacement = operation.type == Type::kDeleteValue ? nullptr : &operation.new_value;
+            if (!redo)
+            {
+                std::swap(expected, replacement);
+            }
+            const auto& name = expected ? expected->name : replacement->name;
+            RegistryValue current;
+            bool missing = false;
+            if (!RegistryStore::QueryValue(operation.node, name, expected ? &current : nullptr, &missing) && !missing)
+            {
+                return ERROR_CANTREAD;
+            }
+            if (expected ? missing || current.type != expected->type || current.data != expected->data : !missing)
+            {
+                return ERROR_TRANSACTIONAL_CONFLICT;
+            }
+            return replacement ? RegistryStore::SetValue(operation.node, replacement->name, replacement->type, replacement->data)
+                               : RegistryStore::DeleteValue(operation.node, name);
         }
     case Type::kReplaceKey:
         {
@@ -253,7 +268,45 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
     {
         const auto& current = pending_comments_ ? updated.rules() : disk;
         auto rules = writable ? current : value_comments_.rules();
-        for (auto& [target, op, rename] : mutations)
+        const auto less = [](std::wstring_view left, std::wstring_view right) { return win32ui::CompareInsensitive(left, right) < 0; };
+        std::map<std::wstring_view, CommentMutation*, decltype(less)> values;
+        const bool restoring = mutations.front().operation->comments.has_value();
+        for (auto& item : mutations)
+        {
+            if (mutations.size() == 1 || item.rename || item.target.key || item.operation->comments.has_value() != restoring)
+            {
+                break;
+            }
+            values.emplace(item.target.name, &item);
+        }
+        const bool bulk = values.size() == mutations.size();
+        if (bulk)
+        {
+            if (!restoring)
+            {
+                for (auto& item : mutations)
+                {
+                    item.operation->comments.emplace();
+                }
+            }
+            const auto removed = std::erase_if(rules, [&](const changes::CommentRule& rule) {
+                const auto found = values.find(rule.name);
+                if (found == values.end() || !found->second->target.Owns(rule))
+                {
+                    return false;
+                }
+                if (!restoring)
+                {
+                    auto& captured = *found->second->operation->comments;
+                    captured.push_back(rule);
+                    captured.back().key_path.clear();
+                }
+                return true;
+            });
+            changed = changed || removed;
+        }
+        const auto remaining = bulk && !restoring ? std::span<CommentMutation>() : mutations;
+        for (auto& [target, op, rename] : remaining)
         {
             if (!op->comments || rename)
             {
@@ -289,7 +342,23 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
                     target.name = *rename;
                 }
             }
-            const auto removed = std::erase_if(rules, [&](const changes::CommentRule& rule) { return target.Owns(rule); });
+            auto displaced = std::exchange(op->displaced_comments, {});
+            const auto removed = !bulk && std::erase_if(rules, [&](const changes::CommentRule& rule) {
+                if (!target.Owns(rule))
+                {
+                    return false;
+                }
+                if (rename)
+                {
+                    op->displaced_comments.push_back(rule);
+                }
+                return true;
+            });
+            if (!displaced.empty())
+            {
+                rules.insert(rules.end(), std::make_move_iterator(displaced.begin()), std::make_move_iterator(displaced.end()));
+                changed = true;
+            }
             changed = changed || removed || !op->comments->empty();
             const bool keep = rename && RegistryStore::IsOfflineRoot(op->node.root);
             for (auto& rule : *op->comments)

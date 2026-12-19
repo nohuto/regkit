@@ -182,6 +182,14 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
                     FinishSearch(&tab);
                 }
             }
+            local_session_->undo = {};
+            for (const TabEntry& entry : tabs_)
+            {
+                if (entry.kind == TabEntry::Kind::kRegistry && entry.session && entry.session->mode == RegistryMode::kLocal)
+                {
+                    entry.session->undo = {};
+                }
+            }
         }
         settings_.hkcu_follows_shell_user = !settings_.hkcu_follows_shell_user;
         util::SetCurrentUserFollowsShell(settings_.hkcu_follows_shell_user);

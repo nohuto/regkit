@@ -254,7 +254,8 @@ bool MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry, HistoryEn
         RegistryNode node;
         return ResolvePathToNode(path, &node) && RegistryStore::QueryValue(node, name, value);
     };
-    if (entry.key_path.empty() || entry.revert_kind == HistoryEntry::RevertKind::kNone)
+    // history paths cannot distinguish literal null symbols from embedded nulls
+    if (entry.key_path.empty() || entry.key_path.find(registry_path::kNullSymbol) != std::wstring::npos || entry.revert_kind == HistoryEntry::RevertKind::kNone)
     {
         return false;
     }
@@ -851,6 +852,7 @@ void MainWindow::Impl::LoadTabs()
             {
                 entry.selected_path = std::move(saved.selected_path);
                 entry.selected_values = std::move(saved.selected_values);
+                entry.selected_link = saved.selected_link;
                 entry.value_top_index = saved.value_top_index;
                 entry.expanded_paths = std::move(saved.expanded_paths);
             }
@@ -1071,6 +1073,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
         {
             saved.selected_path = entry.selected_path;
             saved.selected_values = entry.selected_values;
+            saved.selected_link = entry.selected_link;
             saved.value_top_index = entry.value_top_index;
             saved.expanded_paths = entry.expanded_paths;
             if (entry.kind == TabEntry::Kind::kRegFile)

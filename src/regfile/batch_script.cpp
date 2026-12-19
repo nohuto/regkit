@@ -201,16 +201,23 @@ bool ApplyReg(const std::vector<std::wstring>& args, std::vector<Operation>* out
         return false;
     }
     // an explicit /reg:64 parses like the default view, the outputs follow the host view
-    const auto view = std::find_if(options.switches.begin(), options.switches.end(), [](const std::wstring& name) { return name == L"reg:32" || name == L"reg:64"; });
-    if (view != options.switches.end())
+    for (const std::wstring& name : options.switches)
     {
-        *message = util::TrLabel(L"Registry views can't be converted", L"/" + *view);
-        return false;
-    }
-    if (options.all_values)
-    {
-        *message = util::Tr(L"/va isn't supported.");
-        return false;
+        if (name == L"reg:32" || name == L"reg:64")
+        {
+            *message = util::TrLabel(L"Registry views can't be converted", L"/" + name);
+            return false;
+        }
+        if (name == L"va")
+        {
+            *message = util::Tr(L"/va isn't supported.");
+            return false;
+        }
+        if (name != L"v" && name != L"ve" && name != L"f" && !(add && (name == L"t" || name == L"d" || name == L"s")))
+        {
+            *message = util::TrLabel(L"Invalid option", L"/" + name);
+            return false;
+        }
     }
     operation.value.name = options.default_value ? std::wstring() : options.value_name;
     if (!add)
@@ -289,9 +296,10 @@ bool SplitCommands(std::wstring_view line, std::vector<Command>* commands, std::
             commands->push_back({{}, separator});
             continue;
         }
-        else if (character == L'(' || character == L')')
+        else if ((character == L'(' || character == L')') && commands->back().separator.size() != 2)
         {
-            continue;
+            *message = util::TrLabel(L"Unsupported command", std::wstring(1, character));
+            return false;
         }
         else if (character == L'>' || character == L'<')
         {
@@ -509,7 +517,7 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
                 return true;
             }
             else if (!win32ui::StartsWithInsensitive(verb, L"echo") && verb != L"title" && verb != L"cls" && verb != L"color" &&
-                     verb != L"pause" && verb != L"chcp" && verb != L"timeout" &&
+                     verb != L"pause" && verb != L"timeout" && !(verb == L"chcp" && (rest.empty() || win32ui::TrimView(rest) == L"65001")) &&
                      !(verb == L"net" && win32ui::EqualsInsensitive(win32ui::TrimWhitespace(rest), L"session")) && !verb.empty())
             {
                 return fail(util::TrLabel(L"Unsupported command", verb));

@@ -25,6 +25,7 @@
 #include <memory>
 #include <new>
 #include <optional>
+#include <shared_mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -82,11 +83,12 @@ bool MainWindow::Impl::ExportRegFileTab(int tab_index, std::wstring* path, win32
     {
         return false;
     }
-    if (path->empty())
+    const auto& entry = tabs_[static_cast<size_t>(tab_index)];
+    if (path->empty() || entry.reg_file_loading || !entry.session || entry.session->reg_file_data.empty())
     {
         return false;
     }
-    std::wstring content = BuildRegFileContent(tabs_[static_cast<size_t>(tab_index)]);
+    std::wstring content = BuildRegFileContent(entry);
     regfile::Format format = regfile::Format::kReg;
     if (!regfile::FormatFromPath(*path, &format))
     {
@@ -138,7 +140,7 @@ std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry)
         {
             writer.AppendRemovedKey(full_path);
         }
-        if (!key.removed || key.recreated || !key.values.empty())
+        if (key.create || !key.values.empty())
         {
             std::vector<const RegistryValue*> values;
             values.reserve(key.values.size());
@@ -185,6 +187,7 @@ std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry)
     {
         for (const auto& data : entry.session->reg_file_data)
         {
+            std::shared_lock lock(data->mutex);
             append_key(*data->root, data->root->name);
         }
     }
@@ -294,7 +297,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
         UpdateStatus();
         return 0;
     }
-    if (entry.reg_file_dirty)
+    if (entry.reg_file_dirty || (replace_result_pending_ && replace_target_.lock() == entry.session))
     {
         UpdateStatus();
         return 0;

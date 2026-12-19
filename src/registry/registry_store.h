@@ -116,6 +116,9 @@ struct KeyCreateOptions
     std::wstring class_name;
     bool is_volatile = false;
     bool exact = false;
+    std::vector<std::wstring> removed_values;
+    bool removed = false;
+    bool create = true;
 };
 
 class RegistryStore

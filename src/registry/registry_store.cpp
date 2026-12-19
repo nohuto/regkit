@@ -285,7 +285,7 @@ LONG RegistryStore::CreateKey(const RegistryNode& node, const std::wstring& name
     return Dispatch(
         node,
         [&](VirtualRegistryData& data) {
-            return options.exact && (!options.class_name.empty() || options.is_volatile) ? ERROR_NOT_SUPPORTED : registry_backend::virtual_store::CreateKey(data, node, name);
+            return options.exact && (!options.class_name.empty() || options.is_volatile) ? ERROR_NOT_SUPPORTED : registry_backend::virtual_store::CreateKey(data, node, name, options);
         },
         [&] { return options.exact && options.is_volatile ? ERROR_NOT_SUPPORTED : registry_backend::offline::CreateKey(node, name, options.class_name); },
         [&] { return registry_backend::live::CreateKey(node, name, options, created_volatile); }

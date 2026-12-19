@@ -107,6 +107,7 @@ bool MainWindow::Impl::LoadDefaultFromPrompt()
 frame::SourceLists::Refresh frame::SourceLists::ClearDefaults(HWND hwnd)
 {
     default_load_session_.Cancel();
+    pending_defaults_.clear();
     StopSessions(default_parse_sessions_);
     active_defaults_.clear();
     SaveActiveDefaults(hwnd);

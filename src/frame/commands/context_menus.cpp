@@ -305,6 +305,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         }
         return;
     }
+    std::optional<RegistryNode> child;
     if (row && row->kind == rowkind::kKey)
     {
         KeyMenu key;
@@ -317,8 +318,12 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         key.expand_label = util::Tr(L"E&xpand Key");
         if (browse_.current_node() && !key.simulated)
         {
+            if (!row->extra.empty())
+            {
+                child = ChildNode(*browse_.current_node(), row->extra);
+            }
             key.source_hive = browse_.current_node()->root == HKEY_CLASSES_ROOT;
-            key.hive_file = CanOpenHiveFile(row->extra.empty() ? *browse_.current_node() : ChildNode(*browse_.current_node(), row->extra));
+            key.hive_file = CanOpenHiveFile(child ? *child : *browse_.current_node());
         }
         AppendKeyMenu(menu, key);
     }
@@ -359,6 +364,14 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     ApplySimpleMode(menu);
 
     const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
+    if (child && ((command >= cmd::kNewKey && command <= cmd::kNewExpandString) || command == cmd::kNewVolatileKey || command == cmd::kNewSymbolicLink))
+    {
+        if (!SelectTreePath(registry_path::Build(*child)) || !browse_.current_node() || !SameNode(*browse_.current_node(), *child))
+        {
+            ui::ShowError(hwnd_, util::Tr(L"The selection changed. Reopen the menu and choose again."));
+            return;
+        }
+    }
     if (command != 0)
     {
         HandleMenuCommand(command);

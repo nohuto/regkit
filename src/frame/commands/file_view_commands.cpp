@@ -64,13 +64,18 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
         ui::ShowError(hwnd_, util::TrDetail(L"Hive files can't be restored into a symbolic link. Select the key it points to instead.", registry_path::Build(node)));
         return;
     }
+    const auto confirm = [&](const wchar_t* message) {
+        return ui::PromptKeyChoice(hwnd_, message, registry_path::Build(node) + L"\r\n" + path, util::Tr(L"Restore Key"), util::Tr(L"Restore"), L"", util::Tr(L"Cancel")) == IDYES &&
+               EnsureSameTarget(session, tree, &selected);
+    };
+    if (!confirm(util::Tr(L"Replace all contents of this key with the hive file?")))
+    {
+        return;
+    }
     auto before = std::make_shared<win32ui::UniqueFile>();
     std::vector<std::pair<RegistryNode, changes::KeySnapshot>> volatile_keys;
     const bool can_undo = SaveKeyCopy(node.root, node.subkey, ViewOf(node), before.get()) == ERROR_SUCCESS && changes::CaptureVolatileKeys(node, &volatile_keys);
-    const std::wstring message = can_undo ? util::Tr(L"Replace all contents of this key with the hive file?")
-                                          : util::Tr(L"Replace all contents of this key with the hive file? The restore can't be undone.");
-    if (ui::PromptKeyChoice(hwnd_, message, registry_path::Build(node) + L"\r\n" + path, util::Tr(L"Restore Key"), util::Tr(L"Restore"), L"", util::Tr(L"Cancel")) != IDYES ||
-        !EnsureSameTarget(session, tree, &selected))
+    if (!can_undo && !confirm(util::Tr(L"Replace all contents of this key with the hive file? The restore can't be undone.")))
     {
         return;
     }
