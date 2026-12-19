@@ -293,6 +293,7 @@ class MainWindow::Impl
     bool StartTraceParseThread(TraceParseSession* session);
     void StartDefaultLoadWorker(const std::wstring* edit = nullptr);
     bool StartDefaultParseThread(DefaultParseSession* session);
+    void ApplySourceLoadReady(UINT message, LPARAM lparam);
     void UpdateAddressBar(RegistryNode* node);
     void UpdateGoButtonState();
     std::vector<std::wstring> BuildAddressSuggestions(std::wstring_view text) const;

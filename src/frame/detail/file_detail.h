@@ -9,7 +9,6 @@
 #include <shtypes.h>
 
 #include <string>
-#include <vector>
 
 namespace regkit::window_detail
 {
@@ -28,7 +27,5 @@ constexpr COMDLG_FILTERSPEC kOfflineHiveFilter[] = {
 std::wstring NormalizeMachineName(const std::wstring& text);
 
 std::wstring StripMachinePrefix(const std::wstring& machine);
-
-bool ReadActiveEntries(const std::wstring& path, std::vector<std::wstring>* entries, std::wstring* error);
 
 }

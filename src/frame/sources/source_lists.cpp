@@ -5,17 +5,36 @@
 
 #include "defaults/default_data.h"
 #include "defaults/default_loader.h"
+#include "dialogs/trace_dialog.h"
 #include "frame/sources/source_lists.h"
 #include "frame/sources/source_worker.h"
 #include "frame/window/message_ids.h"
 #include "records/escaped_fields.h"
+#include "trace/trace_data.h"
+#include "trace/trace_loader.h"
 #include "trace/trace_paths.h"
+#include "ui/feedback.h"
 #include "win32/file_text.h"
 #include "win32/shell_paths.h"
+#include "win32/translation.h"
 #include "workspace/state_file.h"
 
+#include <win32ui/dialog/dialog_window.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
+#include <win32ui/system/worker.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace regkit
 {
@@ -23,6 +42,18 @@ using namespace window_detail;
 
 namespace
 {
+
+constexpr size_t kBatchSize = 256;
+constexpr DWORD kBatchMs = 50;
+
+struct ParseBatch : win32ui::PostedPayload
+{
+    uint64_t generation = 0;
+    std::wstring source_lower;
+    std::vector<KeyValueDialogEntry> entries;
+    std::unordered_set<std::wstring> affected_keys;
+    std::wstring error;
+};
 
 template <typename Source, typename Resolve>
 std::wstring SerializeActiveList(const std::vector<Source>& sources, const Resolve& resolve_bundled)
@@ -53,6 +84,18 @@ bool RemoveSource(const std::wstring& path, auto& sessions, auto& sources)
         sessions.erase(it);
     }
     return std::erase_if(sources, [&](const auto& source) { return win32ui::EqualsInsensitive(source.source_path, target); }) != 0;
+}
+
+bool ReadActiveEntries(const std::wstring& path, std::vector<std::wstring>* entries, std::wstring* error)
+{
+    std::wstring content;
+    if (!util::ReadStateFile(path, &content, error) || content.empty())
+    {
+        return false;
+    }
+    *entries = win32ui::SplitLines(content);
+    std::erase_if(*entries, [](const std::wstring& line) { return line.starts_with(L'#'); });
+    return true;
 }
 
 using DefaultSelections = std::unordered_map<std::wstring, trace::Selection>;
@@ -116,6 +159,93 @@ bool ReadDefaultSelections(const std::wstring& path, std::vector<std::wstring>* 
     return true;
 }
 
+template <typename Session, typename Parse>
+bool StartParse(HWND hwnd, Session* session, const wchar_t* name, UINT message, Parse parse)
+{
+    auto done = std::make_unique<ParseBatch>();
+    done->source_lower = session->source_lower;
+    done->error = util::Tr(L"The file couldn't be read.");
+    return StartSourceWorker(session->work, name, hwnd, message, [session, parse, done = std::move(done)](const std::atomic_bool& cancel, auto publish) mutable {
+        try
+        {
+            std::wstring error;
+            auto send = [&](std::unique_ptr<ParseBatch> batch) {
+                batch->source_lower = session->source_lower;
+                publish(batch, false);
+            };
+            if (parse(cancel, send, &error))
+            {
+                done->error.clear();
+            }
+            else if (!error.empty())
+            {
+                done->error = std::move(error);
+            }
+        }
+        catch (...)
+        {
+        }
+        publish(done);
+    });
+}
+
+}
+
+void MainWindow::Impl::StartTraceLoadWorker(const std::wstring* edit)
+{
+    if (!edit && trace_load_session_.running())
+    {
+        return;
+    }
+    std::unordered_map<std::wstring, trace::Selection> selections;
+    if (!LoadTraceSettings(&selections) && edit)
+    {
+        return;
+    }
+    const std::wstring active_path = ActiveTracesPath();
+    auto payload = std::make_unique<SourceLoadPayload<ActiveTrace>>();
+    std::vector<std::wstring> entries;
+    std::wstring error;
+    if (edit)
+    {
+        entries = win32ui::SplitLines(*edit);
+        payload->previous = active_traces_;
+    }
+    else if (!ReadActiveEntries(active_path, &entries, &error))
+    {
+        if (!error.empty())
+        {
+            ReportFileError(active_path, error);
+        }
+        return;
+    }
+    auto task = [payload = std::move(payload), entries = std::move(entries), selections = std::move(selections)](const std::atomic_bool& cancel, auto publish) mutable {
+        auto load = [&](const std::wstring& source, const std::wstring& label, const std::wstring& source_lower) {
+            auto trace_data = std::make_shared<trace::Data>();
+            std::wstring error;
+            if (!trace::Load(source, trace::PathNormalizers(), trace_data.get(), &error, &cancel))
+            {
+                payload->file_errors.emplace_back(source, std::move(error));
+                return;
+            }
+            trace::Selection selection = {};
+            selection.select_all = true;
+            if (auto it = selections.find(source_lower); it != selections.end())
+            {
+                selection = std::move(it->second);
+            }
+            trace::NormalizeSelection(*trace_data, &selection);
+            payload->sources.push_back(
+                {label, source, trace_data, std::make_shared<trace::Selection>(std::move(selection))}
+            );
+        };
+        LoadSources(entries, cancel, L"Trace", util::Tr(L"Trace file not found."), ResolveBundledTracePath, load, payload->file_errors);
+        publish(payload);
+    };
+    if (!StartSourceWorker(trace_load_session_, L"TraceLoadThread", hwnd_, frame::message_id::kTraceLoadReady, std::move(task)))
+    {
+        ReportFileError(active_path, util::Tr(L"The file couldn't be read."));
+    }
 }
 
 void MainWindow::Impl::StartDefaultLoadWorker(const std::wstring* edit)
@@ -189,6 +319,329 @@ void MainWindow::Impl::StartDefaultLoadWorker(const std::wstring* edit)
     {
         ReportFileError(active_path, util::Tr(L"The file couldn't be read."));
     }
+}
+
+void MainWindow::Impl::ApplySourceLoadReady(UINT message, LPARAM lparam)
+{
+    auto apply = [&]<typename Active>(std::vector<Active>& active, auto& sessions, win32ui::Session& worker) {
+        auto loaded = win32ui::TakePayload<SourceLoadPayload<Active>>(lparam);
+        if (!loaded || !worker.IsCurrent(loaded->generation))
+        {
+            return;
+        }
+        worker.Join();
+        for (const auto& [path, reason] : loaded->file_errors)
+        {
+            ReportFileError(path, reason);
+        }
+        if (loaded->previous)
+        {
+            if (!loaded->file_errors.empty())
+            {
+                return;
+            }
+            for (const auto& old : *loaded->previous)
+            {
+                if (!std::erase_if(active, [&](const auto& entry) { return entry.data == old.data; }))
+                {
+                    std::erase_if(loaded->sources, [&](const auto& entry) { return win32ui::EqualsInsensitive(entry.source_path, old.source_path); });
+                    continue;
+                }
+                if (auto it = sessions.find(win32ui::ToLower(old.source_path)); it != sessions.end())
+                {
+                    it->second->work.CancelAndJoin();
+                    sessions.erase(it);
+                }
+            }
+        }
+        for (auto& added : active)
+        {
+            ActivateSource(loaded->sources, std::move(added));
+        }
+        const bool save = loaded->previous || !active.empty();
+        active = std::move(loaded->sources);
+        if (save)
+        {
+            if (message == frame::message_id::kTraceLoadReady)
+            {
+                SaveActiveTraces();
+                if (loaded->previous)
+                {
+                    SaveTraceSettings();
+                }
+            }
+            else
+            {
+                SaveActiveDefaults();
+            }
+        }
+        if (message == frame::message_id::kTraceLoadReady)
+        {
+            RefreshTreeSelection();
+        }
+        UpdateValueListForNode(browse_.current_node());
+        if (loaded->previous)
+        {
+            SaveSettings();
+        }
+    };
+    if (message == frame::message_id::kTraceLoadReady)
+    {
+        apply(active_traces_, trace_parse_sessions_, trace_load_session_);
+    }
+    else
+    {
+        apply(active_defaults_, default_parse_sessions_, default_load_session_);
+    }
+}
+
+bool MainWindow::Impl::StartTraceParseThread(TraceParseSession* session)
+{
+    return StartParse(hwnd_, session, L"TraceParseThread", frame::message_id::kTraceParseBatch, [session](const std::atomic_bool& cancel, auto send, std::wstring* error) {
+        std::vector<trace::Entry> entries;
+        entries.reserve(kBatchSize);
+        uint64_t last_post = GetTickCount64();
+        auto flush = [&] {
+            auto batch = std::make_unique<ParseBatch>();
+            trace::Merge(session->data.get(), entries, &batch->affected_keys);
+            batch->entries.reserve(entries.size());
+            for (auto& entry : entries)
+            {
+                batch->entries.push_back({std::move(entry.key_path), std::move(entry.display_path), entry.has_value, std::move(entry.value_name)});
+            }
+            send(std::move(batch));
+            entries.clear();
+            last_post = GetTickCount64();
+        };
+        const bool parsed = trace::LoadEntries(
+            session->source_path,
+            trace::PathNormalizers(),
+            [&](trace::Entry&& entry) {
+                entries.push_back(std::move(entry));
+                if (entries.size() >= kBatchSize || GetTickCount64() - last_post >= kBatchMs)
+                {
+                    flush();
+                }
+                return !cancel.load();
+            },
+            error,
+            &cancel
+        );
+        if (!parsed)
+        {
+            return false;
+        }
+        if (!entries.empty())
+        {
+            flush();
+        }
+        trace::Sort(session->data.get());
+        return true;
+    });
+}
+
+bool MainWindow::Impl::StartDefaultParseThread(DefaultParseSession* session)
+{
+    return StartParse(hwnd_, session, L"DefaultParseThread", frame::message_id::kDefaultParseBatch, [session](const std::atomic_bool& cancel, auto send, std::wstring* error) {
+        std::vector<defaults::Entry> entries;
+        if (!defaults::Load(session->source_path, trace::NormalizeKeyPathBasic, &entries, error, &cancel))
+        {
+            return false;
+        }
+        std::span remaining(entries);
+        while (!remaining.empty() && !cancel.load())
+        {
+            auto batch = std::make_unique<ParseBatch>();
+            const auto chunk = remaining.first(std::min(kBatchSize, remaining.size()));
+            batch->entries.reserve(chunk.size());
+            const uint64_t start = GetTickCount64();
+            for (const auto& entry : chunk)
+            {
+                std::wstring display = trace::NormalizeSelectionPath(entry.source_path);
+                if (display.empty())
+                {
+                    display = entry.key_path;
+                }
+                batch->entries.push_back({entry.key_path, std::move(display), entry.has_value, entry.value_name});
+                if (GetTickCount64() - start >= kBatchMs)
+                {
+                    break;
+                }
+            }
+            const size_t count = batch->entries.size();
+            defaults::Merge(session->data.get(), remaining.first(count), trace::MapControlSetToCurrent, &batch->affected_keys);
+            send(std::move(batch));
+            remaining = remaining.subspan(count);
+        }
+        return !cancel.load();
+    });
+}
+
+std::optional<LRESULT> MainWindow::Impl::HandleTraceWorkerMessage(UINT message, WPARAM, LPARAM lparam)
+{
+    if (message != frame::message_id::kTraceParseBatch)
+    {
+        return std::nullopt;
+    }
+    auto owned = win32ui::TakePayload<ParseBatch>(lparam);
+    if (!owned)
+    {
+        return 0;
+    }
+    auto it = trace_parse_sessions_.find(owned->source_lower);
+    if (it == trace_parse_sessions_.end())
+    {
+        return 0;
+    }
+    TraceParseSession* session = it->second.get();
+    if (!session || !session->work.IsCurrent(owned->generation))
+    {
+        return 0;
+    }
+    const auto* node = browse_.current_node();
+    const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), true));
+    if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
+    {
+        TraceDialogPostEntries(session->dialog, std::move(owned->entries));
+    }
+    if (session->added_to_active && touches_current && browse_.current_node())
+    {
+        uint64_t now = GetTickCount64();
+        if (now - last_trace_refresh_tick_ >= 100)
+        {
+            last_trace_refresh_tick_ = now;
+            UpdateValueListForNode(browse_.current_node());
+        }
+    }
+    if (!owned->affected_keys.empty())
+    {
+        return 0;
+    }
+    session->work.Join();
+    const HWND dialog = session->dialog;
+    const bool active = session->added_to_active;
+    if (!owned->error.empty())
+    {
+        if (active)
+        {
+            std::erase_if(active_traces_, [&](const ActiveTrace& trace) { return trace.data == session->data; });
+        }
+        trace_parse_sessions_.erase(it);
+        ui::ShowError(IsWindow(dialog) ? dialog : hwnd_, owned->error);
+        if (IsWindow(dialog))
+        {
+            win32ui::EndDialogWindow(dialog, IDCANCEL);
+        }
+        if (active)
+        {
+            SaveActiveTraces();
+            SaveTraceSettings();
+            RefreshTreeSelection();
+            UpdateValueListForNode(browse_.current_node());
+            SaveSettings();
+        }
+        return 0;
+    }
+    session->parsing_done = true;
+    if (active)
+    {
+        const auto source = std::ranges::find(active_traces_, session->data, &ActiveTrace::data);
+        if (source != active_traces_.end())
+        {
+            auto selection = std::make_shared<trace::Selection>(*source->selection);
+            trace::NormalizeSelection(*source->data, selection.get());
+            source->selection = std::move(selection);
+        }
+        trace_parse_sessions_.erase(it);
+        if (browse_.current_node())
+        {
+            UpdateValueListForNode(browse_.current_node());
+        }
+    }
+    else if (IsWindow(dialog))
+    {
+        TraceDialogPostDone(dialog);
+    }
+    return 0;
+}
+
+std::optional<LRESULT> MainWindow::Impl::HandleDefaultWorkerMessage(UINT message, WPARAM, LPARAM lparam)
+{
+    if (message != frame::message_id::kDefaultParseBatch)
+    {
+        return std::nullopt;
+    }
+    auto owned = win32ui::TakePayload<ParseBatch>(lparam);
+    if (!owned)
+    {
+        return 0;
+    }
+    auto it = default_parse_sessions_.find(owned->source_lower);
+    if (it == default_parse_sessions_.end())
+    {
+        return 0;
+    }
+    DefaultParseSession* session = it->second.get();
+    if (!session || !session->work.IsCurrent(owned->generation))
+    {
+        return 0;
+    }
+    const auto* node = browse_.current_node();
+    const bool touches_current = node && owned->affected_keys.contains(trace::LookupPathLower(SourceLookupPath(*node), false));
+    if (session->dialog && IsWindow(session->dialog) && !owned->entries.empty())
+    {
+        TraceDialogPostEntries(session->dialog, std::move(owned->entries));
+    }
+    if (session->added_to_active && touches_current && browse_.current_node())
+    {
+        uint64_t now = GetTickCount64();
+        if (now - last_default_refresh_tick_ >= 100)
+        {
+            last_default_refresh_tick_ = now;
+            UpdateValueListForNode(browse_.current_node());
+        }
+    }
+    if (!owned->affected_keys.empty())
+    {
+        return 0;
+    }
+    session->work.Join();
+    const HWND dialog = session->dialog;
+    const bool active = session->added_to_active;
+    if (!owned->error.empty())
+    {
+        if (active)
+        {
+            std::erase_if(active_defaults_, [&](const ActiveDefault& source) { return source.data == session->data; });
+        }
+        default_parse_sessions_.erase(it);
+        ui::ShowError(IsWindow(dialog) ? dialog : hwnd_, owned->error);
+        if (IsWindow(dialog))
+        {
+            win32ui::EndDialogWindow(dialog, IDCANCEL);
+        }
+        if (active)
+        {
+            SaveActiveDefaults();
+            UpdateValueListForNode(browse_.current_node());
+            SaveSettings();
+        }
+        return 0;
+    }
+    session->parsing_done = true;
+    if (active)
+    {
+        default_parse_sessions_.erase(it);
+        if (browse_.current_node())
+        {
+            UpdateValueListForNode(browse_.current_node());
+        }
+    }
+    else if (IsWindow(dialog))
+    {
+        TraceDialogPostDone(dialog);
+    }
+    return 0;
 }
 
 std::wstring MainWindow::Impl::ActiveTracesPath()

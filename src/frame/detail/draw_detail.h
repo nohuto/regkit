@@ -4,7 +4,6 @@
 #pragma once
 
 #include "browse/value_table.h"
-#include "dialogs/trace_dialog.h"
 #include "frame/window/message_ids.h"
 
 #include <win32ui/system/worker.h>
@@ -12,8 +11,6 @@
 #include <windows.h>
 
 #include <cstdint>
-#include <string>
-#include <unordered_set>
 #include <vector>
 
 namespace regkit::search
@@ -90,15 +87,6 @@ constexpr int kValueColSize = 5;
 constexpr int kValueColDate = 6;
 constexpr int kValueColDetails = 7;
 constexpr int kValueColComment = 8;
-
-struct ParseBatch : win32ui::PostedPayload
-{
-    uint64_t generation = 0;
-    std::wstring source_lower;
-    std::vector<KeyValueDialogEntry> entries;
-    std::unordered_set<std::wstring> affected_keys;
-    std::wstring error;
-};
 
 struct ValueListPayload : win32ui::PostedPayload
 {

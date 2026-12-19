@@ -5,7 +5,7 @@
 
 #include "frame/detail/control_detail.h"
 #include "frame/detail/draw_detail.h"
-#include "frame/sources/source_lists.h"
+#include "frame/sources/source_worker.h"
 #include "frame/tools/launch_bridge.h"
 #include "frame/window/message_ids.h"
 #include "frame/window/shortcut_bindings.h"

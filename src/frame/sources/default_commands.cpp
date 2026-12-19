@@ -7,6 +7,7 @@
 #include "defaults/default_loader.h"
 #include "frame/commands/command_ids.h"
 #include "frame/sources/source_lists.h"
+#include "frame/sources/source_worker.h"
 #include "trace/trace_data.h"
 #include "trace/trace_paths.h"
 #include "ui/feedback.h"

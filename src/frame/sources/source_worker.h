@@ -60,4 +60,13 @@ bool StartSourceWorker(win32ui::Session& work, const wchar_t* name, HWND hwnd, U
     return generation != 0;
 }
 
+void StopSessions(auto& sessions)
+{
+    for (auto& entry : sessions)
+    {
+        entry.second->work.CancelAndJoin();
+    }
+    sessions.clear();
+}
+
 }

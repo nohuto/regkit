@@ -14,11 +14,9 @@ regkit_add_library(regkit_frame
     search/compare_dialog.cpp
     search/search_window.cpp
     sources/default_commands.cpp
-    sources/parse_sessions.cpp
     sources/regfile_commands.cpp
     sources/source_lists.cpp
     sources/trace_commands.cpp
-    sources/trace_loading.cpp
     tools/convert_dialog.cpp
     tools/key_handles_window.cpp
     tools/launch_bridge.cpp

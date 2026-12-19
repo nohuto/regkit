@@ -148,13 +148,4 @@ void LoadSources(
     }
 }
 
-void StopSessions(auto& sessions)
-{
-    for (auto& entry : sessions)
-    {
-        entry.second->work.CancelAndJoin();
-    }
-    sessions.clear();
-}
-
 }
