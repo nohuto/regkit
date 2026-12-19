@@ -588,6 +588,22 @@ std::shared_ptr<MainWindow::Impl::RegistrySession> MainWindow::Impl::LocalViewSe
     return session;
 }
 
+bool MainWindow::Impl::ActivateLocalView(REGSAM view)
+{
+    if (session_->mode == RegistryMode::kLocal && session_->view == view && IsTabKind(TabCtrl_GetCurSel(tab_), TabEntry::Kind::kRegistry))
+    {
+        return true;
+    }
+    const auto found = std::ranges::find_if(tabs_, [view](const TabEntry& entry) {
+        return entry.kind == TabEntry::Kind::kRegistry && entry.registry_mode == RegistryMode::kLocal && entry.registry_view == view;
+    });
+    if (found == tabs_.end())
+    {
+        return OpenLocalRegistryTab(view);
+    }
+    return ActivateTabIndex(static_cast<int>(found - tabs_.begin()));
+}
+
 void MainWindow::Impl::GoToOtherView()
 {
     const RegistryNode* node = browse_.current_node();
@@ -596,26 +612,9 @@ void MainWindow::Impl::GoToOtherView()
         return;
     }
     const std::wstring path = registry_path::Build(*node);
-    const REGSAM view = session_->view ? 0 : win32::kAlternateRegistryView;
-    const auto found = std::find_if(tabs_.begin(), tabs_.end(), [view](const TabEntry& entry) {
-        return entry.kind == TabEntry::Kind::kRegistry && entry.registry_mode == RegistryMode::kLocal && entry.registry_view == view;
-    });
-    if (found == tabs_.end())
+    if (!ActivateLocalView(session_->view ? 0 : win32::kAlternateRegistryView))
     {
-        if (!OpenLocalRegistryTab(view))
-        {
-            return;
-        }
-    }
-    else
-    {
-        const int index = static_cast<int>(found - tabs_.begin());
-        SelectTabIndex(index);
-        ApplyTabSelection(index);
-        if (TabCtrl_GetCurSel(tab_) != index)
-        {
-            return;
-        }
+        return;
     }
     BeginJumpUiBatch();
     if (SelectTreePath(path))

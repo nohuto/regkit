@@ -104,16 +104,16 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
 
 bool MainWindow::Impl::HandleDynamicCommand(int command_id)
 {
+    if (command_id == cmd::kFavoritesMore)
+    {
+        return HandleFavoritesCommand(cmd::kFavoritesEdit);
+    }
     if (command_id >= cmd::kFavoritesItemBase && command_id <= cmd::kFavoritesItemMax)
     {
-        if (!favorites_loaded_)
+        const size_t index = static_cast<size_t>(command_id - cmd::kFavoritesItemBase);
+        if (index < favorite_menu_rows_.size())
         {
-            RefreshFavoritesCache();
-        }
-        size_t index = static_cast<size_t>(command_id - cmd::kFavoritesItemBase);
-        if (index < favorites_cache_.size())
-        {
-            SelectTreePath(favorites_cache_[index].path);
+            GoToFavorite(favorite_menu_rows_[index]);
             return true;
         }
     }

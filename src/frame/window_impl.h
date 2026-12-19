@@ -345,6 +345,7 @@ class MainWindow::Impl
     void RestoreValueSelection(const TabEntry& entry);
     void ConfigureTree(RegistryTree& tree);
     bool OpenLocalRegistryTab(REGSAM view = 0);
+    bool ActivateLocalView(REGSAM view);
     void GoToOtherView();
     std::wstring VirtualStoreTarget() const;
     std::wstring GlobalKeyTarget() const;
@@ -386,8 +387,8 @@ class MainWindow::Impl
     bool LoadTraceFromPrompt();
     bool LoadDefaultFromPrompt();
     const RegistryNode* FavoriteNode() const;
-    void GoToFavorite(const workspace::Favorite& favorite);
-    std::wstring RefreshFavoritesCache();
+    void GoToFavorite(workspace::Favorite favorite);
+    std::vector<std::wstring> FavoriteMenuLabels() const;
     void FillMenuLists(HMENU menu);
     void BuildMenus();
     void UpdateMenuState(HMENU menu);
@@ -924,11 +925,10 @@ class MainWindow::Impl
     bool comments_loaded_ = false;
     bool comments_unreadable_ = false;
     win32ui::UniqueHKey registry_root_;
-    std::vector<workspace::Favorite> favorites_cache_;
+    std::vector<workspace::Favorite> favorite_menu_rows_;
     HMENU favorites_menu_ = nullptr;
     HMENU trace_menu_ = nullptr;
     HMENU default_menu_ = nullptr;
-    bool favorites_loaded_ = false;
 };
 
 }

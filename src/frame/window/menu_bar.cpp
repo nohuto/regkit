@@ -868,13 +868,6 @@ void MainWindow::Impl::UpdateToolbarStates()
     }
 }
 
-std::wstring MainWindow::Impl::RefreshFavoritesCache()
-{
-    std::wstring error;
-    favorites_loaded_ = FavoritesStore::Load(&favorites_cache_, &error);
-    return error;
-}
-
 void MainWindow::Impl::FillMenuLists(HMENU menu)
 {
     if (menu == trace_menu_)
@@ -906,14 +899,20 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
     }
     else if (menu == favorites_menu_)
     {
-        RefreshFavoritesCache();
-        std::vector<std::wstring> paths;
-        const size_t shown = std::min(favorites_cache_.size(), static_cast<size_t>(cmd::kFavoritesItemMax - cmd::kFavoritesItemBase + 1));
-        for (size_t i = 0; i < shown; ++i)
+        constexpr size_t kSlots = cmd::kFavoritesItemMax - cmd::kFavoritesItemBase + 1;
+        std::wstring error;
+        FavoritesStore::Load(&favorite_menu_rows_, &error);
+        const bool more = favorite_menu_rows_.size() > kSlots;
+        if (more)
         {
-            paths.push_back(win32ui::MenuName(favorites_cache_[i].path));
+            favorite_menu_rows_.resize(kSlots);
         }
-        win32ui::ReplaceMenuRange(menu, cmd::kFavoritesItemBase, cmd::kFavoritesItemMax, 0, paths);
+        DeleteMenu(menu, cmd::kFavoritesMore, MF_BYCOMMAND);
+        win32ui::ReplaceMenuRange(menu, cmd::kFavoritesItemBase, cmd::kFavoritesItemMax, 0, FavoriteMenuLabels());
+        if (more)
+        {
+            AppendMenuW(menu, MF_STRING, cmd::kFavoritesMore, util::Tr(L"More Favorites..."));
+        }
     }
 }
 

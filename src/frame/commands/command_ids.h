@@ -114,6 +114,7 @@ constexpr int kFavoritesEdit = 2302;
 constexpr int kFavoritesExport = 2303;
 constexpr int kFavoritesImport = 2304;
 constexpr int kFavoritesImportRegEdit = 2305;
+constexpr int kFavoritesMore = 2306;
 constexpr int kFavoritesItemBase = 2600;
 constexpr int kFavoritesItemMax = 2699;
 

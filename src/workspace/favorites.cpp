@@ -68,10 +68,10 @@ bool Canonicalize(Favorite* favorite)
     }
     path.remove_prefix(root.size());
     favorite->path.replace(0, favorite->path.size() - path.size(), name);
-    return true;
+    return !favorite->path.ends_with(L'\\') && favorite->path.find(L"\\\\") == std::wstring::npos;
 }
 
-const wchar_t* RecordError(const Favorite& favorite)
+const wchar_t* FieldError(const Favorite& favorite)
 {
     if (favorite.path.find_first_of(L"\r\n\0", 0, 3) != std::wstring::npos)
     {
@@ -84,6 +84,15 @@ const wchar_t* RecordError(const Favorite& favorite)
     if (favorite.path.empty() || (favorite.view && favorite.view != win32::kAlternateRegistryView))
     {
         return util::Tr(L"Unsupported favorite");
+    }
+    return nullptr;
+}
+
+const wchar_t* RecordError(const Favorite& favorite)
+{
+    if (const auto* reason = FieldError(favorite))
+    {
+        return reason;
     }
     for (const auto* field : {&favorite.path, &favorite.label})
     {
@@ -118,7 +127,7 @@ bool ParseFavorites(std::wstring_view content, std::vector<Favorite>* favorites,
                 favorite.path = line.substr(second + 1);
             }
         }
-        else if (!line.starts_with(L'@') || tag.find(L'\\') != tag.npos || first == line.npos)
+        else
         {
             favorite.path = line;
         }
@@ -144,7 +153,7 @@ bool SaveToFile(const std::wstring& path, const std::vector<Favorite>& favorites
     std::wstring content;
     for (const Favorite& favorite : favorites)
     {
-        if (const auto* reason = RecordError(favorite))
+        if (const auto* reason = FieldError(favorite))
         {
             *error = reason;
             return false;
@@ -276,7 +285,7 @@ bool Favorite::Validate(std::wstring* error)
         *error = reason;
         return false;
     }
-    if (!Canonicalize(this) || path.ends_with(L'\\') || path.find(L"\\\\") != path.npos)
+    if (!Canonicalize(this))
     {
         *error = util::Tr(L"Unsupported favorite");
         return false;
@@ -302,6 +311,10 @@ bool FavoritesStore::Save(const std::vector<Favorite>& original, const std::vect
     if (!LoadLocked(lock, &current, error))
     {
         return false;
+    }
+    if (edited == current)
+    {
+        return true;
     }
     if (original == current)
     {
@@ -345,20 +358,43 @@ bool FavoritesStore::Save(const std::vector<Favorite>& original, const std::vect
         }
     }
 
+    // a retarget looks like a removal and an insertion, check for peer moves before dropping the original
+    const auto existing = [](const Versions* row) { return row->before != nullptr; };
+    if (!std::ranges::all_of(mine, existing))
+    {
+        const Favorite* furthest = original.data();
+        const Favorite* removed = original.data();
+        for (const auto* row : peer)
+        {
+            if (!row->before)
+            {
+                continue;
+            }
+            if (row->before < removed || (!row->mine && row->before < furthest))
+            {
+                return Conflict(error);
+            }
+            furthest = std::max(furthest, row->before);
+            if (!row->mine)
+            {
+                removed = row->before;
+            }
+        }
+    }
+
     // shared rows anchor insertions from either window, deleted rows have no position
     for (auto* order : {&base, &mine, &peer})
     {
         std::erase_if(*order, [](const Versions* row) { return row->before && (!row->mine || !row->peer); });
     }
     // additions outside the original block leave its order to the other window
-    const auto shared = [](const Versions* row) { return row->before != nullptr; };
     if (const auto block = std::ranges::search(mine, base); !block.empty())
     {
-        std::ranges::copy_if(peer, block.begin(), shared);
+        std::ranges::copy_if(peer, block.begin(), existing);
     }
     else if (const auto unchanged = std::ranges::search(peer, base); !unchanged.empty())
     {
-        std::ranges::copy_if(mine, unchanged.begin(), shared);
+        std::ranges::copy_if(mine, unchanged.begin(), existing);
     }
     std::vector<Favorite> merged;
     auto next = peer.begin();

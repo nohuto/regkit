@@ -17,10 +17,14 @@
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/list_view/list_view.h>
+#include <win32ui/menu/popup_menu.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
+#include <win32ui/system/strings.h>
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
+
+#include <strsafe.h>
 
 #include <algorithm>
 #include <string_view>
@@ -49,6 +53,18 @@ const wchar_t* ViewName(REGSAM view)
     return view ? util::Tr(L"32-bit view") : util::Tr(L"Default view");
 }
 
+std::wstring_view FavoriteName(const Favorite& row)
+{
+    return row.label.empty() ? std::wstring_view(row.path).substr(row.path.rfind(L'\\') + 1) : row.label;
+}
+
+std::wstring MenuText(std::wstring_view text, size_t limit)
+{
+    auto label = win32ui::MenuName(std::wstring(text.substr(0, limit + 1)), limit);
+    std::ranges::replace_if(label, [](wchar_t ch) { return ch < L' ' || (ch >= 0x7f && ch <= 0x9f); }, L' ');
+    return label;
+}
+
 std::wstring CheckFavorite(const Favorite& favorite, const workspace::Settings& settings)
 {
     const auto split = favorite.path.find(L'\\');
@@ -60,10 +76,18 @@ std::wstring CheckFavorite(const Favorite& favorite, const workspace::Settings& 
     {
         return util::Tr(L"Unsupported favorite");
     }
-    if ((favorite.view && !win32::HasAlternateView()) || (native && (settings.simple_mode || favorite.view)) ||
-        (key && !util::IsLocalRoot(key) && !settings.show_extra_hives))
+    if (favorite.view && (native || !win32::HasAlternateView()))
     {
         return util::Tr(L"The favorite is unavailable in this registry view.");
+    }
+    if (native && settings.simple_mode)
+    {
+        return util::Tr(L"Turn off Simple Mode in the View menu.");
+    }
+    if (key && !util::IsLocalRoot(key) && !settings.show_extra_hives)
+    {
+        const auto* detail = util::Tr(L"In a local tab, turn on Show Extra Root Keys in the View menu.");
+        return settings.simple_mode ? util::TrDetail(L"Turn off Simple Mode in the View menu.", detail) : detail;
     }
     LONG result = ERROR_SUCCESS;
     if (native)
@@ -93,13 +117,15 @@ int PromptLabel(HWND owner, const std::vector<Favorite>& rows, Favorite* favorit
         return -1;
     }
     const auto found = std::ranges::find_if(rows, [&](const Favorite& row) { return row.SameTarget(*favorite); });
+    std::wstring_view leaf;
     if (found != rows.end())
     {
         *favorite = *found;
     }
     else
     {
-        favorite->label = registry_path::Leaf(favorite->path);
+        leaf = FavoriteName(*favorite);
+        favorite->label = leaf;
     }
     const DWORD result = win32ui::PromptText(owner, {.title = util::Tr(L"Add Current Key..."), .label = util::Tr(L"Label")}, &favorite->label);
     if (result == ERROR_CANCELLED)
@@ -111,7 +137,7 @@ int PromptLabel(HWND owner, const std::vector<Favorite>& rows, Favorite* favorit
         ui::ShowError(owner, util::TrError(L"Failed to save favorites.", result));
         return -1;
     }
-    if (found == rows.end() && favorite->label.find(L'\t') != std::wstring::npos && favorite->label == registry_path::Leaf(favorite->path))
+    if (leaf.find(L'\t') != leaf.npos && favorite->label == leaf)
     {
         favorite->label.clear();
     }
@@ -135,7 +161,6 @@ INT_PTR CALLBACK FavoriteProc(HWND dialog, UINT message, WPARAM wparam, LPARAM l
             win32ui::EndDialogWindow(dialog, -1);
             return TRUE;
         }
-        win32ui::FitDialogText(dialog);
         return TRUE;
     }
     if (message != WM_COMMAND || !state)
@@ -201,7 +226,6 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     {
         state = reinterpret_cast<State*>(lparam);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
-        win32ui::FitDialogText(dialog);
         if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_FAVORITES), nullptr, 0, {{util::Tr(L"Label"), 140}, {util::Tr(L"Path"), 320}, {util::Tr(L"Registry view"), 120}}))
         {
             win32ui::EndDialogWindow(dialog, -1);
@@ -238,16 +262,16 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
         case LVN_GETDISPINFOW:
             {
                 auto& item = reinterpret_cast<NMLVDISPINFOW*>(lparam)->item;
-                if ((item.mask & LVIF_TEXT) && static_cast<size_t>(item.iItem) < rows.size())
+                if ((item.mask & LVIF_TEXT) && item.pszText && item.cchTextMax > 0 && static_cast<size_t>(item.iItem) < rows.size())
                 {
-                    auto& row = rows[item.iItem];
-                    if (item.iSubItem == 0)
+                    const auto& row = rows[item.iItem];
+                    const auto* text = item.iSubItem == 0   ? FavoriteName(row).data()
+                                       : item.iSubItem == 1 ? row.path.c_str()
+                                                            : ViewName(row.view);
+                    const HRESULT result = StringCchCopyW(item.pszText, item.cchTextMax, text);
+                    if (FAILED(result) && result != STRSAFE_E_INSUFFICIENT_BUFFER)
                     {
-                        item.pszText = row.label.empty() ? row.path.data() + (row.path.rfind(L'\\') + 1) : row.label.data();
-                    }
-                    else
-                    {
-                        item.pszText = item.iSubItem == 1 ? row.path.data() : const_cast<wchar_t*>(ViewName(row.view));
+                        item.pszText[0] = L'\0';
                     }
                 }
                 return TRUE;
@@ -328,11 +352,18 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
             break;
         }
     case IDC_FAVORITE_EDIT:
-        if (win32ui::RunProcDialog(dialog, MAKEINTRESOURCEW(IDD_FAVORITE), FavoriteProc, reinterpret_cast<LPARAM>(state)) != IDOK)
         {
-            return TRUE;
+            const auto result = win32ui::RunProcDialog(dialog, MAKEINTRESOURCEW(IDD_FAVORITE), FavoriteProc, reinterpret_cast<LPARAM>(state));
+            if (result == -1)
+            {
+                ui::ShowError(dialog, util::Tr(L"The dialog couldn't be opened."));
+            }
+            if (result != IDOK)
+            {
+                return TRUE;
+            }
+            break;
         }
-        break;
     case IDC_FAVORITE_REMOVE:
         rows.erase(rows.begin() + index);
         break;
@@ -368,7 +399,46 @@ const RegistryNode* MainWindow::Impl::FavoriteNode() const
     return node && session_->mode == RegistryMode::kLocal && !node->simulated && !RegistryStore::IsVirtualRoot(node->root) ? node : nullptr;
 }
 
-void MainWindow::Impl::GoToFavorite(const workspace::Favorite& favorite)
+std::vector<std::wstring> MainWindow::Impl::FavoriteMenuLabels() const
+{
+    std::vector<std::wstring> names;
+    for (const auto& row : favorite_menu_rows_)
+    {
+        names.push_back(MenuText(FavoriteName(row), 96));
+    }
+    std::vector<std::wstring> labels;
+    for (size_t i = 0; i < names.size(); ++i)
+    {
+        std::wstring label = names[i];
+        const auto matches = [&label](std::wstring_view name) { return win32ui::EqualsInsensitive(win32ui::TrimView(name), win32ui::TrimView(label)); };
+        if (win32ui::TrimView(label).empty() || std::ranges::count_if(names, matches) > 1)
+        {
+            const auto& row = favorite_menu_rows_[i];
+            label += L" (" + MenuText(ViewName(row.view), 32) + L", ";
+            constexpr size_t kContext = 48;
+            std::wstring_view path = row.path;
+            if (path.size() > kContext)
+            {
+                path.remove_prefix(path.size() - kContext + 3);
+                if (IS_LOW_SURROGATE(path.front()))
+                {
+                    path.remove_prefix(1);
+                }
+                label += L"...";
+            }
+            label += MenuText(path, kContext) + L")";
+        }
+        const auto base = label;
+        for (int n = 2; std::ranges::any_of(labels, matches); ++n)
+        {
+            label = base + L" (" + std::to_wstring(n) + L")";
+        }
+        labels.push_back(std::move(label));
+    }
+    return labels;
+}
+
+void MainWindow::Impl::GoToFavorite(workspace::Favorite favorite)
 {
     const auto error = CheckFavorite(favorite, settings_);
     if (!error.empty())
@@ -376,33 +446,20 @@ void MainWindow::Impl::GoToFavorite(const workspace::Favorite& favorite)
         ui::ShowError(hwnd_, error + L"\n" + favorite.path);
         return;
     }
-    if (!IsTabKind(TabCtrl_GetCurSel(tab_), TabEntry::Kind::kRegistry) || session_->mode != RegistryMode::kLocal || session_->view != favorite.view)
+    const int previous = TabCtrl_GetCurSel(tab_);
+    const int count = TabCtrl_GetItemCount(tab_);
+    const bool available = ActivateLocalView(favorite.view) && session_->mode == RegistryMode::kLocal && session_->view == favorite.view;
+    if (available && SelectTreePath(favorite.path))
     {
-        const auto found = std::ranges::find_if(tabs_, [&](const TabEntry& entry) {
-            return entry.kind == TabEntry::Kind::kRegistry && entry.registry_mode == RegistryMode::kLocal && entry.registry_view == favorite.view;
-        });
-        if (found == tabs_.end())
-        {
-            if (!OpenLocalRegistryTab(favorite.view))
-            {
-                return;
-            }
-        }
-        else
-        {
-            const int index = static_cast<int>(found - tabs_.begin());
-            SelectTabIndex(index);
-            ApplyTabSelection(index);
-            if (TabCtrl_GetCurSel(tab_) != index)
-            {
-                return;
-            }
-        }
+        return;
     }
-    if (session_->mode != RegistryMode::kLocal || session_->view != favorite.view || !SelectTreePath(favorite.path))
+    const bool opened = TabCtrl_GetCurSel(tab_) == count;
+    ActivateTabIndex(previous);
+    if (opened)
     {
-        ui::ShowError(hwnd_, util::TrDetail(L"Registry path not found.", favorite.path));
+        CloseTab(count);
     }
+    ui::ShowError(hwnd_, available ? util::TrDetail(L"Registry path not found.", favorite.path) : util::TrDetail(L"The favorite is unavailable in this registry view.", favorite.path));
 }
 
 bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
@@ -433,13 +490,13 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             {
                 state.rows = state.original;
                 const auto result = win32ui::RunProcDialog(hwnd_, MAKEINTRESOURCEW(IDD_FAVORITES), FavoritesProc, reinterpret_cast<LPARAM>(&state));
-                if (result == IDOK || result == IDC_FAVORITE_GO)
+                if (result == IDC_FAVORITE_GO)
                 {
-                    RefreshFavoritesCache();
-                    if (result == IDC_FAVORITE_GO)
-                    {
-                        GoToFavorite(state.current);
-                    }
+                    GoToFavorite(std::move(state.current));
+                }
+                else if (result == -1)
+                {
+                    ui::ShowError(hwnd_, util::Tr(L"The dialog couldn't be opened."));
                 }
                 return true;
             }
@@ -462,7 +519,6 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
                 ui::ShowError(hwnd_, util::TrDetail(L"Failed to save favorites.", error));
                 return true;
             }
-            RefreshFavoritesCache();
             return true;
         }
     case cmd::kFavoritesImport:
@@ -481,7 +537,6 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
                     ui::ShowError(hwnd_, util::TrDetail(L"Failed to import favorites.", error));
                     return true;
                 }
-                RefreshFavoritesCache();
                 AppendHistoryEntry(L"Import favorites " + win32ui::FileName(path), L"", path);
             }
             else
@@ -490,10 +545,6 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
                 {
                     ui::ShowError(hwnd_, error.empty() ? util::Tr(L"Failed to import RegEdit favorites.") : error);
                     return true;
-                }
-                if (imported.added)
-                {
-                    RefreshFavoritesCache();
                 }
                 AppendHistoryEntry(L"Import RegEdit favorites", L"", std::to_wstring(imported.added) + L" favorites");
             }
