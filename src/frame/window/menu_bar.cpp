@@ -171,7 +171,7 @@ constexpr int kBrowseOnly[] = {
     cmd::kOptionsHiveFileDir,
 };
 
-}
+} // namespace
 
 bool MainWindow::Impl::IsValueCommand(int command)
 {
@@ -279,7 +279,7 @@ void FillBitfieldMenu(HMENU menu)
     }
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::BuildMenus()
 {
@@ -1151,4 +1151,4 @@ bool MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, const ValueTarget* ta
     return false;
 }
 
-}
+} // namespace regkit

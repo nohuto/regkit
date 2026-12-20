@@ -87,4 +87,4 @@ bool UndoStack::CanTake(bool redo) const noexcept
     return !(redo ? redo_ : undo_).empty();
 }
 
-}
+} // namespace regkit::changes

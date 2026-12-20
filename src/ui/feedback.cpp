@@ -52,7 +52,7 @@ void ShowErrorDialog(HWND owner, const std::wstring& title, const std::wstring& 
     ShowChoiceDialog(owner, title, text, util::Tr(L"OK"), L"", L"", nullptr, detail.empty() ? 320 : 520, {}, detail);
 }
 
-}
+} // namespace
 
 void ShowError(HWND owner, const std::wstring& message)
 {
@@ -277,4 +277,4 @@ bool ReportUnlessCancelled(HWND owner, DWORD error)
     return error == ERROR_SUCCESS;
 }
 
-}
+} // namespace regkit::ui

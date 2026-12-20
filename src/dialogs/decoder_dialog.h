@@ -24,4 +24,4 @@ struct DecodeRequest
 
 void ShowValueDecoder(HWND owner, const DecodeRequest& request);
 
-}
+} // namespace regkit::editors

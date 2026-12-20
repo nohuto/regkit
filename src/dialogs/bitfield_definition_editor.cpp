@@ -1135,7 +1135,7 @@ INT_PTR RunDefinitionDialog(HWND owner, Editor* state)
     return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_BITFIELD_DEFINITION), DefinitionDialogProc, reinterpret_cast<LPARAM>(state));
 }
 
-}
+} // namespace
 
 bool EditBitfieldField(HWND owner, Definition* parent, int* editing, Field field)
 {
@@ -1212,4 +1212,4 @@ void ShowBitfieldDefinitionEditor(HWND owner, const std::wstring& path)
     RunDefinitionDialog(owner, &state);
 }
 
-}
+} // namespace regkit::editors

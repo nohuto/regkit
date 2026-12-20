@@ -29,4 +29,4 @@ struct SaveOptions
 DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after = nullptr, SaveOptions options = {});
 std::wstring FormatDialogError(DWORD error);
 
-}
+} // namespace regkit::win32

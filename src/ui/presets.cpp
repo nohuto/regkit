@@ -21,7 +21,7 @@ std::wstring ProblemText(const win32ui::ThemePresetResult& result)
     return parse ? util::TrDetail(L"The theme preset file contains an entry RegKit can't parse.", text) : text;
 }
 
-}
+} // namespace
 
 std::wstring ThemePresetStore::Path()
 {
@@ -79,4 +79,4 @@ bool ThemePresetStore::ExportToFile(const std::wstring& path, const std::vector<
     return false;
 }
 
-}
+} // namespace regkit::ui

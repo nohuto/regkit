@@ -113,7 +113,7 @@ void AppendFields(std::wstring* output, const Fields& fields)
     output->push_back(L'\n');
 }
 
-}
+} // namespace
 
 std::wstring Escape(std::wstring_view text)
 {
@@ -176,4 +176,4 @@ bool ParseUnsigned(std::wstring_view text, uint64_t maximum, uint64_t* value)
     return true;
 }
 
-}
+} // namespace regkit::record_fields

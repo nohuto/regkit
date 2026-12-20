@@ -885,7 +885,7 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
     return FALSE;
 }
 
-}
+} // namespace
 
 bool EditValueBits(HWND owner, const BitsRequest& request, std::vector<BYTE>* data)
 {
@@ -1008,4 +1008,4 @@ bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, std::vecto
     return true;
 }
 
-}
+} // namespace regkit::editors

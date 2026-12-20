@@ -212,6 +212,7 @@ class OfflineKey
             }
         }
     }
+
     OfflineKey(OffregApi* api, ORHKEY parent, const std::wstring& name)
         : api_(api)
     {
@@ -230,14 +231,17 @@ class OfflineKey
     {
         return key_ != nullptr;
     }
+
     ORHKEY get() const noexcept
     {
         return key_;
     }
+
     LONG error() const noexcept
     {
         return error_;
     }
+
     OffregApi& api() const noexcept
     {
         return *api_;
@@ -285,10 +289,12 @@ class OfflineKey
     {
         return static_cast<LONG>(api_->query_info(key_, class_name, class_length, subkeys, max_subkey_length, max_class_length, values, max_value_name_length, max_value_data_length, nullptr, last_write));
     }
+
     LONG EnumKey(DWORD index, wchar_t* name, DWORD* length) const
     {
         return static_cast<LONG>(api_->enum_key(key_, index, name, length, nullptr, nullptr, nullptr));
     }
+
     LONG EnumValue(DWORD index, wchar_t* name, DWORD* name_length, DWORD* type, BYTE* data, DWORD* data_length) const
     {
         const DWORD capacity = *name_length;
@@ -301,23 +307,28 @@ class OfflineKey
         }
         return static_cast<LONG>(result);
     }
+
     LONG GetValue(const std::wstring& name, DWORD* type, BYTE* data, DWORD* size) const
     {
         return HasNull(name) ? ERROR_INVALID_PARAMETER : static_cast<LONG>(api_->get_value(key_, nullptr, name.c_str(), type, data, size));
     }
+
     LONG SetValue(const std::wstring& name, DWORD type, const BYTE* data, DWORD size) const
     {
         return HasNull(name) ? ERROR_INVALID_PARAMETER : static_cast<LONG>(api_->set_value(key_, name.c_str(), type, data, size));
     }
+
     LONG DeleteValue(const std::wstring& name) const
     {
         return HasNull(name) ? ERROR_INVALID_PARAMETER : static_cast<LONG>(api_->delete_value(key_, name.c_str()));
     }
+
     LONG GetSecurity(SECURITY_INFORMATION information, PSECURITY_DESCRIPTOR descriptor, DWORD* size) const
     {
         return api_->get_key_security ? static_cast<LONG>(api_->get_key_security(key_, information, descriptor, size))
                                       : ERROR_CALL_NOT_IMPLEMENTED;
     }
+
     LONG SetSecurity(SECURITY_INFORMATION information, PSECURITY_DESCRIPTOR descriptor) const
     {
         return api_->set_key_security ? static_cast<LONG>(api_->set_key_security(key_, information, descriptor))
@@ -389,7 +400,7 @@ bool WithApi(std::wstring* error, Action&& action)
     return result == ERROR_SUCCESS;
 }
 
-}
+} // namespace
 
 bool RegistryStore::OpenOfflineHive(const std::wstring& path, HKEY* root, std::wstring* error)
 {
@@ -580,6 +591,6 @@ LONG RenameValue(const RegistryNode& node, const std::wstring& old_name, const s
     return key ? registry_backend::RenameValue(key, old_name, new_name, both_names_left) : key.error();
 }
 
-}
+} // namespace registry_backend::offline
 
-}
+} // namespace regkit

@@ -24,4 +24,4 @@ std::vector<RunLevel> ForRunLevels(PSECURITY_DESCRIPTOR descriptor);
 std::wstring Describe(ACCESS_MASK granted);
 bool CanWrite(ACCESS_MASK granted) noexcept;
 
-}
+} // namespace regkit::key_access

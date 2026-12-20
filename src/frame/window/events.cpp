@@ -479,4 +479,4 @@ LRESULT CALLBACK MainWindow::Impl::TreeViewProc(HWND hwnd, UINT message, WPARAM 
     return DefSubclassProc(hwnd, message, wparam, lparam);
 }
 
-}
+} // namespace regkit

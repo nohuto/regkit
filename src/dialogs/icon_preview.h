@@ -27,4 +27,4 @@ bool IsPreviewFile(const std::wstring& file);
 win32ui::UniqueIcon LoadPreviewIcon(const IconLocation& location, int pixels, std::wstring* file);
 std::optional<COLORREF> PreviewColor(DWORD type, std::span<const BYTE> data);
 
-}
+} // namespace regkit::editors

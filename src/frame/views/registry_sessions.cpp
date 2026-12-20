@@ -59,7 +59,7 @@ bool SaveHiveAtomically(HKEY root, const std::wstring& path, std::wstring* error
     return false;
 }
 
-}
+} // namespace
 
 MainWindow::Impl::RegistrySession::~RegistrySession()
 {
@@ -683,6 +683,7 @@ bool MainWindow::Impl::SwitchToLocalRegistry()
     ShowSession(local_session_);
     return true;
 }
+
 bool MainWindow::Impl::SwitchToRemoteRegistry()
 {
     std::wstring machine;
@@ -834,6 +835,7 @@ void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool 
         ui::ShowError(hwnd_, util::TrDetail(L"The Remote Registry service couldn't be stopped.", win32ui::FormatWin32Error(stopped)));
     }
 }
+
 bool MainWindow::Impl::SwitchToOfflineRegistry()
 {
     const int choice =
@@ -1237,4 +1239,4 @@ bool MainWindow::Impl::NavigateToResolvedExternalJump(const std::wstring& key_pa
     return true;
 }
 
-}
+} // namespace regkit

@@ -43,6 +43,7 @@ class RegistryKeyHandle
 {
   public:
     RegistryKeyHandle() = default;
+
     explicit RegistryKeyHandle(win32ui::UniqueHKey key)
         : key_(std::move(key))
     {
@@ -52,6 +53,7 @@ class RegistryKeyHandle
     {
         return static_cast<bool>(key_);
     }
+
     HKEY get() const noexcept
     {
         return key_.get();
@@ -61,32 +63,39 @@ class RegistryKeyHandle
     {
         return RegQueryInfoKeyW(key_.get(), class_name, class_length, nullptr, subkeys, max_subkey_length, max_class_length, values, max_value_name_length, max_value_data_length, nullptr, last_write);
     }
+
     LONG EnumKey(DWORD index, wchar_t* name, DWORD* length) const
     {
         return RegEnumKeyExW(key_.get(), index, name, length, nullptr, nullptr, nullptr, nullptr);
     }
+
     LONG EnumValue(DWORD index, wchar_t* name, DWORD* name_length, DWORD* type, BYTE* data, DWORD* data_length) const
     {
         return RegEnumValueW(key_.get(), index, name, name_length, nullptr, type, data, data_length);
     }
+
     LONG GetValue(const std::wstring& name, DWORD* type, BYTE* data, DWORD* size) const
     {
         return HasNull(name) ? util::QueryValueCounted(key_.get(), name, type, data, size)
                              : RegQueryValueExW(key_.get(), name.c_str(), nullptr, type, data, size);
     }
+
     LONG SetValue(const std::wstring& name, DWORD type, const BYTE* data, DWORD size) const
     {
         return HasNull(name) ? util::SetValueCounted(key_.get(), name, type, data, size)
                              : RegSetValueExW(key_.get(), name.c_str(), 0, type, data, size);
     }
+
     LONG DeleteValue(const std::wstring& name) const
     {
         return HasNull(name) ? util::DeleteValueCounted(key_.get(), name) : RegDeleteValueW(key_.get(), name.c_str());
     }
+
     LONG GetSecurity(SECURITY_INFORMATION information, PSECURITY_DESCRIPTOR descriptor, DWORD* size) const
     {
         return RegGetKeySecurity(key_.get(), information, descriptor, size);
     }
+
     LONG SetSecurity(SECURITY_INFORMATION information, PSECURITY_DESCRIPTOR descriptor) const
     {
         return RegSetKeySecurity(key_.get(), information, descriptor);
@@ -508,4 +517,4 @@ bool WriteSecurity(const Key& key, SECURITY_INFORMATION parts, const std::vector
     return key.SetSecurity(parts, const_cast<BYTE*>(descriptor.data())) == ERROR_SUCCESS;
 }
 
-}
+} // namespace regkit::registry_backend

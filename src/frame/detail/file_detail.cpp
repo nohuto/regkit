@@ -34,4 +34,4 @@ std::wstring StripMachinePrefix(const std::wstring& machine)
     return machine;
 }
 
-}
+} // namespace regkit::window_detail

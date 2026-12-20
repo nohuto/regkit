@@ -39,4 +39,4 @@ struct BinaryRequest
 
 bool EditBinary(HWND owner, const BinaryRequest& request, std::vector<BYTE>* result);
 
-}
+} // namespace regkit::editors

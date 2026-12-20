@@ -503,7 +503,7 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
     return FALSE;
 }
 
-}
+} // namespace
 
 INT_PTR ShowTraceDialog(HWND owner, std::wstring title, trace::Selection* selection, TraceDialogReadyCallback on_ready, void* context)
 {
@@ -544,4 +544,4 @@ void TraceDialogPostDone(HWND dialog)
     }
 }
 
-}
+} // namespace regkit

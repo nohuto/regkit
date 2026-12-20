@@ -118,4 +118,4 @@ bool SaveTreeState(const std::wstring& path, const TreeState& state)
     return lock.owned() && WriteStateFile(path, SerializeTreeState(state)) == ERROR_SUCCESS;
 }
 
-}
+} // namespace regkit::workspace

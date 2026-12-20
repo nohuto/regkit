@@ -116,6 +116,7 @@ LONG OpenExportKey(HKEY root, const std::wstring& subkey, REGSAM view, REGSAM ac
 bool ReadExport(RegistryNode node, bool recurse, const std::vector<std::wstring>& names, std::vector<regfile::Operation>* operations, std::vector<std::wstring>* skipped, std::wstring* error)
 {
     using Kind = regfile::Operation::Kind;
+
     struct Branch
     {
         win32ui::UniqueHKey key;
@@ -123,6 +124,7 @@ bool ReadExport(RegistryNode node, bool recurse, const std::vector<std::wstring>
         bool is_volatile;
         std::vector<std::wstring> children;
     };
+
     std::vector<Branch> parents;
     for (bool top = true; top || !parents.empty(); top = false)
     {
@@ -215,7 +217,7 @@ bool ReadExport(RegistryNode node, bool recurse, const std::vector<std::wstring>
     return true;
 }
 
-}
+} // namespace
 
 bool ExportRegFile(HWND owner, const RegistryNode& node, bool allow_hive, std::wstring* error, std::wstring* saved_path, win32::OpenAfter* open_after)
 {
@@ -410,4 +412,4 @@ bool UnloadHive(HKEY root, const std::wstring& subkey, std::wstring* error)
     return result == ERROR_SUCCESS;
 }
 
-}
+} // namespace regkit

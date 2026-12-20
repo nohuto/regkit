@@ -84,4 +84,4 @@ std::wstring RenderReg(const std::vector<Operation>& operations, std::vector<std
 
 bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<VirtualRegistryData>>* roots, std::wstring* error, const std::atomic_bool* cancel);
 
-}
+} // namespace regkit::regfile

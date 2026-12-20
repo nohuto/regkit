@@ -137,4 +137,4 @@ void DialogFields::Field(std::wstring_view key, uint64_t* value)
     record_fields::ParseUnsigned(text, UINT64_MAX, value);
 }
 
-}
+} // namespace regkit::workspace

@@ -44,7 +44,7 @@ std::wstring CaseRenameStep(std::wstring_view old_name, std::wstring_view new_na
     return old_name != new_name && win32ui::EqualsInsensitive(old_name, new_name) ? L"~" + std::to_wstring(GetTickCount64()) : std::wstring();
 }
 
-}
+} // namespace
 
 std::vector<RegistryRootEntry> RegistryStore::DefaultRoots(bool include_extra)
 {
@@ -489,4 +489,4 @@ LONG RegistryStore::RenameValue(const RegistryNode& node, const std::wstring& ol
     );
 }
 
-}
+} // namespace regkit

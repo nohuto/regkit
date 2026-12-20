@@ -75,6 +75,7 @@ struct Editor
     {
         return choices[static_cast<size_t>(choice)];
     }
+
     const Definition& definition() const
     {
         return choices[static_cast<size_t>(choice)];
@@ -850,7 +851,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     }
 }
 
-}
+} // namespace
 
 bool EditBitfield(HWND owner, const BitfieldRequest& request, BitfieldResult* result)
 {
@@ -890,4 +891,4 @@ bool EditBitfield(HWND owner, const BitfieldRequest& request, BitfieldResult* re
     return true;
 }
 
-}
+} // namespace regkit::editors

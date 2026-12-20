@@ -79,4 +79,4 @@ struct SearchDialogResult
 bool ShowSearchDialog(HWND owner, SearchDialogResult* result, const SearchSources& available);
 void SearchDialogFields(workspace::DialogFields& fields, SearchDialogResult* result);
 
-}
+} // namespace regkit

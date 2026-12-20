@@ -266,7 +266,7 @@ int CompareNumeric(uint64_t left, uint64_t right)
     return left < right ? -1 : 1;
 }
 
-}
+} // namespace
 
 int CompareLocation(const Result& left, const Result& right)
 {
@@ -300,7 +300,7 @@ int CompareResult(const Result& left, const Result& right, int column)
     }
 }
 
-}
+} // namespace
 
 void SortResults(std::vector<Result>* results, int column, bool ascending, const win32ui::SortKeys& earlier, const std::vector<Source>& sources)
 {
@@ -653,7 +653,7 @@ bool IsKeyInRange(const Criteria& criteria, const FILETIME& last_write)
     return true;
 }
 
-}
+} // namespace
 
 namespace
 {
@@ -662,7 +662,7 @@ constexpr size_t kNodeChunkSize = 24;
 constexpr uint64_t kProgressKeyInterval = 256;
 constexpr uint64_t kProgressTickInterval = 200;
 
-}
+} // namespace
 
 void KeepRankedResult(ResultBatch* rows, Result&& result, uint64_t limit)
 {
@@ -1184,4 +1184,4 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
     *incomplete = partial.load();
 }
 
-}
+} // namespace regkit::search

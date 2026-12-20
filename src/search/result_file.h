@@ -16,4 +16,4 @@ std::wstring SerializeResults(const std::vector<Result>& results);
 bool LoadResults(const std::wstring& path, std::vector<Result>* results, std::wstring* error = nullptr);
 bool SaveResults(const std::wstring& path, const std::vector<Result>& results);
 
-}
+} // namespace regkit::search

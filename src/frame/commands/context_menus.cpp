@@ -114,7 +114,7 @@ void AppendKeyMenu(HMENU menu, const KeyMenu& key)
     frame::AppendCommand(menu, MF_STRING, cmd::kEditKeyInfo, util::Tr(L"&Key Information..."));
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::RecordNavigation(const std::wstring& path)
 {
@@ -791,4 +791,4 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
 }
 
-}
+} // namespace regkit

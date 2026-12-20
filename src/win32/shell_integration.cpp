@@ -136,7 +136,7 @@ LONG DeleteOwnedRegEditDebugger(const std::wstring& exe_path)
     return ERROR_SUCCESS;
 }
 
-}
+} // namespace
 
 bool IsEditMenuRegistered(const std::wstring& exe_path)
 {
@@ -272,4 +272,4 @@ LONG SetRegEditReplacement(const std::wstring& exe_path, bool enable, bool* conf
     return ERROR_ALREADY_EXISTS;
 }
 
-}
+} // namespace regkit::win32

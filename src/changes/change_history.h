@@ -68,5 +68,5 @@ class ChangeHistory
 std::vector<HistoryEntry> ParseHistory(std::wstring_view content, std::wstring* error = nullptr);
 DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& appended, const std::vector<HistoryEntry>& removed = {}, std::vector<HistoryEntry>* remaining = nullptr);
 
-}
-}
+} // namespace changes
+} // namespace regkit

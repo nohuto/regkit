@@ -49,4 +49,4 @@ struct CompareDialogDefaults
 bool ShowCompareDialog(HWND owner, const CompareDialogDefaults& defaults, CompareDialogDefaults* out);
 void CompareDialogFields(workspace::DialogFields& fields, CompareDialogDefaults* data);
 
-}
+} // namespace regkit::command_detail

@@ -571,4 +571,4 @@ void MainWindow::Impl::CopyKeyPathAs(int command_id, const RegistryNode& node, c
     }
 }
 
-}
+} // namespace regkit

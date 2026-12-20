@@ -80,6 +80,7 @@ std::wstring AbbreviatedRoot(std::wstring_view root)
     const RootNames* entry = FindRoot(root, kBrowsableRoots);
     return entry ? entry->abbreviation : std::wstring(root);
 }
+
 std::wstring Join(std::wstring_view root, std::wstring_view rest)
 {
     if (rest.empty())
@@ -125,7 +126,7 @@ std::wstring JoinRange(const std::vector<std::wstring>& parts, size_t first, siz
     return result;
 }
 
-}
+} // namespace
 
 void SortNames(std::vector<std::wstring>* names)
 {
@@ -197,6 +198,7 @@ std::wstring RootName(HKEY root)
     }
     return {};
 }
+
 std::wstring Build(const RegistryNode& node)
 {
     const std::wstring root = node.root_name.empty() ? RootName(node.root) : node.root_name;
@@ -662,4 +664,4 @@ bool ResolveJumpTarget(std::wstring_view target, const std::function<std::wstrin
     return false;
 }
 
-}
+} // namespace regkit::registry_path

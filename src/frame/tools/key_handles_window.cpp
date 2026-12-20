@@ -654,7 +654,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     return FALSE;
 }
 
-}
+} // namespace
 
 HWND ShowKeyHandlesWindow(HWND owner, KeyHandlesNavigate navigate)
 {
@@ -663,4 +663,4 @@ HWND ShowKeyHandlesWindow(HWND owner, KeyHandlesNavigate navigate)
     return win32ui::OpenProcDialog(MAKEINTRESOURCEW(IDD_KEY_HANDLES), DialogProc, reinterpret_cast<LPARAM>(&state), owner);
 }
 
-}
+} // namespace regkit

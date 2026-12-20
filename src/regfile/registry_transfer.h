@@ -26,4 +26,4 @@ LONG SaveKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, win32ui::Un
 LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE file, std::wstring* native_name);
 std::wstring HiveTransferError(LONG status, const std::wstring& path);
 
-}
+} // namespace regkit

@@ -50,7 +50,7 @@ bool RestoreScopeSubkey(RegistryNode* node, const std::wstring& subkey)
     return true;
 }
 
-}
+} // namespace
 
 std::vector<std::wstring> MainWindow::Impl::RegistryPathContexts() const
 {
@@ -1262,11 +1262,13 @@ DataReplace ReplaceValueData(const auto& apply, const search::ReplaceOptions& op
             const std::wstring decimal = std::to_wstring(number);
             const std::wstring prefixed_hex = win32ui::FormatHex(number, static_cast<int>(width * 2));
             const std::wstring bare_hex = prefixed_hex.substr(2);
+
             struct NumberForm
             {
                 const std::wstring* text;
                 int base;
             };
+
             std::vector<NumberForm> forms;
             if (options.number_decimal)
             {
@@ -1320,7 +1322,7 @@ DataReplace ReplaceValueData(const auto& apply, const search::ReplaceOptions& op
     }
 }
 
-}
+} // namespace
 
 bool MainWindow::Impl::Replacing(const std::shared_ptr<RegistrySession>& session) const
 {
@@ -1832,4 +1834,4 @@ void MainWindow::Impl::CloseSearchTab(int tab_index)
     UpdateStatus();
 }
 
-}
+} // namespace regkit

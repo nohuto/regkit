@@ -46,10 +46,12 @@ struct Reader
         std::memcpy(&value, data + offset, sizeof(T));
         return value;
     }
+
     unsigned long long Affinity(size_t offset, size_t width) noexcept
     {
         return width == 8 ? At<unsigned long long>(offset) : At<ULONG>(offset);
     }
+
     std::wstring Bytes(size_t offset, size_t length, size_t limit = 0) const
     {
         const size_t start = std::min(offset, size);
@@ -212,6 +214,7 @@ struct Tables
         }
         table.rows.push_back(std::move(cells));
     }
+
     std::vector<win32ui::TextTable> Take()
     {
         std::vector<win32ui::TextTable> tables;
@@ -406,7 +409,7 @@ std::optional<std::vector<win32ui::TextTable>> DecodeLayout(DWORD type, const BY
     return out.Take();
 }
 
-}
+} // namespace
 
 bool IsResourceType(DWORD type) noexcept
 {
@@ -430,4 +433,4 @@ std::optional<std::vector<win32ui::TextTable>> Decode(DWORD type, const BYTE* da
     return other && (other_consumed == size || !first) ? other : first;
 }
 
-}
+} // namespace regkit::resource_list

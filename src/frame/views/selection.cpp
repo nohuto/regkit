@@ -184,4 +184,4 @@ void MainWindow::Impl::SelectListRowAtIndex(HWND list, int index)
     win32ui::SelectOnlyListRow(list, std::min(index, count - 1));
 }
 
-}
+} // namespace regkit

@@ -380,7 +380,7 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
     LONG references_ = 1;
 };
 
-}
+} // namespace
 
 bool ShowRegistryPermissions(HWND owner, const RegistryNode& node, const std::function<bool()>& can_apply)
 {
@@ -406,4 +406,4 @@ bool ShowRegistryPermissions(HWND owner, const RegistryNode& node, const std::fu
     return info.changed();
 }
 
-}
+} // namespace regkit

@@ -113,7 +113,7 @@ bool DecodeLinkTarget(const Key& key, std::wstring* target)
     return key.link && !key.broken && registry_backend::DecodeLinkTarget(key.values.begin()->second.data, target);
 }
 
-}
+} // namespace
 
 bool CaptureRegistry(const std::wstring& base_path, const RegistryNode& base_node, bool recursive, Snapshot* snapshot, std::wstring* error, const std::atomic_bool& cancel)
 {
@@ -542,4 +542,4 @@ bool LoadRows(const std::wstring& path, std::vector<Row>* rows, std::wstring* er
     return ParseRows(content, rows, error);
 }
 
-}
+} // namespace regkit::search::compare

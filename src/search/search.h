@@ -71,6 +71,7 @@ enum Anomaly : uint32_t
     kAnomalyBrokenLink = 1u << 6,
     kAnomalyVirtualStore = 1u << 7,
 };
+
 inline constexpr uint32_t kValueAnomalies = kAnomalyNulName | kAnomalyOddName | kAnomalyIntegerSize | kAnomalyStringEnd | kAnomalyMultiString | kAnomalyUnknownType;
 inline constexpr uint32_t kKeyAnomalies = kAnomalyNulName | kAnomalyOddName | kAnomalyBrokenLink | kAnomalyVirtualStore;
 inline constexpr uint32_t kDataAnomalies = kAnomalyStringEnd | kAnomalyMultiString;
@@ -193,4 +194,4 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
 
 void SortResults(std::vector<Result>* results, int column, bool ascending, const win32ui::SortKeys& earlier = {}, const std::vector<Source>& sources = {});
 
-}
+} // namespace regkit::search

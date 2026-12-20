@@ -280,7 +280,7 @@ std::vector<DefinitionFile> LoadBundledFiles()
     return files;
 }
 
-}
+} // namespace
 
 uint64_t Field::Extract(uint64_t value) const
 {
@@ -778,4 +778,4 @@ std::span<const COMDLG_FILTERSPEC> FileFilter()
     return kFilters;
 }
 
-}
+} // namespace regkit::editors::bitfield

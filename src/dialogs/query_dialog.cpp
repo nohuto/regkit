@@ -803,7 +803,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpa
     return FALSE;
 }
 
-}
+} // namespace
 
 bool ShowSearchDialog(HWND owner, SearchDialogResult* result, const SearchSources& available)
 {
@@ -875,4 +875,4 @@ void SearchDialogFields(workspace::DialogFields& fields, SearchDialogResult* res
     }
 }
 
-}
+} // namespace regkit

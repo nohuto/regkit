@@ -19,4 +19,4 @@ inline constexpr uint64_t kMaxHistoryFileBytes = 64ull * 1024ull * 1024ull;
 bool ReadStateFile(const std::wstring& path, std::wstring* output, std::wstring* error = nullptr, uint64_t max_bytes = kMaxStateFileBytes);
 std::wstring BadLineReason(size_t line);
 
-}
+} // namespace regkit::util

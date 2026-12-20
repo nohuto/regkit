@@ -71,4 +71,4 @@ bool Transform(TransformId id, DWORD type, const std::vector<BYTE>& source, std:
 Decoded Decode(DecoderId id, const BYTE* data, size_t size);
 DecoderId Suggest(std::wstring_view key_path, std::wstring_view value_name, DWORD type, size_t size);
 
-}
+} // namespace regkit::value_decoder

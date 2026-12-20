@@ -81,4 +81,4 @@ std::vector<Definition> Matching(const std::wstring& key_path, const std::wstrin
 std::wstring SuggestedFileName(const std::wstring& value_name);
 std::span<const COMDLG_FILTERSPEC> FileFilter();
 
-}
+} // namespace regkit::editors::bitfield

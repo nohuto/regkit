@@ -14,4 +14,4 @@ const win32ui::DialogTheme* DialogThemeHooks()
     return win32ui::ThemeDialogHooks(true);
 }
 
-}
+} // namespace regkit::appearance

@@ -162,7 +162,7 @@ bool ReadRule(win32ui::JsonReader& reader, CommentRule* rule)
     return !rule->key || ((seen & 12) == 0 && rule->key_scope == CommentKeyScope::kExact) ||
            reader.Fail(util::Tr(L"A key comment needs a key and can't have a name, type, size or tree."));
 }
-}
+} // namespace
 
 CommentTarget::CommentTarget(std::wstring key_path, std::wstring value_name, DWORD value_type, uint64_t size, bool is_key, const CommentRoot& root)
     : path(std::move(key_path)), name(std::move(value_name)), type(value_type), data_size(size), key(is_key), source(root.source)
@@ -418,4 +418,4 @@ ResolvedComment ResolveComment(const ValueComments& user, const ValueComments& d
     return {};
 }
 
-}
+} // namespace regkit::changes

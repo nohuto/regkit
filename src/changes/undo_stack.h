@@ -66,4 +66,4 @@ class UndoStack
     std::vector<UndoOperation> redo_;
 };
 
-}
+} // namespace regkit::changes

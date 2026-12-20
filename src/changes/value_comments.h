@@ -70,6 +70,7 @@ class ValueComments
     const CommentRule* Match(const CommentTarget& target) const;
     void Erase(const CommentRule& rule);
     const std::vector<CommentRule>& rules() const noexcept;
+
     bool HasKeyRules() const noexcept
     {
         return !key_index_.empty();
@@ -90,4 +91,4 @@ std::wstring SerializeComments(const ValueComments& comments);
 CommentRule ValueRule(const CommentTarget& target);
 ResolvedComment ResolveComment(const ValueComments& user, const ValueComments& defaults, const CommentTarget& target);
 
-}
+} // namespace regkit::changes

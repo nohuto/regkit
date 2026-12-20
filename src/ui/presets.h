@@ -20,4 +20,4 @@ class ThemePresetStore
     static bool ExportToFile(const std::wstring& path, const std::vector<win32ui::ThemePreset>& presets, std::wstring* error);
 };
 
-}
+} // namespace regkit::ui

@@ -174,7 +174,8 @@ bool DeleteCacheFiles(const std::wstring& folder, const wchar_t* pattern_name, c
     return deleted && (error == ERROR_SUCCESS || error == ERROR_PATH_NOT_FOUND);
 }
 
-}
+} // namespace
+
 using namespace window_detail;
 
 void MainWindow::Impl::AppendHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data)
@@ -939,9 +940,11 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
             }
         }
     }
+
     struct StagedResults
     {
         std::vector<std::wstring> files;
+
         ~StagedResults()
         {
             for (const auto& file : files)
@@ -950,6 +953,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
             }
         }
     } staged;
+
     staged.files.reserve(search_tabs_.size());
     int active_index = TabCtrl_GetCurSel(tab_);
     int tab_count = TabCtrl_GetItemCount(tab_);
@@ -1488,6 +1492,7 @@ void MainWindow::Impl::SaveSettings(bool report_error)
         ui::ReportSaveFailure(hwnd_, path, error);
     }
 }
+
 std::wstring MainWindow::Impl::SettingsPath()
 {
     return util::GetAppDataFolder(L"settings.ini");
@@ -1509,4 +1514,4 @@ void MainWindow::Impl::StartTreeStateWorker()
     });
 }
 
-}
+} // namespace regkit

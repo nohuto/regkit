@@ -42,4 +42,4 @@ struct ConvertSettings
 void ShowConvertDialog(HWND owner, ConvertSettings* settings, const RegistryNode& seed);
 void ConvertDialogFields(workspace::DialogFields& fields, ConvertSettings* settings);
 
-}
+} // namespace regkit

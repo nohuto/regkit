@@ -97,7 +97,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     return FALSE;
 }
 
-}
+} // namespace
 
 bool LoadHive(HWND owner, HKEY* root)
 {
@@ -110,7 +110,7 @@ bool LoadHive(HWND owner, HKEY* root)
     return true;
 }
 
-}
+} // namespace regkit
 
 namespace regkit::editors
 {
@@ -177,7 +177,7 @@ INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARA
     return FALSE;
 }
 
-}
+} // namespace
 
 bool PromptSymbolicLink(HWND owner, const std::wstring& suggested_name, SymbolicLinkResult* result)
 {
@@ -189,4 +189,4 @@ bool PromptSymbolicLink(HWND owner, const std::wstring& suggested_name, Symbolic
     return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_NEW_SYMLINK), SymbolicLinkDialogProc, reinterpret_cast<LPARAM>(result)) == IDOK;
 }
 
-}
+} // namespace regkit::editors

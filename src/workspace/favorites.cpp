@@ -292,7 +292,7 @@ bool Conflict(std::wstring* error)
     return false;
 }
 
-}
+} // namespace
 
 bool Favorite::Validate(std::wstring* error)
 {
@@ -344,6 +344,7 @@ bool FavoritesStore::Save(const std::vector<Favorite>& original, const std::vect
         const Favorite* mine = nullptr;
         const Favorite* peer = nullptr;
     };
+
     std::map<const Favorite*, Versions, TargetLess> changes;
     std::vector<const Versions*> base, mine, peer;
     const auto index = [&](const std::vector<Favorite>& rows, const Favorite* Versions::* side, std::vector<const Versions*>* order) {
@@ -540,4 +541,4 @@ bool FavoritesStore::ImportFromRegEdit(FavoriteImport* imported, std::wstring* e
     return ImportRegEditValues(contents.values, imported, error);
 }
 
-}
+} // namespace regkit::workspace

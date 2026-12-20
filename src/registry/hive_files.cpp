@@ -162,7 +162,7 @@ void CollectLooseHivesInFolder(const std::wstring& folder, std::vector<OfflineHi
     });
 }
 
-}
+} // namespace
 
 bool IsHiveFile(const std::wstring& path)
 {
@@ -328,4 +328,4 @@ std::wstring ResolveOfflineRootName(const std::wstring& path, bool is_dir, const
     return L"HKEY_LOCAL_MACHINE";
 }
 
-}
+} // namespace regkit

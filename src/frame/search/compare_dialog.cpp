@@ -365,7 +365,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lpa
     }
     return FALSE;
 }
-}
+} // namespace
 
 bool ShowCompareDialog(HWND owner, const CompareDialogDefaults& defaults, CompareDialogDefaults* out)
 {
@@ -395,4 +395,4 @@ void CompareDialogFields(workspace::DialogFields& fields, CompareDialogDefaults*
     fields.Field(L"compare_filter", &data->filter, search::compare::RowFilter::kAll);
 }
 
-}
+} // namespace regkit::command_detail

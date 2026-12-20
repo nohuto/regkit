@@ -21,7 +21,7 @@ namespace regfile
 {
 struct Document;
 }
-}
+} // namespace regkit
 
 namespace regkit::search::compare
 {
@@ -79,4 +79,4 @@ bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring
 bool SaveRows(const std::wstring& path, const std::vector<Row>& rows);
 bool LoadRows(const std::wstring& path, std::vector<Row>* rows, std::wstring* error);
 
-}
+} // namespace regkit::search::compare

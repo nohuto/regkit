@@ -109,4 +109,4 @@ class Pane
     bool programmatic_navigation_ = false;
 };
 
-}
+} // namespace regkit::browse

@@ -176,7 +176,7 @@ bool Matches(const std::vector<HandleEntry>& keys, ULONG_PTR pid, ULONG_PTR hand
            reinterpret_cast<ULONG_PTR>(entry->object) == row.object && entry->access == row.access;
 }
 
-}
+} // namespace
 
 KeyHandleSnapshot SnapshotKeyHandles(const std::atomic_bool& cancel)
 {
@@ -307,4 +307,4 @@ DWORD CloseKeyHandles(const std::vector<KeyHandle>& targets, bool* uncertain)
     return result;
 }
 
-}
+} // namespace regkit::win32

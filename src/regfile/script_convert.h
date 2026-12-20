@@ -56,4 +56,4 @@ std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_ch
 bool ParsePowerShell(std::wstring_view content, std::vector<Operation>* output, std::wstring* error, const std::atomic_bool* cancel);
 std::wstring RenderPowerShell(const std::vector<Operation>& operations, bool admin_check, std::vector<std::wstring>* skipped, std::vector<size_t>* omitted);
 
-}
+} // namespace regkit::regfile

@@ -27,4 +27,4 @@ std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> ReadHiveLi
 void CollectOfflineHivesInFolder(const std::wstring& folder, std::vector<OfflineHiveCandidate>* out);
 std::wstring ResolveOfflineRootName(const std::wstring& path, bool is_dir, const RegistryNode* current_node);
 
-}
+} // namespace regkit

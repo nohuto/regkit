@@ -374,7 +374,7 @@ std::wstring SaveDownload(const std::wstring& url, const std::wstring& file_name
     return code == ERROR_SUCCESS ? error : win32ui::FormatWin32Error(code);
 }
 
-}
+} // namespace
 
 UpdateCheckPayload::~UpdateCheckPayload()
 {
@@ -639,4 +639,4 @@ void UpdateChecker::DropSetup()
     }
 }
 
-}
+} // namespace regkit::frame

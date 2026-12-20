@@ -32,4 +32,4 @@ class MainWindow
     std::unique_ptr<Impl> impl_;
 };
 
-}
+} // namespace regkit

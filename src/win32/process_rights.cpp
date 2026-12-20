@@ -56,7 +56,7 @@ win32ui::UniqueService OpenRemoteRegistry(const std::wstring& machine, DWORD acc
     return service;
 }
 
-}
+} // namespace
 
 std::wstring GetCurrentUserSidString()
 {
@@ -164,4 +164,4 @@ LONG StopRemoteRegistryService(const std::wstring& machine, DWORD start_type)
     return ERROR_SUCCESS;
 }
 
-}
+} // namespace regkit::util

@@ -25,4 +25,4 @@ struct ColumnSet
     }
 };
 
-}
+} // namespace regkit::ui

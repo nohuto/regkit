@@ -26,10 +26,12 @@ class DialogFields
         : state_(state), write_(write)
     {
     }
+
     void Field(std::wstring_view key, std::wstring* value);
     void Scope(std::wstring_view prefix, std::wstring* path, std::wstring* subkey);
     void Field(std::wstring_view key, bool* value);
     void Field(std::wstring_view key, uint64_t* value);
+
     template <typename T>
     void Field(std::wstring_view key, T* value, T last)
     {
@@ -46,4 +48,4 @@ class DialogFields
     bool write_;
 };
 
-}
+} // namespace regkit::workspace

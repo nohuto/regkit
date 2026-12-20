@@ -101,7 +101,7 @@ std::wstring ResolveIconDir(std::wstring_view icon_set, bool use_light)
     return win32ui::IsDirectory(dir.c_str()) ? dir : L"";
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::ApplyThemeToChildren()
 {
@@ -264,6 +264,7 @@ HICON MainWindow::Impl::ToolbarIconFor(int command, UINT dpi) const
         const wchar_t* file;
         int resource_id;
     };
+
     static constexpr IconFile kIcons[] = {
         {cmd::kRegistryLocal, L"local-registry.ico", IDI_ICON_LOCAL_REGISTRY},
         {cmd::kRegistryNetwork, L"remote-registry.ico", IDI_ICON_REMOTE_REGISTRY},
@@ -415,4 +416,4 @@ void MainWindow::Impl::DrawPanelButton(const DRAWITEMSTRUCT* info)
     }
 }
 
-}
+} // namespace regkit

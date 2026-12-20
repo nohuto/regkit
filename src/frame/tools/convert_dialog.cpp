@@ -489,7 +489,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     return TRUE;
 }
 
-}
+} // namespace
 
 void ShowConvertDialog(HWND owner, ConvertSettings* settings, const RegistryNode& seed)
 {
@@ -509,4 +509,4 @@ void ConvertDialogFields(workspace::DialogFields& fields, ConvertSettings* setti
     fields.Field(L"convert_open_in_editor", &settings->open_in_editor);
 }
 
-}
+} // namespace regkit

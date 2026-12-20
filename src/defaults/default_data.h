@@ -50,4 +50,4 @@ using AliasPath = std::wstring (*)(const std::wstring& path);
 
 void Merge(Data* data, std::span<Entry> entries, AliasPath alias, std::unordered_set<std::wstring>* affected_keys = nullptr);
 
-}
+} // namespace regkit::defaults

@@ -383,7 +383,7 @@ bool IsWord(std::wstring_view text, std::wstring_view word)
     return win32ui::StartsWithInsensitive(text, word) && (text.size() == word.size() || text[word.size()] == L' ' || text[word.size()] == L'\t');
 }
 
-}
+} // namespace
 
 bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::wstring* error, const std::atomic_bool* cancel)
 {
@@ -617,4 +617,4 @@ std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_ch
            (admin_check && NeedsAdmin(operations) ? std::wstring(kAdminCheck) + L"\r\n" : L"") + body;
 }
 
-}
+} // namespace regkit::regfile

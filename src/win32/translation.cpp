@@ -17,7 +17,7 @@ std::wstring LanguageFolder()
     return win32ui::JoinPath(win32ui::ModuleDirectory(), L"assets\\lang");
 }
 
-}
+} // namespace
 
 bool LoadLanguage(const std::wstring& code)
 {
@@ -45,4 +45,4 @@ std::wstring TrLabel(const wchar_t* label, std::wstring_view value)
     return std::wstring(Tr(label)).append(L": ").append(value);
 }
 
-}
+} // namespace regkit::util

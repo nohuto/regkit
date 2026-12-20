@@ -61,4 +61,4 @@ LONG QueryValueCounted(HKEY key, const std::wstring& name, DWORD* type, BYTE* da
 LONG SetValueCounted(HKEY key, const std::wstring& name, DWORD type, const BYTE* data, DWORD size);
 LONG DeleteValueCounted(HKEY key, const std::wstring& name);
 
-}
+} // namespace regkit::util

@@ -42,4 +42,4 @@ class FavoritesStore
     static bool ImportFromRegEdit(FavoriteImport* imported, std::wstring* error);
 };
 
-}
+} // namespace regkit::workspace

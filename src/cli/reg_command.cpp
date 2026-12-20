@@ -283,6 +283,7 @@ struct Query
         }
         return WildcardMatch(options.case_sensitive ? text : win32ui::ToLowerText(text), pattern);
     }
+
     bool Matches(const RegistryValue& value)
     {
         if (search_names && Matches(value.name))
@@ -1404,6 +1405,7 @@ VerbHandler FindVerb(const std::wstring& verb)
         const wchar_t* name;
         VerbHandler run;
     };
+
     static constexpr Verb kVerbs[] = {
         {L"query", CmdQuery},
         {L"add", CmdAdd},
@@ -1474,7 +1476,7 @@ int RunWithRights(VerbHandler run, const std::vector<std::wstring>& args, const 
     }
     return result;
 }
-}
+} // namespace
 
 bool Execute(const std::vector<std::wstring>& args, int* exit_code)
 {
@@ -1576,4 +1578,4 @@ bool PrintErrorToTerminal(const std::wstring& text)
     return win32ui::AttachTerminal() && PrintError(text);
 }
 
-}
+} // namespace regkit::cli

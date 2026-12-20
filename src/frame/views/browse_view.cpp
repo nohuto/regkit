@@ -80,7 +80,7 @@ void ApplyListColumns(HWND list, const ui::ColumnSet& set, const std::function<b
     win32ui::SetListColumns(list, columns);
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::ApplyValueColumns()
 {
@@ -418,7 +418,7 @@ LRESULT CALLBACK ValueEditProc(HWND edit, UINT message, WPARAM wparam, LPARAM lp
     return DefSubclassProc(edit, message, wparam, lparam);
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::StartPendingValueListRename(const ValueTarget* target)
 {
@@ -547,4 +547,4 @@ void MainWindow::Impl::UpdateGoButtonState()
     }
 }
 
-}
+} // namespace regkit

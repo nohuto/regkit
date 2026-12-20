@@ -31,4 +31,4 @@ INT_PTR ShowTraceDialog(HWND owner, std::wstring title, trace::Selection* select
 void TraceDialogPostEntries(HWND dialog, std::vector<KeyValueDialogEntry> entries);
 void TraceDialogPostDone(HWND dialog);
 
-}
+} // namespace regkit

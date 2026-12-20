@@ -61,4 +61,4 @@ constexpr UINT kPayloadMessages[] = {
     kExternalHandoff,
 };
 
-}
+} // namespace regkit::frame::message_id

@@ -56,7 +56,7 @@ RestartParent ThisProcess()
     return {pid, win32ui::ProcessCreationTime(pid)};
 }
 
-}
+} // namespace
 
 bool IsGotoArg(std::wstring_view arg)
 {
@@ -148,4 +148,4 @@ std::wstring RestartArguments(const wchar_t* target_arg, const RestartOptions& r
     return arguments;
 }
 
-}
+} // namespace regkit::win32

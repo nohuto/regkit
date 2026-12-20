@@ -55,4 +55,4 @@ std::wstring GetCacheFolder(std::wstring_view leaf)
     return win32ui::JoinPath(folder, leaf);
 }
 
-}
+} // namespace regkit::util

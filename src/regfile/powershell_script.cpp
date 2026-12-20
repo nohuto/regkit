@@ -1581,7 +1581,7 @@ bool DotNetValue(const Value& value, std::wstring* expression, std::wstring* kin
     }
 }
 
-}
+} // namespace
 
 bool ParsePowerShell(std::wstring_view content, std::vector<Operation>* output, std::wstring* error, const std::atomic_bool* cancel)
 {
@@ -1677,4 +1677,4 @@ std::wstring RenderPowerShell(const std::vector<Operation>& operations, bool adm
            (native ? kNativeHelper : L"") + (native ? L"\r\n" : L"") + body;
 }
 
-}
+} // namespace regkit::regfile

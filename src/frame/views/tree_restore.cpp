@@ -43,7 +43,7 @@ std::wstring NativePath(const RegistryNode& node)
     return node.view ? std::wstring() : registry_path::BuildNative(node);
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::RefreshMatchingTreeNodes(HTREEITEM selected)
 {
@@ -401,4 +401,4 @@ bool MainWindow::Impl::CaptureLocalTreeState(workspace::TreeState* state, bool s
     return true;
 }
 
-}
+} // namespace regkit

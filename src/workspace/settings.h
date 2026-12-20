@@ -82,4 +82,4 @@ Settings DefaultOptions(const Settings& settings);
 bool LoadSettings(const std::wstring& path, Settings* settings, std::wstring* error = nullptr);
 DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings* previous = nullptr);
 
-}
+} // namespace regkit::workspace

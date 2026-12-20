@@ -44,7 +44,7 @@ std::wstring BuildSearchText(const ListRow& row)
     return text;
 }
 
-}
+} // namespace
 
 void ValueList::Create(HWND parent, HINSTANCE instance, int control_id)
 {
@@ -295,4 +295,4 @@ std::vector<ListRow>& ValueList::rows()
     return rows_;
 }
 
-}
+} // namespace regkit

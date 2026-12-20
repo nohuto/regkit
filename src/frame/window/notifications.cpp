@@ -74,7 +74,7 @@ void CopyCell(wchar_t* buffer, int capacity, const std::wstring& text)
     }
 }
 
-}
+} // namespace
 
 LRESULT MainWindow::Impl::HandleNotification(LPARAM lparam)
 {
@@ -154,7 +154,7 @@ std::wstring SearchCellFieldText(const search::Result& result, int subitem)
     }
 }
 
-}
+} // namespace
 
 std::wstring MainWindow::Impl::ListCellFieldText(HWND list, int item, int subitem)
 {
@@ -1234,4 +1234,4 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
     return 0;
 }
 
-}
+} // namespace regkit

@@ -130,7 +130,7 @@ void Line(std::wstring* output, std::wstring_view key, std::wstring_view value)
     output->append(key).append(L"=").append(value).append(L"\n");
 }
 
-}
+} // namespace
 
 bool ParseSettings(std::wstring_view content, Settings* output, std::wstring* error)
 {
@@ -375,4 +375,4 @@ DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings*
     return result;
 }
 
-}
+} // namespace regkit::workspace

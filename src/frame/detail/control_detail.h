@@ -17,7 +17,7 @@ namespace regkit
 {
 struct ListRow;
 struct RegistryNode;
-}
+} // namespace regkit
 
 namespace regkit::window_detail
 {
@@ -50,4 +50,4 @@ void ApplyFont(HWND hwnd, HFONT font);
 
 HTREEITEM FindChildByText(HWND tree, HTREEITEM parent, const std::wstring& text);
 
-}
+} // namespace regkit::window_detail

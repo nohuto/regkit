@@ -106,4 +106,4 @@ constexpr int kPanelBorderOverlap = 1;
 
 int SearchMatchSubItem(const search::Result& result);
 
-}
+} // namespace regkit::window_detail

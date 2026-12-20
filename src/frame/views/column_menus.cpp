@@ -84,4 +84,4 @@ bool MainWindow::Impl::AttachMainList(HWND list)
     return true;
 }
 
-}
+} // namespace regkit

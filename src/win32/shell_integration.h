@@ -16,4 +16,4 @@ LONG RemoveEditMenuIfOwned(const std::wstring& exe_path);
 bool IsRegEditReplacementRegistered(const std::wstring& exe_path);
 LONG SetRegEditReplacement(const std::wstring& exe_path, bool enable, bool* conflict = nullptr, bool overwrite_existing = false, bool allow_writable_location = false);
 
-}
+} // namespace regkit::win32

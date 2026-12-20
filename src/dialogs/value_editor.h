@@ -50,4 +50,4 @@ bool EditValueBits(HWND owner, const BitsRequest& request, std::vector<BYTE>* da
 bool EditCustomValue(HWND owner, const CustomValueRequest& request, CustomValueResult* result);
 bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, std::vector<BYTE>* result);
 
-}
+} // namespace regkit::editors

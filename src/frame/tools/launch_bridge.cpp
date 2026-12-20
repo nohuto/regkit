@@ -121,7 +121,7 @@ void EditResourceBinary(void* context, HWND dialog)
     win32ui::EndDialogWindow(dialog, IDCANCEL);
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
 {
@@ -565,4 +565,4 @@ void MainWindow::Impl::OpenHiveFileDir()
     ui::RevealFile(hwnd_, hive_path);
 }
 
-}
+} // namespace regkit

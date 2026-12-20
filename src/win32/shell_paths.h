@@ -12,4 +12,4 @@ namespace regkit::util
 std::wstring GetAppDataFolder(std::wstring_view leaf = {});
 std::wstring GetCacheFolder(std::wstring_view leaf = {});
 
-}
+} // namespace regkit::util

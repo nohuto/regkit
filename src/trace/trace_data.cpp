@@ -34,7 +34,7 @@ bool SelectedKey(const Selection& selection, const std::wstring& path)
     }
 }
 
-}
+} // namespace
 
 void Selection::Prepare()
 {
@@ -177,4 +177,4 @@ void Sort(Data* data)
     std::unique_lock<std::shared_mutex> lock(*data->mutex);
     registry_path::SortNames(&data->key_paths);
 }
-}
+} // namespace regkit::trace

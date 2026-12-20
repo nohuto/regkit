@@ -19,7 +19,7 @@ namespace rowkind
 constexpr LPARAM kKey = 1;
 constexpr LPARAM kValue = 2;
 
-}
+} // namespace rowkind
 
 struct ListRow
 {
@@ -77,4 +77,4 @@ class ValueList
     std::wstring filter_text_;
 };
 
-}
+} // namespace regkit

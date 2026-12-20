@@ -147,7 +147,7 @@ bool RunRegCommand(const std::wstring& args, std::wstring* error)
     return code == 0;
 }
 
-}
+} // namespace
 
 std::wstring ExportFileName(const std::wstring& name, const wchar_t* extension)
 {
@@ -354,4 +354,4 @@ bool IsMountedHive(HKEY root, const std::wstring& subkey)
     return RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\hivelist", native.c_str(), RRF_RT_ANY, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
 }
 
-}
+} // namespace regkit

@@ -221,7 +221,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     }
 }
 
-}
+} // namespace
 
 bool EditBinary(HWND owner, const BinaryRequest& request, std::vector<BYTE>* result)
 {
@@ -240,4 +240,4 @@ bool EditBinary(HWND owner, const BinaryRequest& request, std::vector<BYTE>* res
     return true;
 }
 
-}
+} // namespace regkit::editors

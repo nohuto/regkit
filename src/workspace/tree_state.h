@@ -22,4 +22,4 @@ std::wstring SerializeTreeState(const TreeState& state);
 bool LoadTreeState(const std::wstring& path, TreeState* state, std::wstring* error = nullptr);
 bool SaveTreeState(const std::wstring& path, const TreeState& state);
 
-}
+} // namespace regkit::workspace

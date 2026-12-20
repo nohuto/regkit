@@ -566,8 +566,8 @@ int Run(HINSTANCE instance, int cmd_show)
     return RunMessageLoop(window);
 }
 
-}
-}
+} // namespace
+} // namespace regkit
 
 _Use_decl_annotations_ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int cmd_show)
 {

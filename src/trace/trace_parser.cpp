@@ -56,7 +56,7 @@ bool Decode(std::string_view buffer, std::wstring* content, std::wstring* error)
     return true;
 }
 
-}
+} // namespace
 
 bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const EntryCallback& callback, std::wstring* error, const std::atomic_bool* cancel)
 {
@@ -142,4 +142,4 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
     return true;
 }
 
-}
+} // namespace regkit::trace

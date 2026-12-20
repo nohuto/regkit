@@ -40,6 +40,7 @@ class RegistryTree
     void EnableRegEditLayout();
     void SuspendRedraw();
     void ResumeRedraw();
+
     bool IsRedrawSuspended() const noexcept
     {
         return redraw_suspended_ > 0;
@@ -47,18 +48,22 @@ class RegistryTree
 
     void PopulateRoots(const std::vector<RegistryRootEntry>& roots);
     void Clear();
+
     RegistryNode* current_node() const noexcept
     {
         return current_node_;
     }
+
     void set_current_node(RegistryNode* node) noexcept
     {
         current_node_ = node;
     }
+
     std::vector<RegistryRootEntry>& roots() noexcept
     {
         return roots_;
     }
+
     uint64_t synced_revision = 0;
     RegistryNode* NodeFromItem(HTREEITEM item) const;
     HTREEITEM InsertChild(HTREEITEM parent, std::wstring_view name);
@@ -67,10 +72,12 @@ class RegistryTree
     void OnItemExpanding(const NMTREEVIEWW* info);
     void OnGetDispInfo(NMTVDISPINFOW* info);
     RegistryNode* OnSelectionChanged(const NMTREEVIEWW* info) const;
+
     bool IsGroupItem(HTREEITEM item) const noexcept
     {
         return item && (item == standard_group_item_ || item == real_group_item_);
     }
+
     void SetExpandAllCommand(HWND window, int command) noexcept
     {
         expand_all_window_ = window;
@@ -104,4 +111,4 @@ class RegistryTree
     int expand_all_command_ = 0;
 };
 
-}
+} // namespace regkit

@@ -45,7 +45,7 @@ struct RegFileParsePayload : win32ui::PostedPayload
     std::wstring error;
 };
 
-}
+} // namespace
 
 bool MainWindow::Impl::SaveRegFileTab(int tab_index)
 {
@@ -430,4 +430,4 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
     return true;
 }
 
-}
+} // namespace regkit

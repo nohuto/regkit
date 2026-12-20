@@ -33,7 +33,7 @@ LONG SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD ty
 LONG SetValues(const RegistryNode& node, const std::vector<RegistryValue>& values);
 LONG RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left);
 
-}
+} // namespace live
 
 namespace offline
 {
@@ -54,7 +54,7 @@ LONG RenameValue(const RegistryNode& node, const std::wstring& old_name, const s
 bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error = nullptr);
 bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, const std::vector<BYTE>& descriptor);
 
-}
+} // namespace offline
 
 namespace virtual_store
 {
@@ -73,5 +73,5 @@ LONG DeleteValue(VirtualRegistryData& data, const RegistryNode& node, const std:
 LONG SetValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& value_data);
 LONG RenameValue(VirtualRegistryData& data, const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name);
 
-}
-}
+} // namespace virtual_store
+} // namespace regkit::registry_backend

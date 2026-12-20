@@ -226,7 +226,7 @@ bool CollectVolatile(const RegistryNode& parent, const RegistryNode& node, std::
     return std::all_of(children.begin(), children.end(), [&](const std::wstring& name) { return CollectVolatile(node, registry_path::ChildNode(node, name), keys); });
 }
 
-}
+} // namespace
 
 bool CaptureVolatileKeys(const RegistryNode& node, std::vector<std::pair<RegistryNode, KeySnapshot>>* keys)
 {
@@ -314,4 +314,4 @@ void RestoreMissingKeys(const RegistryNode& node, const KeySnapshot& snapshot, s
     }
 }
 
-}
+} // namespace regkit::changes

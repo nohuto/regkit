@@ -113,6 +113,7 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
         bool& enabled;
         const RestartTarget& target;
     };
+
     const RunAs policies[] = {
         {cmd::kOptionsRestartAdmin, cmd::kOptionsAlwaysRunAdmin, settings_.always_run_as_admin, kAdminTarget},
         {cmd::kOptionsRestartSystem, cmd::kOptionsAlwaysRunSystem, settings_.always_run_as_system, kSystemTarget},
@@ -269,4 +270,4 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
     }
 }
 
-}
+} // namespace regkit

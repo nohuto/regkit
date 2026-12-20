@@ -203,4 +203,4 @@ std::optional<COLORREF> PreviewColor(DWORD type, std::span<const BYTE> data)
     return RGB(rgb[0], rgb[1], rgb[2]);
 }
 
-}
+} // namespace regkit::editors

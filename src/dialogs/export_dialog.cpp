@@ -148,7 +148,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     return FALSE;
 }
 
-}
+} // namespace
 
 bool ChooseExport(HWND owner, ExportRequest* request)
 {
@@ -185,4 +185,4 @@ bool PublishExport(HWND owner, const ExportRequest& request, HKEY key, const std
     return false;
 }
 
-}
+} // namespace regkit::editors

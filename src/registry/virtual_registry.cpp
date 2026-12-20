@@ -66,7 +66,7 @@ std::vector<std::wstring> ChildNames(const VirtualRegistryKey& key, bool sorted)
     return names;
 }
 
-}
+} // namespace
 
 HKEY RegistryStore::RegisterVirtualRoot(const std::shared_ptr<VirtualRegistryData>& data)
 {
@@ -354,6 +354,6 @@ LONG RenameValue(VirtualRegistryData& data, const RegistryNode& node, const std:
     return ERROR_SUCCESS;
 }
 
-}
+} // namespace registry_backend::virtual_store
 
-}
+} // namespace regkit

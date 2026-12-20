@@ -56,6 +56,7 @@ void MainWindow::Impl::LayoutContent(bool dragging)
         HWND hwnd;
         RECT rect;
     };
+
     Placement placements[9] = {};
     int count = 0;
     auto place = [&](HWND hwnd, int x, int y, int w, int h) {
@@ -494,4 +495,4 @@ void MainWindow::Impl::LayoutControls(int width, int height)
     }
 }
 
-}
+} // namespace regkit

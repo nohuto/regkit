@@ -19,7 +19,7 @@ namespace
 std::mutex g_lock;
 std::set<std::wstring> g_unread;
 
-}
+} // namespace
 
 StateLock::StateLock(const std::wstring& folder, std::wstring_view name)
 {
@@ -86,7 +86,7 @@ DWORD StateWriteError(const std::wstring& path)
     return ERROR_SUCCESS;
 }
 
-}
+} // namespace
 
 DWORD WriteStateFile(const std::wstring& path, std::wstring_view content)
 {
@@ -103,4 +103,4 @@ DWORD WriteStateFile(const std::wstring& path, std::wstring_view content)
     return error == ERROR_SUCCESS ? win32ui::WriteFileAtomic(path.c_str(), *bytes) : error;
 }
 
-}
+} // namespace regkit::workspace

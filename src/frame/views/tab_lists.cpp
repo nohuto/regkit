@@ -162,7 +162,7 @@ void SortDisplayedValues(browse::Pane& pane, const win32ui::SortKeys& earlier)
     RestoreKeyedSelection(values.hwnd(), selection, key_at);
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::RefreshValueListComments()
 {
@@ -252,6 +252,7 @@ bool MainWindow::Impl::SearchTab::ApplyChanges(search::ResultBatch& rows, std::s
     {
         return false;
     }
+
     struct Lookup
     {
         uint16_t source;
@@ -260,6 +261,7 @@ bool MainWindow::Impl::SearchTab::ApplyChanges(search::ResultBatch& rows, std::s
         std::wstring_view name;
         size_t step;
     };
+
     const auto less = [](const Lookup& a, const Lookup& b) {
         if (a.source != b.source)
         {
@@ -880,6 +882,7 @@ bool MainWindow::Impl::ConfirmOfflineChanges(RegistrySession& session, const wch
     const int result = ui::PromptChoice(hwnd_, message, util::Tr(L"Unsaved Changes"), util::Tr(L"Save"), util::Tr(L"Don't Save"), util::Tr(L"Cancel"), {70, 100, 70});
     return result == IDNO || (result == IDYES && SaveOfflineRegistry(session));
 }
+
 bool MainWindow::Impl::CanCloseTab(int tab_index) const
 {
     const int count = tab_ ? TabCtrl_GetItemCount(tab_) : 0;
@@ -1261,4 +1264,4 @@ bool MainWindow::Impl::SelectInFocusedList(bool invert)
     return true;
 }
 
-}
+} // namespace regkit

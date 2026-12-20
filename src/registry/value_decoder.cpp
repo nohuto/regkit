@@ -462,7 +462,7 @@ constexpr PathRule kPathRules[] = {
     {L"\\NetworkList\\Profiles", true, L"DateLastConnected", REG_BINARY, 16, DecoderId::kSystemTime},
 };
 
-}
+} // namespace
 
 std::vector<TransformEntry> AvailableTransforms(DWORD type, const std::vector<BYTE>& data)
 {
@@ -612,4 +612,4 @@ DecoderId Suggest(std::wstring_view key_path, std::wstring_view value_name, DWOR
     return DecoderId::kRawBytes;
 }
 
-}
+} // namespace regkit::value_decoder

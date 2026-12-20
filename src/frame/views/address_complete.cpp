@@ -51,4 +51,4 @@ std::vector<std::wstring> MainWindow::Impl::BuildAddressSuggestions(std::wstring
     return items;
 }
 
-}
+} // namespace regkit

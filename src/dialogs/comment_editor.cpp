@@ -170,7 +170,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     }
 }
 
-}
+} // namespace
 
 bool EditComment(HWND owner, const CommentRequest& request, CommentResult* result)
 {
@@ -186,4 +186,4 @@ bool EditComment(HWND owner, const CommentRequest& request, CommentResult* resul
     return true;
 }
 
-}
+} // namespace regkit::editors

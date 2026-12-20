@@ -100,7 +100,7 @@ size_t FailedScan(std::wstring_view item)
     return 0;
 }
 
-}
+} // namespace
 
 struct Pattern
 {
@@ -115,6 +115,7 @@ struct SessionState
     pcre2_match_context_16* context = nullptr;
     const std::atomic_bool* cancel = nullptr;
     const Pattern* pattern = nullptr;
+
     struct
     {
         uint64_t steps = 0;
@@ -338,4 +339,4 @@ std::wstring ErrorText(const Error& error)
     return util::TrDetail(L"The find text isn't a valid regular expression.", util::TrLabel(L"Position", std::to_wstring(error.offset + 1)) + L"\n" + error.message);
 }
 
-}
+} // namespace regkit::search::regex

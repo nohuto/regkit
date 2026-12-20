@@ -14,4 +14,4 @@ namespace regkit::cli
 bool Execute(const std::vector<std::wstring>& args, int* exit_code);
 bool PrintErrorToTerminal(const std::wstring& text);
 
-}
+} // namespace regkit::cli

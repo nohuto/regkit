@@ -33,4 +33,4 @@ struct VirtualRegistryData
     mutable std::shared_mutex mutex;
 };
 
-}
+} // namespace regkit

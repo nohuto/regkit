@@ -37,7 +37,7 @@ namespace trace
 {
 struct Data;
 struct Selection;
-}
+} // namespace trace
 
 namespace frame
 {
@@ -52,6 +52,7 @@ class SourceLists
         std::shared_ptr<const trace::Data> data;
         std::shared_ptr<const trace::Selection> selection;
     };
+
     struct ActiveDefault
     {
         std::wstring label;
@@ -59,12 +60,14 @@ class SourceLists
         std::shared_ptr<const defaults::Data> data;
         std::shared_ptr<const trace::Selection> selection;
     };
+
     struct BundledDefault
     {
         std::wstring group;
         std::wstring label;
         std::wstring path;
     };
+
     struct DefaultValueChoice
     {
         std::wstring label;
@@ -91,27 +94,34 @@ class SourceLists
     {
         return active_traces_;
     }
+
     const std::vector<ActiveDefault>& defaults() const
     {
         return active_defaults_;
     }
+
     std::vector<ActiveDefault> SavedDefaults() const;
+
     bool traces_parsing() const
     {
         return !trace_parse_sessions_.empty();
     }
+
     bool defaults_parsing() const
     {
         return !default_parse_sessions_.empty();
     }
+
     const std::vector<BundledDefault>& bundled_defaults() const
     {
         return bundled_defaults_;
     }
+
     bool bundled_defaults_loaded() const
     {
         return bundled_defaults_loaded_;
     }
+
     void RefreshBundledDefaultsCache();
     Refresh LoadBundledTrace(HWND hwnd, const std::wstring& label);
     Refresh AddTraceFromFile(HWND hwnd, const std::wstring& label, const std::wstring& path);
@@ -144,6 +154,7 @@ class SourceLists
         std::optional<std::vector<Active>> previous;
         std::vector<std::pair<std::wstring, std::wstring>> file_errors;
     };
+
     struct TraceParseSession
     {
         std::wstring label;
@@ -155,6 +166,7 @@ class SourceLists
         bool added_to_active = false;
         bool parsing_done = false;
     };
+
     struct DefaultParseSession
     {
         std::wstring source_path;
@@ -193,5 +205,5 @@ class SourceLists
     std::vector<BundledDefault> bundled_defaults_;
 };
 
-}
-}
+} // namespace frame
+} // namespace regkit

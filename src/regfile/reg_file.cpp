@@ -133,7 +133,7 @@ std::wstring ValueNamePrefix(std::wstring_view name)
 
 constexpr std::wstring_view kRegFileHeader = L"Windows Registry Editor Version 5.00\r\n";
 
-}
+} // namespace
 
 void Writer::AppendValue(const Value& value)
 {
@@ -200,6 +200,7 @@ LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring
     {
         return ERROR_INVALID_NAME;
     }
+
     struct Pending
     {
         std::wstring subkey;
@@ -207,6 +208,7 @@ LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring
         bool volatile_parent = false;
         size_t depth = 0;
     };
+
     std::vector<Pending> pending{{subkey, display_path}};
     while (!pending.empty())
     {
@@ -246,7 +248,7 @@ LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring
     return ERROR_SUCCESS;
 }
 
-}
+} // namespace
 
 void SkipNullNames(std::wstring_view display_path, std::vector<Value>* values, std::vector<std::wstring>* subkeys, std::vector<std::wstring>* skipped)
 {
@@ -620,7 +622,7 @@ bool VisitOperations(std::wstring_view content, const std::atomic_bool* cancel, 
     return logical.empty() || handle(logical);
 }
 
-}
+} // namespace
 
 std::wstring LineError(size_t line, std::wstring_view message)
 {
@@ -879,4 +881,4 @@ bool LoadVirtualRoots(const std::wstring& path, std::vector<std::shared_ptr<Virt
     return true;
 }
 
-}
+} // namespace regkit::regfile

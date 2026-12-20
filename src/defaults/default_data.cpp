@@ -62,4 +62,4 @@ void Merge(Data* data, std::span<Entry> entries, AliasPath alias, std::unordered
     }
 }
 
-}
+} // namespace regkit::defaults

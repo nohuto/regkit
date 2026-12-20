@@ -757,4 +757,4 @@ void MainWindow::Impl::DiscardWorkerMessages()
     }
 }
 
-}
+} // namespace regkit

@@ -52,4 +52,4 @@ bool ParseOptions(const std::vector<std::wstring>& args, Options* options, std::
 bool ParseType(std::wstring_view text, DWORD* type);
 bool BuildData(DWORD type, std::wstring_view text, std::wstring_view separator, std::vector<BYTE>* data, std::wstring* error);
 
-}
+} // namespace regkit::reg_exe

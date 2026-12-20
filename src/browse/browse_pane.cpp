@@ -49,18 +49,22 @@ HWND Pane::address() const noexcept
 {
     return address_;
 }
+
 HWND Pane::go_button() const noexcept
 {
     return go_button_;
 }
+
 HWND Pane::filter() const noexcept
 {
     return filter_;
 }
+
 RegistryTree& Pane::tree() noexcept
 {
     return *tree_;
 }
+
 const RegistryTree& Pane::tree() const noexcept
 {
     return *tree_;
@@ -103,34 +107,42 @@ const std::vector<std::unique_ptr<RegistryTree>>& Pane::trees() const noexcept
 {
     return trees_;
 }
+
 ValueList& Pane::values() noexcept
 {
     return values_;
 }
+
 const ValueList& Pane::values() const noexcept
 {
     return values_;
 }
+
 RegistryNode* Pane::current_node() const noexcept
 {
     return tree_->current_node();
 }
+
 void Pane::set_current_node(RegistryNode* node) noexcept
 {
     tree_->set_current_node(node);
 }
+
 std::vector<RegistryRootEntry>& Pane::roots() noexcept
 {
     return tree_->roots();
 }
+
 const std::vector<RegistryRootEntry>& Pane::roots() const noexcept
 {
     return tree_->roots();
 }
+
 ColumnState& Pane::columns() noexcept
 {
     return columns_;
 }
+
 const ColumnState& Pane::columns() const noexcept
 {
     return columns_;
@@ -243,4 +255,4 @@ bool Pane::SelectValue(std::wstring_view name, bool link)
     return match >= 0 && win32ui::SelectOnlyListRow(values_.hwnd(), match);
 }
 
-}
+} // namespace regkit::browse

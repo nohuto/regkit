@@ -41,6 +41,7 @@ void ShowConversionSucceeded(HWND owner, const std::wstring& path);
 std::wstring EditorText(std::wstring text, bool multiline = false);
 bool ConfirmDelete(HWND owner, const std::wstring& title, const std::wstring& name, const std::wstring& message = std::wstring());
 bool ConfirmDelete(HWND owner, const std::wstring& title, const std::vector<std::wstring>& names, const std::wstring& message = std::wstring());
+
 struct ChoiceButtonWidths
 {
     int yes = 70;
@@ -63,5 +64,5 @@ inline constexpr COMDLG_FILTERSPEC kImportFileFilter[] = {
     {util::TrNoop(L"All Files (*.*)"), L"*.*"},
 };
 
-}
-}
+} // namespace ui
+} // namespace regkit

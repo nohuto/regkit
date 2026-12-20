@@ -39,7 +39,7 @@ bool RequireOneType(HWND dialog, const std::vector<size_t>& checked)
     return true;
 }
 
-}
+} // namespace
 
 bool ShowDataTypes(HWND owner, std::vector<DWORD>* types)
 {
@@ -169,7 +169,7 @@ INT_PTR CALLBACK BrowseKeyProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     }
 }
 
-}
+} // namespace
 
 bool ShowRegistryKey(HWND owner, std::wstring* selected_path)
 {
@@ -194,4 +194,4 @@ bool ShowRegistryKey(HWND owner, RegistryNode* selected, const std::vector<Regis
     return true;
 }
 
-}
+} // namespace regkit::query_prompts

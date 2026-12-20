@@ -20,6 +20,7 @@ class StateLock
     ~StateLock();
     StateLock(const StateLock&) = delete;
     StateLock& operator=(const StateLock&) = delete;
+
     bool owned() const noexcept
     {
         return mutex_.get() != nullptr;
@@ -32,4 +33,4 @@ class StateLock
 void NoteStateRead(const std::wstring& path, bool unread);
 DWORD WriteStateFile(const std::wstring& path, std::wstring_view content);
 
-}
+} // namespace regkit::workspace

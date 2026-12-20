@@ -18,4 +18,4 @@ struct SymbolicLinkResult
 
 bool PromptSymbolicLink(HWND owner, const std::wstring& suggested_name, SymbolicLinkResult* result);
 
-}
+} // namespace regkit::editors

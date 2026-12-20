@@ -27,4 +27,4 @@ struct ReplaceOptions
     bool number_hex = false;
 };
 
-}
+} // namespace regkit::search

@@ -148,7 +148,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     }
 }
 
-}
+} // namespace
 
 bool ShowReplaceDialog(HWND owner, search::ReplaceOptions* result, const std::vector<RegistryRootEntry>& roots)
 {
@@ -167,4 +167,4 @@ void ReplaceDialogFields(workspace::DialogFields& fields, search::ReplaceOptions
     fields.Scope(L"replace", &result->start_key, &result->start_node.subkey);
 }
 
-}
+} // namespace regkit

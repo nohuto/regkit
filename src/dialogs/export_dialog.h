@@ -29,4 +29,4 @@ struct ExportRequest
 bool ChooseExport(HWND owner, ExportRequest* request);
 bool PublishExport(HWND owner, const ExportRequest& request, HKEY key, const std::wstring& text, DWORD* error);
 
-}
+} // namespace regkit::editors

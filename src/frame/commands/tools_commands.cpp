@@ -129,4 +129,4 @@ bool MainWindow::Impl::HandleToolsCommand(int command_id, const ValueTarget* tar
     }
 }
 
-}
+} // namespace regkit

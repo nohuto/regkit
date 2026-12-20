@@ -69,4 +69,4 @@ void StopSessions(auto& sessions)
     sessions.clear();
 }
 
-}
+} // namespace regkit::window_detail

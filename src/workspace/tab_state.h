@@ -56,4 +56,4 @@ std::wstring SerializeTabs(const TabState& state);
 bool LoadTabs(const std::wstring& path, TabState* state, std::wstring* error = nullptr);
 bool SaveTabs(const std::wstring& path, const TabState& state);
 
-}
+} // namespace regkit::workspace

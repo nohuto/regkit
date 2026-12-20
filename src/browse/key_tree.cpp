@@ -49,7 +49,7 @@ void SetChildState(HWND tree, HTREEITEM item, RegistryNode* node, bool has_child
     state.cChildren = has_children ? 1 : 0;
     TreeView_SetItem(tree, &state);
 }
-}
+} // namespace
 
 void RegistryTree::Create(HWND parent, HINSTANCE instance, int control_id, bool allow_label_edit)
 {
@@ -415,6 +415,7 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         std::wstring label;
         bool simulated = false;
     };
+
     std::vector<ChildEntry> entries;
     entries.reserve(children.size() + virtual_children.size());
     for (const auto& name : children)
@@ -552,4 +553,4 @@ bool RegistryTree::HasChildren(const RegistryNode& node)
     return !virtual_children.empty();
 }
 
-}
+} // namespace regkit

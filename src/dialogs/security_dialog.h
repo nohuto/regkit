@@ -14,4 +14,4 @@ struct RegistryNode;
 
 bool ShowRegistryPermissions(HWND owner, const RegistryNode& node, const std::function<bool()>& can_apply = {});
 
-}
+} // namespace regkit

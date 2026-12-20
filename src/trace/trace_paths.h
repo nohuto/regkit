@@ -16,4 +16,4 @@ std::wstring NormalizeSelectionPath(const std::wstring& text);
 Normalizers PathNormalizers();
 std::wstring MapControlSetToCurrent(const std::wstring& path);
 
-}
+} // namespace regkit::trace

@@ -199,4 +199,4 @@ std::vector<frame::SourceLists::DefaultValueChoice> MainWindow::Impl::CollectDef
     return choices;
 }
 
-}
+} // namespace regkit

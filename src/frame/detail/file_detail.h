@@ -28,4 +28,4 @@ std::wstring NormalizeMachineName(const std::wstring& text);
 
 std::wstring StripMachinePrefix(const std::wstring& machine);
 
-}
+} // namespace regkit::window_detail

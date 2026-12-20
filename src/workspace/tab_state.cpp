@@ -168,7 +168,7 @@ bool ParseTaggedFields(const std::vector<std::wstring>& fields, PersistedTab* ta
     return true;
 }
 
-}
+} // namespace
 
 TabState ParseTabs(std::wstring_view content, std::wstring* error)
 {
@@ -285,4 +285,4 @@ bool SaveTabs(const std::wstring& path, const TabState& state)
     return WriteStateFile(path, SerializeTabs(state)) == ERROR_SUCCESS;
 }
 
-}
+} // namespace regkit::workspace

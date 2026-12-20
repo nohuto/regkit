@@ -15,4 +15,4 @@ using KeyHandlesNavigate = std::function<void(const std::wstring& path, bool new
 
 HWND ShowKeyHandlesWindow(HWND owner, KeyHandlesNavigate navigate);
 
-}
+} // namespace regkit

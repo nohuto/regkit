@@ -388,7 +388,7 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     return TRUE;
 }
 
-}
+} // namespace
 
 const RegistryNode* MainWindow::Impl::FavoriteNode() const
 {
@@ -578,4 +578,4 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
     }
 }
 
-}
+} // namespace regkit

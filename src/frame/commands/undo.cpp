@@ -210,7 +210,7 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
     return ERROR_INVALID_PARAMETER;
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::UpdateComments(std::span<changes::UndoOperation> steps, search::Source source, bool redo)
 {
@@ -686,4 +686,4 @@ bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& 
     return false;
 }
 
-}
+} // namespace regkit

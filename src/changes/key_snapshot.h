@@ -35,4 +35,4 @@ void RestoreMissingKeys(const RegistryNode& node, const KeySnapshot& snapshot, s
 // volatile subtrees below node with the key to recreate each under, hive files never hold them
 bool CaptureVolatileKeys(const RegistryNode& node, std::vector<std::pair<RegistryNode, KeySnapshot>>* keys);
 
-}
+} // namespace regkit::changes

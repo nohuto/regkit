@@ -39,4 +39,4 @@ std::vector<BYTE> MultiStringData(const std::vector<std::wstring>& items);
 std::wstring MultiStringText(const std::vector<BYTE>& data);
 std::vector<BYTE> MultiStringData(std::wstring_view lines);
 
-}
+} // namespace regkit::value_format

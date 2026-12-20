@@ -61,4 +61,4 @@ bool Load(const std::wstring& path, const Normalizers& normalizers, Data* data, 
     return true;
 }
 
-}
+} // namespace regkit::trace

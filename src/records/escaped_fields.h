@@ -20,4 +20,4 @@ void AppendRecord(std::wstring* output, std::span<const std::wstring> fields);
 std::vector<std::wstring> DecodeRecord(std::wstring_view line, size_t max_fields = SIZE_MAX);
 bool ParseUnsigned(std::wstring_view text, uint64_t maximum, uint64_t* value);
 
-}
+} // namespace regkit::record_fields

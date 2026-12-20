@@ -75,7 +75,7 @@ std::wstring ValuePreview(const RegistryValue& value)
     return FormatValuePreview(type, value.data.data(), size);
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::StartValueListWorker()
 {
@@ -1177,4 +1177,4 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
     });
 }
 
-}
+} // namespace regkit

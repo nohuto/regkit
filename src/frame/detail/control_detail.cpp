@@ -183,7 +183,7 @@ int CompareValueRow(const ListRow& left, const ListRow& right, int column)
     }
 }
 
-}
+} // namespace
 
 void SortValueRows(std::vector<ListRow>* rows, int column, bool ascending, const win32ui::SortKeys& earlier)
 {
@@ -213,4 +213,4 @@ HTREEITEM FindChildByText(HWND tree, HTREEITEM parent, const std::wstring& text)
     return win32ui::FindTreeChild(tree, parent, registry_path::DisplayName(text));
 }
 
-}
+} // namespace regkit::window_detail

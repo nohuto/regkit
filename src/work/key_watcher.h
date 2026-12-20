@@ -26,6 +26,7 @@ class KeyWatcher
     void Rearm();
     void Stop();
     void Close();
+
     uint64_t generation() const noexcept
     {
         return generation_.load();
@@ -47,4 +48,4 @@ class KeyWatcher
     win32ui::UniqueHandle rearm_;
 };
 
-}
+} // namespace regkit::work

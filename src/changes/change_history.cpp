@@ -153,7 +153,7 @@ std::wstring SerializeHistory(std::span<const HistoryEntry> entries)
     return lines;
 }
 
-}
+} // namespace
 
 std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entries, size_t maximum)
 {
@@ -339,5 +339,5 @@ DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry
     return ERROR_SUCCESS;
 }
 
-}
-}
+} // namespace changes
+} // namespace regkit

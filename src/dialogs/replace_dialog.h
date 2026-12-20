@@ -25,4 +25,4 @@ struct RegistryRootEntry;
 bool ShowReplaceDialog(HWND owner, search::ReplaceOptions* result, const std::vector<RegistryRootEntry>& roots);
 void ReplaceDialogFields(workspace::DialogFields& fields, search::ReplaceOptions* result);
 
-}
+} // namespace regkit

@@ -152,7 +152,7 @@ std::wstring ResolveLinks(const std::wstring& path, std::unordered_map<std::wstr
     return current;
 }
 
-}
+} // namespace
 
 std::wstring MapControlSetToCurrent(const std::wstring& path)
 {
@@ -215,4 +215,4 @@ Normalizers PathNormalizers()
     return normalizers;
 }
 
-}
+} // namespace regkit::trace

@@ -132,6 +132,7 @@ class RegistryStore
     static std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted = true);
     using ValueStreamCallback = std::function<bool(const ValueInfo& info, const BYTE* data, DWORD data_size)>;
     using SubkeyStreamCallback = std::function<bool(const std::wstring& name)>;
+
     struct EnumerationOptions
     {
         bool values = false;
@@ -140,11 +141,13 @@ class RegistryStore
         bool ordered = true;
         bool open_link = false;
     };
+
     struct SearchRevision
     {
         mutable std::shared_mutex mutex;
         std::atomic_size_t current{0};
     };
+
     struct KeyEnumResult
     {
         KeyInfo info;
@@ -159,6 +162,7 @@ class RegistryStore
         const SearchRevision* value_revision = nullptr;
         size_t observed_revision = 0;
     };
+
     static bool EnumKeyStreaming(const RegistryNode& node, const EnumerationOptions& options, KeyEnumResult* out_info, const ValueStreamCallback& value_callback, const SubkeyStreamCallback& subkey_callback, DWORD max_data_size = MAXDWORD, EnumerationScratch* scratch = nullptr);
     static bool IsOfflineRoot(HKEY root);
     // missing turns true only for an opened key without the value
@@ -194,4 +198,4 @@ class RegistryStore
     static LONG RenameValue(const RegistryNode& node, const std::wstring& old_name, const std::wstring& new_name, bool* both_names_left = nullptr, std::wstring* temporary = nullptr);
 };
 
-}
+} // namespace regkit

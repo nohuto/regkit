@@ -65,7 +65,7 @@ bool AcceptHandoffFile(HWND owner, const std::wstring& path)
     return ui::PromptKeyChoice(owner, util::Tr(L"Another RegKit instance asked this elevated window to open a .reg file.\n\nOpen it?"), path, util::Tr(L"Open .reg File"), util::Tr(L"Open"), L"", util::Tr(L"Cancel")) == IDYES;
 }
 
-}
+} // namespace
 
 bool MainWindow::Impl::HasUnsavedChanges() const
 {
@@ -864,4 +864,4 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
     return std::nullopt;
 }
 
-}
+} // namespace regkit

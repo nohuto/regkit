@@ -574,7 +574,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     }
 }
 
-}
+} // namespace
 
 void ShowValueDecoder(HWND owner, const DecodeRequest& request)
 {
@@ -583,4 +583,4 @@ void ShowValueDecoder(HWND owner, const DecodeRequest& request)
     win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_DECODE_VALUE), DialogProc, reinterpret_cast<LPARAM>(&state), LayoutPreview);
 }
 
-}
+} // namespace regkit::editors

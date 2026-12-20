@@ -838,4 +838,4 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
     }
 }
 
-}
+} // namespace regkit

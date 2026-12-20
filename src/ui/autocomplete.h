@@ -14,4 +14,4 @@ namespace regkit::appearance
 void SetKeySuggest(win32ui::AutoCompleteSuggest suggest);
 std::vector<std::wstring> SuggestKeys(const std::wstring& text);
 
-}
+} // namespace regkit::appearance

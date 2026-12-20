@@ -26,7 +26,7 @@ bool Fail(std::wstring* error, const std::wstring& message)
     return false;
 }
 
-}
+} // namespace
 
 bool IsSwitch(std::wstring_view text, std::wstring_view name)
 {
@@ -273,4 +273,4 @@ bool BuildData(DWORD type, std::wstring_view text, std::wstring_view separator, 
     }
 }
 
-}
+} // namespace regkit::reg_exe

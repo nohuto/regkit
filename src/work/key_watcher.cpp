@@ -169,4 +169,4 @@ void KeyWatcher::Run()
     }
 }
 
-}
+} // namespace regkit::work

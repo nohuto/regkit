@@ -63,4 +63,4 @@ std::wstring FormatDialogError(DWORD error)
     return util::TrDetail(L"The file dialog failed.", detail);
 }
 
-}
+} // namespace regkit::win32

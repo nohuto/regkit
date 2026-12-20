@@ -309,4 +309,4 @@ bool MainWindow::Impl::FinishSourceChange(frame::SourceLists::Refresh refresh)
     return true;
 }
 
-}
+} // namespace regkit

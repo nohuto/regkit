@@ -27,4 +27,4 @@ inline const wchar_t* RegExeViewSwitch(REGSAM view)
     return view == kAlternateRegistryView ? L"/reg:32" : L"/reg:64";
 }
 
-}
+} // namespace regkit::win32

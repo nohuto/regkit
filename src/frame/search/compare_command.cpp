@@ -59,7 +59,7 @@ bool ResolveRemoteNode(const std::wstring& machine, const std::wstring& base, wi
     return false;
 }
 
-}
+} // namespace
 
 void MainWindow::Impl::StartCompareRegistries()
 {
@@ -107,6 +107,7 @@ void MainWindow::Impl::StartCompareRegistries()
         std::wstring base;
         RegistryNode node;
     };
+
     std::array<Side, 2> sides = {Side{selection.left}, Side{selection.right}};
     for (Side& side : sides)
     {
@@ -692,4 +693,4 @@ bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::
     return selected;
 }
 
-}
+} // namespace regkit

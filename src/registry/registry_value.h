@@ -18,4 +18,4 @@ struct RegistryValue
     std::vector<BYTE> data;
 };
 
-}
+} // namespace regkit

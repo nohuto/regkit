@@ -64,5 +64,5 @@ std::wstring Parent(std::wstring_view path);
 std::wstring_view LeafView(std::wstring_view path);
 std::wstring Leaf(std::wstring_view path);
 
-}
-}
+} // namespace registry_path
+} // namespace regkit

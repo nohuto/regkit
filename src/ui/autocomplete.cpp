@@ -16,7 +16,7 @@ win32ui::AutoCompleteSuggest& KeySuggest()
     return suggest;
 }
 
-}
+} // namespace
 
 void SetKeySuggest(win32ui::AutoCompleteSuggest suggest)
 {
@@ -28,4 +28,4 @@ std::vector<std::wstring> SuggestKeys(const std::wstring& text)
     return KeySuggest() ? KeySuggest()(text) : std::vector<std::wstring>();
 }
 
-}
+} // namespace regkit::appearance

@@ -29,4 +29,4 @@ std::wstring BadLineReason(size_t line)
     return TrLabel(L"Line", std::to_wstring(line));
 }
 
-}
+} // namespace regkit::util

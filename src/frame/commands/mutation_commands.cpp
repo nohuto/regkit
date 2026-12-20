@@ -43,7 +43,7 @@ std::wstring NativeTargetPath(std::wstring_view path)
     return registry_path::BuildNative(node, true);
 }
 
-}
+} // namespace
 
 bool MainWindow::Impl::HandleMutationCommand(int command_id, const ValueTarget* target)
 {
@@ -287,6 +287,7 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
                 std::wstring_view base_name;
                 size_t bytes;
             };
+
             static constexpr NewValue kValues[] = {
                 {cmd::kNewString, REG_SZ, L"New Value", sizeof(wchar_t)},
                 {cmd::kNewExpandString, REG_EXPAND_SZ, L"New Expandable String Value", sizeof(wchar_t)},
@@ -949,4 +950,4 @@ LONG MainWindow::Impl::DeleteValues(const ValueTarget& target, std::span<Registr
     return first_error;
 }
 
-}
+} // namespace regkit

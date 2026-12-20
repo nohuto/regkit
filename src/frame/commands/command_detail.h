@@ -80,6 +80,7 @@ inline HMENU BuildCopyKeyPathMenu(bool powershell_drive)
     AppendMenuW(menu, MF_STRING, cmd::kEditCopyKeyPathNativeResolved, util::Tr(L"Native (&Resolved)"));
     return menu;
 }
+
 inline HMENU BuildNewMenu(bool values_only = false)
 {
     HMENU menu = CreatePopupMenu();
@@ -154,4 +155,4 @@ inline bool GetValueEntry(const RegistryNode& node, const std::wstring& name, Re
     return true;
 }
 
-}
+} // namespace regkit::command_detail

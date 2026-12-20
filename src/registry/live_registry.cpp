@@ -25,8 +25,10 @@ class LiveKey : public RegistryKeyHandle
             error_ = util::OpenRegistryPath(node.root, node.subkey, access | ViewOf(node), open_link, &key_);
         }
     }
+
     LiveKey() = default;
     using RegistryKeyHandle::RegistryKeyHandle;
+
     LONG error() const noexcept
     {
         return error_;
@@ -97,7 +99,7 @@ LiveKey OpenSecurity(const RegistryNode& node, REGSAM access, SECURITY_INFORMATI
     return LiveKey(node, access, true);
 }
 
-}
+} // namespace
 
 bool HasSubKeys(const RegistryNode& node)
 {
@@ -370,7 +372,7 @@ LONG WriteValue(const LiveKey& key, const RegistryNode& node, const std::wstring
     return key.SetValue(value_name, type, bytes, size);
 }
 
-}
+} // namespace
 
 LONG SetValue(const RegistryNode& node, const std::wstring& value_name, DWORD type, const std::vector<BYTE>& data)
 {
@@ -402,4 +404,4 @@ LONG RenameValue(const RegistryNode& node, const std::wstring& old_name, const s
     return key ? registry_backend::RenameValue(key, old_name, new_name, both_names_left) : key.error();
 }
 
-}
+} // namespace regkit::registry_backend::live

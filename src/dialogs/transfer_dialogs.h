@@ -24,4 +24,4 @@ bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vec
 bool LoadHive(HWND owner, HKEY* root);
 bool UnloadHive(HKEY root, const std::wstring& subkey, std::wstring* error);
 
-}
+} // namespace regkit

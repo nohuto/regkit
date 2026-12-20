@@ -73,7 +73,7 @@ bool ParseVersionedRecord(std::vector<std::wstring>&& fields, Result* out)
     return true;
 }
 
-}
+} // namespace
 
 bool ParseResults(const std::wstring& content, std::vector<Result>* out, std::wstring* error)
 {
@@ -142,4 +142,4 @@ bool SaveResults(const std::wstring& path, const std::vector<Result>& results)
     return bytes && bytes->size() <= kMaxResultFileBytes && win32ui::WriteFileAtomic(path.c_str(), *bytes) == ERROR_SUCCESS;
 }
 
-}
+} // namespace regkit::search

@@ -51,7 +51,7 @@ const TypeLabel* FindTypeLabel(DWORD type)
     return nullptr;
 }
 
-}
+} // namespace
 
 std::span<const TypeLabel> TypeLabels()
 {
@@ -172,7 +172,7 @@ std::wstring TrustedIndirectString(std::wstring_view value)
     return std::wstring(value.substr(0, start)) + full + std::wstring(end == std::wstring_view::npos ? std::wstring_view() : value.substr(end));
 }
 
-}
+} // namespace
 
 std::wstring DisplayData(DWORD type, const BYTE* data, DWORD size, bool resolve_indirect)
 {
@@ -360,4 +360,4 @@ bool HasTypedForm(DWORD type, std::span<const BYTE> data)
     }
 }
 
-}
+} // namespace regkit::value_format

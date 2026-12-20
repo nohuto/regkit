@@ -152,4 +152,4 @@ void LoadSources(
     }
 }
 
-}
+} // namespace regkit::window_detail

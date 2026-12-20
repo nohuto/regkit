@@ -200,4 +200,4 @@ std::wstring Describe(const Operation& operation, std::wstring_view reason)
     return registry_path::DisplayName(text) + L" (" + std::wstring(reason) + L")";
 }
 
-}
+} // namespace regkit::regfile

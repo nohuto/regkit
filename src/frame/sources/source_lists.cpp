@@ -177,7 +177,7 @@ bool StartParse(HWND hwnd, Session* session, const wchar_t* name, UINT message, 
     });
 }
 
-}
+} // namespace
 
 void frame::SourceLists::RefreshBundledDefaultsCache()
 {
@@ -985,4 +985,4 @@ frame::SourceLists::Refresh frame::SourceLists::RemoveDefaultByPath(HWND hwnd, c
     return Refresh::kValuesAndSettings;
 }
 
-}
+} // namespace regkit

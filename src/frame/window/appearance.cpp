@@ -86,4 +86,4 @@ void MainWindow::Impl::ShowThemePresetsDialog()
     ui::ReportUnlessCancelled(hwnd_, win32ui::ShowThemePresetEditor(hwnd_, theme_presets_, settings_.theme_preset, &hooks));
 }
 
-}
+} // namespace regkit

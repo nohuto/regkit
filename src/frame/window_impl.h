@@ -121,6 +121,7 @@ class MainWindow::Impl
         std::vector<std::shared_ptr<VirtualRegistryData>> reg_file_data;
         changes::UndoStack undo;
     };
+
     // background readers can outlive their tabs
     struct SourceHold
     {
@@ -164,6 +165,7 @@ class MainWindow::Impl
     struct ValueTarget;
     struct SearchTab;
     struct SearchTabLoadPayload;
+
     struct StartupCachePayload : win32ui::PostedPayload
     {
         uint64_t generation = 0;
@@ -176,6 +178,7 @@ class MainWindow::Impl
         bool history_unreadable = false;
         workspace::TreeState tree_state;
     };
+
     struct ReplacePayload : win32ui::PostedPayload
     {
         struct Change
@@ -429,6 +432,7 @@ class MainWindow::Impl
     static std::wstring ValueEditName(std::wstring_view name);
     bool CommitKeyRename(const RegistryNode& node, const std::wstring& new_name);
     bool CommitValueRename(const ValueTarget& target, const wchar_t* text, int index);
+
     struct SearchValueChange
     {
         std::weak_ptr<RegistrySession> session;
@@ -439,6 +443,7 @@ class MainWindow::Impl
         bool deleted = false;
         void SetValue(const RegistryValue& entry);
     };
+
     void UpdateSearchValue(const ValueTarget& target, const RegistryValue& value, bool append);
     void RefreshRenamedValue(const ValueTarget& target, const std::wstring& name, bool both);
     void ReconcileSearchOperations(const ValueTarget& target, std::span<const changes::UndoOperation> steps, bool redo, std::span<const ReplacePayload::Change> replacements = {});
@@ -528,12 +533,14 @@ class MainWindow::Impl
     bool EnsureSearchTabResultsLoaded(int search_index);
     void StartStartupCacheLoad(bool include_tree_state);
     void ApplyStartupCachePayload(std::unique_ptr<StartupCachePayload> owned);
+
     struct CommentMutation
     {
         changes::CommentTarget target;
         changes::UndoOperation* operation;
         const std::wstring* rename;
     };
+
     bool SaveComments(const changes::ValueComments& previous, std::span<CommentMutation> mutations = {});
     void UpdateComments(std::span<changes::UndoOperation> steps, search::Source source, bool redo);
     bool ImportCommentsFromFile(const std::wstring& path, size_t* imported, std::wstring* error);
@@ -600,6 +607,7 @@ class MainWindow::Impl
         kCancelled,
     };
     ReplayResult ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, std::wstring* temporary, LONG* error);
+
     struct ValueTarget
     {
         struct Item
@@ -612,6 +620,7 @@ class MainWindow::Impl
             bool simulated = false;
             bool can_materialize = false;
         };
+
         std::weak_ptr<RegistrySession> session;
         uint64_t tab_id = 0;
         RegistryNode node;
@@ -622,11 +631,13 @@ class MainWindow::Impl
         REGSAM PreviewView() const;
         std::wstring ExportPath() const;
     };
+
     struct ResetMenu
     {
         ValueTarget target;
         std::vector<frame::SourceLists::DefaultValueChoice> choices;
     };
+
     ResetMenu reset_menu_;
     std::optional<ValueTarget> MainValueTarget(int command_id = 0) const;
     std::optional<ValueTarget> SearchValueTarget(SearchTab& tab, std::span<const int> rows, bool validate = true);
@@ -720,6 +731,7 @@ class MainWindow::Impl
     bool auto_refresh_pending_ = false;
     std::atomic<uint64_t> value_list_generation_{0};
     bool applying_theme_ = false;
+
     struct CloseState
     {
         ClosePhase phase = ClosePhase::kIdle;
@@ -728,6 +740,7 @@ class MainWindow::Impl
         const RestartTarget* target = nullptr;
         std::wstring manifest;
     } close_;
+
     bool shutdown_blocked_ = false;
     bool history_loaded_ = false;
     std::vector<HistoryEntry> pending_history_;
@@ -743,11 +756,13 @@ class MainWindow::Impl
     RegistryNode retry_rename_key_;
     std::wstring appended_value_name_;
     HWND last_focus_ = nullptr;
+
     struct PendingValue
     {
         std::wstring name;
         int command = 0;
     };
+
     std::optional<PendingValue> pending_value_;
     std::wstring retained_value_name_;
     bool retained_value_link_ = false;
@@ -778,6 +793,7 @@ class MainWindow::Impl
         {
             Stop();
         }
+
         void Stop()
         {
             session.Cancel();
@@ -787,6 +803,7 @@ class MainWindow::Impl
             space.notify_all();
             session.Join();
         }
+
         win32ui::Session session;
         std::mutex mutex;
         std::condition_variable space;
@@ -864,6 +881,7 @@ class MainWindow::Impl
         bool reg_file_loading = false;
         bool reg_file_loaded = false;
     };
+
     bool IsTabKind(int index, TabEntry::Kind kind) const;
 
     HWND search_results_list_ = nullptr;
@@ -884,12 +902,14 @@ class MainWindow::Impl
     int active_search_tab_index_ = -1;
     int search_results_view_tab_index_ = -1;
     bool value_activate_from_key_ = false;
+
     struct RegFileParseSession
     {
         std::wstring selected_path;
         std::vector<std::wstring> selected_values;
         win32ui::Session work;
     };
+
     struct ValueListTask
     {
         std::unique_ptr<window_detail::ValueListPayload> payload;
@@ -911,6 +931,7 @@ class MainWindow::Impl
         std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> hive_list;
         SourceHold hold;
     };
+
     struct ValuePreviewTask
     {
         uint64_t generation = 0;
@@ -919,9 +940,11 @@ class MainWindow::Impl
         std::vector<std::pair<int, std::wstring>> rows;
         HWND hwnd = nullptr;
     };
+
     win32ui::LatestTask<ValuePreviewTask> value_preview_loader_;
     struct SearchPreviewPayload;
     struct SearchSortPayload;
+
     struct SearchPreviewRequest
     {
         int index = 0;
@@ -930,6 +953,7 @@ class MainWindow::Impl
         RegistryNode node;
         std::wstring value_name;
     };
+
     struct SearchPreviewTask
     {
         uint64_t generation = 0;
@@ -938,7 +962,9 @@ class MainWindow::Impl
         SourceHold hold;
         HWND hwnd = nullptr;
     };
+
     win32ui::LatestTask<SearchPreviewTask> search_preview_loader_;
+
     struct SearchSortTask
     {
         uint64_t generation = 0;
@@ -952,9 +978,11 @@ class MainWindow::Impl
         SourceHold hold;
         HWND hwnd = nullptr;
     };
+
     win32ui::LatestTask<SearchSortTask> search_sort_loader_;
     uint64_t search_sort_generation_ = 0;
     uint64_t search_sort_revision_ = 0;
+
     struct SearchTabLoadTask
     {
         std::unique_ptr<SearchTabLoadPayload> payload;
@@ -964,6 +992,7 @@ class MainWindow::Impl
         std::vector<search::Source> sources;
         HWND hwnd = nullptr;
     };
+
     struct SearchTabLoadPayload : win32ui::PostedPayload
     {
         uint64_t generation = 0;
@@ -973,6 +1002,7 @@ class MainWindow::Impl
         std::wstring error;
         DWORD error_code = ERROR_SUCCESS;
     };
+
     win32ui::LatestTask<SearchTabLoadTask> search_tab_loader_;
     uint64_t search_tab_load_generation_ = 0;
     win32ui::RecentList recent_trace_paths_{10};
@@ -983,11 +1013,13 @@ class MainWindow::Impl
     std::unordered_map<std::wstring, std::unique_ptr<RegFileParseSession>> reg_file_parse_sessions_;
     uint64_t reg_file_session_serial_ = 0;
     changes::ValueComments value_comments_;
+
     struct PendingComments
     {
         changes::ValueComments base;
         std::vector<changes::CommentTarget> replaced;
     };
+
     std::optional<PendingComments> pending_comments_;
     changes::ValueComments default_comments_;
     bool comments_loaded_ = false;
@@ -999,4 +1031,4 @@ class MainWindow::Impl
     HMENU default_menu_ = nullptr;
 };
 
-}
+} // namespace regkit

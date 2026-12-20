@@ -16,4 +16,4 @@ namespace regkit::resource_list
 bool IsResourceType(DWORD type) noexcept;
 std::optional<std::vector<win32ui::TextTable>> Decode(DWORD type, const BYTE* data, size_t size, bool translated);
 
-}
+} // namespace regkit::resource_list

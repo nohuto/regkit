@@ -70,4 +70,4 @@ inline void AppendRadioCommand(HMENU menu, int command, const wchar_t* text)
     win32ui::AppendRadioItem(menu, static_cast<UINT_PTR>(command), text, ShortcutText(command));
 }
 
-}
+} // namespace regkit::frame

@@ -112,7 +112,7 @@ std::optional<ULONG> KeyWord(HKEY key, ULONG info_class)
     return QueryKeyWords(key, info_class, word) == ERROR_SUCCESS ? std::optional<ULONG>(word[0]) : std::nullopt;
 }
 
-}
+} // namespace
 
 win32ui::UniqueHKey OpenNativeRegistryKey(const std::wstring& path, REGSAM access, bool open_link, LONG* error)
 {
@@ -432,4 +432,4 @@ LONG DeleteValueCounted(HKEY key, const std::wstring& name)
     }
     return win32ui::Win32FromNtStatus(delete_value(RootHandle(key), &counted));
 }
-}
+} // namespace regkit::util
