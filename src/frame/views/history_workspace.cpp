@@ -1438,7 +1438,6 @@ void MainWindow::Impl::LoadSettings()
         return;
     }
     settings_ = startup.settings;
-    saved_settings_ = settings_;
     win32ui::SetAutoCompleteEnabled(settings_.autocomplete);
     win32ui::ParseThemeMode(settings_.theme_mode, &theme_mode_);
     if (!IsKnownIconSetName(settings_.icon_set))
@@ -1502,7 +1501,7 @@ void MainWindow::Impl::SaveSettings(bool report_error)
         return;
     }
     const std::wstring path = SettingsPath();
-    const DWORD error = workspace::SaveSettings(path, CurrentSettings(), &saved_settings_);
+    const DWORD error = workspace::SaveSettings(path, CurrentSettings());
     if (report_error)
     {
         ui::ReportSaveFailure(hwnd_, path, error);

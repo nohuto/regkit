@@ -584,7 +584,6 @@ void MainWindow::Impl::OnClose(const RestartTarget* target)
         }
         else
         {
-            saved_settings_ = defaults;
             close_.action = CloseAction::kResetSaved;
             ready = true;
         }

@@ -322,14 +322,9 @@ bool LoadSettings(const std::wstring& path, Settings* settings, std::wstring* er
     return false;
 }
 
-DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings* previous)
+DWORD SaveSettings(const std::wstring& path, const Settings& settings)
 {
-    const DWORD result = WriteStateFile(path, SerializeSettings(settings));
-    if (previous && result == ERROR_SUCCESS)
-    {
-        *previous = settings;
-    }
-    return result;
+    return WriteStateFile(path, SerializeSettings(settings));
 }
 
 } // namespace regkit::workspace

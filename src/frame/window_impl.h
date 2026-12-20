@@ -661,7 +661,6 @@ class MainWindow::Impl
     win32ui::UniqueFont owned_font_;
     LOGFONTW custom_font_ = {};
     workspace::Settings settings_;
-    workspace::Settings saved_settings_;
     win32ui::UniqueHandle workspace_owner_;
     win32ui::ShortcutTable shortcuts_;
     win32ui::MenuBar menu_bar_;

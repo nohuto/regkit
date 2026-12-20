@@ -81,6 +81,6 @@ bool ParseSettings(std::wstring_view content, Settings* output = nullptr, std::w
 std::wstring SerializeSettings(const Settings& settings);
 Settings DefaultOptions(const Settings& settings);
 bool LoadSettings(const std::wstring& path, Settings* settings, std::wstring* error = nullptr);
-DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings* previous = nullptr);
+DWORD SaveSettings(const std::wstring& path, const Settings& settings);
 
 } // namespace regkit::workspace
