@@ -148,6 +148,10 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
         const VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
         if (!key)
         {
+            if (out_info)
+            {
+                out_info->error = ERROR_FILE_NOT_FOUND;
+            }
             return false;
         }
         if (out_info)

@@ -89,6 +89,8 @@ bool MainWindow::Impl::SelectTreePath(const std::wstring& path, const std::wstri
 
 void MainWindow::Impl::SelectValueWhenReady(std::wstring_view name)
 {
+    // a tab's restored filter must not hide an explicit target
+    ClearValueFilter(false);
     pending_value_ = PendingValue{std::wstring(name)};
     FocusPane(browse_.values().hwnd());
     if (!value_list_loading_ && browse_.SelectValue(name))

@@ -766,6 +766,10 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     UpdateRegistryTabEntry(RegistryMode::kRemote, L"", machine);
     UpdateTabText(util::Tr(L"Remote Registry") + std::wstring(L" (") + StripMachinePrefix(machine) + L")");
     ShowSession(session);
+    if (open_new_tab)
+    {
+        ApplyViewVisibility();
+    }
     if (hku_result != ERROR_SUCCESS)
     {
         ui::ShowError(hwnd_, util::TrError(L"Connected to HKEY_LOCAL_MACHINE, but HKEY_USERS was unavailable.", hku_result));
@@ -934,6 +938,10 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
     UpdateTabText(tab_text);
     UpdateRegistryTabEntry(RegistryMode::kOffline, selection_path, L"");
     ShowSession(session);
+    if (open_new_tab)
+    {
+        ApplyViewVisibility();
+    }
     HistoryEntry history;
     history.action = L"Load offline registry";
     history.new_data = selection_path;
