@@ -498,17 +498,6 @@ void MainWindow::Impl::StartPendingValueListRename(const ValueTarget* target)
     pending_value_list_name_.clear();
 }
 
-void MainWindow::Impl::ResetValueFilter()
-{
-    HWND filter = browse_.filter();
-    if (!filter || GetWindowTextLengthW(filter) == 0)
-    {
-        return;
-    }
-    SetWindowTextW(filter, L"");
-    browse_.values().SetFilter(std::wstring());
-}
-
 void MainWindow::Impl::FocusFirstValue()
 {
     HWND list = browse_.values().hwnd();
@@ -523,7 +512,7 @@ void MainWindow::Impl::FocusFirstValue()
 void MainWindow::Impl::UpdateAddressBar(RegistryNode* node)
 {
     HWND address = browse_.address();
-    if (!address)
+    if (!IsWindowEnabled(address))
     {
         return;
     }
@@ -541,7 +530,7 @@ void MainWindow::Impl::UpdateAddressBar(RegistryNode* node)
 void MainWindow::Impl::UpdateGoButtonState()
 {
     HWND go = browse_.go_button();
-    if (go && win32ui::SetEnabled(go, GetWindowTextLengthW(browse_.address()) > 0))
+    if (go && win32ui::SetEnabled(go, IsWindowEnabled(browse_.address()) && GetWindowTextLengthW(browse_.address()) > 0))
     {
         InvalidateRect(go, nullptr, TRUE);
     }

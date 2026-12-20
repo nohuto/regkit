@@ -257,7 +257,15 @@ void MainWindow::Impl::CaptureRegistryTabState(int index, bool tree_state)
         return;
     }
     CaptureTreeState(*entry.tree, &entry.selected_path, tree_state ? &entry.expanded_paths : nullptr);
-    if (entry.tree != &browse_.tree() || (value_list_loading_ && win32ui::EqualsInsensitive(entry.selected_path, pending_value_selection_key_)))
+    if (entry.tree != &browse_.tree())
+    {
+        return;
+    }
+    if (!tree_state)
+    {
+        entry.value_filter = win32ui::WindowText(browse_.filter());
+    }
+    if (value_list_loading_ && win32ui::EqualsInsensitive(entry.selected_path, pending_value_selection_key_))
     {
         return;
     }
@@ -467,7 +475,7 @@ void MainWindow::Impl::ResumeTabTree(int index)
         RefreshWholeTree();
     }
     RestoreValueSelection(entry);
-    ApplyTreeSelectionEffects(browse_.current_node());
+    ApplyTreeSelectionEffects(browse_.current_node(), entry.value_filter.c_str());
     RefreshRegistryTabLabels();
     UpdateToolbarStates();
 }

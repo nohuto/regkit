@@ -851,6 +851,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         tab.source_roots = std::move(created.source_roots);
     }
     tab.label = std::move(label);
+    tab.start_key = std::move(registry_scope_path);
     tab.max_results = criteria.max_results;
     tab.open_in_new_tab = options.open_in_new_tab;
     tab.undo_session = session_;

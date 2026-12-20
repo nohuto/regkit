@@ -141,9 +141,10 @@ void MainWindow::Impl::EndJumpUiBatch()
     }
 }
 
-void MainWindow::Impl::ApplyTreeSelectionEffects(RegistryNode* node)
+void MainWindow::Impl::ApplyTreeSelectionEffects(RegistryNode* node, const wchar_t* filter)
 {
-    ResetValueFilter();
+    win32ui::SetTextIfChanged(browse_.filter(), filter);
+    browse_.values().SetFilter(filter);
     UpdateAddressBar(node);
     UpdateValueListForNode(node);
     MarkTreeStateDirty();
@@ -152,7 +153,7 @@ void MainWindow::Impl::ApplyTreeSelectionEffects(RegistryNode* node)
 void MainWindow::Impl::FocusAddressBarForExternalJump(bool defer_if_needed)
 {
     HWND target = browse_.address();
-    if (!target)
+    if (!IsWindowEnabled(target))
     {
         return;
     }

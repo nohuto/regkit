@@ -177,11 +177,23 @@ void MainWindow::Impl::ApplyViewVisibility()
     bool show_value = !show_search;
     bool show_history = settings_.show_history && !settings_.simple_mode && !show_search;
     ShowWindow(toolbar_, settings_.show_toolbar && !settings_.simple_mode ? SW_SHOW : SW_HIDE);
-    ShowWindow(browse_.address(), show_value && settings_.show_address_bar ? SW_SHOW : SW_HIDE);
-    ShowWindow(browse_.go_button(), show_value && settings_.show_address_bar ? SW_SHOW : SW_HIDE);
+    ShowWindow(browse_.address(), settings_.show_address_bar ? SW_SHOW : SW_HIDE);
+    ShowWindow(browse_.go_button(), settings_.show_address_bar ? SW_SHOW : SW_HIDE);
     ShowWindow(tab_, settings_.show_tab_control ? SW_SHOW : SW_HIDE);
-    ShowWindow(browse_.filter(), (show_value && settings_.show_filter_bar) ? SW_SHOW : SW_HIDE);
-    ShowWindow(filter_clear_btn_, (show_value && settings_.show_filter_bar) ? SW_SHOW : SW_HIDE);
+    const bool address_changed = win32ui::SetEnabled(browse_.address(), show_value);
+    win32ui::SetEnabled(browse_.filter(), show_value);
+    win32ui::SetEnabled(filter_clear_btn_, show_value);
+    if (show_search)
+    {
+        const auto* search = ShownSearchTab();
+        win32ui::SetTextIfChanged(browse_.address(), search ? search->start_key.c_str() : L"");
+        win32ui::SetTextIfChanged(browse_.filter(), L"");
+    }
+    else if (address_changed)
+    {
+        UpdateAddressBar(browse_.current_node());
+    }
+    UpdateGoButtonState();
     ShowWindow(tree_header_, show_tree ? SW_SHOW : SW_HIDE);
     ShowWindow(tree_close_btn_, show_tree ? SW_SHOW : SW_HIDE);
     ShowWindow(browse_.tree().hwnd(), show_tree ? SW_SHOW : SW_HIDE);
@@ -395,9 +407,6 @@ void MainWindow::Impl::LayoutControls(int width, int height)
             status_height = win32ui::Scale(20, dpi);
         }
     }
-    const bool show_search = IsSearchTabSelected();
-    const bool show_value = !show_search;
-
     int y = gap;
 
     const bool dragging_splitter = dragged_splitter_ != nullptr;
@@ -420,7 +429,7 @@ void MainWindow::Impl::LayoutControls(int width, int height)
         place(toolbar_, 0, 0, width, toolbar_height);
         y = toolbar_height;
     }
-    if (show_value && settings_.show_address_bar)
+    if (settings_.show_address_bar)
     {
         const int address_width = std::max(width - padding * 2 - address_btn_width - win32ui::Scale(2, dpi), win32ui::Scale(120, dpi));
         place(browse_.address(), padding, y, address_width, address_height);
@@ -431,7 +440,7 @@ void MainWindow::Impl::LayoutControls(int width, int height)
 
     const int available = width - padding * 2;
     const bool show_tabs = settings_.show_tab_control && tab_;
-    const bool show_filter = show_value && settings_.show_filter_bar && browse_.filter() &&
+    const bool show_filter = settings_.show_filter_bar && browse_.filter() &&
                              (!show_tabs || available >= tab_min_width + filter_min_width + filter_gap);
     int tabs_width = available;
     int filter_width = 0;

@@ -265,7 +265,6 @@ class MainWindow::Impl
     void UpdateValueListForNode(RegistryNode* node);
     void FinishValueListLoad(bool success);
     bool AttachMainList(HWND list);
-    void ResetValueFilter();
     void FocusFirstValue();
     void StartValuePreviewWorker();
     void QueueValuePreviews(int first, int last);
@@ -386,7 +385,7 @@ class MainWindow::Impl
     void FocusAddressBarForExternalJump(bool defer_if_needed);
     void BeginJumpUiBatch();
     void EndJumpUiBatch();
-    void ApplyTreeSelectionEffects(RegistryNode* node);
+    void ApplyTreeSelectionEffects(RegistryNode* node, const wchar_t* filter = L"");
     void ApplyQueuedExternalJump();
     bool NavigateToResolvedExternalJump(const std::wstring& key_path, const std::wstring& value_name);
     bool NavigateToExternalJump(const std::wstring& target);
@@ -824,6 +823,7 @@ class MainWindow::Impl
         bool ApplyChanges(search::ResultBatch& rows, std::span<const SearchValueChange> changes);
 
         std::wstring label;
+        std::wstring start_key;
         std::vector<search::Result> results;
         std::vector<search::compare::Row> compare_rows;
         uint64_t next_row_id = 1;
@@ -869,6 +869,7 @@ class MainWindow::Impl
         std::wstring offline_path;
         std::wstring remote_machine;
         std::wstring selected_path;
+        std::wstring value_filter;
         std::vector<std::wstring> selected_values;
         bool selected_link = false;
         bool pending_history_target = false;
