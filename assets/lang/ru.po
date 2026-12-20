@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:29+0100\n"
+"POT-Creation-Date: 2026-12-20 22:44+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
@@ -1245,10 +1245,6 @@ msgstr "Представление реестра"
 #: frame/commands/favorites_commands.cpp
 msgid "The dialog couldn't be opened."
 msgstr "Не удалось открыть диалог"
-
-#: frame/commands/favorites_commands.cpp
-msgid "Key found"
-msgstr "Раздел найден"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Favorites Files (*.txt)"
@@ -4753,9 +4749,9 @@ msgstr "Дескрипторы раздела"
 msgid "Edit Favorites"
 msgstr "Редактирование избранного"
 
-#: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "Правка записи избранного..."
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
+msgstr "Изменить..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Move Up"
@@ -4766,16 +4762,12 @@ msgid "Move Down"
 msgstr "Переместить вниз"
 
 #: ../resources/editor_dialogs.rc
-msgid "Check Key"
-msgstr "Проверить раздел"
-
-#: ../resources/editor_dialogs.rc
 msgid "Go to Key"
 msgstr "Перейти к разделу"
 
 #: ../resources/editor_dialogs.rc
-msgid "Copy Key Path"
-msgstr "Копировать маршрут раздела"
+msgid "Edit Favorite..."
+msgstr "Правка записи избранного..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5016,10 +5008,6 @@ msgstr "Описание:"
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
 msgstr "Загрузить..."
-
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr "Изменить..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Save As..."
@@ -5336,3 +5324,12 @@ msgstr "Ограничить результат до:"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Обзор разделов"
+
+#~ msgid "Key found"
+#~ msgstr "Раздел найден"
+
+#~ msgid "Check Key"
+#~ msgstr "Проверить раздел"
+
+#~ msgid "Copy Key Path"
+#~ msgstr "Копировать маршрут раздела"

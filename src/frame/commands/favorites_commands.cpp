@@ -197,7 +197,7 @@ void UpdateSelection(HWND dialog, State* state)
 {
     const int row = ListView_GetNextItem(GetDlgItem(dialog, IDC_FAVORITES), -1, LVNI_SELECTED);
     state->selected = row;
-    for (int id : {IDC_FAVORITE_EDIT, IDC_FAVORITE_REMOVE, IDC_FAVORITE_CHECK, IDC_FAVORITE_GO, IDC_FAVORITE_COPY})
+    for (int id : {IDC_FAVORITE_EDIT, IDC_FAVORITE_REMOVE, IDC_FAVORITE_GO})
     {
         EnableWindow(GetDlgItem(dialog, id), row >= 0);
     }
@@ -234,9 +234,7 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
                                                   {IDC_FAVORITE_REMOVE, kRight},
                                                   {IDC_FAVORITE_UP, kRight},
                                                   {IDC_FAVORITE_DOWN, kRight},
-                                                  {IDC_FAVORITE_CHECK, kRight},
                                                   {IDC_FAVORITE_GO, kRight},
-                                                  {IDC_FAVORITE_COPY, kRight},
                                                   {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                               });
@@ -369,22 +367,6 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
             index = to;
             break;
         }
-    case IDC_FAVORITE_CHECK:
-        {
-            const auto error = CheckFavorite(rows[index], state->settings);
-            if (error.empty())
-            {
-                ui::ShowInfo(dialog, util::Tr(L"Key found"));
-            }
-            else
-            {
-                ui::ShowError(dialog, error);
-            }
-            return TRUE;
-        }
-    case IDC_FAVORITE_COPY:
-        ui::CopyText(dialog, rows[index].path);
-        return TRUE;
     default:
         return FALSE;
     }

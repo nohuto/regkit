@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:29+0100\n"
+"POT-Creation-Date: 2026-12-20 22:44+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1235,10 +1235,6 @@ msgstr ""
 
 #: frame/commands/favorites_commands.cpp
 msgid "The dialog couldn't be opened."
-msgstr ""
-
-#: frame/commands/favorites_commands.cpp
-msgid "Key found"
 msgstr ""
 
 #: frame/commands/favorites_commands.cpp
@@ -4713,8 +4709,8 @@ msgstr ""
 msgid "Edit Favorites"
 msgstr ""
 
-#: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
 msgstr ""
 
 #: ../resources/editor_dialogs.rc
@@ -4726,15 +4722,11 @@ msgid "Move Down"
 msgstr ""
 
 #: ../resources/editor_dialogs.rc
-msgid "Check Key"
-msgstr ""
-
-#: ../resources/editor_dialogs.rc
 msgid "Go to Key"
 msgstr ""
 
 #: ../resources/editor_dialogs.rc
-msgid "Copy Key Path"
+msgid "Edit Favorite..."
 msgstr ""
 
 #: ../resources/editor_dialogs.rc
@@ -4975,10 +4967,6 @@ msgstr ""
 
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
-msgstr ""
-
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
 msgstr ""
 
 #: ../resources/editor_dialogs.rc

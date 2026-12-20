@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:29+0100\n"
+"POT-Creation-Date: 2026-12-20 22:44+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1242,10 +1242,6 @@ msgstr "Exibição do Registro"
 #: frame/commands/favorites_commands.cpp
 msgid "The dialog couldn't be opened."
 msgstr "Não foi possível abrir a caixa de diálogo."
-
-#: frame/commands/favorites_commands.cpp
-msgid "Key found"
-msgstr "Chave encontrada"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Favorites Files (*.txt)"
@@ -4747,9 +4743,9 @@ msgstr "Identificadores de chave"
 msgid "Edit Favorites"
 msgstr "Editar favoritos"
 
-#: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "Editar favorito..."
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
+msgstr "Editar..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Move Up"
@@ -4760,16 +4756,12 @@ msgid "Move Down"
 msgstr "Mover para baixo"
 
 #: ../resources/editor_dialogs.rc
-msgid "Check Key"
-msgstr "Verificar chave"
-
-#: ../resources/editor_dialogs.rc
 msgid "Go to Key"
 msgstr "Ir para a chave"
 
 #: ../resources/editor_dialogs.rc
-msgid "Copy Key Path"
-msgstr "Copiar caminho da chave"
+msgid "Edit Favorite..."
+msgstr "Editar favorito..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5010,10 +5002,6 @@ msgstr "Definição:"
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
 msgstr "Carregar..."
-
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr "Editar..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Save As..."
@@ -5330,3 +5318,12 @@ msgstr "Limitar resultados a"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Procurar chave"
+
+#~ msgid "Key found"
+#~ msgstr "Chave encontrada"
+
+#~ msgid "Check Key"
+#~ msgstr "Verificar chave"
+
+#~ msgid "Copy Key Path"
+#~ msgstr "Copiar caminho da chave"

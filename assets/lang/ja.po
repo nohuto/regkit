@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:29+0100\n"
+"POT-Creation-Date: 2026-12-20 22:44+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1242,10 +1242,6 @@ msgstr "レジストリ ビュー"
 #: frame/commands/favorites_commands.cpp
 msgid "The dialog couldn't be opened."
 msgstr "ダイアログを開けませんでした。"
-
-#: frame/commands/favorites_commands.cpp
-msgid "Key found"
-msgstr "キーが見つかりました"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Favorites Files (*.txt)"
@@ -4747,9 +4743,9 @@ msgstr "キー ハンドル"
 msgid "Edit Favorites"
 msgstr "お気に入りの編集"
 
-#: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "お気に入りの編集..."
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
+msgstr "編集..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Move Up"
@@ -4760,16 +4756,12 @@ msgid "Move Down"
 msgstr "下へ移動"
 
 #: ../resources/editor_dialogs.rc
-msgid "Check Key"
-msgstr "キーの確認"
-
-#: ../resources/editor_dialogs.rc
 msgid "Go to Key"
 msgstr "キーへ移動"
 
 #: ../resources/editor_dialogs.rc
-msgid "Copy Key Path"
-msgstr "キー パスのコピー"
+msgid "Edit Favorite..."
+msgstr "お気に入りの編集..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5010,10 +5002,6 @@ msgstr "定義:"
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
 msgstr "読み込み..."
-
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr "編集..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Save As..."
@@ -5330,3 +5318,12 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
+
+#~ msgid "Key found"
+#~ msgstr "キーが見つかりました"
+
+#~ msgid "Check Key"
+#~ msgstr "キーの確認"
+
+#~ msgid "Copy Key Path"
+#~ msgstr "キー パスのコピー"

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:29+0100\n"
+"POT-Creation-Date: 2026-12-20 22:44+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1242,10 +1242,6 @@ msgstr "Vue du Registre"
 #: frame/commands/favorites_commands.cpp
 msgid "The dialog couldn't be opened."
 msgstr "Impossible d'ouvrir la boîte de dialogue."
-
-#: frame/commands/favorites_commands.cpp
-msgid "Key found"
-msgstr "Clé trouvée"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Favorites Files (*.txt)"
@@ -4747,9 +4743,9 @@ msgstr "Handles de clé"
 msgid "Edit Favorites"
 msgstr "Modifier les favoris"
 
-#: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "Modifier le favori..."
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
+msgstr "Modifier..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Move Up"
@@ -4760,16 +4756,12 @@ msgid "Move Down"
 msgstr "Descendre"
 
 #: ../resources/editor_dialogs.rc
-msgid "Check Key"
-msgstr "Vérifier la clé"
-
-#: ../resources/editor_dialogs.rc
 msgid "Go to Key"
 msgstr "Accéder à la clé"
 
 #: ../resources/editor_dialogs.rc
-msgid "Copy Key Path"
-msgstr "Copier le chemin de la clé"
+msgid "Edit Favorite..."
+msgstr "Modifier le favori..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5010,10 +5002,6 @@ msgstr "Définition :"
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
 msgstr "Charger..."
-
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr "Modifier..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Save As..."
@@ -5330,3 +5318,12 @@ msgstr "Limiter les résultats à"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Parcourir les clés"
+
+#~ msgid "Key found"
+#~ msgstr "Clé trouvée"
+
+#~ msgid "Check Key"
+#~ msgstr "Vérifier la clé"
+
+#~ msgid "Copy Key Path"
+#~ msgstr "Copier le chemin de la clé"

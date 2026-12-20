@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:29+0100\n"
+"POT-Creation-Date: 2026-12-20 22:44+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1242,10 +1242,6 @@ msgstr "注册表视图"
 #: frame/commands/favorites_commands.cpp
 msgid "The dialog couldn't be opened."
 msgstr "无法打开对话框。"
-
-#: frame/commands/favorites_commands.cpp
-msgid "Key found"
-msgstr "已找到项"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Favorites Files (*.txt)"
@@ -4747,9 +4743,9 @@ msgstr "项句柄"
 msgid "Edit Favorites"
 msgstr "编辑收藏夹"
 
-#: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "编辑收藏项..."
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
+msgstr "编辑..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Move Up"
@@ -4760,16 +4756,12 @@ msgid "Move Down"
 msgstr "下移"
 
 #: ../resources/editor_dialogs.rc
-msgid "Check Key"
-msgstr "检查项"
-
-#: ../resources/editor_dialogs.rc
 msgid "Go to Key"
 msgstr "转到项"
 
 #: ../resources/editor_dialogs.rc
-msgid "Copy Key Path"
-msgstr "复制项路径"
+msgid "Edit Favorite..."
+msgstr "编辑收藏项..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5010,10 +5002,6 @@ msgstr "定义:"
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
 msgstr "加载..."
-
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr "编辑..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Save As..."
@@ -5330,3 +5318,12 @@ msgstr "结果数量上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "浏览项"
+
+#~ msgid "Key found"
+#~ msgstr "已找到项"
+
+#~ msgid "Check Key"
+#~ msgstr "检查项"
+
+#~ msgid "Copy Key Path"
+#~ msgstr "复制项路径"

@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:29+0100\n"
+"POT-Creation-Date: 2026-12-20 22:44+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1241,10 +1241,6 @@ msgstr "Vista del Registro"
 #: frame/commands/favorites_commands.cpp
 msgid "The dialog couldn't be opened."
 msgstr "Non è possibile aprire la finestra di dialogo."
-
-#: frame/commands/favorites_commands.cpp
-msgid "Key found"
-msgstr "Chiave trovata"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Favorites Files (*.txt)"
@@ -4746,9 +4742,9 @@ msgstr "Handle di chiavi"
 msgid "Edit Favorites"
 msgstr "Modifica preferiti"
 
-#: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "Modifica preferito..."
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
+msgstr "Modifica..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Move Up"
@@ -4759,16 +4755,12 @@ msgid "Move Down"
 msgstr "Sposta giù"
 
 #: ../resources/editor_dialogs.rc
-msgid "Check Key"
-msgstr "Verifica chiave"
-
-#: ../resources/editor_dialogs.rc
 msgid "Go to Key"
 msgstr "Vai alla chiave"
 
 #: ../resources/editor_dialogs.rc
-msgid "Copy Key Path"
-msgstr "Copia percorso chiave"
+msgid "Edit Favorite..."
+msgstr "Modifica preferito..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5009,10 +5001,6 @@ msgstr "Definizione:"
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
 msgstr "Carica..."
-
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr "Modifica..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Save As..."
@@ -5329,3 +5317,12 @@ msgstr "Limita risultati a"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Sfoglia chiavi"
+
+#~ msgid "Key found"
+#~ msgstr "Chiave trovata"
+
+#~ msgid "Check Key"
+#~ msgstr "Verifica chiave"
+
+#~ msgid "Copy Key Path"
+#~ msgstr "Copia percorso chiave"
