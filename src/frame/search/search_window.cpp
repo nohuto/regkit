@@ -1515,7 +1515,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                             change.undo.node = node;
                             change.undo.name = current_name;
                             change.undo.new_name = replaced_name;
-                            change.history = ValueHistoryEntry(L"Rename value " + current_name, current_name, replaced_name, node, replaced_name, HistoryEntry::RevertKind::kNone);
+                            change.history = ValueHistoryEntry(L"Rename value " + current_name, current_name, replaced_name, node, replaced_name);
                             bool both_names_left = false;
                             if (status == ERROR_SUCCESS)
                             {
@@ -1556,16 +1556,16 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                     change.undo.node = node;
                     change.undo.old_value = value;
                     change.undo.old_value.name = current_name;
+                    change.undo.new_value = {current_name, value.type, std::move(new_data)};
                     change.history = ValueHistoryEntry(
                         L"Modify value " + current_name,
                         value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size())),
-                        value_format::Data(value.type, new_data.data(), static_cast<DWORD>(new_data.size())),
+                        value_format::Data(value.type, change.undo.new_value.data.data(), static_cast<DWORD>(change.undo.new_value.data.size())),
                         node,
                         current_name,
-                        HistoryEntry::RevertKind::kSetValue,
-                        &change.undo.old_value
+                        &change.undo.old_value,
+                        &change.undo.new_value
                     );
-                    change.undo.new_value = {current_name, value.type, std::move(new_data)};
                     RegistryValue latest;
                     if (!RegistryStore::QueryValue(node, current_name, &latest) || latest.type != value.type || latest.data != value.data)
                     {
@@ -1697,8 +1697,6 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
     const auto session = payload->session.lock();
     for (auto& change : payload->changes)
     {
-        change.undo.timestamp = changes::NextChangeTimestamp();
-        change.history.timestamp = change.undo.timestamp;
         steps.push_back(std::move(change.undo));
         history.push_back(std::move(change.history));
     }

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-19 17:10+0100\n"
+"POT-Creation-Date: 2026-12-20 09:49+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -207,19 +207,19 @@ msgstr "未命名的定义"
 msgid "A name is longer than the format allows."
 msgstr "名称长度超出格式允许的范围。"
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/comment_editor.cpp
 msgid "A comment is longer than the format allows."
 msgstr "注释长度超出格式允许的范围。"
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/comment_editor.cpp
 msgid "A key path is empty or longer than the format allows."
 msgstr "项路径为空或长度超出格式允许的范围。"
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "Every field needs a name of at most 256 characters."
 msgstr "每个字段都必须有名称，且不超过 256 个字符。"
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "A field meaning is longer than the format allows."
 msgstr "字段含义的长度超出格式允许的范围。"
 
@@ -371,10 +371,6 @@ msgid "Meaning"
 msgstr "含义"
 
 #: dialogs/bitfield_definition_editor.cpp
-msgid "Enter a field name."
-msgstr "输入字段名称。"
-
-#: dialogs/bitfield_definition_editor.cpp
 msgid "Another field already uses that name."
 msgstr "另一个字段已使用该名称。"
 
@@ -505,10 +501,6 @@ msgstr "名称与所选值相同的值"
 msgid "Values named"
 msgstr "指定名称的值"
 
-#: dialogs/comment_editor.cpp
-msgid "Enter a key path."
-msgstr "输入项路径。"
-
 #: dialogs/decoder_dialog.cpp
 msgid "Icon preview"
 msgstr "图标预览"
@@ -625,10 +617,6 @@ msgstr "输入链接名称和目标项。"
 msgid "The link name can't contain a backslash."
 msgstr "链接名称不能包含反斜杠。"
 
-#: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
-msgid "RegKit couldn't read this file and didn't use it."
-msgstr "RegKit 无法读取此文件，因此未使用它。"
-
 #: dialogs/query_dialog.cpp
 msgid "No top level keys"
 msgstr "不选顶层项"
@@ -640,6 +628,10 @@ msgstr "所有顶层项"
 #: dialogs/query_dialog.cpp
 msgid "Multiple keys"
 msgstr "多个项"
+
+#: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
+msgid "RegKit couldn't read this file and didn't use it."
+msgstr "RegKit 无法读取此文件，因此未使用它。"
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a search term."
@@ -854,7 +846,7 @@ msgstr "导出"
 
 #: dialogs/transfer_dialogs.cpp frame/commands/clipboard_commands.cpp
 #: frame/commands/mutation_commands.cpp frame/commands/tools_commands.cpp
-#: frame/views/browse_view.cpp
+#: frame/views/browse_view.cpp frame/views/history_workspace.cpp
 msgid "Failed to read value."
 msgstr "无法读取值。"
 
@@ -921,6 +913,11 @@ msgstr "无法重做更改。"
 #: frame/commands/clipboard_commands.cpp
 msgid "The change couldn't be undone."
 msgstr "无法撤消更改。"
+
+#: frame/commands/clipboard_commands.cpp frame/search/search_window.cpp
+#: frame/window/notifications.cpp
+msgid "Temporary name"
+msgstr "临时名称"
 
 #: frame/commands/command_detail.h
 msgid "&Abbreviated (HKLM)"
@@ -1115,6 +1112,11 @@ msgstr "打开链接(&O)"
 msgid "&Paste"
 msgstr "粘贴(&P)"
 
+#: frame/commands/context_menus.cpp frame/commands/file_view_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "所选内容已更改。请重新打开菜单并再次选择。"
+
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
 msgstr "打开条目(&O)"
@@ -1276,14 +1278,6 @@ msgid "Hive files can't be restored into a symbolic link. Select the key it poin
 msgstr "无法将配置单元文件还原到符号链接中。请改为选择它指向的项。"
 
 #: frame/commands/file_view_commands.cpp
-msgid "Replace all contents of this key with the hive file?"
-msgstr "要用配置单元文件替换此项的全部内容吗?"
-
-#: frame/commands/file_view_commands.cpp
-msgid "Replace all contents of this key with the hive file? The restore can't be undone."
-msgstr "要用配置单元文件替换此项的全部内容吗? 无法撤消还原操作。"
-
-#: frame/commands/file_view_commands.cpp
 msgid "Restore Key"
 msgstr "还原项"
 
@@ -1292,13 +1286,25 @@ msgid "Restore"
 msgstr "还原"
 
 #: frame/commands/file_view_commands.cpp
+msgid "Replace all contents of this key with the hive file?"
+msgstr "要用配置单元文件替换此项的全部内容吗?"
+
+#: frame/commands/file_view_commands.cpp
+msgid "Replace all contents of this key with the hive file? The restore can't be undone."
+msgstr "要用配置单元文件替换此项的全部内容吗? 无法撤消还原操作。"
+
+#: frame/commands/file_view_commands.cpp
 msgid "The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."
 msgstr "项已还原，但无法保存其新内容，因此撤消后无法重做此还原。"
 
-#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/window/menu_bar.cpp
-msgid "The selection changed. Reopen the menu and choose again."
-msgstr "所选内容已更改。请重新打开菜单并再次选择。"
+#: frame/commands/file_view_commands.cpp
+msgid "Wait for the registry file to finish loading before exporting."
+msgstr "请等待注册表文件加载完成后再导出。"
+
+#: frame/commands/file_view_commands.cpp frame/search/compare_dialog.cpp
+#: frame/sources/regfile_commands.cpp regfile/reg_file.cpp
+msgid "Failed to read registry file."
+msgstr "无法读取注册表文件。"
 
 #: frame/commands/file_view_commands.cpp
 msgid "RegKit Comment Files (*.jsonc)"
@@ -1357,12 +1363,20 @@ msgid "One default path per line."
 msgstr "每行一个默认值文件路径。"
 
 #: frame/commands/file_view_commands.cpp
+msgid "The active defaults changed. Reopen the list and try again."
+msgstr "活动默认值已更改。请重新打开列表并重试。"
+
+#: frame/commands/file_view_commands.cpp
 msgid "Edit Active Traces"
 msgstr "编辑活动 Trace"
 
 #: frame/commands/file_view_commands.cpp
 msgid "One trace path per line."
 msgstr "每行一个 Trace 文件路径。"
+
+#: frame/commands/file_view_commands.cpp
+msgid "The active traces changed. Reopen the list and try again."
+msgstr "活动 Trace 已更改。请重新打开列表并重试。"
 
 #: frame/commands/file_view_commands.cpp
 msgid "Edit Recent Traces"
@@ -1445,13 +1459,13 @@ msgstr "无法删除值。"
 msgid "Bulk deletion only supports registry values."
 msgstr "批量删除仅支持注册表值。"
 
-#: frame/commands/mutation_commands.cpp
-msgid "Failed to read all selected values."
-msgstr "无法读取所有选中的值。"
-
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Values"
 msgstr "删除多个值"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to read all selected values."
+msgstr "无法读取所有选中的值。"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Some of the selected values couldn't be deleted."
@@ -1632,11 +1646,6 @@ msgstr "必须指定配置单元文件路径。"
 msgid "Registry file path is required."
 msgstr "必须指定注册表文件路径。"
 
-#: frame/search/compare_dialog.cpp frame/sources/regfile_commands.cpp
-#: regfile/reg_file.cpp
-msgid "Failed to read registry file."
-msgstr "无法读取注册表文件。"
-
 #: frame/search/compare_dialog.cpp
 msgid "The selected key path wasn't found in the .reg file."
 msgstr ".reg 文件中未找到所选项路径。"
@@ -1715,12 +1724,12 @@ msgid "Starting key path wasn't found."
 msgstr "找不到起始项路径。"
 
 #: frame/search/search_window.cpp
-msgid "Too many search sources."
-msgstr "搜索源过多。"
-
-#: frame/search/search_window.cpp
 msgid "No keys to search in the selected sources."
 msgstr "所选源中没有可搜索的项。"
+
+#: frame/search/search_window.cpp
+msgid "Too many search sources."
+msgstr "搜索源过多。"
 
 #: frame/search/search_window.cpp
 msgid "Anomalies"
@@ -1736,7 +1745,7 @@ msgstr "查找"
 msgid "Read only mode is enabled."
 msgstr "已启用只读模式。"
 
-#: frame/search/search_window.cpp
+#: frame/search/search_window.cpp frame/window/menu_bar.cpp
 msgid "Replace is already running."
 msgstr "替换操作已在运行。"
 
@@ -1757,10 +1766,6 @@ msgid "Replace finished with some failures."
 msgstr "替换已完成，但部分操作失败。"
 
 #: frame/search/search_window.cpp
-msgid "Skipped, the replacement isn't valid for the value type"
-msgstr "已跳过，替换结果不适用于此值类型"
-
-#: frame/search/search_window.cpp
 msgid "Copied to the new name, the old name couldn't be removed"
 msgstr "已复制到新名称，但无法移除旧名称"
 
@@ -1775,6 +1780,10 @@ msgstr "默认值条目"
 #: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp ui/feedback.cpp
 msgid "RegKit couldn't save this file."
 msgstr "RegKit 无法保存此文件。"
+
+#: frame/sources/regfile_commands.cpp
+msgid "The registry file couldn't be exported."
+msgstr "无法导出注册表文件。"
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -2406,6 +2415,14 @@ msgstr "第二个条目"
 #: frame/views/browse_view.cpp
 msgid "Result"
 msgstr "结果"
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert because the key name is ambiguous."
+msgstr "项名称含义不明确，无法撤消。"
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert because the value changed since this entry."
+msgstr "记录此条目后，该值已更改，无法撤消。"
 
 #: frame/views/history_workspace.cpp
 msgid "Revert this change with elevated rights?"
@@ -3334,7 +3351,7 @@ msgstr "无法重命名值。"
 msgid "Missing argument"
 msgstr "缺少参数"
 
-#: launch/program.cpp regfile/reg_exe_syntax.cpp
+#: launch/program.cpp regfile/batch_script.cpp regfile/reg_exe_syntax.cpp
 msgid "Invalid option"
 msgstr "选项无效"
 
@@ -3386,6 +3403,10 @@ msgstr "类型无效"
 msgid "Pipes aren't supported."
 msgstr "不支持管道。"
 
+#: regfile/batch_script.cpp regfile/powershell_script.cpp
+msgid "Unsupported command"
+msgstr "不支持的命令"
+
 #: regfile/batch_script.cpp
 msgid "Batch arguments can't be resolved."
 msgstr "无法解析批处理参数。"
@@ -3397,10 +3418,6 @@ msgstr "无法解析变量"
 #: regfile/batch_script.cpp
 msgid "too long for a batch line"
 msgstr "超出批处理行的长度限制"
-
-#: regfile/batch_script.cpp regfile/powershell_script.cpp
-msgid "Unsupported command"
-msgstr "不支持的命令"
 
 #: regfile/batch_script.cpp
 msgid "reg query is only supported in the form RegKit writes for empty keys."
@@ -3438,7 +3455,8 @@ msgstr "变量名称未终止。"
 msgid "Subexpressions aren't supported."
 msgstr "不支持子表达式。"
 
-#: regfile/powershell_script.cpp registry/value_decoder.cpp
+#: regfile/powershell_script.cpp regfile/reg_file.cpp
+#: registry/value_decoder.cpp
 msgid "Input is too large to decode."
 msgstr "输入过大，无法解码。"
 
@@ -3622,17 +3640,21 @@ msgstr "二进制数据无效"
 msgid "the name contains a null character"
 msgstr "名称包含空字符"
 
-#: regfile/reg_file.cpp win32/file_text.cpp
-msgid "Line"
-msgstr "行"
-
 #: regfile/reg_file.cpp
 msgid "The file contains an entry RegKit can't parse."
 msgstr "文件中有 RegKit 无法解析的条目。"
 
+#: regfile/reg_file.cpp win32/file_text.cpp
+msgid "Line"
+msgstr "行"
+
 #: regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "The file has no registry changes."
 msgstr "文件中没有注册表更改。"
+
+#: regfile/reg_file.cpp
+msgid "deleting the value would create a missing key"
+msgstr "删除该值会创建缺失的项"
 
 #: regfile/script_convert.cpp
 msgid "Unsupported root key."

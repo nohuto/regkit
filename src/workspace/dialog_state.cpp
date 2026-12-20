@@ -10,6 +10,8 @@
 
 #include <win32ui/system/strings.h>
 
+#include <utility>
+
 namespace regkit::workspace
 {
 std::wstring DialogStatePath()
@@ -59,10 +61,25 @@ DWORD SaveDialogState(const DialogState& state, const DialogState& before)
         return ERROR_LOCK_VIOLATION;
     }
     DialogState current = LoadDialogState();
+    const auto changed = [&](std::wstring_view key) {
+        const auto field = state.find(key);
+        const auto previous = before.find(key);
+        return field != state.end() && (previous == before.end() || previous->second != field->second);
+    };
+    const auto should_save = [&](std::wstring_view key) {
+        // the display path alone cannot distinguish embedded nulls from literal null symbols
+        for (const auto& [path, subkey] : {std::pair{L"find_start_key", L"find_start_subkey"}, std::pair{L"replace_start_key", L"replace_start_subkey"}})
+        {
+            if (key == path || key == subkey)
+            {
+                return changed(path) || changed(subkey);
+            }
+        }
+        return changed(key);
+    };
     for (const auto& [key, value] : state)
     {
-        const auto previous = before.find(key);
-        if (previous != before.end() && previous->second == value)
+        if (!should_save(key))
         {
             continue;
         }
@@ -92,6 +109,17 @@ void DialogFields::Field(std::wstring_view key, std::wstring* value)
     else if (const auto found = state_->find(key); found != state_->end())
     {
         *value = found->second;
+    }
+}
+
+void DialogFields::Scope(std::wstring_view prefix, std::wstring* path, std::wstring* subkey)
+{
+    Field(std::wstring(prefix) + L"_start_key", path);
+    std::wstring text = record_fields::Escape(*subkey);
+    Field(std::wstring(prefix) + L"_start_subkey", &text);
+    if (!write_)
+    {
+        *subkey = record_fields::Unescape(text);
     }
 }
 

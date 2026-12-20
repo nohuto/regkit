@@ -845,13 +845,7 @@ void SearchDialogFields(workspace::DialogFields& fields, SearchDialogResult* res
     fields.Field(L"find_anomalies", &prefs.anomalies, UINT32_MAX);
     fields.Field(L"find_scope", &result->scope, SearchScope::kCurrentKey);
     fields.Field(L"find_result_mode", &result->result_mode, SearchResultMode::kNewTab);
-    fields.Field(L"find_start_key", &result->start_key);
-    std::wstring subkey = record_fields::Escape(result->start_node.subkey);
-    fields.Field(L"find_start_subkey", &subkey);
-    if (!result->start_node.root)
-    {
-        result->start_node.subkey = record_fields::Unescape(subkey);
-    }
+    fields.Scope(L"find", &result->start_key, &result->start_node.subkey);
     for (const auto& [key, time] : {std::pair{L"find_modified_from", &criteria.modified_from}, std::pair{L"find_modified_to", &criteria.modified_to}})
     {
         uint64_t ticks = win32ui::FileTimeTicks(*time);

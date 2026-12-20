@@ -27,6 +27,7 @@ class DialogFields
     {
     }
     void Field(std::wstring_view key, std::wstring* value);
+    void Scope(std::wstring_view prefix, std::wstring* path, std::wstring* subkey);
     void Field(std::wstring_view key, bool* value);
     void Field(std::wstring_view key, uint64_t* value);
     template <typename T>

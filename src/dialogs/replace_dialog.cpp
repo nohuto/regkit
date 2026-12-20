@@ -4,7 +4,6 @@
 #include "dialogs/replace_dialog.h"
 
 #include "dialogs/query_prompts.h"
-#include "records/escaped_fields.h"
 #include "registry/registry_path.h"
 #include "resource.h"
 #include "search/replace.h"
@@ -165,13 +164,7 @@ void ReplaceDialogFields(workspace::DialogFields& fields, search::ReplaceOptions
     }
     fields.Field(L"replace_find", &result->find_text);
     fields.Field(L"replace_with", &result->replace_text);
-    fields.Field(L"replace_start_key", &result->start_key);
-    std::wstring subkey = record_fields::Escape(result->start_node.subkey);
-    fields.Field(L"replace_start_subkey", &subkey);
-    if (!result->start_node.root)
-    {
-        result->start_node.subkey = record_fields::Unescape(subkey);
-    }
+    fields.Scope(L"replace", &result->start_key, &result->start_node.subkey);
 }
 
 }

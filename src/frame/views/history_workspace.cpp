@@ -190,7 +190,7 @@ void MainWindow::Impl::AppendHistoryEntry(const std::wstring& action, const std:
     AppendHistoryEntry(std::move(entry));
 }
 
-HistoryEntry MainWindow::Impl::ValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value)
+HistoryEntry MainWindow::Impl::ValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, const RegistryValue* previous, const RegistryValue* written)
 {
     HistoryEntry entry;
     entry.action = action;
@@ -198,17 +198,21 @@ HistoryEntry MainWindow::Impl::ValueHistoryEntry(const std::wstring& action, con
     entry.new_data = new_data;
     entry.SetKey(node);
     entry.value_name = value_name;
-    entry.revert_kind = revert_kind;
-    if (revert_value)
+    if (written)
     {
-        entry.revert_value = *revert_value;
+        entry.written_value = *written;
+    }
+    if (previous)
+    {
+        entry.revert_value = *previous;
+        entry.revert_kind = HistoryEntry::RevertKind::kSetValue;
+        entry.value_deleted = !written;
+    }
+    else if (written)
+    {
+        entry.revert_kind = HistoryEntry::RevertKind::kDeleteValue;
     }
     return entry;
-}
-
-void MainWindow::Impl::AppendValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value, const search::Source* source)
-{
-    AppendHistoryEntry(ValueHistoryEntry(action, old_data, new_data, node, value_name, revert_kind, revert_value), source);
 }
 
 void MainWindow::Impl::AppendHistoryEntry(HistoryEntry entry, const search::Source* source)
@@ -258,7 +262,7 @@ void MainWindow::Impl::AppendHistoryEntries(std::vector<HistoryEntry> entries, c
 
 std::optional<RegistryNode> MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry)
 {
-    if (entry.revert_kind == HistoryEntry::RevertKind::kNone || IsSearchTabSelected())
+    if ((!entry.written_value && !entry.value_deleted) || IsSearchTabSelected())
     {
         return std::nullopt;
     }
@@ -283,33 +287,18 @@ std::optional<RegistryNode> MainWindow::Impl::PrepareHistoryRevert(const History
     {
         node.subkey = entry.raw_subkey;
     }
-    const bool shared = !HistoryStaysInMemory();
-    std::vector<HistoryEntry> stored;
-    if (shared)
+    const auto& expected = entry.written_value;
+    RegistryValue current;
+    bool missing = false;
+    const bool found = RegistryStore::QueryValue(node, entry.value_name, expected ? &current : nullptr, &missing);
+    if (!found && !missing)
     {
-        std::wstring content;
-        std::wstring error;
-        const workspace::StateLock lock(util::GetCacheFolder());
-        const bool read = history_loaded_ && !history_unreadable_ && lock.owned() &&
-                          util::ReadStateFile(HistoryCachePath(), &content, &error, util::kMaxHistoryFileBytes);
-        if (read)
-        {
-            stored = changes::ParseHistory(content, &error);
-        }
-        if (!read || !error.empty())
-        {
-            SetStatusMessage(util::Tr(L"Can't revert because history couldn't be checked."));
-            return std::nullopt;
-        }
-    }
-    if (session_->undo.ChangedSince(node, entry.value_name, entry.timestamp) || !change_history_.CanRevert(entry, shared ? &stored : nullptr))
-    {
-        SetStatusMessage(util::Tr(L"Can't revert. The key or value may have been renamed, deleted or recreated."));
+        SetStatusMessage(util::Tr(L"Failed to read value."));
         return std::nullopt;
     }
-    if (entry.revert_kind == HistoryEntry::RevertKind::kDeleteValue && !RegistryStore::QueryValue(node, entry.value_name, nullptr))
+    if (expected ? missing || current.type != expected->type || current.data != expected->data : !missing)
     {
-        SetStatusMessage(util::Tr(L"Can't revert because the value no longer exists."));
+        SetStatusMessage(util::Tr(L"Can't revert because the value changed since this entry."));
         return std::nullopt;
     }
     return node;
@@ -376,18 +365,7 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
         return false;
     }
 
-    const auto data_text = [](const RegistryValue& value) {
-        return value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size()));
-    };
     const bool set = entry.revert_kind == HistoryEntry::RevertKind::kSetValue;
-    changes::UndoOperation op;
-    op.node = *node;
-    bool missing = false;
-    if (!RegistryStore::QueryValue(*node, entry.value_name, &op.old_value, &missing) && (!missing || !set))
-    {
-        ui::ShowError(hwnd_, util::TrError(L"Failed to revert history entry.", missing ? ERROR_FILE_NOT_FOUND : ERROR_CANTREAD));
-        return false;
-    }
     const LONG status = set ? RegistryStore::SetValue(*node, entry.value_name, entry.revert_value.type, entry.revert_value.data)
                             : RegistryStore::DeleteValue(*node, entry.value_name);
     if (status != ERROR_SUCCESS)
@@ -397,15 +375,21 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     }
 
     MarkOfflineDirty();
+    const auto data_text = [](const RegistryValue& value) {
+        return value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size()));
+    };
+    changes::UndoOperation op;
+    op.node = *node;
     ValueTarget target{session_, 0, *node, CurrentTabSource()};
     HistoryEntry revert_entry;
-    if (!missing)
+    if (entry.written_value)
     {
+        op.old_value = *entry.written_value;
         revert_entry.old_data = data_text(op.old_value);
     }
     if (set)
     {
-        op.type = missing ? changes::UndoOperation::Type::kCreateValue : changes::UndoOperation::Type::kModifyValue;
+        op.type = entry.written_value ? changes::UndoOperation::Type::kModifyValue : changes::UndoOperation::Type::kCreateValue;
         op.new_value = entry.revert_value;
         op.new_value.name = entry.value_name;
         revert_entry.new_data = data_text(op.new_value);

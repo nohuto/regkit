@@ -455,8 +455,7 @@ class MainWindow::Impl
     void AppendHistoryEntry(HistoryEntry entry, const search::Source* source = nullptr);
     void AppendHistoryEntries(std::vector<HistoryEntry> entries, const std::optional<search::Source>& source);
     std::optional<search::Source> HistorySource() const;
-    static HistoryEntry ValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value = nullptr);
-    void AppendValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, HistoryEntry::RevertKind revert_kind, const RegistryValue* revert_value = nullptr, const search::Source* source = nullptr);
+    static HistoryEntry ValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, const RegistryValue* previous = nullptr, const RegistryValue* written = nullptr);
     std::optional<RegistryNode> PrepareHistoryRevert(const HistoryEntry& entry);
     bool OpenHistoryTarget(const HistoryEntry& entry);
     bool RevertHistoryEntry(const HistoryEntry& entry);

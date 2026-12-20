@@ -433,10 +433,6 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         const auto members = group ? std::span(operation.steps) : std::span(&operation, 1);
         const size_t end = group ? steps : (*error == ERROR_SUCCESS ? 1 : 0);
         const auto completed = members.subspan(redo ? start : members.size() - end, end - start);
-        for (auto& step : completed)
-        {
-            step.timestamp = changes::NextChangeTimestamp();
-        }
         UpdateComments(completed, source, redo);
         const bool partial_rename = *left_both_names || !temporary->empty();
         changed = changed || partial_rename;

@@ -10,11 +10,9 @@
 
 #include <win32ui/handle_owner.h>
 
-#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace regkit::changes
@@ -36,7 +34,6 @@ struct UndoOperation
     };
 
     Type type = Type::kCreateKey;
-    uint64_t timestamp = 0;
     RegistryNode node;
     std::wstring name;
     std::wstring new_name;
@@ -63,7 +60,6 @@ class UndoStack
     void CompleteRedo(UndoOperation operation);
 
     bool CanTake(bool redo) const noexcept;
-    bool ChangedSince(const RegistryNode& node, std::wstring_view value_name, uint64_t timestamp) const;
 
   private:
     std::vector<UndoOperation> undo_;

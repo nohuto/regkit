@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-19 17:10+0100\n"
+"POT-Creation-Date: 2026-12-20 09:49+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -207,19 +207,19 @@ msgstr "이름 없는 정의"
 msgid "A name is longer than the format allows."
 msgstr "이름이 형식에서 허용하는 길이를 초과합니다."
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/comment_editor.cpp
 msgid "A comment is longer than the format allows."
 msgstr "메모가 형식에서 허용하는 길이를 초과합니다."
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/comment_editor.cpp
 msgid "A key path is empty or longer than the format allows."
 msgstr "키 경로가 비어 있거나 형식에서 허용하는 길이를 초과합니다."
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "Every field needs a name of at most 256 characters."
 msgstr "모든 필드에는 256자 이하의 이름이 필요합니다."
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "A field meaning is longer than the format allows."
 msgstr "필드 의미가 형식에서 허용하는 길이를 초과합니다."
 
@@ -371,10 +371,6 @@ msgid "Meaning"
 msgstr "의미"
 
 #: dialogs/bitfield_definition_editor.cpp
-msgid "Enter a field name."
-msgstr "필드 이름을 입력하세요."
-
-#: dialogs/bitfield_definition_editor.cpp
 msgid "Another field already uses that name."
 msgstr "다른 필드가 이미 이 이름을 사용하고 있습니다."
 
@@ -505,10 +501,6 @@ msgstr "선택한 이름의 값"
 msgid "Values named"
 msgstr "이름이 다음과 같은 값"
 
-#: dialogs/comment_editor.cpp
-msgid "Enter a key path."
-msgstr "키 경로를 입력하세요."
-
 #: dialogs/decoder_dialog.cpp
 msgid "Icon preview"
 msgstr "아이콘 미리 보기"
@@ -625,10 +617,6 @@ msgstr "링크 이름과 대상 키를 입력하세요."
 msgid "The link name can't contain a backslash."
 msgstr "링크 이름에는 백슬래시를 사용할 수 없습니다."
 
-#: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
-msgid "RegKit couldn't read this file and didn't use it."
-msgstr "RegKit에서 이 파일을 읽지 못해 사용하지 않았습니다."
-
 #: dialogs/query_dialog.cpp
 msgid "No top level keys"
 msgstr "최상위 키 없음"
@@ -640,6 +628,10 @@ msgstr "모든 최상위 키"
 #: dialogs/query_dialog.cpp
 msgid "Multiple keys"
 msgstr "여러 키"
+
+#: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
+msgid "RegKit couldn't read this file and didn't use it."
+msgstr "RegKit에서 이 파일을 읽지 못해 사용하지 않았습니다."
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a search term."
@@ -854,7 +846,7 @@ msgstr "내보내기"
 
 #: dialogs/transfer_dialogs.cpp frame/commands/clipboard_commands.cpp
 #: frame/commands/mutation_commands.cpp frame/commands/tools_commands.cpp
-#: frame/views/browse_view.cpp
+#: frame/views/browse_view.cpp frame/views/history_workspace.cpp
 msgid "Failed to read value."
 msgstr "값을 읽지 못했습니다."
 
@@ -921,6 +913,11 @@ msgstr "변경 내용을 다시 실행하지 못했습니다."
 #: frame/commands/clipboard_commands.cpp
 msgid "The change couldn't be undone."
 msgstr "변경 내용을 실행 취소하지 못했습니다."
+
+#: frame/commands/clipboard_commands.cpp frame/search/search_window.cpp
+#: frame/window/notifications.cpp
+msgid "Temporary name"
+msgstr "임시 이름"
 
 #: frame/commands/command_detail.h
 msgid "&Abbreviated (HKLM)"
@@ -1115,6 +1112,11 @@ msgstr "링크 열기(&O)"
 msgid "&Paste"
 msgstr "붙여넣기(&P)"
 
+#: frame/commands/context_menus.cpp frame/commands/file_view_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "선택 항목이 변경되었습니다. 메뉴를 다시 열고 다시 선택하세요."
+
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
 msgstr "항목 열기(&O)"
@@ -1276,14 +1278,6 @@ msgid "Hive files can't be restored into a symbolic link. Select the key it poin
 msgstr "하이브 파일은 기호 링크에 복원할 수 없습니다. 대신 링크가 가리키는 키를 선택하세요."
 
 #: frame/commands/file_view_commands.cpp
-msgid "Replace all contents of this key with the hive file?"
-msgstr "이 키의 모든 내용을 하이브 파일로 바꾸시겠습니까?"
-
-#: frame/commands/file_view_commands.cpp
-msgid "Replace all contents of this key with the hive file? The restore can't be undone."
-msgstr "이 키의 모든 내용을 하이브 파일로 바꾸시겠습니까? 복원을 실행 취소할 수 없습니다."
-
-#: frame/commands/file_view_commands.cpp
 msgid "Restore Key"
 msgstr "키 복원"
 
@@ -1292,13 +1286,25 @@ msgid "Restore"
 msgstr "복원"
 
 #: frame/commands/file_view_commands.cpp
+msgid "Replace all contents of this key with the hive file?"
+msgstr "이 키의 모든 내용을 하이브 파일로 바꾸시겠습니까?"
+
+#: frame/commands/file_view_commands.cpp
+msgid "Replace all contents of this key with the hive file? The restore can't be undone."
+msgstr "이 키의 모든 내용을 하이브 파일로 바꾸시겠습니까? 복원을 실행 취소할 수 없습니다."
+
+#: frame/commands/file_view_commands.cpp
 msgid "The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."
 msgstr "키를 복원했지만 새 내용을 저장하지 못했으므로 실행 취소한 후에는 이 복원을 다시 실행할 수 없습니다."
 
-#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/window/menu_bar.cpp
-msgid "The selection changed. Reopen the menu and choose again."
-msgstr "선택 항목이 변경되었습니다. 메뉴를 다시 열고 다시 선택하세요."
+#: frame/commands/file_view_commands.cpp
+msgid "Wait for the registry file to finish loading before exporting."
+msgstr "내보내기 전에 레지스트리 파일 로드가 완료될 때까지 기다리세요."
+
+#: frame/commands/file_view_commands.cpp frame/search/compare_dialog.cpp
+#: frame/sources/regfile_commands.cpp regfile/reg_file.cpp
+msgid "Failed to read registry file."
+msgstr "레지스트리 파일을 읽지 못했습니다."
 
 #: frame/commands/file_view_commands.cpp
 msgid "RegKit Comment Files (*.jsonc)"
@@ -1357,12 +1363,20 @@ msgid "One default path per line."
 msgstr "각 줄에 기본값 파일 경로를 하나씩 입력하세요."
 
 #: frame/commands/file_view_commands.cpp
+msgid "The active defaults changed. Reopen the list and try again."
+msgstr "활성 기본값이 변경되었습니다. 목록을 다시 열고 다시 시도하세요."
+
+#: frame/commands/file_view_commands.cpp
 msgid "Edit Active Traces"
 msgstr "활성 Trace 편집"
 
 #: frame/commands/file_view_commands.cpp
 msgid "One trace path per line."
 msgstr "각 줄에 Trace 파일 경로를 하나씩 입력하세요."
+
+#: frame/commands/file_view_commands.cpp
+msgid "The active traces changed. Reopen the list and try again."
+msgstr "활성 Trace가 변경되었습니다. 목록을 다시 열고 다시 시도하세요."
 
 #: frame/commands/file_view_commands.cpp
 msgid "Edit Recent Traces"
@@ -1445,13 +1459,13 @@ msgstr "값을 삭제하지 못했습니다."
 msgid "Bulk deletion only supports registry values."
 msgstr "일괄 삭제는 레지스트리 값만 지원합니다."
 
-#: frame/commands/mutation_commands.cpp
-msgid "Failed to read all selected values."
-msgstr "선택한 값을 모두 읽지 못했습니다."
-
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Values"
 msgstr "값 삭제"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to read all selected values."
+msgstr "선택한 값을 모두 읽지 못했습니다."
 
 #: frame/commands/mutation_commands.cpp
 msgid "Some of the selected values couldn't be deleted."
@@ -1632,11 +1646,6 @@ msgstr "하이브 파일 경로가 필요합니다."
 msgid "Registry file path is required."
 msgstr "레지스트리 파일 경로가 필요합니다."
 
-#: frame/search/compare_dialog.cpp frame/sources/regfile_commands.cpp
-#: regfile/reg_file.cpp
-msgid "Failed to read registry file."
-msgstr "레지스트리 파일을 읽지 못했습니다."
-
 #: frame/search/compare_dialog.cpp
 msgid "The selected key path wasn't found in the .reg file."
 msgstr ".reg 파일에서 선택한 키 경로를 찾지 못했습니다."
@@ -1715,12 +1724,12 @@ msgid "Starting key path wasn't found."
 msgstr "시작 키 경로를 찾지 못했습니다."
 
 #: frame/search/search_window.cpp
-msgid "Too many search sources."
-msgstr "검색 원본이 너무 많습니다."
-
-#: frame/search/search_window.cpp
 msgid "No keys to search in the selected sources."
 msgstr "선택한 원본에 검색할 키가 없습니다."
+
+#: frame/search/search_window.cpp
+msgid "Too many search sources."
+msgstr "검색 원본이 너무 많습니다."
 
 #: frame/search/search_window.cpp
 msgid "Anomalies"
@@ -1736,7 +1745,7 @@ msgstr "찾기"
 msgid "Read only mode is enabled."
 msgstr "읽기 전용 모드가 켜져 있습니다."
 
-#: frame/search/search_window.cpp
+#: frame/search/search_window.cpp frame/window/menu_bar.cpp
 msgid "Replace is already running."
 msgstr "바꾸기가 이미 실행 중입니다."
 
@@ -1757,10 +1766,6 @@ msgid "Replace finished with some failures."
 msgstr "바꾸기가 완료되었지만 일부 작업이 실패했습니다."
 
 #: frame/search/search_window.cpp
-msgid "Skipped, the replacement isn't valid for the value type"
-msgstr "바꿀 내용이 값 형식에 맞지 않아 건너뜀"
-
-#: frame/search/search_window.cpp
 msgid "Copied to the new name, the old name couldn't be removed"
 msgstr "새 이름으로 복사되었지만 이전 이름을 제거하지 못함"
 
@@ -1775,6 +1780,10 @@ msgstr "기본값 항목"
 #: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp ui/feedback.cpp
 msgid "RegKit couldn't save this file."
 msgstr "RegKit에서 이 파일을 저장하지 못했습니다."
+
+#: frame/sources/regfile_commands.cpp
+msgid "The registry file couldn't be exported."
+msgstr "레지스트리 파일을 내보내지 못했습니다."
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -2406,6 +2415,14 @@ msgstr "두 번째 항목"
 #: frame/views/browse_view.cpp
 msgid "Result"
 msgstr "결과"
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert because the key name is ambiguous."
+msgstr "키 이름이 모호하여 되돌릴 수 없습니다."
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert because the value changed since this entry."
+msgstr "이 항목이 기록된 후 값이 변경되어 되돌릴 수 없습니다."
 
 #: frame/views/history_workspace.cpp
 msgid "Revert this change with elevated rights?"
@@ -3334,7 +3351,7 @@ msgstr "값 이름을 바꾸지 못했습니다."
 msgid "Missing argument"
 msgstr "인수 누락"
 
-#: launch/program.cpp regfile/reg_exe_syntax.cpp
+#: launch/program.cpp regfile/batch_script.cpp regfile/reg_exe_syntax.cpp
 msgid "Invalid option"
 msgstr "잘못된 옵션"
 
@@ -3386,6 +3403,10 @@ msgstr "잘못된 형식"
 msgid "Pipes aren't supported."
 msgstr "파이프는 지원되지 않습니다."
 
+#: regfile/batch_script.cpp regfile/powershell_script.cpp
+msgid "Unsupported command"
+msgstr "지원되지 않는 명령"
+
 #: regfile/batch_script.cpp
 msgid "Batch arguments can't be resolved."
 msgstr "배치 인수를 해석할 수 없습니다."
@@ -3397,10 +3418,6 @@ msgstr "변수를 해석할 수 없음"
 #: regfile/batch_script.cpp
 msgid "too long for a batch line"
 msgstr "배치 줄에 넣기에 너무 김"
-
-#: regfile/batch_script.cpp regfile/powershell_script.cpp
-msgid "Unsupported command"
-msgstr "지원되지 않는 명령"
 
 #: regfile/batch_script.cpp
 msgid "reg query is only supported in the form RegKit writes for empty keys."
@@ -3438,7 +3455,8 @@ msgstr "변수 이름이 끝나지 않았습니다."
 msgid "Subexpressions aren't supported."
 msgstr "하위 식은 지원되지 않습니다."
 
-#: regfile/powershell_script.cpp registry/value_decoder.cpp
+#: regfile/powershell_script.cpp regfile/reg_file.cpp
+#: registry/value_decoder.cpp
 msgid "Input is too large to decode."
 msgstr "입력이 너무 커서 디코딩할 수 없습니다."
 
@@ -3622,17 +3640,21 @@ msgstr "잘못된 이진 데이터"
 msgid "the name contains a null character"
 msgstr "이름에 null 문자 포함"
 
-#: regfile/reg_file.cpp win32/file_text.cpp
-msgid "Line"
-msgstr "줄"
-
 #: regfile/reg_file.cpp
 msgid "The file contains an entry RegKit can't parse."
 msgstr "파일에 RegKit이 구문 분석할 수 없는 항목이 있습니다."
 
+#: regfile/reg_file.cpp win32/file_text.cpp
+msgid "Line"
+msgstr "줄"
+
 #: regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "The file has no registry changes."
 msgstr "파일에 레지스트리 변경 내용이 없습니다."
+
+#: regfile/reg_file.cpp
+msgid "deleting the value would create a missing key"
+msgstr "값을 삭제하면 없는 키가 생성됨"
 
 #: regfile/script_convert.cpp
 msgid "Unsupported root key."

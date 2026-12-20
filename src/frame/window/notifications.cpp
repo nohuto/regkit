@@ -553,7 +553,7 @@ bool MainWindow::Impl::CommitValueRename(const ValueTarget& target, const wchar_
         }
         return false;
     }
-    AppendValueHistoryEntry(L"Rename value " + old_name, old_name, new_name, node, new_name, HistoryEntry::RevertKind::kNone, nullptr, &target.source);
+    AppendHistoryEntry(ValueHistoryEntry(L"Rename value " + old_name, old_name, new_name, node, new_name), &target.source);
     MarkSessionDirty(*owner);
     changes::UndoOperation op;
     op.type = changes::UndoOperation::Type::kRenameValue;

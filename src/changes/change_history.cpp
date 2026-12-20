@@ -97,9 +97,38 @@ void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)
     {
         return;
     }
-    value.name = fields[8];
+    const auto revert = static_cast<HistoryEntry::RevertKind>(kind);
+    // the fifteen field format repeats the value name, its suffix records the expected data
+    std::wstring_view written = fields[8];
+    if (revert != HistoryEntry::RevertKind::kNone && written.starts_with(entry->value_name + L'\t'))
+    {
+        written.remove_prefix(entry->value_name.size() + 1);
+        if (written == L"-" && revert == HistoryEntry::RevertKind::kSetValue)
+        {
+            entry->value_deleted = true;
+        }
+        else
+        {
+            const size_t split = written.find(L':');
+            uint64_t written_type = 0;
+            RegistryValue expected;
+            if (split == std::wstring_view::npos || !record_fields::ParseUnsigned(written.substr(0, split), MAXDWORD, &written_type) ||
+                !win32ui::ParseHexBytes(written.substr(split + 1), &expected.data))
+            {
+                return;
+            }
+            expected.name = entry->value_name;
+            expected.type = static_cast<DWORD>(written_type);
+            entry->written_value = std::move(expected);
+        }
+        value.name = entry->value_name;
+    }
+    else
+    {
+        value.name = fields[8];
+    }
     value.type = static_cast<DWORD>(type);
-    entry->revert_kind = static_cast<HistoryEntry::RevertKind>(kind);
+    entry->revert_kind = revert;
     entry->revert_value = std::move(value);
 }
 
@@ -108,78 +137,22 @@ std::wstring SerializeHistory(std::span<const HistoryEntry> entries)
     std::wstring lines;
     for (const HistoryEntry& entry : entries)
     {
-        record_fields::AppendRecord(&lines, {std::to_wstring(entry.timestamp), entry.time_text, entry.action, entry.old_data, entry.new_data, entry.key_path, entry.value_name, std::to_wstring(static_cast<int>(entry.revert_kind)), entry.revert_value.name, std::to_wstring(entry.revert_value.type), win32ui::HexBytes(entry.revert_value.data), entry.backup_mode ? L"1" : L"0", std::to_wstring(entry.source_kind), entry.source_name, std::to_wstring(entry.source_view)});
+        std::wstring name;
+        if (entry.written_value || entry.value_deleted)
+        {
+            name = entry.value_name + L'\t';
+            const auto& written = entry.written_value;
+            name += written ? std::to_wstring(written->type) + L":" + win32ui::HexBytes(written->data) : L"-";
+        }
+        else
+        {
+            name = entry.revert_value.name;
+        }
+        record_fields::AppendRecord(&lines, {std::to_wstring(entry.timestamp), entry.time_text, entry.action, entry.old_data, entry.new_data, entry.key_path, entry.value_name, std::to_wstring(static_cast<int>(entry.revert_kind)), name, std::to_wstring(entry.revert_value.type), win32ui::HexBytes(entry.revert_value.data), entry.backup_mode ? L"1" : L"0", std::to_wstring(entry.source_kind), entry.source_name, std::to_wstring(entry.source_view)});
     }
     return lines;
 }
 
-bool ChangesTarget(const HistoryEntry& entry, const HistoryEntry& other)
-{
-    const std::wstring_view action = other.action;
-    const auto below = [&](std::wstring_view key) {
-        return registry_path::HasComponentPrefix(entry.key_path, key);
-    };
-    if (!other.raw_subkey.empty() && !entry.raw_subkey.empty())
-    {
-        const auto raw = action == L"Rename key" ? registry_path::Parent(other.raw_subkey) : other.raw_subkey;
-        if (!raw.empty() && !registry_path::HasComponentPrefix(entry.raw_subkey, raw))
-        {
-            return false;
-        }
-    }
-    if (action.starts_with(L"Rename key"))
-    {
-        // tree renames record the renamed key, list renames record its parent
-        const auto parent = action == L"Rename key" ? registry_path::Parent(other.key_path) : other.key_path;
-        return below(registry_path::JoinSubkey(parent, other.old_data)) || below(registry_path::JoinSubkey(parent, other.new_data));
-    }
-    if (!below(other.key_path))
-    {
-        return false;
-    }
-    if (action.starts_with(L"Delete key "))
-    {
-        return win32ui::EqualsInsensitive(registry_path::LeafView(other.key_path), other.old_data) ||
-               below(registry_path::JoinSubkey(other.key_path, other.old_data));
-    }
-    for (std::wstring_view prefix : {L"Create key ", L"Create volatile key ", L"Create symbolic link "})
-    {
-        if (action.starts_with(prefix))
-        {
-            return below(registry_path::JoinSubkey(other.key_path, action.substr(prefix.size())));
-        }
-    }
-    if (action.starts_with(L"Restore key from hive file ") || action == L"Unload hive")
-    {
-        return true;
-    }
-    if (other.key_path.size() != entry.key_path.size())
-    {
-        return false;
-    }
-    const bool same_value = win32ui::EqualsInsensitive(other.value_name, entry.value_name);
-    if (action.starts_with(L"Rename value "))
-    {
-        if (other.revert_value.name.empty())
-        {
-            return same_value || win32ui::EqualsInsensitive(other.old_data, registry_path::DisplayName(entry.value_name));
-        }
-        return same_value || win32ui::EqualsInsensitive(other.revert_value.name, entry.value_name);
-    }
-    return same_value && (other.revert_kind == HistoryEntry::RevertKind::kDeleteValue || action.starts_with(L"Create value ") ||
-                          action.starts_with(L"Delete value ") || (action.starts_with(L"Revert: ") && (other.old_data.empty() || other.new_data.empty())));
-}
-
-}
-
-uint64_t NextChangeTimestamp()
-{
-    FILETIME now = {};
-    GetSystemTimeAsFileTime(&now);
-    // changes within one clock tick need distinct timestamps for replay
-    static uint64_t last = 0;
-    last = std::max<uint64_t>(win32ui::FileTimeTicks(now), last + 1);
-    return last;
 }
 
 std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entries, size_t maximum)
@@ -188,7 +161,11 @@ std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entrie
     {
         if (!entry.timestamp)
         {
-            entry.timestamp = NextChangeTimestamp();
+            FILETIME now = {};
+            GetSystemTimeAsFileTime(&now);
+            static uint64_t last = 0;
+            last = std::max<uint64_t>(win32ui::FileTimeTicks(now), last + 1);
+            entry.timestamp = last;
         }
         if (entry.time_text.empty())
         {
@@ -205,12 +182,6 @@ std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entrie
 void ChangeHistory::Replace(std::vector<HistoryEntry> entries, size_t maximum)
 {
     Trim(&entries, maximum);
-    RestoreIdentities(entries);
-    entries_ = std::move(entries);
-}
-
-void ChangeHistory::RestoreIdentities(std::vector<HistoryEntry>& entries) const
-{
     // only matching live rows can supply identities absent from the shared file
     std::unordered_map<uint64_t, const HistoryEntry*> live;
     for (const auto& entry : entries_)
@@ -229,33 +200,7 @@ void ChangeHistory::RestoreIdentities(std::vector<HistoryEntry>& entries) const
             entry.raw_subkey = found->second->raw_subkey;
         }
     }
-}
-
-bool ChangeHistory::CanRevert(const HistoryEntry& entry, std::vector<HistoryEntry>* shared) const
-{
-    const auto selected = SerializeHistory({&entry, 1});
-    const auto unchanged = [&](const std::vector<HistoryEntry>& rows, bool append_order) {
-        bool found = false;
-        for (const auto& row : rows)
-        {
-            if (row.timestamp == entry.timestamp && SerializeHistory({&row, 1}) == selected)
-            {
-                found = true;
-                continue;
-            }
-            // only the shared file preserves append order across processes
-            if ((row.timestamp >= entry.timestamp || (append_order && found)) && ChangesTarget(entry, row))
-            {
-                return false;
-            }
-        }
-        return found;
-    };
-    if (shared && !entry.raw_subkey.empty())
-    {
-        RestoreIdentities(*shared);
-    }
-    return unchanged(entries_, false) && (!shared || unchanged(*shared, true));
+    entries_ = std::move(entries);
 }
 
 void ChangeHistory::Sort(int column, bool ascending, const win32ui::SortKeys& earlier)

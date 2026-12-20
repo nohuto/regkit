@@ -3,28 +3,14 @@
 
 #include "changes/undo_stack.h"
 
-#include "changes/change_history.h"
-#include "registry/registry_path.h"
-
-#include <win32ui/system/strings.h>
-
-#include <algorithm>
 #include <iterator>
-#include <span>
+#include <utility>
 
 namespace regkit::changes
 {
 
 void UndoStack::Push(UndoOperation operation)
 {
-    const auto steps = operation.type == UndoOperation::Type::kGroup ? std::span(operation.steps) : std::span(&operation, 1);
-    for (auto& step : steps)
-    {
-        if (!step.timestamp)
-        {
-            step.timestamp = NextChangeTimestamp();
-        }
-    }
     undo_.push_back(std::move(operation));
     redo_.clear();
 }
@@ -99,45 +85,6 @@ void UndoStack::CompleteRedo(UndoOperation operation)
 bool UndoStack::CanTake(bool redo) const noexcept
 {
     return !(redo ? redo_ : undo_).empty();
-}
-
-bool UndoStack::ChangedSince(const RegistryNode& node, std::wstring_view value_name, uint64_t timestamp) const
-{
-    using Type = UndoOperation::Type;
-    const auto changed = [&](const UndoOperation& op) {
-        if (op.timestamp <= timestamp || op.node.root != node.root)
-        {
-            return false;
-        }
-        const auto affects_key = [&](std::wstring_view name) {
-            return registry_path::HasComponentPrefix(node.subkey, registry_path::JoinSubkey(op.node.subkey, name));
-        };
-        const auto affects_value = [&](std::wstring_view name) {
-            return win32ui::EqualsInsensitive(op.node.subkey, node.subkey) && win32ui::EqualsInsensitive(name, value_name);
-        };
-        switch (op.type)
-        {
-        case Type::kCreateKey:
-        case Type::kDeleteKey:
-            return affects_key(op.key_snapshot.name);
-        case Type::kRenameKey:
-            return affects_key(op.name) || affects_key(op.new_name);
-        case Type::kReplaceKey:
-            return op.node.subkey.empty() || registry_path::HasComponentPrefix(node.subkey, op.node.subkey);
-        case Type::kCreateValue:
-            return affects_value(op.new_value.name);
-        case Type::kDeleteValue:
-            return affects_value(op.old_value.name);
-        case Type::kRenameValue:
-            return affects_value(op.name) || affects_value(op.new_name);
-        default:
-            return false;
-        }
-    };
-    const auto conflicts = [&](const UndoOperation& op) {
-        return op.type == Type::kGroup ? std::ranges::any_of(op.steps, changed) : changed(op);
-    };
-    return std::ranges::any_of(undo_, conflicts) || std::ranges::any_of(redo_, conflicts);
 }
 
 }

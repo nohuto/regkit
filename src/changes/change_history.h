@@ -8,6 +8,7 @@
 #include <win32ui/list_view/sort.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,6 +36,8 @@ struct HistoryEntry
     std::wstring value_name;
     RevertKind revert_kind = RevertKind::kNone;
     RegistryValue revert_value;
+    std::optional<RegistryValue> written_value;
+    bool value_deleted = false;
     bool backup_mode = false;
     int source_kind = -1;
     std::wstring source_name;
@@ -53,18 +56,15 @@ class ChangeHistory
   public:
     std::vector<HistoryEntry> Append(std::vector<HistoryEntry> entries, size_t maximum);
     void Replace(std::vector<HistoryEntry> entries, size_t maximum);
-    bool CanRevert(const HistoryEntry& entry, std::vector<HistoryEntry>* shared) const;
     void Sort(int column, bool ascending, const win32ui::SortKeys& earlier = {});
 
     const std::vector<HistoryEntry>& entries() const noexcept;
     std::vector<HistoryEntry>& entries() noexcept;
 
   private:
-    void RestoreIdentities(std::vector<HistoryEntry>& entries) const;
     std::vector<HistoryEntry> entries_;
 };
 
-uint64_t NextChangeTimestamp();
 std::vector<HistoryEntry> ParseHistory(std::wstring_view content, std::wstring* error = nullptr);
 DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& appended, const std::vector<HistoryEntry>& removed = {}, std::vector<HistoryEntry>* remaining = nullptr);
 

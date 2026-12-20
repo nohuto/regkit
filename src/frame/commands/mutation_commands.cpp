@@ -334,10 +334,9 @@ void MainWindow::Impl::CreateValue(const ValueTarget& target, RegistryValue valu
     }
     const DWORD size = static_cast<DWORD>(value.data.size());
     const auto text = value_format::Data(value.type, value.data.data(), size);
-    changes::UndoOperation op;
-    op.timestamp = changes::NextChangeTimestamp();
-    AppendValueHistoryEntry(L"Create value " + value.name, L"", text, node, value.name, HistoryEntry::RevertKind::kDeleteValue, nullptr, &target.source);
+    AppendHistoryEntry(ValueHistoryEntry(L"Create value " + value.name, L"", text, node, value.name, nullptr, &value), &target.source);
     MarkSessionDirty(*target.session.lock());
+    changes::UndoOperation op;
     op.type = changes::UndoOperation::Type::kCreateValue;
     op.node = node;
     op.node.simulated = false;
@@ -506,7 +505,6 @@ void MainWindow::Impl::CommitValueEdit(const ValueTarget& target, RegistryValue 
     }
     const std::wstring old_text = previous ? value_format::Data(previous->type, previous->data.data(), static_cast<DWORD>(previous->data.size())) : L"";
     const std::wstring new_text = value_format::Data(draft.type, draft.data.data(), static_cast<DWORD>(draft.data.size()));
-    const auto revert = previous ? HistoryEntry::RevertKind::kSetValue : HistoryEntry::RevertKind::kDeleteValue;
     const bool reset = command_id == cmd::kEditResetDefault;
     std::wstring action;
     if (reset || (trace && !previous))
@@ -517,9 +515,8 @@ void MainWindow::Impl::CommitValueEdit(const ValueTarget& target, RegistryValue 
     {
         action = (command_id == cmd::kEditChangeType ? L"Change type " : L"Modify value ") + draft.name;
     }
+    AppendHistoryEntry(ValueHistoryEntry(action, old_text, new_text, target.node, draft.name, previous, &draft), &target.source);
     changes::UndoOperation op;
-    op.timestamp = changes::NextChangeTimestamp();
-    AppendValueHistoryEntry(action, old_text, new_text, target.node, draft.name, revert, previous, &target.source);
     op.type = previous ? changes::UndoOperation::Type::kModifyValue : changes::UndoOperation::Type::kCreateValue;
     op.node = target.node;
     if (trace)
@@ -927,9 +924,8 @@ LONG MainWindow::Impl::DeleteValues(const ValueTarget& target, std::span<Registr
             continue;
         }
         const std::wstring display_name = name.empty() ? L"(Default)" : name;
-        history.push_back(ValueHistoryEntry(L"Delete value " + display_name, display_name, L"", target.node, name, HistoryEntry::RevertKind::kSetValue, &entry));
+        history.push_back(ValueHistoryEntry(L"Delete value " + display_name, display_name, L"", target.node, name, &entry));
         auto& op = steps.emplace_back();
-        op.timestamp = changes::NextChangeTimestamp();
         op.type = changes::UndoOperation::Type::kDeleteValue;
         op.node = target.node;
         op.old_value = std::move(entry);

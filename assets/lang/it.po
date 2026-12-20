@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-19 17:10+0100\n"
+"POT-Creation-Date: 2026-12-20 09:49+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -206,19 +206,19 @@ msgstr "Definizione senza nome"
 msgid "A name is longer than the format allows."
 msgstr "Un nome supera la lunghezza consentita dal formato."
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/comment_editor.cpp
 msgid "A comment is longer than the format allows."
 msgstr "Un commento supera la lunghezza consentita dal formato."
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/comment_editor.cpp
 msgid "A key path is empty or longer than the format allows."
 msgstr "Un percorso di chiave è vuoto o supera la lunghezza consentita dal formato."
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "Every field needs a name of at most 256 characters."
 msgstr "Ogni campo richiede un nome di massimo 256 caratteri."
 
-#: dialogs/bitfield_definition.cpp
+#: dialogs/bitfield_definition.cpp dialogs/bitfield_definition_editor.cpp
 msgid "A field meaning is longer than the format allows."
 msgstr "Il significato di un campo supera la lunghezza consentita dal formato."
 
@@ -370,10 +370,6 @@ msgid "Meaning"
 msgstr "Significato"
 
 #: dialogs/bitfield_definition_editor.cpp
-msgid "Enter a field name."
-msgstr "Inserisci un nome per il campo."
-
-#: dialogs/bitfield_definition_editor.cpp
 msgid "Another field already uses that name."
 msgstr "Un altro campo usa già questo nome."
 
@@ -504,10 +500,6 @@ msgstr "Valori con i nomi selezionati"
 msgid "Values named"
 msgstr "Valori denominati"
 
-#: dialogs/comment_editor.cpp
-msgid "Enter a key path."
-msgstr "Inserisci un percorso di chiave."
-
 #: dialogs/decoder_dialog.cpp
 msgid "Icon preview"
 msgstr "Anteprima icona"
@@ -624,10 +616,6 @@ msgstr "Inserisci un nome per il collegamento e una chiave di destinazione."
 msgid "The link name can't contain a backslash."
 msgstr "Il nome del collegamento non può contenere una barra rovesciata."
 
-#: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
-msgid "RegKit couldn't read this file and didn't use it."
-msgstr "RegKit non è riuscito a leggere questo file e non l'ha usato."
-
 #: dialogs/query_dialog.cpp
 msgid "No top level keys"
 msgstr "Nessuna chiave radice"
@@ -639,6 +627,10 @@ msgstr "Tutte le chiavi radice"
 #: dialogs/query_dialog.cpp
 msgid "Multiple keys"
 msgstr "Più chiavi"
+
+#: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
+msgid "RegKit couldn't read this file and didn't use it."
+msgstr "RegKit non è riuscito a leggere questo file e non l'ha usato."
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a search term."
@@ -853,7 +845,7 @@ msgstr "Esporta"
 
 #: dialogs/transfer_dialogs.cpp frame/commands/clipboard_commands.cpp
 #: frame/commands/mutation_commands.cpp frame/commands/tools_commands.cpp
-#: frame/views/browse_view.cpp
+#: frame/views/browse_view.cpp frame/views/history_workspace.cpp
 msgid "Failed to read value."
 msgstr "Non è possibile leggere il valore."
 
@@ -920,6 +912,11 @@ msgstr "Non è possibile ripetere la modifica."
 #: frame/commands/clipboard_commands.cpp
 msgid "The change couldn't be undone."
 msgstr "Non è possibile annullare la modifica."
+
+#: frame/commands/clipboard_commands.cpp frame/search/search_window.cpp
+#: frame/window/notifications.cpp
+msgid "Temporary name"
+msgstr "Nome temporaneo"
 
 #: frame/commands/command_detail.h
 msgid "&Abbreviated (HKLM)"
@@ -1114,6 +1111,11 @@ msgstr "&Apri collegamento"
 msgid "&Paste"
 msgstr "Inco&lla"
 
+#: frame/commands/context_menus.cpp frame/commands/file_view_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/window/menu_bar.cpp
+msgid "The selection changed. Reopen the menu and choose again."
+msgstr "La selezione è cambiata. Riapri il menu e scegli di nuovo."
+
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
 msgstr "&Apri voce"
@@ -1275,14 +1277,6 @@ msgid "Hive files can't be restored into a symbolic link. Select the key it poin
 msgstr "I file hive non possono essere ripristinati in un collegamento simbolico. Seleziona invece la chiave a cui punta."
 
 #: frame/commands/file_view_commands.cpp
-msgid "Replace all contents of this key with the hive file?"
-msgstr "Vuoi sostituire tutto il contenuto di questa chiave con il file hive?"
-
-#: frame/commands/file_view_commands.cpp
-msgid "Replace all contents of this key with the hive file? The restore can't be undone."
-msgstr "Vuoi sostituire tutto il contenuto di questa chiave con il file hive? Il ripristino non potrà essere annullato."
-
-#: frame/commands/file_view_commands.cpp
 msgid "Restore Key"
 msgstr "Ripristina chiave"
 
@@ -1291,13 +1285,25 @@ msgid "Restore"
 msgstr "Ripristina"
 
 #: frame/commands/file_view_commands.cpp
+msgid "Replace all contents of this key with the hive file?"
+msgstr "Vuoi sostituire tutto il contenuto di questa chiave con il file hive?"
+
+#: frame/commands/file_view_commands.cpp
+msgid "Replace all contents of this key with the hive file? The restore can't be undone."
+msgstr "Vuoi sostituire tutto il contenuto di questa chiave con il file hive? Il ripristino non potrà essere annullato."
+
+#: frame/commands/file_view_commands.cpp
 msgid "The key was restored, but its new contents couldn't be saved, so this restore can't be redone after Undo."
 msgstr "La chiave è stata ripristinata, ma non è stato possibile salvarne il nuovo contenuto, quindi questo ripristino non potrà essere ripetuto dopo l'annullamento."
 
-#: frame/commands/file_view_commands.cpp frame/commands/mutation_commands.cpp
-#: frame/window/menu_bar.cpp
-msgid "The selection changed. Reopen the menu and choose again."
-msgstr "La selezione è cambiata. Riapri il menu e scegli di nuovo."
+#: frame/commands/file_view_commands.cpp
+msgid "Wait for the registry file to finish loading before exporting."
+msgstr "Attendi il completamento del caricamento del file del Registro di sistema prima di esportare."
+
+#: frame/commands/file_view_commands.cpp frame/search/compare_dialog.cpp
+#: frame/sources/regfile_commands.cpp regfile/reg_file.cpp
+msgid "Failed to read registry file."
+msgstr "Non è possibile leggere il file del Registro di sistema."
 
 #: frame/commands/file_view_commands.cpp
 msgid "RegKit Comment Files (*.jsonc)"
@@ -1356,12 +1362,20 @@ msgid "One default path per line."
 msgstr "Un percorso di file di valori predefiniti per riga."
 
 #: frame/commands/file_view_commands.cpp
+msgid "The active defaults changed. Reopen the list and try again."
+msgstr "I valori predefiniti attivi sono cambiati. Riapri l'elenco e riprova."
+
+#: frame/commands/file_view_commands.cpp
 msgid "Edit Active Traces"
 msgstr "Modifica Trace attivi"
 
 #: frame/commands/file_view_commands.cpp
 msgid "One trace path per line."
 msgstr "Un percorso di file Trace per riga."
+
+#: frame/commands/file_view_commands.cpp
+msgid "The active traces changed. Reopen the list and try again."
+msgstr "I Trace attivi sono cambiati. Riapri l'elenco e riprova."
 
 #: frame/commands/file_view_commands.cpp
 msgid "Edit Recent Traces"
@@ -1444,13 +1458,13 @@ msgstr "Non è possibile eliminare il valore."
 msgid "Bulk deletion only supports registry values."
 msgstr "L'eliminazione in blocco supporta solo valori del Registro di sistema."
 
-#: frame/commands/mutation_commands.cpp
-msgid "Failed to read all selected values."
-msgstr "Non è possibile leggere tutti i valori selezionati."
-
 #: frame/commands/mutation_commands.cpp ui/feedback.cpp
 msgid "Delete Values"
 msgstr "Elimina valori"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Failed to read all selected values."
+msgstr "Non è possibile leggere tutti i valori selezionati."
 
 #: frame/commands/mutation_commands.cpp
 msgid "Some of the selected values couldn't be deleted."
@@ -1631,11 +1645,6 @@ msgstr "Il percorso del file hive è obbligatorio."
 msgid "Registry file path is required."
 msgstr "Il percorso del file del Registro di sistema è obbligatorio."
 
-#: frame/search/compare_dialog.cpp frame/sources/regfile_commands.cpp
-#: regfile/reg_file.cpp
-msgid "Failed to read registry file."
-msgstr "Non è possibile leggere il file del Registro di sistema."
-
 #: frame/search/compare_dialog.cpp
 msgid "The selected key path wasn't found in the .reg file."
 msgstr "Il percorso di chiave selezionato non è stato trovato nel file .reg."
@@ -1714,12 +1723,12 @@ msgid "Starting key path wasn't found."
 msgstr "Percorso della chiave iniziale non trovato."
 
 #: frame/search/search_window.cpp
-msgid "Too many search sources."
-msgstr "Troppe origini di ricerca."
-
-#: frame/search/search_window.cpp
 msgid "No keys to search in the selected sources."
 msgstr "Nelle origini selezionate non ci sono chiavi in cui cercare."
+
+#: frame/search/search_window.cpp
+msgid "Too many search sources."
+msgstr "Troppe origini di ricerca."
 
 #: frame/search/search_window.cpp
 msgid "Anomalies"
@@ -1735,7 +1744,7 @@ msgstr "Trova"
 msgid "Read only mode is enabled."
 msgstr "La modalità di sola lettura è attiva."
 
-#: frame/search/search_window.cpp
+#: frame/search/search_window.cpp frame/window/menu_bar.cpp
 msgid "Replace is already running."
 msgstr "Una sostituzione è già in corso."
 
@@ -1756,10 +1765,6 @@ msgid "Replace finished with some failures."
 msgstr "La sostituzione è terminata con alcuni errori."
 
 #: frame/search/search_window.cpp
-msgid "Skipped, the replacement isn't valid for the value type"
-msgstr "Ignorato, la sostituzione non è valida per il tipo del valore"
-
-#: frame/search/search_window.cpp
 msgid "Copied to the new name, the old name couldn't be removed"
 msgstr "Copiato con il nuovo nome, non è possibile rimuovere il vecchio nome"
 
@@ -1774,6 +1779,10 @@ msgstr "Voci predefinite"
 #: frame/sources/regfile_commands.cpp frame/views/tab_lists.cpp ui/feedback.cpp
 msgid "RegKit couldn't save this file."
 msgstr "RegKit non è riuscito a salvare questo file."
+
+#: frame/sources/regfile_commands.cpp
+msgid "The registry file couldn't be exported."
+msgstr "Non è possibile esportare il file del Registro di sistema."
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
@@ -2405,6 +2414,14 @@ msgstr "Seconda voce"
 #: frame/views/browse_view.cpp
 msgid "Result"
 msgstr "Risultato"
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert because the key name is ambiguous."
+msgstr "Non è possibile annullare la modifica perché il nome della chiave è ambiguo."
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert because the value changed since this entry."
+msgstr "Non è possibile annullare la modifica perché il valore è cambiato dopo questa voce."
 
 #: frame/views/history_workspace.cpp
 msgid "Revert this change with elevated rights?"
@@ -3333,7 +3350,7 @@ msgstr "Non è possibile rinominare il valore."
 msgid "Missing argument"
 msgstr "Argomento mancante"
 
-#: launch/program.cpp regfile/reg_exe_syntax.cpp
+#: launch/program.cpp regfile/batch_script.cpp regfile/reg_exe_syntax.cpp
 msgid "Invalid option"
 msgstr "Opzione non valida"
 
@@ -3385,6 +3402,10 @@ msgstr "Tipo non valido"
 msgid "Pipes aren't supported."
 msgstr "Le pipe non sono supportate."
 
+#: regfile/batch_script.cpp regfile/powershell_script.cpp
+msgid "Unsupported command"
+msgstr "Comando non supportato"
+
 #: regfile/batch_script.cpp
 msgid "Batch arguments can't be resolved."
 msgstr "Non è possibile risolvere gli argomenti batch."
@@ -3396,10 +3417,6 @@ msgstr "Non è possibile risolvere la variabile"
 #: regfile/batch_script.cpp
 msgid "too long for a batch line"
 msgstr "troppo lungo per una riga batch"
-
-#: regfile/batch_script.cpp regfile/powershell_script.cpp
-msgid "Unsupported command"
-msgstr "Comando non supportato"
 
 #: regfile/batch_script.cpp
 msgid "reg query is only supported in the form RegKit writes for empty keys."
@@ -3437,7 +3454,8 @@ msgstr "Nome di variabile non terminato."
 msgid "Subexpressions aren't supported."
 msgstr "Le sottoespressioni non sono supportate."
 
-#: regfile/powershell_script.cpp registry/value_decoder.cpp
+#: regfile/powershell_script.cpp regfile/reg_file.cpp
+#: registry/value_decoder.cpp
 msgid "Input is too large to decode."
 msgstr "L'input è troppo grande per essere decodificato."
 
@@ -3621,17 +3639,21 @@ msgstr "Dati binari non validi"
 msgid "the name contains a null character"
 msgstr "il nome contiene un carattere null"
 
-#: regfile/reg_file.cpp win32/file_text.cpp
-msgid "Line"
-msgstr "Riga"
-
 #: regfile/reg_file.cpp
 msgid "The file contains an entry RegKit can't parse."
 msgstr "Il file contiene una voce che RegKit non può analizzare."
 
+#: regfile/reg_file.cpp win32/file_text.cpp
+msgid "Line"
+msgstr "Riga"
+
 #: regfile/reg_file.cpp regfile/script_convert.cpp
 msgid "The file has no registry changes."
 msgstr "Il file non contiene modifiche al Registro di sistema."
+
+#: regfile/reg_file.cpp
+msgid "deleting the value would create a missing key"
+msgstr "eliminare il valore creerebbe una chiave mancante"
 
 #: regfile/script_convert.cpp
 msgid "Unsupported root key."
