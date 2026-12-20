@@ -486,14 +486,12 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     bool value_on_second = false;
     if (compare_row)
     {
-        if (!search_tab.sources.empty())
+        if (search_tab.sources.size() < 2)
         {
-            first_source = search_tab.sources.front();
+            return;
         }
-        if (search_tab.sources.size() > 1)
-        {
-            second_source = search_tab.sources[1];
-        }
+        first_source = search_tab.sources[0];
+        second_source = search_tab.sources[1];
         const auto& row = search_tab.compare_rows[static_cast<size_t>(index)];
         key_path = row.key_path;
         first_key_path = row.first_key_path;
@@ -536,7 +534,6 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         const bool second_side = first_key_path.empty() || value_on_second;
         target_source = second_side ? second_source : first_source;
         target_path = second_side ? second_key_path : first_key_path;
-        source_index = second_side ? 1 : 0;
     }
     const int slot = FindSourceTab(target_source);
     const uint64_t generation = search_tab.generation;
@@ -563,11 +560,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         {
             path = OfflineSourcePath(*owner, std::move(path), target_source.name);
         }
-        if (source_index >= search_tab.sources.size())
-        {
-            node_ok = ResolvePathInRoots(browse_.roots(), path, &node);
-        }
-        else if (target_source.kind == search::Source::Kind::kLocal)
+        if (target_source.kind == search::Source::Kind::kLocal)
         {
             node_ok = ResolvePathInRoots(LocalRoots(target_source.view), path, &node);
         }

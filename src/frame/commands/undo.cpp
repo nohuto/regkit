@@ -249,7 +249,7 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
     const workspace::StateLock lock(util::GetAppDataFolder(), L"Comments");
     const auto file = CommentsPath();
     std::vector<changes::CommentRule> disk;
-    const bool writable = lock.owned() && !comments_unreadable_ && changes::LoadComments(file, &disk);
+    const bool writable = lock.owned() && changes::LoadComments(file, &disk);
     if (!writable && mutations.empty())
     {
         return false;
@@ -274,10 +274,9 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
         auto rules = writable ? current : value_comments_.rules();
         const auto less = [](std::wstring_view left, std::wstring_view right) { return win32ui::CompareInsensitive(left, right) < 0; };
         std::map<std::wstring_view, CommentMutation*, decltype(less)> values;
-        const bool restoring = mutations.front().operation->comments.has_value();
         for (auto& item : mutations)
         {
-            if (mutations.size() == 1 || item.rename || item.target.key || item.operation->comments.has_value() != restoring)
+            if (mutations.size() == 1 || item.rename || item.target.key || item.operation->comments)
             {
                 break;
             }
@@ -286,12 +285,9 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
         const bool bulk = values.size() == mutations.size();
         if (bulk)
         {
-            if (!restoring)
+            for (auto& item : mutations)
             {
-                for (auto& item : mutations)
-                {
-                    item.operation->comments.emplace();
-                }
+                item.operation->comments.emplace();
             }
             const auto removed = std::erase_if(rules, [&](const changes::CommentRule& rule) {
                 const auto found = values.find(rule.name);
@@ -299,17 +295,14 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
                 {
                     return false;
                 }
-                if (!restoring)
-                {
-                    auto& captured = *found->second->operation->comments;
-                    captured.push_back(rule);
-                    captured.back().key_path.clear();
-                }
+                auto& captured = *found->second->operation->comments;
+                captured.push_back(rule);
+                captured.back().key_path.clear();
                 return true;
             });
             changed = changed || removed;
         }
-        const auto remaining = bulk && !restoring ? std::span<CommentMutation>() : mutations;
+        const auto remaining = bulk ? std::span<CommentMutation>() : mutations;
         for (auto& [target, op, rename] : remaining)
         {
             if (!op->comments || rename)
@@ -345,25 +338,19 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
                 {
                     target.name = *rename;
                 }
-            }
-            auto displaced = std::exchange(op->displaced_comments, {});
-            const auto removed = !bulk && std::erase_if(rules, [&](const changes::CommentRule& rule) {
-                if (!target.Owns(rule))
-                {
-                    return false;
-                }
-                if (rename)
-                {
+                auto displaced = std::exchange(op->displaced_comments, {});
+                const auto removed = std::erase_if(rules, [&](const changes::CommentRule& rule) {
+                    if (!target.Owns(rule))
+                    {
+                        return false;
+                    }
                     op->displaced_comments.push_back(rule);
-                }
-                return true;
-            });
-            if (!displaced.empty())
-            {
+                    return true;
+                });
                 rules.insert(rules.end(), std::make_move_iterator(displaced.begin()), std::make_move_iterator(displaced.end()));
-                changed = true;
+                changed = changed || removed || !displaced.empty();
             }
-            changed = changed || removed || !op->comments->empty();
+            changed = changed || !op->comments->empty();
             const bool keep = rename && RegistryStore::IsOfflineRoot(op->node.root);
             for (auto& rule : *op->comments)
             {
@@ -524,7 +511,7 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         if (browse_.current_node())
         {
             UpdateValueListForNode(browse_.current_node());
-            if (ok && restored_value)
+            if (restored_value && SameNode(*browse_.current_node(), operation.node))
             {
                 SelectValueAfterRefresh(*restored_value);
             }

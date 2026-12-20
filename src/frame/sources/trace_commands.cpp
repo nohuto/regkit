@@ -276,6 +276,8 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
 frame::SourceLists::Refresh frame::SourceLists::ClearTrace(HWND hwnd)
 {
     trace_load_session_.Cancel();
+    traces_unread_ = false;
+    trace_settings_unread_ = false;
     pending_traces_.clear();
     pending_trace_settings_.clear();
     StopSessions(trace_parse_sessions_);

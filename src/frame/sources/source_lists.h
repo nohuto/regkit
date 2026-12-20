@@ -191,6 +191,9 @@ class SourceLists
 
     std::vector<ActiveTrace> active_traces_;
     std::vector<ActiveDefault> active_defaults_;
+    bool traces_unread_ = false;
+    bool trace_settings_unread_ = false;
+    bool defaults_unread_ = false;
     // a picker can save before startup results reach the ui thread
     std::wstring pending_traces_;
     std::wstring pending_trace_settings_;

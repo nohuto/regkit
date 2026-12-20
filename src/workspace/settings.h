@@ -68,6 +68,7 @@ struct Settings
     std::wstring font_face;
     int font_size = 0;
     int font_weight = 400;
+    int font_charset = -1;
     bool font_italic = false;
 
     std::vector<std::wstring> recent_traces;

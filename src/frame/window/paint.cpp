@@ -143,11 +143,15 @@ void MainWindow::Impl::ApplySystemTheme()
 void MainWindow::Impl::LoadThemePresets()
 {
     std::wstring load_error;
-    const win32ui::ThemePresetLoad load = ui::ThemePresetStore::Load(&theme_presets_, &settings_.theme_preset, &load_error);
+    auto active = settings_.theme_preset;
+    const win32ui::ThemePresetLoad load = ui::ThemePresetStore::Load(&theme_presets_, &active, &load_error);
     if (!load_error.empty())
     {
+        theme_presets_.clear();
         ReportFileError(ui::ThemePresetStore::Path(), load_error);
+        return;
     }
+    settings_.theme_preset = std::move(active);
     if (load.save_needed)
     {
         SaveThemePresets(theme_presets_);

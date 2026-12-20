@@ -179,8 +179,10 @@ begin
   if not WizardIsTaskSelected('add_path') then
     Exit;
   App := ExpandConstant('{app}');
-  if not RegQueryStringValue(HKA, EnvironmentKey, 'Path', Paths) then
-    Paths := '';
+  if not RegQueryStringValue(HKA, EnvironmentKey, 'Path', Paths) and RegValueExists(HKA, EnvironmentKey, 'Path') then begin
+    SuppressibleMsgBox('RegKit couldn''t be added to PATH.', mbError, MB_OK, IDOK);
+    Exit;
+  end;
   if (Pos(';' + Uppercase(App) + ';', ';' + Uppercase(Paths) + ';') > 0) or (Pos(';' + Uppercase(App) + '\;', ';' + Uppercase(Paths) + ';') > 0) then
     Exit;
   if (Paths <> '') and (Copy(Paths, Length(Paths), 1) <> ';') then
@@ -229,11 +231,11 @@ begin
     Exit;
   try
     repeat
-      if (Find.SizeHigh = 0) and (Find.SizeLow = 0) then begin
+      if (Find.SizeHigh = 0) and (Find.SizeLow = 0) and
+         (Pos(Find.Name[6], '0123456789') > 0) and (Pos(Find.Name[7], '0123456789') > 0) and
+         (Pos(Find.Name[8], '0123456789') > 0) then begin
         Log('removing empty uninstall log ' + Find.Name);
         DeleteFile(Folder + Find.Name);
-        DeleteFile(Folder + ChangeFileExt(Find.Name, '.exe'));
-        DeleteFile(Folder + ChangeFileExt(Find.Name, '.msg'));
       end;
     until not FindNext(Find);
   finally

@@ -142,7 +142,7 @@ std::wstring SearchCellFieldText(const search::Result& result, int subitem)
     case 2:
         return search::TypeText(result);
     case 3:
-        return result.data_text;
+        return result.data_state == search::DataState::kNotLoaded ? util::Tr(L"Unknown") : result.data_text;
     case 4:
         return search::IsKeyRow(result) || result.kind == search::ResultKind::kTraceValue
                    ? std::wstring()
@@ -253,8 +253,9 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
     bool opened = false;
     if (source.kind != search::Source::Kind::kLocal || source.view)
     {
-        const bool create = new_tab || (source.instance.empty() && FindSourceTab(source) < 0);
-        opened = OpenSourceEntry(source, path, value_name, create, value_row, true, raw_subkey.get());
+        const auto* owner = !new_tab && source.kind == search::Source::Kind::kOffline ? SearchSourceTab(search_tab, row->source) : nullptr;
+        const bool create = new_tab || (!owner && source.instance.empty() && FindSourceTab(source) < 0);
+        opened = OpenSourceEntry(source, path, value_name, create, value_row, true, raw_subkey.get(), owner);
     }
     else
     {
@@ -866,7 +867,8 @@ LRESULT MainWindow::Impl::HandleSearchListCustomDraw(NMLVCUSTOMDRAW* draw)
             draw->nmcd.uItemState &= ~CDIS_FOCUS;
             LRESULT stage = CDRF_DODEFAULT;
             const search::Result* result = SearchResultAt(item);
-            if (result && result->match_length > 0)
+            const auto& colors = win32ui::CurrentThemeColors();
+            if (result && result->match_length > 0 && (colors.focus != colors.selection || !(draw->nmcd.uItemState & CDIS_SELECTED)))
             {
                 stage |= CDRF_NOTIFYSUBITEMDRAW;
             }

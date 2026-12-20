@@ -859,7 +859,7 @@ bool MainWindow::Impl::ConfirmCloseTab(int tab_index)
 
 bool MainWindow::Impl::ConfirmCloseAllTabs()
 {
-    if (replace_result_pending_ && replace_target_.lock() != local_session_)
+    if (replace_result_pending_)
     {
         StopReplace();
     }

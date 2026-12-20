@@ -114,6 +114,10 @@ bool ParseTaggedFields(const std::vector<std::wstring>& fields, PersistedTab* ta
         }
         else if (key == L"src")
         {
+            if (value.find(L'\0') != std::wstring::npos)
+            {
+                return false;
+            }
             tab->source_path = value;
         }
         else if (key == L"machine")
@@ -146,7 +150,12 @@ bool ParseTaggedFields(const std::vector<std::wstring>& fields, PersistedTab* ta
         }
         else if (key == L"srck")
         {
-            tab->source_kinds.push_back(Number(value));
+            uint64_t kind = 0;
+            if (!record_fields::ParseUnsigned(value, 3, &kind))
+            {
+                return false;
+            }
+            tab->source_kinds.push_back(static_cast<int>(kind));
         }
         else if (key == L"srcn")
         {

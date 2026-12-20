@@ -559,7 +559,7 @@ std::vector<changes::CommentTarget> MainWindow::Impl::CommentTargets(const Value
     }
     std::vector<changes::CommentTarget> targets;
     const auto* node = target ? &target->node : browse_.current_node();
-    if (!node)
+    if (!node || Replacing(target ? target->session.lock() : session_))
     {
         return targets;
     }

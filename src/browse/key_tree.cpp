@@ -453,9 +453,9 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
     for (size_t index = fresh ? entries.size() : 0; child || index < entries.size();)
     {
         int order = 1;
+        TVITEMW item = {};
         if (child)
         {
-            TVITEMW item = {};
             item.mask = TVIF_TEXT | TVIF_PARAM;
             item.hItem = child;
             item.pszText = text;
@@ -471,10 +471,16 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         }
         if (order == 0)
         {
-            if (RegistryNode* existing = NodeFromItem(child))
+            if (auto* existing = reinterpret_cast<RegistryNode*>(item.lParam))
             {
                 existing->subkey = registry_path::JoinSubkey(node->subkey, entries[index].name);
                 existing->simulated = entries[index].simulated;
+            }
+            if (entries[index].label != item.pszText)
+            {
+                item.mask = TVIF_TEXT;
+                item.pszText = entries[index].label.data();
+                TreeView_SetItem(hwnd_, &item);
             }
             after = child;
             child = TreeView_GetNextSibling(hwnd_, child);

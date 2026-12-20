@@ -426,8 +426,7 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
         loaded.Merge(owned->user_comments);
         loaded.Merge(value_comments_.rules());
         value_comments_ = std::move(loaded);
-        comments_unreadable_ = owned->comments_unreadable;
-        if (comments_unreadable_)
+        if (owned->comments_unreadable)
         {
             ReportFileError(CommentsPath(), owned->comments_error, util::Tr(L"The comments file couldn't be read, so comment changes won't be saved until it is fixed or removed."));
         }
@@ -558,6 +557,10 @@ void MainWindow::Impl::OnClose(const RestartTarget* target)
         return;
     }
 
+    if (replace_result_pending_)
+    {
+        StopReplace();
+    }
     if (!PublishRestartSession())
     {
         updates_.DropSetup();
@@ -686,20 +689,18 @@ void MainWindow::Impl::OnDestroy()
     updates_.Cancel();
     DiscardWorkerMessages();
     bool cache_error = false;
-    if (deferred_startup_complete_ && close_.action < CloseAction::kRestart)
+    const bool exiting = deferred_startup_complete_ && close_.action < CloseAction::kRestart;
+    if (close_.cache == CacheKind::kTabs || close_.cache == CacheKind::kAll || (exiting && settings_.clear_tabs_on_exit && workspace_owner_))
     {
-        if (settings_.clear_tabs_on_exit && workspace_owner_)
+        for (auto& tab : search_tabs_)
         {
-            for (auto& tab : search_tabs_)
-            {
-                tab.cache_reader.reset();
-            }
-            cache_error = !ClearTabsCache();
+            tab.cache_reader.reset();
         }
-        else if (settings_.save_tab_kinds != 0 && !SaveTabs() && !GetSystemMetrics(SM_SHUTTINGDOWN))
-        {
-            ui::ShowError(hwnd_, util::Tr(L"The open tabs couldn't be saved for the next session."));
-        }
+        cache_error = !ClearTabsCache();
+    }
+    else if (exiting && settings_.save_tab_kinds != 0 && !SaveTabs() && !GetSystemMetrics(SM_SHUTTINGDOWN))
+    {
+        ui::ShowError(hwnd_, util::Tr(L"The open tabs couldn't be saved for the next session."));
     }
     // tab capture still needs the hidden reg file trees
     for (auto& entry : tabs_)

@@ -404,11 +404,12 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
         }
     };
 
-    DWORD base_type = value_format::NormalizeType(type);
-    if (base_type == REG_MULTI_SZ)
+    const DWORD base_type = value_format::NormalizeType(type);
+    const bool whole_units = size % sizeof(wchar_t) == 0;
+    if (whole_units && base_type == REG_MULTI_SZ)
     {
         size_t display_start = 0;
-        for (const std::wstring& item : value_format::MultiStringItems({data, size - size % sizeof(wchar_t)}))
+        for (const std::wstring& item : value_format::MultiStringItems({data, size}))
         {
             const Match match = matcher.Find(item);
             note(match.status);
@@ -424,7 +425,7 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
         }
         return result;
     }
-    if (base_type == REG_SZ || base_type == REG_EXPAND_SZ || base_type == REG_LINK)
+    if (whole_units && (base_type == REG_SZ || base_type == REG_EXPAND_SZ || base_type == REG_LINK))
     {
         const std::wstring_view view = value_format::StringView({data, size});
         Match match = matcher.Find(view);
@@ -563,13 +564,15 @@ std::wstring ValueAnomaly(uint32_t kinds, const ValueInfo& value, const BYTE* da
     {
         return util::TrLabel(L"Unexpected size", value_format::ByteCount(size));
     }
-    const bool string = type == REG_SZ || type == REG_EXPAND_SZ;
-    const bool multi = type == REG_MULTI_SZ;
-    if (!(kinds & (string ? kAnomalyStringEnd : multi ? kAnomalyMultiString
-                                                      : 0)) ||
-        size == 0)
+    const bool string = (kinds & kAnomalyStringEnd) && (type == REG_SZ || type == REG_EXPAND_SZ);
+    const bool multi = (kinds & kAnomalyMultiString) && type == REG_MULTI_SZ;
+    if (!string && !multi)
     {
         return {};
+    }
+    if (size == 0)
+    {
+        return string ? util::Tr(L"No terminating null") : util::Tr(L"No final double null");
     }
     if (size % sizeof(wchar_t))
     {
@@ -588,7 +591,7 @@ std::wstring ValueAnomaly(uint32_t kinds, const ValueInfo& value, const BYTE* da
     {
         return util::Tr(L"No final double null");
     }
-    if (text.size() > 2 && text.substr(0, text.size() - 1).find(std::wstring_view(L"\0\0", 2)) != std::wstring_view::npos)
+    if (text.size() > 2 && (!text.front() || text.substr(0, text.size() - 1).find(std::wstring_view(L"\0\0", 2)) != std::wstring_view::npos))
     {
         return util::Tr(L"Empty item");
     }

@@ -18,6 +18,8 @@
 #include <win32ui/system/process_token.h>
 #include <win32ui/window.h>
 
+#include <cwctype>
+
 namespace regkit
 {
 
@@ -160,6 +162,10 @@ INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARA
                 std::wstring selected;
                 if (state && query_prompts::ShowRegistryKey(dlg, &selected) && !selected.empty())
                 {
+                    if (iswspace(selected.back()))
+                    {
+                        selected = L"\"" + selected + L"\"";
+                    }
                     SetDlgItemTextW(dlg, IDC_SYMLINK_TARGET, selected.c_str());
                 }
                 return TRUE;

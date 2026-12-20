@@ -59,6 +59,10 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
     RegistrySecurityInformation(const RegistryNode& node, std::wstring object_name, bool audits, const std::function<bool()>& can_apply)
         : node_(node), object_name_(std::move(object_name)), audits_(audits), can_apply_(can_apply)
     {
+        if (node.root_name.starts_with(L"\\\\"))
+        {
+            server_ = node.root_name.substr(0, node.root_name.find(L'\\', 2));
+        }
     }
 
     LONG Open()
@@ -157,7 +161,7 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
         }
         info->dwFlags = flags;
         info->hInstance = nullptr;
-        info->pszServerName = nullptr;
+        info->pszServerName = server_.empty() ? nullptr : server_.data();
         info->pszObjectName = const_cast<wchar_t*>(object_name_.c_str());
         info->pszPageTitle = key_ ? nullptr : const_cast<wchar_t*>(util::Tr(L"Permissions (this key only)"));
         return S_OK;
@@ -373,6 +377,7 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
     RegistryNode node_;
     win32ui::UniqueHKey key_;
     std::wstring object_name_;
+    std::wstring server_;
     REGSAM granted_ = WRITE_DAC | WRITE_OWNER | ACCESS_SYSTEM_SECURITY;
     bool audits_ = false;
     const std::function<bool()>& can_apply_;

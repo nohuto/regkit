@@ -4,7 +4,9 @@
 #include "browse/browse_pane.h"
 
 #include "registry/registry_path.h"
+#include "win32/translation.h"
 
+#include <win32ui/accessible_name.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/system/strings.h>
 
@@ -42,6 +44,8 @@ bool Pane::Create(const CreateRequest& request)
     {
         return false;
     }
+    win32ui::SetAccessibleName(address_, util::Tr(L"Address"));
+    win32ui::SetAccessibleName(filter_, util::Tr(L"Filter"));
     return true;
 }
 

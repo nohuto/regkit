@@ -399,7 +399,7 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD dst, std:
         {
             return false;
         }
-        *out = data;
+        *out = value_format::MultiStringData(items);
         return true;
     }
     if (is_raw(src) && is_text(dst))
@@ -409,7 +409,7 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD dst, std:
         {
             return false;
         }
-        *out = dst == REG_LINK ? TextData(dst, text) : data;
+        *out = TextData(dst, text);
         return true;
     }
     return false;

@@ -303,7 +303,7 @@ class MainWindow::Impl
     void StartPendingValueListRename(const ValueTarget* target = nullptr);
     bool CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, SearchTab* search_tab, bool* out_remote);
     void StartSearch(const SearchDialogResult& options);
-    void StartReplace(const search::ReplaceOptions& options);
+    void StartReplace(const search::ReplaceOptions& options, const std::optional<search::Source>& source);
     bool Replacing(const std::shared_ptr<RegistrySession>& session) const;
     void ApplyReplacePayload(WPARAM wparam, LPARAM lparam);
     void CommitReplacePayload(std::unique_ptr<ReplacePayload> payload, bool show_failures);
@@ -516,7 +516,7 @@ class MainWindow::Impl
     void ApplyComparePayload(WPARAM wparam, LPARAM lparam);
     static std::wstring OfflineSourcePath(const RegistrySession& session, std::wstring path, std::wstring_view hive_path);
     static std::wstring OfflineTreePrefix(const RegistrySession& session);
-    bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row = false, bool accept_pending = false, const std::wstring* raw_subkey = nullptr);
+    bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row = false, bool accept_pending = false, const std::wstring* raw_subkey = nullptr, const TabEntry* owner = nullptr);
     int FindSourceTab(const search::Source& source, bool unique = false) const;
     const TabEntry* SearchSourceTab(const SearchTab& tab, size_t index) const;
     void AppendHistoryCache(const std::vector<HistoryEntry>& entries);
@@ -1023,7 +1023,6 @@ class MainWindow::Impl
     std::optional<PendingComments> pending_comments_;
     changes::ValueComments default_comments_;
     bool comments_loaded_ = false;
-    bool comments_unreadable_ = false;
     win32ui::UniqueHKey registry_root_;
     std::vector<workspace::Favorite> favorite_menu_rows_;
     HMENU favorites_menu_ = nullptr;

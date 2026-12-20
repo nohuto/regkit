@@ -738,7 +738,7 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kEditGoToGlobalKey:
         return !GlobalKeyTarget().empty();
     case cmd::kFileSaveOfflineHive:
-        return mode == RegistryMode::kOffline && session_->roots.size() == 1;
+        return mode == RegistryMode::kOffline && session_->roots.size() == 1 && !Replacing(session_);
     case cmd::kViewSimulatedKeys:
         return !sources_.traces().empty();
     case cmd::kViewExtraHives:

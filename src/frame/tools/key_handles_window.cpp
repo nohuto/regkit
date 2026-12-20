@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cwctype>
 #include <iterator>
 #include <memory>
 #include <numeric>
@@ -162,7 +163,7 @@ std::vector<Row> BuildRows(std::vector<win32::KeyHandle>&& handles)
         }
         if (!handle.name.empty())
         {
-            row.text[kKey] = registry_path::Normalize(handle.name, sid);
+            row.text[kKey] = iswspace(handle.name.back()) ? registry_path::Normalize(L"[" + handle.name + L"]", sid) : registry_path::Normalize(handle.name, sid);
         }
         row.text[kAccess] = DecodeAccess(handle.access);
         row.text[kAttributes] = DecodeAttributes(handle.attributes);
@@ -455,7 +456,10 @@ void CloseHandles(HWND dialog, State* state)
         const wchar_t* headline = uncertain ? util::TrNoop(L"Some handles might not have been closed.") : util::TrNoop(L"Not all handles were closed.");
         ui::ShowError(dialog, util::TrError(headline, error));
     }
-    Refresh(dialog, state);
+    if (IsWindow(dialog))
+    {
+        Refresh(dialog, state);
+    }
 }
 
 bool ShowRowMenu(void*, HWND list, int, POINT screen)

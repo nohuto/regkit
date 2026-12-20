@@ -144,9 +144,9 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             }
             if (!value.restore_default && value.scope.rule && value.scope.in_key)
             {
-                const auto path = win32ui::TrimWhitespace(value.scope.key_path);
+                const auto& path = value.scope.key_path;
                 const size_t length = path.find_last_not_of(L'\\') + 1;
-                if (!length || length > util::kMaxCommentPathLength)
+                if (length > util::kMaxCommentPathLength || win32ui::IsBlank(std::wstring_view(path).substr(0, length)))
                 {
                     ui::ShowError(dialog, util::Tr(L"A key path is empty or longer than the format allows."));
                     return TRUE;

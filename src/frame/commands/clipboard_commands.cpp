@@ -26,7 +26,7 @@ using namespace command_detail;
 
 RegistryNode MainWindow::Impl::SelectedKeyNode() const
 {
-    const ListRow* row = SelectedValueRow(browse_.values());
+    const ListRow* row = GetFocus() == browse_.tree().hwnd() ? nullptr : SelectedValueRow(browse_.values());
     return row && row->kind == rowkind::kKey && !row->extra.empty() ? ChildNode(*browse_.current_node(), row->extra) : *browse_.current_node();
 }
 
@@ -51,8 +51,7 @@ bool MainWindow::Impl::CaptureValueForPaste(const ValueTarget& target)
         return false;
     }
     RegistryValue value;
-    bool absent = false;
-    if (!GetValueEntry(target.node, target.values.front().name, &value, &absent) || (absent && !target.tab_id))
+    if (!RegistryStore::QueryValue(target.node, target.values.front().name, &value))
     {
         return false;
     }
@@ -66,23 +65,11 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
     switch (command_id)
     {
     case cmd::kEditCopyKey:
+        if (browse_.current_node())
         {
-            std::wstring name;
-            const ListRow* row = SelectedValueRow(browse_.values());
-            if (row && row->kind == rowkind::kKey)
-            {
-                name = row->name;
-            }
-            else if (browse_.current_node())
-            {
-                name = registry_path::DisplayName(LeafName(*browse_.current_node()));
-            }
-            if (!name.empty())
-            {
-                ui::CopyText(hwnd_, name);
-            }
-            return true;
+            ui::CopyText(hwnd_, registry_path::DisplayName(LeafName(SelectedKeyNode())));
         }
+        return true;
     case cmd::kEditCopyValueName:
         {
             if (!target || target->values.size() != 1)
@@ -120,20 +107,12 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
     case cmd::kEditCopyKeyPathEscaped:
     case cmd::kEditCopyKeyPathNative:
     case cmd::kEditCopyKeyPathNativeResolved:
+        if (browse_.current_node())
         {
-            if (!browse_.current_node())
-            {
-                return true;
-            }
-            std::wstring path = registry_path::Build(*browse_.current_node());
-            const ListRow* row = SelectedValueRow(browse_.values());
-            if (row && row->kind == rowkind::kKey && !row->extra.empty())
-            {
-                path += L"\\" + row->name;
-            }
-            CopyKeyPathAs(command_id, SelectedKeyNode(), path);
-            return true;
+            const RegistryNode node = SelectedKeyNode();
+            CopyKeyPathAs(command_id, node, registry_path::Build(node));
         }
+        return true;
     case cmd::kEditCopy:
         {
             const auto clear_clipboard = [this] {
@@ -394,6 +373,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             const auto session = session_;
             const RegistryTree* tree = &browse_.tree();
             const auto roots = browse_.roots();
+            const auto source = HistorySource();
             if (!ShowReplaceDialog(hwnd_, &options, roots))
             {
                 return true;
@@ -409,7 +389,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
             if (EnsureSameTarget(session.get(), tree, scope))
             {
-                StartReplace(options);
+                StartReplace(options, source);
             }
             return true;
         }

@@ -29,6 +29,10 @@ void MainWindow::Impl::ShowThemePresetsDialog()
     if (theme_presets_.empty())
     {
         LoadThemePresets();
+        if (theme_presets_.empty())
+        {
+            return;
+        }
     }
 
     win32ui::PresetEditorHooks hooks;

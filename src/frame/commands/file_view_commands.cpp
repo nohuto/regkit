@@ -234,6 +234,8 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
             }
             std::wstring error;
             const bool imported = ImportRegFileFromPath(path, &error, session_->view, util::CurrentUserFollowsShell() ? util::GetCurrentUserSidString() : std::wstring());
+            // even a failed merge can replace keys referenced by undo and redo
+            session_->undo = {};
             RegistryStore::NoteKeyChange();
             RefreshWholeTree();
             UpdateValueListForNode(browse_.current_node());
@@ -507,7 +509,10 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
             return true;
         }
     case cmd::kFileSaveOfflineHive:
-        SaveOfflineRegistry(*session_, true);
+        if (!Replacing(session_))
+        {
+            SaveOfflineRegistry(*session_, true);
+        }
         return true;
     case cmd::kFileClearHistoryOnExit:
         settings_.clear_history_on_exit = !settings_.clear_history_on_exit;

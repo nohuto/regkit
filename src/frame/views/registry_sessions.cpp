@@ -252,19 +252,11 @@ void MainWindow::Impl::CaptureRegistryTabState(int index, bool tree_state)
         return;
     }
     TabEntry& entry = tabs_[static_cast<size_t>(index)];
-    if (entry.kind == TabEntry::Kind::kSearch || !entry.tree)
+    if (entry.kind == TabEntry::Kind::kSearch || !entry.tree || entry.tree->roots().empty())
     {
         return;
     }
-    if (drop_tree_state_)
-    {
-        entry.selected_path.clear();
-        entry.expanded_paths.clear();
-    }
-    else
-    {
-        CaptureTreeState(*entry.tree, &entry.selected_path, tree_state ? &entry.expanded_paths : nullptr);
-    }
+    CaptureTreeState(*entry.tree, &entry.selected_path, tree_state ? &entry.expanded_paths : nullptr);
     if (entry.tree != &browse_.tree() || (value_list_loading_ && win32ui::EqualsInsensitive(entry.selected_path, pending_value_selection_key_)))
     {
         return;

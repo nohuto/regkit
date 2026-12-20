@@ -187,6 +187,10 @@ bool ParseSettings(std::wstring_view content, Settings* output, std::wstring* er
         {
             settings.use_custom_font = !win32ui::ParseBool(value);
         }
+        else if (win32ui::EqualsInsensitive(key, L"font_charset"))
+        {
+            settings.font_charset = number;
+        }
         else if (Indexed(key, L"trace_recent_", &index))
         {
             SetIndexed(&settings.recent_traces, index, value);
@@ -248,6 +252,10 @@ std::wstring SerializeSettings(const Settings& settings)
     }
     Line(&content, L"save_tab_types", std::to_wstring(settings.save_tab_kinds));
     Line(&content, L"font_use_default", settings.use_custom_font ? L"0" : L"1");
+    if (settings.font_charset >= 0)
+    {
+        Line(&content, L"font_charset", std::to_wstring(settings.font_charset));
+    }
     for (size_t index = 0; index < settings.recent_traces.size(); ++index)
     {
         if (!settings.recent_traces[index].empty())
@@ -292,6 +300,7 @@ Settings DefaultOptions(const Settings& settings)
         reset.font_face = settings.font_face;
         reset.font_size = settings.font_size;
         reset.font_weight = settings.font_weight;
+        reset.font_charset = settings.font_charset;
         reset.font_italic = settings.font_italic;
     }
     return reset;
@@ -362,6 +371,7 @@ DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings*
         const int changed = settings.save_tab_kinds ^ previous->save_tab_kinds;
         merged.save_tab_kinds = (merged.save_tab_kinds & ~changed) | (settings.save_tab_kinds & changed);
         update(&Settings::use_custom_font);
+        update(&Settings::font_charset);
         update(&Settings::recent_traces);
         update(&Settings::recent_defaults);
         update(&Settings::value_column_widths);

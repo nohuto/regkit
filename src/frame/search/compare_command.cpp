@@ -77,6 +77,7 @@ void MainWindow::Impl::StartCompareRegistries()
         }
     }
     const std::wstring path = browse_.current_node() ? registry_path::Build(*browse_.current_node()) : L"HKEY_LOCAL_MACHINE";
+    const std::wstring selected_subkey = browse_.current_node() ? browse_.current_node()->subkey : L"";
     CompareDialogDefaults defaults;
     defaults.left.key_path = path;
     defaults.right.key_path = path;
@@ -111,22 +112,38 @@ void MainWindow::Impl::StartCompareRegistries()
     std::array<Side, 2> sides = {Side{selection.left}, Side{selection.right}};
     for (Side& side : sides)
     {
+        if (side.source.type == CompareSourceType::kOfflineHive)
+        {
+            side.base = side.source.key_path;
+            continue;
+        }
         side.base = side.source.type == CompareSourceType::kNetwork
                         ? NormalizeRegistryPath(side.source.key_path, sid, {window_detail::StripMachinePrefix(side.source.file_path)})
                         : NormalizeRegistryPath(side.source.key_path, sid, contexts);
-        if (side.base.empty() && side.source.type != CompareSourceType::kOfflineHive)
+        if (side.base.empty())
         {
             ui::ShowError(hwnd_, util::Tr(L"Invalid registry path."));
             return;
         }
-        if (side.source.type == CompareSourceType::kRegistry &&
-            (session_ != session || !std::ranges::equal(roots, browse_.roots(), [](const auto& a, const auto& b) {
-                 return a.root == b.root && a.view == b.view && a.path_name == b.path_name;
-             }) ||
-             !ResolvePathInRoots(roots, side.base, &side.node)))
+        if (side.source.type != CompareSourceType::kRegistry)
+        {
+            continue;
+        }
+        if (session->mode == RegistryMode::kRemote)
+        {
+            side.base = registry_path::JoinSubkey(session->remote_machine, side.base);
+        }
+        if (session_ != session || !std::ranges::equal(roots, browse_.roots(), [](const auto& a, const auto& b) {
+                return a.root == b.root && a.view == b.view && a.path_name == b.path_name;
+            }) ||
+            !ResolvePathInRoots(roots, side.base, &side.node))
         {
             ui::ShowError(hwnd_, util::TrDetail(L"Registry path not found.", side.base));
             return;
+        }
+        if (side.base == path)
+        {
+            side.node.subkey = selected_subkey;
         }
     }
     auto hold = std::make_shared<SourceHold>();
@@ -359,7 +376,7 @@ search::Source MainWindow::Impl::TabSource(const TabEntry& entry)
     {
         if (entry.registry_mode == RegistryMode::kOffline)
         {
-            return {search::Source::Kind::kOffline, entry.offline_path};
+            return {search::Source::Kind::kOffline, entry.offline_path, 0, std::to_wstring(entry.id)};
         }
         if (entry.registry_mode == RegistryMode::kRemote)
         {
@@ -597,13 +614,13 @@ std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session,
     return path.empty() ? mount : mount + L"\\" + path;
 }
 
-bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row, bool accept_pending, const std::wstring* raw_subkey)
+bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row, bool accept_pending, const std::wstring* raw_subkey, const TabEntry* owner)
 {
-    if (!tab_ || path.empty())
+    if (!tab_ || path.empty() || (!raw_subkey && path.find(registry_path::kNullSymbol) != std::wstring::npos))
     {
         return false;
     }
-    const int existing = FindSourceTab(source);
+    const int existing = owner ? static_cast<int>(owner - tabs_.data()) : FindSourceTab(source);
     if (!new_tab && existing < 0)
     {
         return false;

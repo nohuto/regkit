@@ -92,7 +92,7 @@ bool MainWindow::Impl::FindNearestExistingPath(const std::wstring& path, std::ws
 {
     nearest_path->clear();
     RegistryNode node;
-    for (std::wstring candidate = registry_path::Clean(path); !candidate.empty(); candidate = registry_path::Parent(candidate))
+    for (std::wstring candidate = path; !candidate.empty(); candidate = registry_path::Parent(candidate))
     {
         if (KeyPathExists(candidate, &node))
         {
@@ -693,7 +693,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         }
         if (want_trace)
         {
-            scope_path = trace::LookupPathLower(NormalizeRegistryPath(registry_scope_path), false);
+            scope_path = NormalizeRegistryPath(registry_scope_path);
         }
     }
 
@@ -740,7 +740,12 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     }
     for (std::wstring& path : criteria.exclude_paths)
     {
+        const bool remote = session_->mode == RegistryMode::kRemote && registry_path::HasComponentPrefix(path, session_->remote_machine);
         path = NormalizeRegistryPath(path);
+        if (remote)
+        {
+            path = registry_path::JoinSubkey(session_->remote_machine, path);
+        }
         path.resize(path.find_last_not_of(L'\\') + 1);
     }
     if (criteria.search_comments)
@@ -870,7 +875,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     started.generation = generation;
     started.duration_ms = 0;
     started.stopped = false;
-    started.incomplete = false;
+    started.incomplete = true;
 
     ApplyViewVisibility();
     UpdateSearchResultsView();
@@ -880,7 +885,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     criteria.value_revision = &search_revision_;
     run->incomplete = (want_trace && sources_.traces_parsing()) || (want_registry && criteria.default_text && sources_.defaults_parsing());
 
-    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = sources_.traces(), trace_paths = std::move(trace_paths), scope_lower = std::move(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
+    const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = sources_.traces(), trace_paths = std::move(trace_paths), scope = std::move(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
         auto should_stop = [&]() { return cancel.load(); };
 
         // a lost wake up can strand a producer waiting for queue space
@@ -917,6 +922,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         search::ResultBatch rows;
         if (want_trace)
         {
+            const auto scope_lower = trace::LookupPathLower(scope, !criteria.skip_links);
             std::vector<std::wstring> trace_excludes;
             std::vector<std::wstring> display_excludes;
             auto native_path = [](const std::wstring& display) {
@@ -1329,7 +1335,7 @@ bool MainWindow::Impl::Replacing(const std::shared_ptr<RegistrySession>& session
     return replace_result_pending_ && replace_target_.lock() == session;
 }
 
-void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
+void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options, const std::optional<search::Source>& source)
 {
     if (settings_.read_only)
     {
@@ -1383,7 +1389,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
     }
 
     const HWND hwnd = hwnd_;
-    const uint64_t started = replace_session_.Start(L"ReplaceThread", [&replace_result = replace_result_, &revision = search_revision_, start, options, base, hwnd, session = std::weak_ptr<RegistrySession>(session_), source = HistorySource()](uint64_t generation, std::atomic_bool& cancel) mutable {
+    const uint64_t started = replace_session_.Start(L"ReplaceThread", [&replace_result = replace_result_, &revision = search_revision_, start, options, base, hwnd, session = std::weak_ptr<RegistrySession>(session_), source](uint64_t generation, std::atomic_bool& cancel) mutable {
         std::unique_ptr<ReplacePayload> payload;
         size_t committed = 0;
         try
@@ -1594,9 +1600,15 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
 
                 if (options.recursive && !cancel.load())
                 {
-                    for (const auto& name : RegistryStore::EnumSubKeyNames(node, false))
-                    {
+                    RegistryStore::KeyEnumResult children;
+                    const auto visit = [&](const std::wstring& name) {
                         stack.push_back(ChildNode(node, name));
+                        return !cancel.load();
+                    };
+                    const bool enumerated = RegistryStore::EnumKeyStreaming(node, {.subkeys = true, .ordered = false, .open_link = true}, &children, {}, visit);
+                    if (!cancel.load() && (!enumerated || children.error != ERROR_SUCCESS))
+                    {
+                        ++payload->failures;
                     }
                 }
             }

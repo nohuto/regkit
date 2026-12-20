@@ -230,11 +230,15 @@ bool LoadRegFile(const regfile::Document& document, const std::wstring& base_pat
             continue;
         }
         const auto& source = document.keys.at(win32ui::ToLower(original_path));
-        if (source.removed && !source.recreated)
+        const bool removed = source.removed && !source.recreated;
+        if (removed)
         {
             matched = matched || IsWithin(normalized, base_path, true) ||
                       registry_path::HasComponentPrefix(base_path, normalized);
-            continue;
+            if (!source.created_parent)
+            {
+                continue;
+            }
         }
         if (!IsWithin(normalized, base_path, recursive))
         {
@@ -252,7 +256,10 @@ bool LoadRegFile(const regfile::Document& document, const std::wstring& base_pat
         {
             relative = normalized.substr(base_path.size() + 1);
         }
-        snapshot->keys[win32ui::ToLower(relative)] = Key{relative, source.values};
+        if (!removed)
+        {
+            snapshot->keys[win32ui::ToLower(relative)] = Key{relative, source.values};
+        }
         for (std::wstring parent = relative; !parent.empty();)
         {
             parent = registry_path::Parent(parent);

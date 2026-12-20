@@ -663,7 +663,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             }
             FinishValueListLoad(owned->error == ERROR_SUCCESS);
             UpdateStatus();
-            StartPendingValueListRename();
             if (!merge && !retained_value_key_path_.empty() && browse_.current_node() &&
                 win32ui::EqualsInsensitive(registry_path::Build(*browse_.current_node()), retained_value_key_path_) &&
                 !browse_.SelectValue(retained_value_name_, retained_value_link_) && !retained_value_link_)
@@ -679,6 +678,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
             {
                 RestoreValueSelection();
             }
+            StartPendingValueListRename();
             if (auto pending = std::exchange(pending_value_, std::nullopt); pending && browse_.current_node())
             {
                 if (browse_.SelectValue(pending->name) && pending->command != 0 && !IsSearchTabSelected())

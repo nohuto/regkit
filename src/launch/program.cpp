@@ -174,7 +174,7 @@ LaunchArgs ParseLaunchArgs(const win32::RestartOptions& restart)
         const bool reg_file = win32ui::HasFileExtension(arg, L".reg") && GetFileAttributesW(arg.c_str()) != INVALID_FILE_ATTRIBUTES;
         if (reg_file || IsHiveFile(arg))
         {
-            (reg_file ? launch.reg_files : launch.hive_files).push_back(arg);
+            (reg_file ? launch.reg_files : launch.hive_files).push_back(win32ui::FullPath(arg.c_str()));
             continue;
         }
         if (!launch.jump_target.empty())
@@ -397,8 +397,7 @@ bool HandOffToRunningInstance(std::wstring* jump_target, std::vector<std::wstrin
     jump_target->clear();
     for (auto file = edit_files->begin(); file != edit_files->end(); ++file)
     {
-        // other instance has its own current directory
-        if (win32ui::SendInstanceText(existing, kEditRegFileCopyDataId, win32ui::FullPath(file->c_str()), kSendTimeoutMs) != ERROR_SUCCESS)
+        if (win32ui::SendInstanceText(existing, kEditRegFileCopyDataId, *file, kSendTimeoutMs) != ERROR_SUCCESS)
         {
             edit_files->erase(edit_files->begin(), file);
             return false;
@@ -470,6 +469,10 @@ int Run(HINSTANCE instance, int cmd_show)
         return 1;
     }
     ApplyStartupTheme(startup_settings);
+    if (LoadStartupSettings().loaded)
+    {
+        util::SetCurrentUserFollowsShell(startup_settings.hkcu_follows_shell_user);
+    }
     LaunchArgs launch = ParseLaunchArgs(restart);
     if (!launch.error.empty())
     {

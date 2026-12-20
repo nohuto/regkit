@@ -175,7 +175,7 @@ void MainWindow::Impl::ApplyAutoRefresh()
     RegistryNode* node = browse_.current_node();
     HWND tree = browse_.tree().hwnd();
     auto_refresh_pending_ = node && (TreeView_GetEditControl(tree) || ListView_GetEditControl(browse_.values().hwnd()) || !pending_value_list_name_.empty());
-    if (auto_refresh_pending_)
+    if (auto_refresh_pending_ || value_list_loading_)
     {
         return;
     }
@@ -188,7 +188,7 @@ void MainWindow::Impl::ApplyAutoRefresh()
     key_watcher_.Rearm();
     auto_refresh_tick_ = GetTickCount64();
     HTREEITEM item = TreeView_GetSelection(tree);
-    if (item && (TreeView_GetItemState(tree, item, TVIS_EXPANDED) & TVIS_EXPANDED))
+    if (item && (node->children_loaded || node->has_children == 0 || TreeView_GetItemState(tree, item, TVIS_EXPANDED)))
     {
         std::vector<std::wstring> shown;
         for (HTREEITEM child = TreeView_GetChild(tree, item); child; child = TreeView_GetNextSibling(tree, child))
@@ -246,15 +246,12 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
         int selected = ListView_GetNextItem(browse_.values().hwnd(), -1, LVNI_SELECTED);
         if (selected >= 0 && ListView_GetNextItem(browse_.values().hwnd(), selected, LVNI_SELECTED) < 0)
         {
-            if (const ListRow* row = browse_.values().RowAt(selected))
+            if (const ListRow* row = browse_.values().RowAt(selected); row && row->kind == rowkind::kValue)
             {
                 retained_value_index_ = selected;
                 retained_value_key_path_ = registry_path::Build(*browse_.current_node());
-                if (row->kind == rowkind::kValue)
-                {
-                    retained_value_name_ = row->extra;
-                    retained_value_link_ = row->simulated;
-                }
+                retained_value_name_ = row->extra;
+                retained_value_link_ = row->simulated;
             }
         }
     }

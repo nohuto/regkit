@@ -177,6 +177,7 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
         {
             key_copy_session_.CancelAndJoin();
             StopReplace();
+            key_watcher_.Close();
             if (compare_session_.running())
             {
                 compare_session_.CancelAndJoin();

@@ -315,8 +315,13 @@ bool MainWindow::Impl::OpenHistoryTarget(const HistoryEntry& entry)
     if (entry.source_kind >= 0)
     {
         source = {ToSourceKind(entry.source_kind), entry.source_name, entry.source_view, entry.source_instance};
+        if (!SearchUserMatches(source, entry.key_path))
+        {
+            return false;
+        }
     }
-    if (OpenSourceEntry(source, entry.key_path, entry.value_name, false))
+    const auto* raw_subkey = entry.raw_subkey.empty() ? nullptr : &entry.raw_subkey;
+    if (OpenSourceEntry(source, entry.key_path, entry.value_name, false, entry.written_value.has_value(), false, raw_subkey))
     {
         return true;
     }
@@ -1053,11 +1058,14 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
         }
         else
         {
-            saved.selected_path = entry.selected_path;
-            saved.selected_values = entry.selected_values;
-            saved.selected_link = entry.selected_link;
-            saved.value_top_index = entry.value_top_index;
-            saved.expanded_paths = entry.expanded_paths;
+            if (!drop_tree_state_)
+            {
+                saved.selected_path = entry.selected_path;
+                saved.selected_values = entry.selected_values;
+                saved.selected_link = entry.selected_link;
+                saved.value_top_index = entry.value_top_index;
+                saved.expanded_paths = entry.expanded_paths;
+            }
             if (entry.kind == TabEntry::Kind::kRegFile)
             {
                 if (entry.reg_file_path.empty())
@@ -1282,6 +1290,10 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
     editors::CommentResult result;
     while (editors::EditComment(hwnd_, request, &result))
     {
+        if (!result.restore_default && same_text && shown.rule.text.empty() && result.text.empty())
+        {
+            return false;
+        }
         if (selection && !EnsureSameTarget(*selection))
         {
             return false;
@@ -1309,7 +1321,7 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
                 }
                 rule.type = result.scope.same_type ? std::optional<DWORD>(target.type) : std::nullopt;
                 rule.data_size = result.scope.same_size ? std::optional<uint64_t>(target.data_size) : std::nullopt;
-                rule.key_path = result.scope.in_key ? win32ui::TrimWhitespace(result.scope.key_path) : std::wstring();
+                rule.key_path = result.scope.in_key ? result.scope.key_path : std::wstring();
                 rule.key_scope = rule.key_path.empty()          ? changes::CommentKeyScope::kAny
                                  : result.scope.include_subkeys ? changes::CommentKeyScope::kRecursive
                                                                 : changes::CommentKeyScope::kExact;
@@ -1427,7 +1439,6 @@ void MainWindow::Impl::LoadSettings()
     }
     settings_ = startup.settings;
     saved_settings_ = settings_;
-    util::SetCurrentUserFollowsShell(settings_.hkcu_follows_shell_user);
     win32ui::SetAutoCompleteEnabled(settings_.autocomplete);
     win32ui::ParseThemeMode(settings_.theme_mode, &theme_mode_);
     if (!IsKnownIconSetName(settings_.icon_set))
@@ -1443,6 +1454,10 @@ void MainWindow::Impl::LoadSettings()
         custom_font_.lfHeight = win32ui::FontHeight(settings_.font_size);
     }
     custom_font_.lfWeight = settings_.font_weight;
+    if (settings_.font_charset >= 0 && settings_.font_charset <= MAXBYTE)
+    {
+        custom_font_.lfCharSet = static_cast<BYTE>(settings_.font_charset);
+    }
     custom_font_.lfItalic = settings_.font_italic ? TRUE : FALSE;
     recent_trace_paths_.Assign(std::move(settings_.recent_traces));
     recent_default_paths_.Assign(std::move(settings_.recent_defaults));
@@ -1466,6 +1481,7 @@ workspace::Settings MainWindow::Impl::CurrentSettings() const
     settings.font_face = custom_font_.lfFaceName;
     settings.font_size = win32ui::FontPointSize(custom_font_, 9);
     settings.font_weight = custom_font_.lfWeight;
+    settings.font_charset = custom_font_.lfCharSet;
     settings.font_italic = custom_font_.lfItalic != FALSE;
     settings.recent_traces = recent_trace_paths_.items();
     settings.recent_defaults = recent_default_paths_.items();
