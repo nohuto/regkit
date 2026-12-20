@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <shared_mutex>
 #include <string>
 #include <vector>
 
@@ -139,6 +140,11 @@ class RegistryStore
         bool ordered = true;
         bool open_link = false;
     };
+    struct SearchRevision
+    {
+        mutable std::shared_mutex mutex;
+        std::atomic_size_t current{0};
+    };
     struct KeyEnumResult
     {
         KeyInfo info;
@@ -150,7 +156,7 @@ class RegistryStore
         LinkStatus link_status = LinkStatus::kUnknown;
         std::wstring* link_target = nullptr;
         std::wstring* resolved_path = nullptr;
-        const std::atomic_size_t* value_revision = nullptr;
+        const SearchRevision* value_revision = nullptr;
         size_t observed_revision = 0;
     };
     static bool EnumKeyStreaming(const RegistryNode& node, const EnumerationOptions& options, KeyEnumResult* out_info, const ValueStreamCallback& value_callback, const SubkeyStreamCallback& subkey_callback, DWORD max_data_size = MAXDWORD, EnumerationScratch* scratch = nullptr);

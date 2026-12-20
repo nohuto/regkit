@@ -1067,6 +1067,10 @@ msgstr "수정(&M)..."
 msgid "Modify &Binary Data..."
 msgstr "이진 데이터 수정(&B)..."
 
+#: frame/commands/context_menus.cpp
+msgid "Chan&ge Data Type..."
+msgstr "데이터 형식 변경(&H)..."
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "C&hange Data Type..."
 msgstr "데이터 형식 변경(&H)..."
@@ -1079,13 +1083,25 @@ msgstr "비트 편집(&S)..."
 msgid "Decode &Value..."
 msgstr "값 디코딩(&V)..."
 
+#: frame/commands/context_menus.cpp
+msgid "&Reset to Default"
+msgstr "기본값으로 초기화(&T)"
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "Reset &to Default"
 msgstr "기본값으로 초기화(&T)"
 
 #: frame/commands/context_menus.cpp
+msgid "Copy Val&ue Name"
+msgstr "값 이름 복사(&L)"
+
+#: frame/commands/context_menus.cpp
 msgid "Co&py Value Name"
 msgstr "값 이름 복사(&L)"
+
+#: frame/commands/context_menus.cpp
+msgid "Copy Va&lue Data"
+msgstr "값 데이터 복사(&U)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Copy Value Data"
@@ -1150,6 +1166,14 @@ msgstr "키 열기(&K)"
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open Key in New &Tab"
 msgstr "새 탭에서 키 열기(&G)"
+
+#: frame/commands/context_menus.cpp
+msgid "Copy Key Pat&h"
+msgstr "키 경로 복사(&Q)"
+
+#: frame/commands/context_menus.cpp
+msgid "On-Disk Hive &File"
+msgstr "디스크의 하이브 파일(&J)"
 
 #: frame/commands/favorites_commands.cpp frame/tools/launch_bridge.cpp
 msgid "32-bit view"

@@ -1070,6 +1070,10 @@ msgstr "Изменит&ь..."
 msgid "Modify &Binary Data..."
 msgstr "Изменить двоичн&ые данные..."
 
+#: frame/commands/context_menus.cpp
+msgid "Chan&ge Data Type..."
+msgstr "Изменить тип данны&х..."
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "C&hange Data Type..."
 msgstr "Изменить тип данны&х..."
@@ -1082,13 +1086,25 @@ msgstr "Изменить &битовые поля..."
 msgid "Decode &Value..."
 msgstr "&Декодировать параметр..."
 
+#: frame/commands/context_menus.cpp
+msgid "&Reset to Default"
+msgstr "Сброс к начальному значени&ю"
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "Reset &to Default"
 msgstr "Сброс к начальному значени&ю"
 
 #: frame/commands/context_menus.cpp
+msgid "Copy Val&ue Name"
+msgstr "Ко&пировать наименование"
+
+#: frame/commands/context_menus.cpp
 msgid "Co&py Value Name"
 msgstr "Ко&пировать наименование"
+
+#: frame/commands/context_menus.cpp
+msgid "Copy Va&lue Data"
+msgstr "Копировать &значение"
 
 #: frame/commands/context_menus.cpp
 msgid "&Copy Value Data"
@@ -1153,6 +1169,14 @@ msgstr "Открыть р&аздел"
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open Key in New &Tab"
 msgstr "Открыть раздел &в новой вкладке"
+
+#: frame/commands/context_menus.cpp
+msgid "Copy Key Pat&h"
+msgstr "&Копировать маршрут раздела"
+
+#: frame/commands/context_menus.cpp
+msgid "On-Disk Hive &File"
+msgstr "&Файл куста на диске"
 
 #: frame/commands/favorites_commands.cpp frame/tools/launch_bridge.cpp
 msgid "32-bit view"

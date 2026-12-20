@@ -621,27 +621,39 @@ bool ResolveJumpTarget(std::wstring_view target, const std::function<std::wstrin
             continue;
         }
         std::wstring name = normalized.substr(slash + 1);
-        bool found = RegistryStore::QueryValue(node, name, &value, &missing) || !missing;
         if (name.find(kNullSymbol) != std::wstring::npos)
         {
-            std::wstring raw = RawName(name);
-            if (RegistryStore::QueryValue(node, raw, &value, &missing) || !missing)
-            {
-                if (found)
+            std::wstring match;
+            const auto collect = [&](const ValueInfo& info, const BYTE*, DWORD) {
+                if (!win32ui::EqualsInsensitive(DisplayName(info.name), name))
                 {
-                    key_path->clear();
+                    return true;
+                }
+                if (!match.empty())
+                {
                     return false;
                 }
-                name = std::move(raw);
-                found = true;
+                match = info.name;
+                return true;
+            };
+            if (!RegistryStore::EnumKeyStreaming(node, {.values = true, .ordered = false}, nullptr, collect, {}))
+            {
+                key_path->clear();
+                return false;
             }
+            if (match.empty())
+            {
+                continue;
+            }
+            name = std::move(match);
         }
-        if (found)
+        else if (!RegistryStore::QueryValue(node, name, &value, &missing) && missing)
         {
-            *key_path = normalized.substr(0, slash);
-            *value_name = std::move(name);
-            return true;
+            continue;
         }
+        *key_path = normalized.substr(0, slash);
+        *value_name = std::move(name);
+        return true;
     }
     if (!missing_key.empty())
     {

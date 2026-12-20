@@ -455,15 +455,19 @@ int Run(HINSTANCE instance, int cmd_show)
         return cli_exit;
     }
     const auto& restart = win32::GetRestartOptions();
-    if (restart.data_dir && !ApplyDataDirOverride(*restart.data_dir))
-    {
-        ShowStartupError(util::TrDetail(L"The data folder couldn't be used.", *restart.data_dir));
-        return 1;
-    }
-    const auto& startup_settings = LoadStartupSettings().settings;
+    const bool data_dir_failed = restart.data_dir && !ApplyDataDirOverride(*restart.data_dir);
+    workspace::Settings requested;
+    const bool readable = data_dir_failed && !restart.data_dir->empty() &&
+                          workspace::LoadSettings(win32ui::JoinPath(*restart.data_dir, L"settings.ini"), &requested);
+    const auto& startup_settings = readable ? requested : LoadStartupSettings().settings;
     if (util::LoadLanguage(startup_settings.language))
     {
         win32ui::SetTextHook(win32ui::Translate);
+    }
+    if (data_dir_failed)
+    {
+        ShowStartupError(util::TrDetail(L"The data folder couldn't be used.", *restart.data_dir));
+        return 1;
     }
     ApplyStartupTheme(startup_settings);
     LaunchArgs launch = ParseLaunchArgs(restart);

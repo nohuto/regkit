@@ -182,6 +182,7 @@ class MainWindow::Impl
         {
             changes::UndoOperation undo;
             HistoryEntry history;
+            size_t revision = 0;
         };
 
         uint64_t generation = 0;
@@ -440,7 +441,7 @@ class MainWindow::Impl
     };
     void UpdateSearchValue(const ValueTarget& target, const RegistryValue& value, bool append);
     void RefreshRenamedValue(const ValueTarget& target, const std::wstring& name, bool both);
-    void ReconcileSearchOperations(const ValueTarget& target, std::span<const changes::UndoOperation> steps, bool redo);
+    void ReconcileSearchOperations(const ValueTarget& target, std::span<const changes::UndoOperation> steps, bool redo, std::span<const ReplacePayload::Change> replacements = {});
     void ReconcileSearchValues(const ValueTarget& target, std::span<SearchValueChange> changes, bool append = false);
     bool HandleDeleteCommand(const ValueTarget* target);
     LONG DeleteValues(const ValueTarget& target, std::span<RegistryValue> entries, bool reset = false);
@@ -797,7 +798,6 @@ class MainWindow::Impl
         std::atomic_bool posted{false};
         std::atomic_bool progress_posted{false};
         std::atomic<uint64_t> searched{0};
-        std::atomic_size_t value_revision{0};
         uint64_t start_tick = 0;
     };
 
@@ -871,6 +871,7 @@ class MainWindow::Impl
     std::vector<TabEntry> tabs_;
     uint64_t next_tab_id_ = 0;
     std::vector<std::pair<std::wstring, DWORD>> pending_remote_services_;
+    RegistryStore::SearchRevision search_revision_;
     std::vector<SearchTab> search_tabs_;
     bool search_preview_request_posted_ = false;
     bool value_preview_request_posted_ = false;

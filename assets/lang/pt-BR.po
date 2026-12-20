@@ -1067,6 +1067,10 @@ msgstr "Modi&ficar..."
 msgid "Modify &Binary Data..."
 msgstr "Modificar dados &binários..."
 
+#: frame/commands/context_menus.cpp
+msgid "Chan&ge Data Type..."
+msgstr "Alterar &tipo de dados..."
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "C&hange Data Type..."
 msgstr "Alterar &tipo de dados..."
@@ -1079,13 +1083,25 @@ msgstr "&Editar bits..."
 msgid "Decode &Value..."
 msgstr "Decodificar &valor..."
 
+#: frame/commands/context_menus.cpp
+msgid "&Reset to Default"
+msgstr "Rest&aurar padrão"
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "Reset &to Default"
 msgstr "Rest&aurar padrão"
 
 #: frame/commands/context_menus.cpp
+msgid "Copy Val&ue Name"
+msgstr "Cop&iar nome do valor"
+
+#: frame/commands/context_menus.cpp
 msgid "Co&py Value Name"
 msgstr "Cop&iar nome do valor"
+
+#: frame/commands/context_menus.cpp
+msgid "Copy Va&lue Data"
+msgstr "Copiar dado&s do valor"
 
 #: frame/commands/context_menus.cpp
 msgid "&Copy Value Data"
@@ -1150,6 +1166,14 @@ msgstr "Ab&rir chave"
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open Key in New &Tab"
 msgstr "Abrir chave em nova &guia"
+
+#: frame/commands/context_menus.cpp
+msgid "Copy Key Pat&h"
+msgstr "Copiar camin&ho da chave"
+
+#: frame/commands/context_menus.cpp
+msgid "On-Disk Hive &File"
+msgstr "Ar&quivo de hive no disco"
 
 #: frame/commands/favorites_commands.cpp frame/tools/launch_bridge.cpp
 msgid "32-bit view"

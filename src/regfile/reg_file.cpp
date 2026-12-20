@@ -205,18 +205,21 @@ LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring
         std::wstring subkey;
         std::wstring display;
         bool volatile_parent = false;
+        size_t depth = 0;
     };
     std::vector<Pending> pending{{subkey, display_path}};
-    for (bool top = true; !pending.empty(); top = false)
+    while (!pending.empty())
     {
         const Pending current = std::move(pending.back());
         pending.pop_back();
         registry_backend::KeyContents contents;
         bool is_volatile = current.volatile_parent;
-        const LONG status = registry_backend::ReadKeyContents(root, current.subkey, view, true, &contents, report_volatility && !is_volatile ? &is_volatile : nullptr);
+        const LONG status = current.depth > kMaxVirtualKeyDepth
+                                ? ERROR_CANT_RESOLVE_FILENAME
+                                : registry_backend::ReadKeyContents(root, current.subkey, view, true, &contents, report_volatility && !is_volatile ? &is_volatile : nullptr);
         if (status != ERROR_SUCCESS)
         {
-            if (top)
+            if (current.depth == 0)
             {
                 return status;
             }
@@ -237,7 +240,7 @@ LONG VisitRegistryTree(HKEY root, const std::wstring& subkey, const std::wstring
         }
         for (auto child = contents.subkeys.rbegin(); recurse && child != contents.subkeys.rend(); ++child)
         {
-            pending.push_back({registry_path::JoinSubkey(current.subkey, *child), current.display + L"\\" + *child, is_volatile});
+            pending.push_back({registry_path::JoinSubkey(current.subkey, *child), current.display + L"\\" + *child, is_volatile, current.depth + 1});
         }
     }
     return ERROR_SUCCESS;

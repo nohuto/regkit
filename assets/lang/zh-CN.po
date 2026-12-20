@@ -1067,6 +1067,10 @@ msgstr "修改(&M)..."
 msgid "Modify &Binary Data..."
 msgstr "修改二进制数据(&B)..."
 
+#: frame/commands/context_menus.cpp
+msgid "Chan&ge Data Type..."
+msgstr "更改数据类型(&H)..."
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "C&hange Data Type..."
 msgstr "更改数据类型(&H)..."
@@ -1079,13 +1083,25 @@ msgstr "编辑位(&S)..."
 msgid "Decode &Value..."
 msgstr "解码值(&V)..."
 
+#: frame/commands/context_menus.cpp
+msgid "&Reset to Default"
+msgstr "重置为默认值(&T)"
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "Reset &to Default"
 msgstr "重置为默认值(&T)"
 
 #: frame/commands/context_menus.cpp
+msgid "Copy Val&ue Name"
+msgstr "复制值名称(&L)"
+
+#: frame/commands/context_menus.cpp
 msgid "Co&py Value Name"
 msgstr "复制值名称(&L)"
+
+#: frame/commands/context_menus.cpp
+msgid "Copy Va&lue Data"
+msgstr "复制值数据(&U)"
 
 #: frame/commands/context_menus.cpp
 msgid "&Copy Value Data"
@@ -1150,6 +1166,14 @@ msgstr "打开项(&K)"
 #: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
 msgid "Open Key in New &Tab"
 msgstr "在新选项卡中打开项(&G)"
+
+#: frame/commands/context_menus.cpp
+msgid "Copy Key Pat&h"
+msgstr "复制项路径(&Q)"
+
+#: frame/commands/context_menus.cpp
+msgid "On-Disk Hive &File"
+msgstr "磁盘上的配置单元文件(&J)"
 
 #: frame/commands/favorites_commands.cpp frame/tools/launch_bridge.cpp
 msgid "32-bit view"

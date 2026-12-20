@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <shared_mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -182,6 +183,17 @@ std::vector<std::wstring> SubKeyNames(const Key& key, bool sorted)
     return names;
 }
 
+inline std::shared_lock<std::shared_mutex> ObserveRevision(RegistryStore::KeyEnumResult* info)
+{
+    if (!info || !info->value_revision)
+    {
+        return {};
+    }
+    std::shared_lock lock(info->value_revision->mutex);
+    info->observed_revision = info->value_revision->current.load();
+    return lock;
+}
+
 template <typename Key>
 bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch)
 {
@@ -238,10 +250,7 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
             DWORD type = 0;
             BYTE* buffer = include_data && !data.empty() ? data.data() : nullptr;
             const auto read_value = [&] {
-                if (out_info && out_info->value_revision)
-                {
-                    out_info->observed_revision = out_info->value_revision->load();
-                }
+                const auto lock = ObserveRevision(out_info);
                 return key.EnumValue(index, name.data(), &name_length, &type, buffer, &data_length);
             };
             LONG result = read_value();
@@ -289,11 +298,11 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
         for (DWORD index = 0; index < info.subkey_count; ++index)
         {
             DWORD name_length = 0;
-            if (out_info && out_info->value_revision)
+            LONG result;
             {
-                out_info->observed_revision = out_info->value_revision->load();
+                const auto lock = ObserveRevision(out_info);
+                result = EnumKeyName(key, index, &name, &name_length);
             }
-            const LONG result = EnumKeyName(key, index, &name, &name_length);
             if (result != ERROR_SUCCESS)
             {
                 fail(result);

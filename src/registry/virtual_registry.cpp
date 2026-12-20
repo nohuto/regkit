@@ -143,6 +143,7 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
     std::vector<std::pair<RegistryValue, DWORD>> values;
     std::vector<std::wstring> children;
     {
+        const auto revision = ObserveRevision(out_info);
         std::shared_lock lock(data.mutex);
         const VirtualRegistryKey* key = FindKey(data.root.get(), node.subkey);
         if (!key)
@@ -160,10 +161,6 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
                 out_info->options.removed_values = key->removed_values;
                 out_info->options.removed = key->removed;
                 out_info->options.create = key->create;
-            }
-            if (out_info->value_revision)
-            {
-                out_info->observed_revision = out_info->value_revision->load();
             }
         }
         if (options.values && value_callback)

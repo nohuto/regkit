@@ -285,6 +285,7 @@ bool MainWindow::Impl::SearchTab::ApplyChanges(search::ResultBatch& rows, std::s
         index.insert({change.value.source, change.value.kind, change.node.subkey, change.original, i});
     }
     const auto session = changes.front().session.lock();
+    const bool queued = changes.data() == pending_changes.data();
     bool changed = false;
     bool removed = false;
     for (auto& row : rows)
@@ -297,11 +298,11 @@ bool MainWindow::Impl::SearchTab::ApplyChanges(search::ResultBatch& rows, std::s
         {
             continue;
         }
-        if (changes.front().revision && (row.source >= source_roots.size() || source_roots[row.source].empty()))
+        if (queued && (row.source >= source_roots.size() || source_roots[row.source].empty()))
         {
             continue;
         }
-        const auto& roots = changes.front().revision ? source_roots[row.source] : session->roots;
+        const auto& roots = queued ? source_roots[row.source] : session->roots;
         RegistryNode node;
         if (!ResolveSearchNode(sources[row.source], row, roots, &node))
         {
@@ -413,7 +414,7 @@ bool MainWindow::Impl::SearchTab::ApplyChanges(search::ResultBatch& rows, std::s
     return changed;
 }
 
-void MainWindow::Impl::ReconcileSearchOperations(const ValueTarget& target, std::span<const changes::UndoOperation> steps, bool redo)
+void MainWindow::Impl::ReconcileSearchOperations(const ValueTarget& target, std::span<const changes::UndoOperation> steps, bool redo, std::span<const ReplacePayload::Change> replacements)
 {
     if (search_tabs_.empty())
     {
@@ -426,6 +427,10 @@ void MainWindow::Impl::ReconcileSearchOperations(const ValueTarget& target, std:
     {
         const auto& op = steps[redo ? i : steps.size() - 1 - i];
         SearchValueChange change;
+        if (!replacements.empty())
+        {
+            change.revision = replacements[i].revision;
+        }
         if (op.type == Type::kRenameKey || op.type == Type::kRenameValue)
         {
             change.original = redo ? op.name : op.new_name;
@@ -482,6 +487,10 @@ void MainWindow::Impl::ReconcileSearchValues(const ValueTarget& target, std::spa
                 if (!prepared)
                 {
                     change.session = session;
+                    if (!change.revision)
+                    {
+                        change.revision = ++search_revision_.current;
+                    }
                     deleted |= change.deleted;
                     if (change.deleted || change.value.kind == search::ResultKind::kKey)
                     {
@@ -504,15 +513,7 @@ void MainWindow::Impl::ReconcileSearchValues(const ValueTarget& target, std::spa
                 {
                     tab.source_roots[i] = session->roots;
                 }
-                for (const auto& change : changes)
-                {
-                    auto& queued = tab.pending_changes.emplace_back(change);
-                    queued.revision = tab.pending_changes.size();
-                }
-                if (tab.run)
-                {
-                    tab.run->value_revision = tab.pending_changes.size();
-                }
+                tab.pending_changes.insert(tab.pending_changes.end(), changes.begin(), changes.end());
             }
             const bool shown = ShownSearchTab() == &tab;
             const auto key_at = [&](int row) { return SearchRowIdentity(tab, row); };

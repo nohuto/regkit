@@ -215,17 +215,18 @@ bool MainWindow::Impl::CanOpenHiveFile(const RegistryNode& node)
 
 int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTarget* target, bool simulated)
 {
+    const bool find_value = IsSearchTabSelected();
     const auto flags = [&](int command) { return ValueCommandEnabled(command, target) ? MF_STRING : MF_STRING | MF_GRAYED; };
     win32ui::AppendMenuItem(menu, flags(cmd::kEditModify), cmd::kEditModify, util::Tr(L"&Modify..."), L"Enter");
     frame::AppendCommand(menu, flags(cmd::kEditModifyBinary), cmd::kEditModifyBinary, util::Tr(L"Modify &Binary Data..."));
-    frame::AppendCommand(menu, flags(cmd::kEditChangeType), cmd::kEditChangeType, util::Tr(L"C&hange Data Type..."));
+    frame::AppendCommand(menu, flags(cmd::kEditChangeType), cmd::kEditChangeType, find_value ? util::Tr(L"Chan&ge Data Type...") : util::Tr(L"C&hange Data Type..."));
     frame::AppendCommand(menu, flags(cmd::kEditBits), cmd::kEditBits, util::Tr(L"Edit Bit&s..."));
     frame::AppendCommand(menu, flags(cmd::kEditDecodeValue), cmd::kEditDecodeValue, util::Tr(L"Decode &Value..."));
     frame::AppendCommand(menu, flags(cmd::kEditModifyComment), cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
-    frame::AppendCommand(menu, MF_STRING, cmd::kEditResetDefault, util::Tr(L"Reset &to Default"));
+    frame::AppendCommand(menu, MF_STRING, cmd::kEditResetDefault, find_value ? util::Tr(L"&Reset to Default") : util::Tr(L"Reset &to Default"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    frame::AppendCommand(menu, flags(cmd::kEditCopyValueName), cmd::kEditCopyValueName, util::Tr(L"Co&py Value Name"));
-    frame::AppendCommand(menu, flags(cmd::kEditCopyValueData), cmd::kEditCopyValueData, util::Tr(L"&Copy Value Data"));
+    frame::AppendCommand(menu, flags(cmd::kEditCopyValueName), cmd::kEditCopyValueName, find_value ? util::Tr(L"Copy Val&ue Name") : util::Tr(L"Co&py Value Name"));
+    frame::AppendCommand(menu, flags(cmd::kEditCopyValueData), cmd::kEditCopyValueData, find_value ? util::Tr(L"Copy Va&lue Data") : util::Tr(L"&Copy Value Data"));
     std::vector<std::wstring> links;
     if (ValueCommandEnabled(cmd::kEditCopyValueName, target))
     {
@@ -254,7 +255,7 @@ int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTar
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     bool can_export = ValueCommandEnabled(cmd::kFileExport, target);
-    if (!target && !IsSearchTabSelected() && browse_.current_node() && !browse_.current_node()->simulated)
+    if (!target && !find_value && browse_.current_node() && !browse_.current_node()->simulated)
     {
         can_export = std::ranges::any_of(SelectedListRows(browse_.values()), [](const ListRow* row) { return !row->missing; });
     }
@@ -262,7 +263,7 @@ int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTar
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     frame::AppendCommand(menu, flags(cmd::kEditRename), cmd::kEditRename, util::Tr(L"Re&name"));
     frame::AppendCommand(menu, flags(cmd::kEditDelete), cmd::kEditDelete, util::Tr(L"&Delete"));
-    if (IsSearchTabSelected())
+    if (find_value)
     {
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendSubmenu(menu, BuildNewMenu(true), util::Tr(L"Ne&w"), flags(cmd::kNewString));
@@ -627,10 +628,10 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     }
     AppendMenuW(menu, MF_STRING, kSearchCopyKeyName, util::Tr(L"&Copy Key Name"));
-    AppendMenuW(menu, MF_STRING, kSearchCopyKeyPath, util::Tr(L"Copy Key &Path"));
+    AppendMenuW(menu, MF_STRING, kSearchCopyKeyPath, find_value ? util::Tr(L"Copy Key Pat&h") : util::Tr(L"Copy Key &Path"));
     AppendSubmenu(menu, BuildCopyKeyPathMenu(registry_path::HasPowerShellDrive(key_path)), util::Tr(L"Copy Key Path &As"));
     UINT open_hive_flags = MF_STRING | (can_open_hive ? 0 : MF_GRAYED);
-    AppendMenuW(menu, open_hive_flags, kSearchOpenHive, util::Tr(L"On-Disk &Hive File"));
+    AppendMenuW(menu, open_hive_flags, kSearchOpenHive, find_value ? util::Tr(L"On-Disk Hive &File") : util::Tr(L"On-Disk &Hive File"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     int command;
     if (find_value)

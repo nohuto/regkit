@@ -784,6 +784,7 @@ int CmdCopy(const std::vector<std::wstring>& args)
     {
         return kFailed;
     }
+    bool classes_unreadable = false;
     const auto copy_path = [&](const KeyRef& key) {
         std::wstring root = registry_path::BuildNative({key.hive});
         if (root.empty())
@@ -800,9 +801,11 @@ int CmdCopy(const std::vector<std::wstring>& args)
             {
                 const RegistryNode classes{key.root, user + L"\\Software\\Classes", {}, options.view};
                 std::wstring target;
-                RegistryStore::QuerySymbolicLinkTarget(classes, &target);
-                if (win32ui::EqualsInsensitive(target, registry_path::JoinSubkey(root, parts.front())))
+                const LinkStatus status = RegistryStore::QuerySymbolicLinkTarget(classes, &target);
+                const bool unreadable = status != LinkStatus::kNone && target.empty();
+                if (unreadable || win32ui::EqualsInsensitive(target, registry_path::JoinSubkey(root, parts.front())))
                 {
+                    classes_unreadable |= unreadable;
                     parts.front() = classes.subkey;
                 }
             }
@@ -814,6 +817,10 @@ int CmdCopy(const std::vector<std::wstring>& args)
     if (win32ui::EqualsInsensitive(from.machine, to.machine) &&
         (options.recurse ? registry_path::HasComponentPrefix(destination, source) : win32ui::EqualsInsensitive(source, destination)))
     {
+        if (classes_unreadable)
+        {
+            return Fail(ERROR_CANTREAD);
+        }
         PrintError(L"The registry entry cannot be copied onto itself or into its own subkey.");
         return kFailed;
     }

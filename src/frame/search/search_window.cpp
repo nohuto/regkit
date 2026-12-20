@@ -877,7 +877,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     UpdateStatus();
 
     criteria.remote = options.scope == SearchScope::kEntireRegistry ? remote_nodes : session_->mode == RegistryMode::kRemote;
-    criteria.value_revision = &run->value_revision;
+    criteria.value_revision = &search_revision_;
     run->incomplete = (want_trace && sources_.traces_parsing()) || (want_registry && criteria.default_text && sources_.defaults_parsing());
 
     const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = sources_.traces(), trace_paths = std::move(trace_paths), scope_lower = std::move(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
@@ -1381,7 +1381,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
     }
 
     const HWND hwnd = hwnd_;
-    const uint64_t started = replace_session_.Start(L"ReplaceThread", [&replace_result = replace_result_, start, options, base, hwnd, session = std::weak_ptr<RegistrySession>(session_), source = HistorySource()](uint64_t generation, std::atomic_bool& cancel) mutable {
+    const uint64_t started = replace_session_.Start(L"ReplaceThread", [&replace_result = replace_result_, &revision = search_revision_, start, options, base, hwnd, session = std::weak_ptr<RegistrySession>(session_), source = HistorySource()](uint64_t generation, std::atomic_bool& cancel) mutable {
         std::unique_ptr<ReplacePayload> payload;
         size_t committed = 0;
         try
@@ -1621,7 +1621,11 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options)
                 change.history.old_data = leaf;
                 change.history.new_data = rename.second;
                 change.history.SetKey(parent);
-                committed_write(RegistryStore::RenameKey(rename.first, rename.second, &payload->temporary_key));
+                std::unique_lock lock(revision.mutex);
+                if (committed_write(RegistryStore::RenameKey(rename.first, rename.second, &payload->temporary_key)))
+                {
+                    change.revision = ++revision.current;
+                }
                 if (!payload->temporary_key.empty())
                 {
                     break;
@@ -1702,7 +1706,7 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
     {
         if (session)
         {
-            ReconcileSearchOperations({session, 0, {}, *payload->source}, steps, true);
+            ReconcileSearchOperations({session, 0, {}, *payload->source}, steps, true, payload->changes);
         }
         UpdateComments(steps, *payload->source, true);
     }

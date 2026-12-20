@@ -742,6 +742,12 @@ void MainWindow::Impl::OnDestroy()
 void MainWindow::Impl::DiscardWorkerMessages()
 {
     MSG message = {};
+    for (const UINT id : {frame::message_id::kLoadTraces, frame::message_id::kLoadDefaults})
+    {
+        while (PeekMessageW(&message, hwnd_, id, id, PM_REMOVE))
+        {
+        }
+    }
     for (const UINT id : frame::message_id::kPayloadMessages)
     {
         while (PeekMessageW(&message, hwnd_, id, id, PM_REMOVE))
