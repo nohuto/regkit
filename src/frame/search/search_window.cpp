@@ -454,7 +454,7 @@ void MainWindow::Impl::UpdateSearchResultsView()
     }
 }
 
-bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, SearchTab* search_tab, bool* out_remote)
+bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, SearchTab* search_tab, bool* out_remote, bool* out_loading)
 {
     std::vector<search::StartNode>& start_nodes = *out_nodes;
     auto& sources = search_tab->sources;
@@ -621,9 +621,24 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
         }
         if (options.search_reg_files)
         {
-            for (const auto& tab : tabs_)
+            for (auto& tab : tabs_)
             {
-                if (tab.kind != TabEntry::Kind::kRegFile || !tab.session || tab.session->roots.empty())
+                if (tab.kind != TabEntry::Kind::kRegFile)
+                {
+                    continue;
+                }
+                // restored tabs parse on first selection, a search starts that instead of skipping them silently
+                if (tab.reg_file_loading || (!tab.session && !tab.reg_file_path.empty()))
+                {
+                    if (!tab.reg_file_loading)
+                    {
+                        tab.reg_file_loading = true;
+                        StartRegFileParse(tab.reg_file_path, RegFileSessionKey(tab));
+                    }
+                    *out_loading = true;
+                    continue;
+                }
+                if (!tab.session || tab.session->roots.empty())
                 {
                     continue;
                 }
@@ -711,7 +726,8 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     std::vector<search::StartNode> start_nodes;
     SearchTab created;
     bool remote_nodes = false;
-    if (!CollectSearchStartNodes(options, registry_scope_path, &start_nodes, &created, &remote_nodes))
+    bool sources_loading = false;
+    if (!CollectSearchStartNodes(options, registry_scope_path, &start_nodes, &created, &remote_nodes, &sources_loading))
     {
         return;
     }
@@ -897,7 +913,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
 
     criteria.remote = options.scope == SearchScope::kEntireRegistry ? remote_nodes : session_->mode == RegistryMode::kRemote;
     criteria.value_revision = &search_revision_;
-    run->incomplete = (want_trace && sources_.traces_parsing()) || (want_registry && criteria.default_text && sources_.defaults_parsing());
+    run->incomplete = sources_loading || (want_trace && sources_.traces_parsing()) || (want_registry && criteria.default_text && sources_.defaults_parsing());
 
     const uint64_t thread = run->session.Start(L"SearchThread", [hwnd = hwnd_, run = run.get(), generation, criteria = std::move(criteria), matcher, traces = sources_.traces(), trace_paths = std::move(trace_paths), scope = std::move(scope_path), want_trace, want_registry, hold](uint64_t, std::atomic_bool& cancel) {
         auto should_stop = [&]() { return cancel.load(); };

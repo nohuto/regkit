@@ -300,7 +300,7 @@ class MainWindow::Impl
     void ScheduleValueListRename(LPARAM kind, std::wstring_view name);
     void RetryRename(HWND control, const wchar_t* text);
     void StartPendingValueListRename(const ValueTarget* target = nullptr);
-    bool CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, SearchTab* search_tab, bool* out_remote);
+    bool CollectSearchStartNodes(const SearchDialogResult& options, const std::wstring& registry_scope_path, std::vector<search::StartNode>* out_nodes, SearchTab* search_tab, bool* out_remote, bool* out_loading);
     void StartSearch(const SearchDialogResult& options);
     void StartReplace(const search::ReplaceOptions& options, const std::optional<search::Source>& source);
     bool Replacing(const std::shared_ptr<RegistrySession>& session) const;
