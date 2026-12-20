@@ -683,7 +683,7 @@ void KeepRankedResult(ResultBatch* rows, Result&& result, uint64_t limit)
     std::push_heap(rows->begin(), rows->end(), less);
 }
 
-void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomic_bool& cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status, ResultBatch* ranked, bool* incomplete)
+void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomic_bool& cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status, ResultBatch* ranked, uint64_t* unread_keys)
 {
     const bool match_all = criteria.query.empty();
     std::atomic<int> worst_status(static_cast<int>(regex::Status::kNoMatch));
@@ -712,7 +712,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
     std::atomic<uint64_t> last_reported_tick(0);
     int active = 0;
     std::atomic_bool stop(false);
-    std::atomic_bool partial(false);
+    std::atomic<uint64_t> unread(0);
     std::mutex publish_mutex;
 
     auto should_stop = [&]() { return stop.load() || cancel_flag.load(); };
@@ -1052,10 +1052,12 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     enum_max_data,
                     &scratch
                 );
-                // keys that deny access are skipped like regedit does, only other failures leave the results incomplete
-                if ((!enumerated || enum_result.error != ERROR_SUCCESS) && enum_result.error != ERROR_ACCESS_DENIED)
+                // keys that deny access are skipped like regedit does, listed keys that no longer open (deleted, broken links, merged class views) hold nothing to search
+                const LONG error = enum_result.error;
+                const bool gone = entry.depth > 0 && (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND || error == ERROR_KEY_DELETED);
+                if ((!enumerated || error != ERROR_SUCCESS) && error != ERROR_ACCESS_DENIED && !gone)
                 {
-                    partial.store(true);
+                    unread.fetch_add(1);
                 }
 
                 const std::wstring_view subkey = node.subkey;
@@ -1186,7 +1188,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
 
     report_progress(true);
     *status = static_cast<regex::Status>(worst_status.load());
-    *incomplete = partial.load();
+    *unread_keys = unread.load();
 }
 
 } // namespace regkit::search

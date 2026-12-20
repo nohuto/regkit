@@ -273,7 +273,8 @@ void MainWindow::Impl::FinishSearch(SearchTab* tab)
     {
         tab->AppendBatch(std::move(batch));
     }
-    tab->incomplete = tab->run->incomplete;
+    tab->unread_keys = tab->run->unread_keys;
+    tab->incomplete = tab->run->incomplete || tab->unread_keys > 0;
     tab->duration_ms = std::max<uint64_t>(GetTickCount64() - tab->run->start_tick, 1);
     tab->run.reset();
     tab->pending_changes.clear();

@@ -811,6 +811,7 @@ class MainWindow::Impl
         size_t pending_rows = 0;
         bool producer_done = false;
         bool incomplete = false;
+        uint64_t unread_keys = 0;
         std::atomic_bool posted{false};
         std::atomic_bool progress_posted{false};
         std::atomic<uint64_t> searched{0};
@@ -843,6 +844,7 @@ class MainWindow::Impl
         uint64_t duration_ms = 0;
         bool stopped = false;
         bool incomplete = false;
+        uint64_t unread_keys = 0;
         int sort_column = -1;
         bool sort_ascending = true;
         win32ui::SortKeys sort_earlier;

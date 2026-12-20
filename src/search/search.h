@@ -190,7 +190,7 @@ using BatchCallback = std::function<bool(ResultBatch&&)>;
 inline constexpr size_t kResultBatchSize = 128;
 int CompareLocation(const Result& left, const Result& right);
 void KeepRankedResult(ResultBatch* rows, Result&& result, uint64_t limit);
-void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomic_bool& cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status, ResultBatch* ranked, bool* incomplete);
+void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomic_bool& cancel_flag, const BatchCallback& publish, const ProgressCallback& progress, regex::Status* status, ResultBatch* ranked, uint64_t* unread_keys);
 
 void SortResults(std::vector<Result>* results, int column, bool ascending, const win32ui::SortKeys& earlier = {}, const std::vector<Source>& sources = {});
 

@@ -181,14 +181,25 @@ void MainWindow::Impl::UpdateStatus()
         {
             _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Results: %llu (stopped)"), count_value);
         }
+        else if (shown && shown->duration_ms > 0)
+        {
+            const double seconds = static_cast<double>(shown->duration_ms) / 1000.0;
+            if (shown->unread_keys > 0)
+            {
+                _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Results: %llu (%.2fs, unreadable keys: %llu)"), count_value, seconds, static_cast<unsigned long long>(shown->unread_keys));
+            }
+            else if (shown->incomplete)
+            {
+                _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Results: %llu (%.2fs, sources still loading)"), count_value, seconds);
+            }
+            else
+            {
+                _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Results: %llu (%.2fs)"), count_value, seconds);
+            }
+        }
         else if (shown && shown->incomplete)
         {
             _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Results: %llu (incomplete)"), count_value);
-        }
-        else if (shown && shown->duration_ms > 0)
-        {
-            double seconds = static_cast<double>(shown->duration_ms) / 1000.0;
-            _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Results: %llu (%.2fs)"), count_value, seconds);
         }
         else
         {
@@ -877,6 +888,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     started.duration_ms = 0;
     started.stopped = false;
     started.incomplete = true;
+    started.unread_keys = 0;
 
     ApplyViewVisibility();
     UpdateSearchResultsView();
@@ -1126,9 +1138,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                     }
                 }
             };
-            bool incomplete = false;
-            search::Run(criteria, *matcher, cancel, publish_batch, progress_cb, &regex_status, &rows, &incomplete);
-            run->incomplete |= incomplete;
+            search::Run(criteria, *matcher, cancel, publish_batch, progress_cb, &regex_status, &rows, &run->unread_keys);
         }
         if (criteria.max_results && !rows.empty())
         {
