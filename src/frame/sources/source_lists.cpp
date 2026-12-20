@@ -74,7 +74,7 @@ std::wstring SerializeActiveList(const std::vector<Source>& sources, const Resol
     return content;
 }
 
-bool RemoveSource(const std::wstring& path, auto& sessions, auto& sources)
+bool RemoveSource(std::wstring_view path, auto& sessions, auto& sources)
 {
     const std::wstring target = win32ui::FullPath(win32ui::TrimWhitespace(path).c_str());
     if (target.empty())
@@ -91,7 +91,7 @@ bool RemoveSource(const std::wstring& path, auto& sessions, auto& sources)
 
 using DefaultSelections = std::unordered_map<std::wstring, std::shared_ptr<trace::Selection>>;
 
-bool ReadDefaultSelections(const std::wstring& content, std::vector<std::wstring>* entries, DefaultSelections* selections, std::wstring* error)
+bool ReadDefaultSelections(std::wstring_view content, std::vector<std::wstring>* entries, DefaultSelections* selections, std::wstring* error)
 {
     trace::Selection* current = nullptr;
     size_t line = 0;

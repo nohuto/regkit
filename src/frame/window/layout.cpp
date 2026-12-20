@@ -24,10 +24,11 @@ namespace regkit
 {
 using namespace window_detail;
 
-int MainWindow::Impl::TextRowHeight(int nominal, int padding) const
+int MainWindow::Impl::TextRowHeight(int nominal) const
 {
+    constexpr int kPadding = 6;
     const UINT dpi = win32ui::DpiForWindow(hwnd_);
-    return std::max(win32ui::Scale(nominal, dpi), static_cast<int>(win32ui::FontMetrics(ui_font_).tmHeight) + win32ui::Scale(padding, dpi));
+    return std::max(win32ui::Scale(nominal, dpi), static_cast<int>(win32ui::FontMetrics(ui_font_).tmHeight) + win32ui::Scale(kPadding, dpi));
 }
 
 int MainWindow::Impl::MinimumHistoryHeight(UINT dpi) const

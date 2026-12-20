@@ -14,7 +14,6 @@
 #include "win32/translation.h"
 
 #include <win32ui/dialog/autocomplete.h>
-#include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_launch.h>
 #include <win32ui/system/process_token.h>
@@ -63,7 +62,7 @@ bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
     case cmd::kWindowNew:
         if (const DWORD error = win32ui::LaunchProcess(hwnd_, win32ui::ModulePath().c_str(), L""); error != ERROR_SUCCESS)
         {
-            ui::ShowError(hwnd_, util::TrDetail(L"A new RegKit window couldn't be opened.", win32ui::FormatWin32Error(error)));
+            ui::ShowError(hwnd_, util::TrError(L"A new RegKit window couldn't be opened.", error));
         }
         return true;
     case cmd::kWindowClose:

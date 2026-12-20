@@ -760,7 +760,7 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     ShowSession(session);
     if (hku_result != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrDetail(L"Connected to HKEY_LOCAL_MACHINE, but HKEY_USERS was unavailable.", win32ui::FormatWin32Error(hku_result)));
+        ui::ShowError(hwnd_, util::TrError(L"Connected to HKEY_LOCAL_MACHINE, but HKEY_USERS was unavailable.", hku_result));
         return open_new_tab || IsSelectedRegistryTab(index, tree);
     }
     return true;
@@ -785,7 +785,7 @@ bool MainWindow::Impl::OfferRemoteServiceStart(const std::wstring& machine, Regi
     SetCursor(previous);
     if (started != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrDetail(L"The Remote Registry service couldn't be started.", win32ui::FormatWin32Error(started)));
+        ui::ShowError(hwnd_, util::TrError(L"The Remote Registry service couldn't be started.", started));
         return false;
     }
     session->remote_service_start_type = service.start_type;
@@ -824,7 +824,7 @@ void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool 
     const LONG stopped = util::StopRemoteRegistryService(session.remote_machine, start_type);
     if (stopped != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrDetail(L"The Remote Registry service couldn't be stopped.", win32ui::FormatWin32Error(stopped)));
+        ui::ShowError(hwnd_, util::TrError(L"The Remote Registry service couldn't be stopped.", stopped));
     }
 }
 

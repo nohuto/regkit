@@ -355,9 +355,7 @@ LONG QueryKey(const KeyRef& key, Query& query, bool name_matched)
         RegistryStore::KeyEnumResult result;
         registry_backend::EnumerateKey(
             registry_backend::RegistryKeyHandle(std::move(handle)),
-            true,
-            true,
-            true,
+            {.values = true, .data = true, .subkeys = true},
             &result,
             [&](const ValueInfo& info, const BYTE* data, DWORD size) {
                 if (wanted_type(info.type) && (!options.has_value || win32ui::EqualsInsensitive(info.name, options.value_name)))

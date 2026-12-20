@@ -74,13 +74,13 @@ bool ReserveTabFiles(const std::wstring& folder, const std::wstring& excluded, s
         uint64_t created = 0;
         if (name != L"tabs.ini")
         {
-            constexpr std::wstring_view prefix = L"session_";
-            constexpr std::wstring_view suffix = L".ini";
-            if (!name.starts_with(prefix) || !name.ends_with(suffix))
+            constexpr std::wstring_view kPrefix = L"session_";
+            constexpr std::wstring_view kSuffix = L".ini";
+            if (!name.starts_with(kPrefix) || !name.ends_with(kSuffix))
             {
                 return true;
             }
-            const auto identity = std::wstring_view(name).substr(prefix.size(), name.size() - prefix.size() - suffix.size());
+            const auto identity = std::wstring_view(name).substr(kPrefix.size(), name.size() - kPrefix.size() - kSuffix.size());
             const auto split = identity.find(L'_');
             if (split == std::wstring_view::npos)
             {

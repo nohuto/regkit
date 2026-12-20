@@ -83,7 +83,7 @@ LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
     {
         FinishHandover();
     }
-    static constexpr std::array handlers = {
+    static constexpr std::array kHandlers = {
         &Impl::HandleLifecycleMessage,
         &Impl::HandleBrowseMessage,
         &Impl::HandleAppearanceMessage,
@@ -95,7 +95,7 @@ LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
         &Impl::HandleValueWorkerMessage,
     };
     std::optional<LRESULT> result;
-    for (const auto handler : handlers)
+    for (const auto handler : kHandlers)
     {
         result = (this->*handler)(message, wparam, lparam);
         if (result)

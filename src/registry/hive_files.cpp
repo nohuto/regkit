@@ -220,9 +220,7 @@ std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> ReadHiveLi
     auto hives = std::make_shared<std::unordered_map<std::wstring, std::wstring>>();
     const bool loaded = registry_backend::EnumerateKey(
         registry_backend::RegistryKeyHandle(std::move(hive_key)),
-        true,
-        true,
-        false,
+        {.values = true, .data = true, .subkeys = false},
         nullptr,
         [&](const ValueInfo& value, const BYTE* data, DWORD size) {
             if (!data || size == 0 || value.name.empty() || (value.type != REG_SZ && value.type != REG_EXPAND_SZ))

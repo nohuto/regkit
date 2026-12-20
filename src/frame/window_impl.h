@@ -250,7 +250,7 @@ class MainWindow::Impl
     void ApplyUIFontToControls();
     void LayoutControls(int width, int height);
     void LayoutContent(bool dragging);
-    int TextRowHeight(int nominal, int padding = 6) const;
+    int TextRowHeight(int nominal) const;
     int MinimumHistoryHeight(UINT dpi) const;
     void ResizePane(HWND splitter, int size, bool done);
     void ReloadThemeIcons();

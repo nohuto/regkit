@@ -204,7 +204,7 @@ bool EnumKeyStreaming(const RegistryNode& node, const RegistryStore::Enumeration
     {
         out_info->error = key.error();
     }
-    return key && EnumerateKey(key, include_values, options.data, include_subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
+    return key && EnumerateKey(key, {.values = include_values, .data = options.data, .subkeys = include_subkeys}, out_info, value_callback, subkey_callback, max_data_size, scratch);
 }
 
 bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)

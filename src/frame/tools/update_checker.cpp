@@ -487,7 +487,7 @@ void UpdateChecker::Apply(UpdateCheckPayload* payload)
         EnableWindow(owner_, TRUE);
         if (payload->failed)
         {
-            ui::ShowError(owner_, util::TrDetail(L"The update couldn't be installed.", win32ui::FormatWin32Error(payload->exit_code)));
+            ui::ShowError(owner_, util::TrError(L"The update couldn't be installed.", payload->exit_code));
         }
         else if (payload->exit_code != kSetupCancelledBeforeInstall)
         {

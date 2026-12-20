@@ -13,9 +13,7 @@
 #include "ui/dialog_layout.h"
 #include "ui/feedback.h"
 #include "win32/file_text.h"
-#include "win32/shell_paths.h"
 #include "win32/translation.h"
-#include "workspace/state_file.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/dialog_layout.h>

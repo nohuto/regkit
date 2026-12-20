@@ -10,7 +10,6 @@
 #include "registry/resource_list.h"
 #include "registry/value_format.h"
 #include "ui/feedback.h"
-#include "win32/process_rights.h"
 #include "win32/registry_native.h"
 #include "win32/registry_view.h"
 #include "win32/shell_integration.h"

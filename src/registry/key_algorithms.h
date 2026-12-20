@@ -204,7 +204,7 @@ inline std::shared_lock<std::shared_mutex> ObserveRevision(RegistryStore::KeyEnu
 }
 
 template <typename Key>
-bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool include_subkeys, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch)
+bool EnumerateKey(const Key& key, const RegistryStore::EnumerationOptions options, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch)
 {
     EnumerationScratch local;
     EnumerationScratch& buffers = scratch ? *scratch : local;
@@ -242,12 +242,12 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
         }
     }
 
-    if (include_values && value_callback)
+    if (options.values && value_callback)
     {
         std::wstring& name = buffers.value_name;
         std::vector<BYTE>& data = buffers.value_data;
         name.resize(static_cast<size_t>(max_value_name_length) + 1);
-        if (include_data)
+        if (options.data)
         {
             data.resize(std::min({max_value_data_length, max_data_size, kValueDataProbe}));
         }
@@ -255,19 +255,19 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
         for (DWORD index = 0; index < info.value_count; ++index)
         {
             DWORD name_length = static_cast<DWORD>(name.size());
-            DWORD data_length = include_data ? static_cast<DWORD>(std::min<size_t>(data.size(), kValueDataProbe)) : 0;
+            DWORD data_length = options.data ? static_cast<DWORD>(std::min<size_t>(data.size(), kValueDataProbe)) : 0;
             DWORD type = 0;
-            BYTE* buffer = include_data && !data.empty() ? data.data() : nullptr;
+            BYTE* buffer = options.data && !data.empty() ? data.data() : nullptr;
             const auto read_value = [&] {
                 const auto lock = ObserveRevision(out_info);
                 return key.EnumValue(index, name.data(), &name_length, &type, buffer, &data_length);
             };
             LONG result = read_value();
-            if (result == ERROR_MORE_DATA || (result == ERROR_SUCCESS && include_data && !buffer && data_length > 0 && data_length <= max_data_size))
+            if (result == ERROR_MORE_DATA || (result == ERROR_SUCCESS && options.data && !buffer && data_length > 0 && data_length <= max_data_size))
             {
                 name.resize(std::max(name.size(), kMaxValueNameLength + 1));
                 buffer = nullptr;
-                if (include_data && data_length <= max_data_size)
+                if (options.data && data_length <= max_data_size)
                 {
                     data.resize(std::max<size_t>(data.size(), data_length));
                     buffer = data.empty() ? nullptr : data.data();
@@ -300,7 +300,7 @@ bool EnumerateKey(const Key& key, bool include_values, bool include_data, bool i
         }
     }
 
-    if (include_subkeys && subkey_callback)
+    if (options.subkeys && subkey_callback)
     {
         std::wstring& name = buffers.subkey_name;
         name.resize(static_cast<size_t>(max_subkey_length) + 1);
@@ -341,9 +341,7 @@ inline LONG ReadKeyContents(win32ui::UniqueHKey handle, bool include_data, KeyCo
     RegistryStore::KeyEnumResult result;
     EnumerateKey(
         RegistryKeyHandle(std::move(handle)),
-        true,
-        include_data,
-        true,
+        {.values = true, .data = include_data, .subkeys = true},
         &result,
         [&](const ValueInfo& info, const BYTE* data, DWORD size) {
             contents->values.push_back({info.name, info.type, data ? std::vector<BYTE>(data, data + size) : std::vector<BYTE>()});
@@ -484,7 +482,7 @@ LONG RenameValue(const Key& key, const std::wstring& old_name, const std::wstrin
 }
 
 template <typename Key>
-bool ReadSecurity(const Key& key, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error = nullptr)
+bool ReadSecurity(const Key& key, SECURITY_INFORMATION* parts, std::vector<BYTE>* descriptor, LONG* error)
 {
     LONG result = ERROR_SUCCESS;
     for (const SECURITY_INFORMATION request : {*parts, kKeySecurityInformation})

@@ -22,6 +22,7 @@
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/dialog/tooltip.h>
+#include <win32ui/handle_owner.h>
 #include <win32ui/menu/popup_menu.h>
 #include <win32ui/system/date_time.h>
 #include <win32ui/system/strings.h>
@@ -171,7 +172,7 @@ void ShowRootSelectionMenu(HWND owner, SearchDialogState* state)
     }
     RECT rect = {};
     GetWindowRect(Item(state, IDC_FIND_SCOPE_ROOTS), &rect);
-    HMENU menu = CreatePopupMenu();
+    win32ui::UniqueNative<HMENU, DestroyMenu> menu(CreatePopupMenu());
     for (size_t i = 0; i < state->root_names.size(); ++i)
     {
         UINT flags = MF_STRING;
@@ -179,10 +180,10 @@ void ShowRootSelectionMenu(HWND owner, SearchDialogState* state)
         {
             flags |= MF_CHECKED;
         }
-        AppendMenuW(menu, flags, static_cast<UINT>(1000 + i), state->root_names[i].c_str());
+        AppendMenuW(menu.get(), flags, static_cast<UINT>(1000 + i), state->root_names[i].c_str());
     }
-    const int cmd = win32ui::TrackDropdownMenu(menu, rect, owner);
-    DestroyMenu(menu);
+    const int cmd = win32ui::TrackDropdownMenu(menu.get(), rect, owner);
+    menu.reset();
     if (cmd >= 1000)
     {
         size_t index = static_cast<size_t>(cmd - 1000);

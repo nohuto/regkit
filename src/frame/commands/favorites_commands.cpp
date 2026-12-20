@@ -13,7 +13,6 @@
 #include "win32/translation.h"
 
 #include <win32ui/dialog/combo_box.h>
-#include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/list_view/list_view.h>

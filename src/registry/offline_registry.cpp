@@ -12,7 +12,6 @@
 #include <win32ui/system_api.h>
 
 #include <algorithm>
-#include <cwchar>
 #include <mutex>
 #include <shared_mutex>
 #include <vector>
@@ -502,7 +501,7 @@ bool EnumKeyStreaming(const RegistryNode& node, const RegistryStore::Enumeration
     {
         out_info->link_status = key.ReadLink(out_info->link_target);
     }
-    return EnumerateKey(key, options.values, options.data, options.subkeys, out_info, value_callback, subkey_callback, max_data_size, scratch);
+    return EnumerateKey(key, options, out_info, value_callback, subkey_callback, max_data_size, scratch);
 }
 
 bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)

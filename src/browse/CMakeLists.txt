@@ -6,6 +6,6 @@ regkit_add_library(regkit_browse
 target_link_libraries(regkit_browse PRIVATE
     regkit_registry
     regkit_ui
-    win32ui::win32ui
+    regkit_win32
     comctl32
 )
