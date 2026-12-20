@@ -67,7 +67,7 @@ bool MainWindow::Impl::HandleToolsCommand(int command_id, const ValueTarget* tar
             ConvertDialogFields(store, &settings);
             if (state != before)
             {
-                ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
+                ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
             }
         }
         return true;

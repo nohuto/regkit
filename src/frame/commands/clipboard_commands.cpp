@@ -225,10 +225,7 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
             const RegistryNode node = target ? target->node : SelectedKeyNode();
             if (command_id == cmd::kEditPermissions)
             {
-                if (!target || target->tab_id || !RegistryStore::IsVirtualRoot(node.root))
-                {
-                    ShowPermissionsDialog(node, target);
-                }
+                ShowPermissionsDialog(node, target);
             }
             else if (command_id == cmd::kEditKeyInfo)
             {
@@ -269,10 +266,9 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
             sources.extra_hives = settings_.show_extra_hives;
             if (ShowSearchDialog(hwnd_, &options, sources))
             {
-                const auto before = state;
                 workspace::DialogFields store(&state, true);
                 SearchDialogFields(store, &options);
-                ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
+                ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
                 const RegistryNode* scope = selected && options.start_key.empty() ? &*selected : nullptr;
                 if (options.scope != SearchScope::kCurrentKey || EnsureSameTarget(session.get(), tree, scope))
                 {
@@ -306,7 +302,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
                 CreateValue(*target, std::move(new_value), true);
                 return true;
             }
-            if (clipboard_.key_snapshot && (!target || target->tab_id) && browse_.current_node())
+            if (clipboard_.key_snapshot && browse_.current_node())
             {
                 key_copy_session_.Join();
                 if (!clipboard_.key_snapshot->complete)
@@ -383,10 +379,9 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             {
                 return true;
             }
-            const auto before = state;
             workspace::DialogFields store(&state, true);
             ReplaceDialogFields(store, &options);
-            ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
+            ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
             if (EnsureSameTarget(session.get(), tree, scope))
             {
                 StartReplace(options, source);

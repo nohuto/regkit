@@ -10,8 +10,6 @@
 
 #include <win32ui/system/strings.h>
 
-#include <utility>
-
 namespace regkit::workspace
 {
 std::wstring DialogStatePath()
@@ -53,49 +51,15 @@ DialogState LoadDialogState(std::wstring* error)
     return state;
 }
 
-DWORD SaveDialogState(const DialogState& state, const DialogState& before)
+DWORD SaveDialogState(const DialogState& state)
 {
-    const StateLock lock(util::GetCacheFolder());
-    if (!lock.owned())
-    {
-        return ERROR_LOCK_VIOLATION;
-    }
-    DialogState current = LoadDialogState();
-    const auto changed = [&](std::wstring_view key) {
-        const auto field = state.find(key);
-        const auto previous = before.find(key);
-        return field != state.end() && (previous == before.end() || previous->second != field->second);
-    };
-    const auto should_save = [&](std::wstring_view key) {
-        // the display path alone cannot distinguish embedded nulls from literal null symbols
-        for (const auto& [path, subkey] : {std::pair{L"find_start_key", L"find_start_subkey"}, std::pair{L"replace_start_key", L"replace_start_subkey"}})
-        {
-            if (key == path || key == subkey)
-            {
-                return changed(path) || changed(subkey);
-            }
-        }
-        return changed(key);
-    };
+    std::wstring content;
     for (const auto& [key, value] : state)
     {
-        if (!should_save(key))
-        {
-            continue;
-        }
         if (value.find_first_of(L"\r\n") == std::wstring::npos)
         {
-            current[key] = value;
+            content.append(key).append(L"=").append(value).push_back(L'\n');
         }
-        else
-        {
-            current.erase(key);
-        }
-    }
-    std::wstring content;
-    for (const auto& [key, value] : current)
-    {
-        content.append(key).append(L"=").append(value).push_back(L'\n');
     }
     return WriteStateFile(DialogStatePath(), content);
 }

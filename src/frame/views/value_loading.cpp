@@ -550,7 +550,6 @@ void MainWindow::Impl::QueueValuePreviews(int first, int last)
     task->generation = value_list_generation_.load();
     task->snapshot = *browse_.current_node();
     task->hold.sessions.push_back(session_);
-    task->snapshot.root = task->hold.Hold(task->snapshot.root);
     task->hwnd = hwnd_;
     value_preview_loader_.Submit(std::move(task));
 }

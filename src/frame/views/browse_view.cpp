@@ -331,7 +331,6 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     task->generation = generation;
     task->snapshot = snapshot;
     task->hold.sessions.push_back(session_);
-    task->snapshot.root = task->hold.Hold(snapshot.root);
     task->trace_path_lower = std::move(trace_path_lower);
     task->default_path_lower = std::move(default_path_lower);
     task->include_dates = include_dates;

@@ -193,11 +193,6 @@ bool RegistryStore::EnumKeyStreaming(const RegistryNode& node, const Enumeration
     {
         out_info->info = {};
         out_info->info_valid = false;
-        out_info->link_status = LinkStatus::kUnknown;
-        if (out_info->link_target)
-        {
-            out_info->link_target->clear();
-        }
     }
     return Dispatch(
         node,
@@ -251,15 +246,7 @@ LONG RegistryStore::SetKeyControlFlags(const RegistryNode& node, ULONG flags)
 
 bool RegistryStore::QueryKeyDetails(const RegistryNode& node, KeyDetails* details, bool open_link, std::wstring* link_target)
 {
-    if (!details)
-    {
-        return false;
-    }
     *details = {};
-    if (link_target)
-    {
-        link_target->clear();
-    }
     return Dispatch(
         node,
         [&](const VirtualRegistryData& data) {

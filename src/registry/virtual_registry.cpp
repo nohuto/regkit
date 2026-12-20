@@ -70,7 +70,7 @@ std::vector<std::wstring> ChildNames(const VirtualRegistryKey& key, bool sorted)
 
 HKEY RegistryStore::RegisterVirtualRoot(const std::shared_ptr<VirtualRegistryData>& data)
 {
-    if (!data || !data->root)
+    if (!data)
     {
         return nullptr;
     }

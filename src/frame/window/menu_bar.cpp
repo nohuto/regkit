@@ -1125,11 +1125,6 @@ bool MainWindow::Impl::RefreshResetDefaultMenu(HMENU menu, const ValueTarget* ta
         reset_menu_ = {};
         if (settings_.default_reset_enabled && !settings_.read_only && !sources_.defaults().empty())
         {
-            const auto main = target ? std::nullopt : MainValueTarget();
-            if (main)
-            {
-                target = &*main;
-            }
             if (ValueCommandEnabled(cmd::kEditResetDefault, target))
             {
                 reset_menu_ = {*target, CollectDefaultChoices(*target, true)};

@@ -44,13 +44,12 @@ constexpr int kFailed = 1;
 
 DWORD g_output_error = ERROR_SUCCESS;
 
-bool Print(std::wstring text)
+void Print(std::wstring text)
 {
     if (g_output_error == ERROR_SUCCESS)
     {
         g_output_error = win32ui::WriteConsoleText(win32ui::ConsoleStream::kOutput, text.append(L"\r\n"));
     }
-    return g_output_error == ERROR_SUCCESS;
 }
 
 bool PrintError(const std::wstring& text)

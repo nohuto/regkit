@@ -19,7 +19,6 @@
 #include "win32/shell_paths.h"
 #include "win32/translation.h"
 #include "workspace/settings.h"
-#include "workspace/state_file.h"
 
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/handle_owner.h>
@@ -344,11 +343,6 @@ std::optional<int> RunSettingCommand(const std::vector<std::wstring>& args)
         return 1;
     }
     const std::wstring path = win32ui::JoinPath(folder, L"settings.ini");
-    const workspace::StateLock lock(folder, L"Settings");
-    if (!lock.owned())
-    {
-        return 1;
-    }
     workspace::Settings settings;
     std::wstring error;
     if (!workspace::LoadSettings(path, &settings, &error) && !error.empty())

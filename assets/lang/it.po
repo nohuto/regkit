@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 09:49+0100\n"
+"POT-Creation-Date: 2026-12-20 14:59+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -14,6 +14,14 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: browse/browse_pane.cpp registry/value_decoder.cpp
+msgid "Address"
+msgstr "Indirizzo"
+
+#: browse/browse_pane.cpp frame/tools/key_handles_window.cpp
+msgid "Filter"
+msgstr "Filtro"
 
 #: changes/value_comments.cpp
 msgid "A comment has an unknown registry type."
@@ -113,6 +121,10 @@ msgstr "Non è possibile scrivere il file di output."
 #: cli/reg_command.cpp
 msgid "File already exists. Overwrite (Yes/No)?"
 msgstr "Il file esiste già. Vuoi sovrascriverlo (Yes/No)?"
+
+#: cli/reg_command.cpp frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "Il file di output non può essere il file di input."
 
 #: cli/reg_command.cpp
 msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
@@ -1820,10 +1832,6 @@ msgstr "Il percorso del file di input è obbligatorio."
 msgid "Output file path is required."
 msgstr "Il percorso del file di output è obbligatorio."
 
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "Il file di output non può essere il file di input."
-
 #: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
 #: frame/window/menu_bar.cpp search/search.cpp
@@ -1908,10 +1916,6 @@ msgstr "Copia &accesso"
 #: frame/tools/key_handles_window.cpp
 msgid "C&lose Handle..."
 msgstr "Chi&udi handle..."
-
-#: frame/tools/key_handles_window.cpp
-msgid "Filter"
-msgstr "Filtro"
 
 #: frame/tools/key_handles_window.cpp
 msgid "Process"
@@ -2074,7 +2078,7 @@ msgstr "Dimensione massima dei dati del valore"
 msgid "Volatile"
 msgstr "Volatile"
 
-#: frame/tools/launch_bridge.cpp
+#: frame/tools/launch_bridge.cpp frame/window/notifications.cpp
 msgid "Unknown"
 msgstr "Sconosciuto"
 
@@ -3464,6 +3468,10 @@ msgid "Unterminated block comment."
 msgstr "Commento di blocco non terminato."
 
 #: regfile/powershell_script.cpp
+msgid "Unexpected character"
+msgstr "Carattere imprevisto"
+
+#: regfile/powershell_script.cpp
 msgid "Unterminated here-string."
 msgstr "Stringa here-string non terminata."
 
@@ -3478,10 +3486,6 @@ msgstr "Nome di tipo non terminato."
 #: regfile/powershell_script.cpp
 msgid "Unsupported number"
 msgstr "Numero non supportato"
-
-#: regfile/powershell_script.cpp
-msgid "Unexpected character"
-msgstr "Carattere imprevisto"
 
 #: regfile/powershell_script.cpp
 msgid "Unexpected token"
@@ -4116,10 +4120,6 @@ msgid "The address couldn't be formatted."
 msgstr "Non è possibile formattare l'indirizzo."
 
 #: registry/value_decoder.cpp
-msgid "Address"
-msgstr "Indirizzo"
-
-#: registry/value_decoder.cpp
 msgid "Hex bytes"
 msgstr "Byte esadecimali"
 
@@ -4236,16 +4236,16 @@ msgid "Unexpected size"
 msgstr "Dimensioni inattese"
 
 #: search/search.cpp
-msgid "Odd size"
-msgstr "Numero dispari di byte"
-
-#: search/search.cpp
 msgid "No terminating null"
 msgstr "Nessun carattere null di terminazione"
 
 #: search/search.cpp
 msgid "No final double null"
 msgstr "Nessun doppio null finale"
+
+#: search/search.cpp
+msgid "Odd size"
+msgstr "Numero dispari di byte"
 
 #: search/search.cpp
 msgid "Empty item"
@@ -4422,10 +4422,6 @@ msgstr "I percorsi dei preferiti non possono contenere interruzioni di riga o ca
 #: workspace/favorites.cpp
 msgid "Favorite labels cannot contain tabs or line breaks."
 msgstr "Le etichette dei preferiti non possono contenere tabulazioni o interruzioni di riga."
-
-#: workspace/favorites.cpp
-msgid "Favorites changed in another window."
-msgstr "I preferiti sono stati modificati in un'altra finestra."
 
 #: win32ui/dialog/check_list.cpp
 msgid "Select All"

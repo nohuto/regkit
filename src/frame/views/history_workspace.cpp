@@ -307,7 +307,7 @@ std::optional<RegistryNode> MainWindow::Impl::PrepareHistoryRevert(const History
 
 bool MainWindow::Impl::OpenHistoryTarget(const HistoryEntry& entry)
 {
-    if (entry.key_path.empty() || (win32ui::StartsWithInsensitive(entry.action, L"Rename value ") && entry.revert_value.name.empty()))
+    if (entry.key_path.empty())
     {
         return false;
     }

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 09:49+0100\n"
+"POT-Creation-Date: 2026-12-20 14:59+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -15,6 +15,14 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+
+#: browse/browse_pane.cpp registry/value_decoder.cpp
+msgid "Address"
+msgstr "주소"
+
+#: browse/browse_pane.cpp frame/tools/key_handles_window.cpp
+msgid "Filter"
+msgstr "필터"
 
 #: changes/value_comments.cpp
 msgid "A comment has an unknown registry type."
@@ -114,6 +122,10 @@ msgstr "출력 파일을 쓰지 못했습니다."
 #: cli/reg_command.cpp
 msgid "File already exists. Overwrite (Yes/No)?"
 msgstr "파일이 이미 있습니다. 덮어쓰시겠습니까 (Yes/No)?"
+
+#: cli/reg_command.cpp frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "출력 파일은 입력 파일과 같을 수 없습니다."
 
 #: cli/reg_command.cpp
 msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
@@ -1821,10 +1833,6 @@ msgstr "입력 파일 경로가 필요합니다."
 msgid "Output file path is required."
 msgstr "출력 파일 경로가 필요합니다."
 
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "출력 파일은 입력 파일과 같을 수 없습니다."
-
 #: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
 #: frame/window/menu_bar.cpp search/search.cpp
@@ -1909,10 +1917,6 @@ msgstr "액세스 권한 복사(&O)"
 #: frame/tools/key_handles_window.cpp
 msgid "C&lose Handle..."
 msgstr "핸들 닫기(&L)..."
-
-#: frame/tools/key_handles_window.cpp
-msgid "Filter"
-msgstr "필터"
 
 #: frame/tools/key_handles_window.cpp
 msgid "Process"
@@ -2075,7 +2079,7 @@ msgstr "최대 값 데이터 크기"
 msgid "Volatile"
 msgstr "휘발성"
 
-#: frame/tools/launch_bridge.cpp
+#: frame/tools/launch_bridge.cpp frame/window/notifications.cpp
 msgid "Unknown"
 msgstr "알 수 없음"
 
@@ -3465,6 +3469,10 @@ msgid "Unterminated block comment."
 msgstr "블록 주석이 끝나지 않았습니다."
 
 #: regfile/powershell_script.cpp
+msgid "Unexpected character"
+msgstr "예기치 않은 문자"
+
+#: regfile/powershell_script.cpp
 msgid "Unterminated here-string."
 msgstr "here-string이 끝나지 않았습니다."
 
@@ -3479,10 +3487,6 @@ msgstr "형식 이름이 끝나지 않았습니다."
 #: regfile/powershell_script.cpp
 msgid "Unsupported number"
 msgstr "지원되지 않는 숫자"
-
-#: regfile/powershell_script.cpp
-msgid "Unexpected character"
-msgstr "예기치 않은 문자"
 
 #: regfile/powershell_script.cpp
 msgid "Unexpected token"
@@ -4117,10 +4121,6 @@ msgid "The address couldn't be formatted."
 msgstr "주소 형식을 지정하지 못했습니다."
 
 #: registry/value_decoder.cpp
-msgid "Address"
-msgstr "주소"
-
-#: registry/value_decoder.cpp
 msgid "Hex bytes"
 msgstr "16진수 바이트"
 
@@ -4237,16 +4237,16 @@ msgid "Unexpected size"
 msgstr "예상과 다른 크기"
 
 #: search/search.cpp
-msgid "Odd size"
-msgstr "홀수 바이트 수"
-
-#: search/search.cpp
 msgid "No terminating null"
 msgstr "종료 null 문자 없음"
 
 #: search/search.cpp
 msgid "No final double null"
 msgstr "끝에 이중 null 문자 없음"
+
+#: search/search.cpp
+msgid "Odd size"
+msgstr "홀수 바이트 수"
 
 #: search/search.cpp
 msgid "Empty item"
@@ -4423,10 +4423,6 @@ msgstr "즐겨찾기 경로에는 줄 바꿈이나 null 문자를 사용할 수 
 #: workspace/favorites.cpp
 msgid "Favorite labels cannot contain tabs or line breaks."
 msgstr "즐겨찾기 레이블에는 탭이나 줄 바꿈을 사용할 수 없습니다."
-
-#: workspace/favorites.cpp
-msgid "Favorites changed in another window."
-msgstr "다른 창에서 즐겨찾기가 변경되었습니다."
 
 #: win32ui/dialog/check_list.cpp
 msgid "Select All"

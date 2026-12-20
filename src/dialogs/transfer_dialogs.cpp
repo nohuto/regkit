@@ -390,11 +390,6 @@ bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vec
 
 bool UnloadHive(HKEY root, const std::wstring& subkey, std::wstring* error)
 {
-    if (subkey.find(L'\0') != std::wstring::npos)
-    {
-        *error = win32ui::FormatWin32Error(ERROR_INVALID_NAME);
-        return false;
-    }
     const win32ui::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
     if (!privileges.held())
     {

@@ -5,7 +5,6 @@
 
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
-#include "win32/shell_paths.h"
 #include "workspace/state_file.h"
 
 #include <win32ui/system/strings.h>
@@ -114,8 +113,7 @@ bool LoadTreeState(const std::wstring& path, TreeState* state, std::wstring* err
 
 bool SaveTreeState(const std::wstring& path, const TreeState& state)
 {
-    const StateLock lock(util::GetCacheFolder());
-    return lock.owned() && WriteStateFile(path, SerializeTreeState(state)) == ERROR_SUCCESS;
+    return WriteStateFile(path, SerializeTreeState(state)) == ERROR_SUCCESS;
 }
 
 } // namespace regkit::workspace

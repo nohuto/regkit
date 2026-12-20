@@ -502,13 +502,11 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             }
             if (command_id == cmd::kFavoritesAdd)
             {
-                const int index = PromptLabel(hwnd_, state.original, &state.current);
-                if (index < 0)
+                if (PromptLabel(hwnd_, state.original, &state.current) < 0)
                 {
                     return true;
                 }
-                const auto* original = index == static_cast<int>(state.original.size()) ? nullptr : &state.original[index];
-                if (!FavoritesStore::Add(std::move(state.current), original, &error))
+                if (!FavoritesStore::Add(std::move(state.current), &error))
                 {
                     ui::ShowError(hwnd_, util::TrDetail(L"Failed to save favorites.", error));
                     return true;

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 09:49+0100\n"
+"POT-Creation-Date: 2026-12-20 14:59+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -15,6 +15,14 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: browse/browse_pane.cpp registry/value_decoder.cpp
+msgid "Address"
+msgstr "Endereço"
+
+#: browse/browse_pane.cpp frame/tools/key_handles_window.cpp
+msgid "Filter"
+msgstr "Filtro"
 
 #: changes/value_comments.cpp
 msgid "A comment has an unknown registry type."
@@ -114,6 +122,10 @@ msgstr "Não foi possível gravar o arquivo de saída."
 #: cli/reg_command.cpp
 msgid "File already exists. Overwrite (Yes/No)?"
 msgstr "O arquivo já existe. Substituí-lo (Yes/No)?"
+
+#: cli/reg_command.cpp frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "O arquivo de saída não pode ser o arquivo de entrada."
 
 #: cli/reg_command.cpp
 msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
@@ -1821,10 +1833,6 @@ msgstr "O caminho do arquivo de entrada é obrigatório."
 msgid "Output file path is required."
 msgstr "O caminho do arquivo de saída é obrigatório."
 
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "O arquivo de saída não pode ser o arquivo de entrada."
-
 #: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
 #: frame/window/menu_bar.cpp search/search.cpp
@@ -1909,10 +1917,6 @@ msgstr "Copiar &acesso"
 #: frame/tools/key_handles_window.cpp
 msgid "C&lose Handle..."
 msgstr "&Fechar identificador..."
-
-#: frame/tools/key_handles_window.cpp
-msgid "Filter"
-msgstr "Filtro"
 
 #: frame/tools/key_handles_window.cpp
 msgid "Process"
@@ -2075,7 +2079,7 @@ msgstr "Maior tamanho de dados de valor"
 msgid "Volatile"
 msgstr "Volátil"
 
-#: frame/tools/launch_bridge.cpp
+#: frame/tools/launch_bridge.cpp frame/window/notifications.cpp
 msgid "Unknown"
 msgstr "Desconhecido"
 
@@ -3465,6 +3469,10 @@ msgid "Unterminated block comment."
 msgstr "Comentário de bloco não terminado."
 
 #: regfile/powershell_script.cpp
+msgid "Unexpected character"
+msgstr "Caractere inesperado"
+
+#: regfile/powershell_script.cpp
 msgid "Unterminated here-string."
 msgstr "Here-string não terminada."
 
@@ -3479,10 +3487,6 @@ msgstr "Nome de tipo não terminado."
 #: regfile/powershell_script.cpp
 msgid "Unsupported number"
 msgstr "Número não suportado"
-
-#: regfile/powershell_script.cpp
-msgid "Unexpected character"
-msgstr "Caractere inesperado"
 
 #: regfile/powershell_script.cpp
 msgid "Unexpected token"
@@ -4117,10 +4121,6 @@ msgid "The address couldn't be formatted."
 msgstr "Não foi possível formatar o endereço."
 
 #: registry/value_decoder.cpp
-msgid "Address"
-msgstr "Endereço"
-
-#: registry/value_decoder.cpp
 msgid "Hex bytes"
 msgstr "Bytes hexadecimais"
 
@@ -4237,16 +4237,16 @@ msgid "Unexpected size"
 msgstr "Tamanho inesperado"
 
 #: search/search.cpp
-msgid "Odd size"
-msgstr "Número ímpar de bytes"
-
-#: search/search.cpp
 msgid "No terminating null"
 msgstr "Sem caractere nulo de terminação"
 
 #: search/search.cpp
 msgid "No final double null"
 msgstr "Sem caractere nulo duplo final"
+
+#: search/search.cpp
+msgid "Odd size"
+msgstr "Número ímpar de bytes"
 
 #: search/search.cpp
 msgid "Empty item"
@@ -4423,10 +4423,6 @@ msgstr "Os caminhos dos favoritos não podem conter quebras de linha nem caracte
 #: workspace/favorites.cpp
 msgid "Favorite labels cannot contain tabs or line breaks."
 msgstr "Os rótulos dos favoritos não podem conter tabulações nem quebras de linha."
-
-#: workspace/favorites.cpp
-msgid "Favorites changed in another window."
-msgstr "Os favoritos foram alterados em outra janela."
 
 #: win32ui/dialog/check_list.cpp
 msgid "Select All"

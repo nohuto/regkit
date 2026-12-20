@@ -841,12 +841,7 @@ bool MainWindow::Impl::ConfirmCloseTab(int tab_index)
         {
             return true;
         }
-        if (SaveRegFileTab(tab_index))
-        {
-            tabs_[static_cast<size_t>(tab_index)].reg_file_dirty = false;
-            return true;
-        }
-        return false;
+        return SaveRegFileTab(tab_index);
     }
     if (entry.kind != TabEntry::Kind::kRegistry || !entry.session)
     {

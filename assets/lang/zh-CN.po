@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 09:49+0100\n"
+"POT-Creation-Date: 2026-12-20 14:59+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -15,6 +15,14 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+
+#: browse/browse_pane.cpp registry/value_decoder.cpp
+msgid "Address"
+msgstr "地址"
+
+#: browse/browse_pane.cpp frame/tools/key_handles_window.cpp
+msgid "Filter"
+msgstr "筛选"
 
 #: changes/value_comments.cpp
 msgid "A comment has an unknown registry type."
@@ -114,6 +122,10 @@ msgstr "无法写入输出文件。"
 #: cli/reg_command.cpp
 msgid "File already exists. Overwrite (Yes/No)?"
 msgstr "文件已存在。要覆盖吗 (Yes/No)?"
+
+#: cli/reg_command.cpp frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
+msgstr "输出文件不能与输入文件相同。"
 
 #: cli/reg_command.cpp
 msgid "Unsupported file type, use .reg, .bat, .cmd or .ps1."
@@ -1821,10 +1833,6 @@ msgstr "必须指定输入文件路径。"
 msgid "Output file path is required."
 msgstr "必须指定输出文件路径。"
 
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr "输出文件不能与输入文件相同。"
-
 #: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
 #: frame/window/menu_bar.cpp search/search.cpp
@@ -1909,10 +1917,6 @@ msgstr "复制访问权限(&O)"
 #: frame/tools/key_handles_window.cpp
 msgid "C&lose Handle..."
 msgstr "关闭句柄(&L)..."
-
-#: frame/tools/key_handles_window.cpp
-msgid "Filter"
-msgstr "筛选"
 
 #: frame/tools/key_handles_window.cpp
 msgid "Process"
@@ -2075,7 +2079,7 @@ msgstr "最大值数据大小"
 msgid "Volatile"
 msgstr "易失性"
 
-#: frame/tools/launch_bridge.cpp
+#: frame/tools/launch_bridge.cpp frame/window/notifications.cpp
 msgid "Unknown"
 msgstr "未知"
 
@@ -3465,6 +3469,10 @@ msgid "Unterminated block comment."
 msgstr "块注释未终止。"
 
 #: regfile/powershell_script.cpp
+msgid "Unexpected character"
+msgstr "意外的字符"
+
+#: regfile/powershell_script.cpp
 msgid "Unterminated here-string."
 msgstr "here-string 未终止。"
 
@@ -3479,10 +3487,6 @@ msgstr "类型名称未终止。"
 #: regfile/powershell_script.cpp
 msgid "Unsupported number"
 msgstr "不支持的数字"
-
-#: regfile/powershell_script.cpp
-msgid "Unexpected character"
-msgstr "意外的字符"
 
 #: regfile/powershell_script.cpp
 msgid "Unexpected token"
@@ -4117,10 +4121,6 @@ msgid "The address couldn't be formatted."
 msgstr "无法格式化地址。"
 
 #: registry/value_decoder.cpp
-msgid "Address"
-msgstr "地址"
-
-#: registry/value_decoder.cpp
 msgid "Hex bytes"
 msgstr "十六进制字节"
 
@@ -4237,16 +4237,16 @@ msgid "Unexpected size"
 msgstr "大小不符合预期"
 
 #: search/search.cpp
-msgid "Odd size"
-msgstr "字节数为奇数"
-
-#: search/search.cpp
 msgid "No terminating null"
 msgstr "缺少终止空字符"
 
 #: search/search.cpp
 msgid "No final double null"
 msgstr "末尾缺少双空字符"
+
+#: search/search.cpp
+msgid "Odd size"
+msgstr "字节数为奇数"
 
 #: search/search.cpp
 msgid "Empty item"
@@ -4423,10 +4423,6 @@ msgstr "收藏项路径不能包含换行符或空字符。"
 #: workspace/favorites.cpp
 msgid "Favorite labels cannot contain tabs or line breaks."
 msgstr "收藏项标签不能包含制表符或换行符。"
-
-#: workspace/favorites.cpp
-msgid "Favorites changed in another window."
-msgstr "收藏夹已在另一个窗口中更改。"
 
 #: win32ui/dialog/check_list.cpp
 msgid "Select All"

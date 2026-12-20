@@ -358,7 +358,7 @@ bool MainWindow::Impl::SyncRegFileTabSelection(bool opening)
         }
         return false;
     }
-    const bool parse = !opening && !entry.session && !entry.reg_file_loaded && !entry.reg_file_path.empty() && !entry.reg_file_loading;
+    const bool parse = !opening && !entry.session && !entry.reg_file_path.empty() && !entry.reg_file_loading;
     if (opening || parse)
     {
         entry.reg_file_loading = true;

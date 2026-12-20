@@ -97,10 +97,9 @@ void MainWindow::Impl::StartCompareRegistries()
     {
         return;
     }
-    const auto before = state;
     workspace::DialogFields store(&state, true);
     CompareDialogFields(store, &selection);
-    ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state, before));
+    ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));
 
     struct Side
     {

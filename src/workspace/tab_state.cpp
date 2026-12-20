@@ -276,12 +276,10 @@ bool LoadTabs(const std::wstring& path, TabState* state, std::wstring* error)
         TabState parsed = ParseTabs(content, &reason);
         if (reason.empty())
         {
-            NoteStateRead(path, false);
             *state = std::move(parsed);
             return true;
         }
     }
-    NoteStateRead(path, !reason.empty());
     if (error)
     {
         *error = std::move(reason);

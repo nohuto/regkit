@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 09:49+0100\n"
+"POT-Creation-Date: 2026-12-20 14:59+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -15,6 +15,14 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+
+#: browse/browse_pane.cpp registry/value_decoder.cpp
+msgid "Address"
+msgstr ""
+
+#: browse/browse_pane.cpp frame/tools/key_handles_window.cpp
+msgid "Filter"
+msgstr ""
 
 #: changes/value_comments.cpp
 msgid "A comment has an unknown registry type."
@@ -113,6 +121,10 @@ msgstr ""
 
 #: cli/reg_command.cpp
 msgid "File already exists. Overwrite (Yes/No)?"
+msgstr ""
+
+#: cli/reg_command.cpp frame/tools/convert_dialog.cpp
+msgid "The output file can't be the input file."
 msgstr ""
 
 #: cli/reg_command.cpp
@@ -1815,10 +1827,6 @@ msgstr ""
 msgid "Output file path is required."
 msgstr ""
 
-#: frame/tools/convert_dialog.cpp
-msgid "The output file can't be the input file."
-msgstr ""
-
 #: frame/tools/convert_dialog.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
 #: frame/window/menu_bar.cpp search/search.cpp
@@ -1899,10 +1907,6 @@ msgstr ""
 
 #: frame/tools/key_handles_window.cpp
 msgid "C&lose Handle..."
-msgstr ""
-
-#: frame/tools/key_handles_window.cpp
-msgid "Filter"
 msgstr ""
 
 #: frame/tools/key_handles_window.cpp
@@ -2066,7 +2070,7 @@ msgstr ""
 msgid "Volatile"
 msgstr ""
 
-#: frame/tools/launch_bridge.cpp
+#: frame/tools/launch_bridge.cpp frame/window/notifications.cpp
 msgid "Unknown"
 msgstr ""
 
@@ -3439,6 +3443,10 @@ msgid "Unterminated block comment."
 msgstr ""
 
 #: regfile/powershell_script.cpp
+msgid "Unexpected character"
+msgstr ""
+
+#: regfile/powershell_script.cpp
 msgid "Unterminated here-string."
 msgstr ""
 
@@ -3452,10 +3460,6 @@ msgstr ""
 
 #: regfile/powershell_script.cpp
 msgid "Unsupported number"
-msgstr ""
-
-#: regfile/powershell_script.cpp
-msgid "Unexpected character"
 msgstr ""
 
 #: regfile/powershell_script.cpp
@@ -4091,10 +4095,6 @@ msgid "The address couldn't be formatted."
 msgstr ""
 
 #: registry/value_decoder.cpp
-msgid "Address"
-msgstr ""
-
-#: registry/value_decoder.cpp
 msgid "Hex bytes"
 msgstr ""
 
@@ -4211,15 +4211,15 @@ msgid "Unexpected size"
 msgstr ""
 
 #: search/search.cpp
-msgid "Odd size"
-msgstr ""
-
-#: search/search.cpp
 msgid "No terminating null"
 msgstr ""
 
 #: search/search.cpp
 msgid "No final double null"
+msgstr ""
+
+#: search/search.cpp
+msgid "Odd size"
 msgstr ""
 
 #: search/search.cpp
@@ -4388,10 +4388,6 @@ msgstr ""
 
 #: workspace/favorites.cpp
 msgid "Favorite labels cannot contain tabs or line breaks."
-msgstr ""
-
-#: workspace/favorites.cpp
-msgid "Favorites changed in another window."
 msgstr ""
 
 #: win32ui/dialog/check_list.cpp

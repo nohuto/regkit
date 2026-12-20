@@ -35,7 +35,7 @@ class FavoritesStore
   public:
     static bool Load(std::vector<Favorite>* favorites, std::wstring* error);
     static bool Save(const std::vector<Favorite>& original, const std::vector<Favorite>& edited, std::wstring* error);
-    static bool Add(Favorite favorite, const Favorite* original, std::wstring* error);
+    static bool Add(Favorite favorite, std::wstring* error);
     static bool Remove(Favorite favorite, std::wstring* error);
     static bool ImportFromFile(const std::wstring& path, FavoriteImport* imported, std::wstring* error);
     static bool ExportToFile(const std::wstring& path, std::wstring* error);

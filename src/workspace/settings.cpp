@@ -5,7 +5,6 @@
 
 #include "records/escaped_fields.h"
 #include "win32/file_text.h"
-#include "win32/shell_paths.h"
 #include "workspace/state_file.h"
 
 #include <win32ui/system/strings.h>
@@ -325,59 +324,7 @@ bool LoadSettings(const std::wstring& path, Settings* settings, std::wstring* er
 
 DWORD SaveSettings(const std::wstring& path, const Settings& settings, Settings* previous)
 {
-    const StateLock lock(util::GetAppDataFolder(), L"Settings");
-    if (!lock.owned())
-    {
-        return ERROR_LOCK_VIOLATION;
-    }
-    Settings merged;
-    if (!previous || !LoadSettings(path, &merged))
-    {
-        merged = settings;
-    }
-    else
-    {
-        const auto update = [&](auto member) {
-            if (settings.*member != previous->*member)
-            {
-                merged.*member = settings.*member;
-            }
-        };
-        for (const auto& field : kBoolFields)
-        {
-            update(field.member);
-        }
-        if (settings.always_run_as_admin != previous->always_run_as_admin ||
-            settings.always_run_as_system != previous->always_run_as_system ||
-            settings.always_run_as_trustedinstaller != previous->always_run_as_trustedinstaller)
-        {
-            merged.always_run_as_admin = settings.always_run_as_admin;
-            merged.always_run_as_system = settings.always_run_as_system;
-            merged.always_run_as_trustedinstaller = settings.always_run_as_trustedinstaller;
-        }
-        for (const auto& field : kPositiveFields)
-        {
-            update(field.member);
-        }
-        for (const auto& field : kTextFields)
-        {
-            update(field.member);
-        }
-        for (const auto& field : kPlacementFields)
-        {
-            update(field.member);
-        }
-        update(&Settings::window_maximized);
-        const int changed = settings.save_tab_kinds ^ previous->save_tab_kinds;
-        merged.save_tab_kinds = (merged.save_tab_kinds & ~changed) | (settings.save_tab_kinds & changed);
-        update(&Settings::use_custom_font);
-        update(&Settings::font_charset);
-        update(&Settings::recent_traces);
-        update(&Settings::recent_defaults);
-        update(&Settings::value_column_widths);
-        update(&Settings::value_column_visible);
-    }
-    const DWORD result = WriteStateFile(path, SerializeSettings(merged));
+    const DWORD result = WriteStateFile(path, SerializeSettings(settings));
     if (previous && result == ERROR_SUCCESS)
     {
         *previous = settings;

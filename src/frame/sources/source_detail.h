@@ -128,10 +128,7 @@ void LoadSources(
             const std::wstring source = win32ui::FullPath(direct ? entry.c_str() : resolve(entry).c_str());
             if (!direct && (source.empty() || !win32ui::IsFile(source.c_str())))
             {
-                if (missing)
-                {
-                    errors.emplace_back(entry, missing);
-                }
+                errors.emplace_back(entry, missing);
                 continue;
             }
             std::wstring label = direct || entry.empty() ? win32ui::FileBaseName(source) : entry;
