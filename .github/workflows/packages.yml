@@ -17,20 +17,17 @@ jobs:
           GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
 
       - name: Submit release to WinGet
-        shell: pwsh
         env:
           WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+          NOTES: ${{ github.event.release.html_url }}
         run: |
-          $release = (Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json).release
-          $version = $release.tag_name -replace '^[vV]', ''
-          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$($release.tag_name)"
-          Invoke-WebRequest -Uri 'https://aka.ms/wingetcreate/latest' -OutFile wingetcreate.exe -ErrorAction Stop
-          .\wingetcreate.exe update nohuto.RegKit `
-            --version $version `
-            --urls "$base/RegKit-Setup-$version-x64.exe|x64" "$base/RegKit-Setup-$version-x86.exe|x86" `
-            --release-notes-url $release.html_url `
-            --submit --no-open
-          exit $LASTEXITCODE
+          $version = $env:TAG.TrimStart('vV')
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:TAG"
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe update nohuto.RegKit --version $version `
+            --urls "$base/RegKit-Setup-$version-x64.exe" "$base/RegKit-Setup-$version-x86.exe" `
+            --release-notes-url $env:NOTES --submit --no-open
 
   scoop:
     if: ${{ !github.event.release.prerelease }}
