@@ -502,6 +502,8 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
                 return true;
             }
             ResetHiveListCache();
+            // undo and redo would write into a hive loaded at the same mount later
+            session_->undo = {};
             AppendHistoryEntry(L"Unload hive", subkey, L"");
             SelectTreePath(registry_path::RootName(root));
             RefreshTreeSelection();
