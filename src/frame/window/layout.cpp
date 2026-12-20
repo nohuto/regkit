@@ -71,7 +71,8 @@ void MainWindow::Impl::LayoutContent(bool dragging)
     if (show_history)
     {
         const int minimum = MinimumHistoryHeight(dpi);
-        const int history_height = std::clamp(win32ui::Scale(settings_.history_height, dpi), minimum, std::max(minimum, bottom - top - win32ui::Scale(kHistoryMaxPadding, dpi)));
+        const int requested = dragging && dragged_splitter_ == history_splitter_ ? splitter_preview_ : win32ui::Scale(settings_.history_height, dpi);
+        const int history_height = std::clamp(requested, minimum, std::max(minimum, bottom - top - win32ui::Scale(kHistoryMaxPadding, dpi)));
         const int history_top = bottom - history_height;
         const int bar_height = win32ui::Scale(kHistorySplitterHeight, dpi);
         place(history_label_, left, history_top, width, header_height);
@@ -89,7 +90,8 @@ void MainWindow::Impl::LayoutContent(bool dragging)
     {
         const int minimum = win32ui::Scale(kMinTreeWidth, dpi);
         const int bar_width = win32ui::Scale(kSplitterWidth, dpi);
-        const int tree_width = std::clamp(win32ui::Scale(settings_.tree_width, dpi), minimum, std::max(minimum, width - win32ui::Scale(kMinValueListWidth, dpi) - bar_width));
+        const int requested = dragging && dragged_splitter_ == tree_splitter_ ? splitter_preview_ : win32ui::Scale(settings_.tree_width, dpi);
+        const int tree_width = std::clamp(requested, minimum, std::max(minimum, width - win32ui::Scale(kMinValueListWidth, dpi) - bar_width));
         place(tree_header_, left, top, tree_width, header_height);
         place(tree_close_btn_, left + tree_width - close_inset - close_size, top + (header_height - close_size) / 2, close_size, close_size);
         place(browse_.tree().hwnd(), left, top + header_height - kPanelBorderOverlap, tree_width, std::max(0, content_height - header_height) + kPanelBorderOverlap);
@@ -140,22 +142,25 @@ void MainWindow::Impl::LayoutContent(bool dragging)
 
 void MainWindow::Impl::ResizePane(HWND splitter, int size, bool done)
 {
-    const UINT dpi = win32ui::DpiForWindow(hwnd_);
+    if (!done)
+    {
+        dragged_splitter_ = splitter;
+        splitter_preview_ = size;
+        LayoutContent(true);
+        return;
+    }
+    const bool moved = dragged_splitter_ == splitter;
+    dragged_splitter_ = nullptr;
     const bool tree = splitter == tree_splitter_;
     // a click without dragging must preserve the saved size when space is tight
-    if (size != (tree ? tree_shown_width_ : history_shown_height_))
+    if (!win32ui::SplitterDragCancelled(splitter) && (moved || size != (tree ? tree_shown_width_ : history_shown_height_)))
     {
+        const UINT dpi = win32ui::DpiForWindow(hwnd_);
         const int minimum = tree ? win32ui::Scale(kMinTreeWidth, dpi) : MinimumHistoryHeight(dpi);
         const int maximum = tree ? content_rect_.right - content_rect_.left - win32ui::Scale(kMinValueListWidth, dpi) - win32ui::Scale(kSplitterWidth, dpi)
                                  : content_rect_.bottom - content_rect_.top - win32ui::Scale(kHistoryMaxPadding, dpi);
         int& saved = tree ? settings_.tree_width : settings_.history_height;
         saved = win32ui::Unscale(std::clamp(size, minimum, std::max(minimum, maximum)), dpi);
-    }
-    splitter_dragging_ = !done;
-    if (!done)
-    {
-        LayoutContent(true);
-        return;
     }
     RECT rect = {};
     GetClientRect(hwnd_, &rect);
@@ -393,7 +398,7 @@ void MainWindow::Impl::LayoutControls(int width, int height)
 
     int y = gap;
 
-    const bool dragging_splitter = splitter_dragging_;
+    const bool dragging_splitter = dragged_splitter_ != nullptr;
     auto place = [&](HWND hwnd, int x, int y_pos, int w, int h) {
         if (!hwnd)
         {

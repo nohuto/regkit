@@ -698,7 +698,8 @@ class MainWindow::Impl
     HWND history_splitter_ = nullptr;
     int tree_shown_width_ = 0;
     int history_shown_height_ = 0;
-    bool splitter_dragging_ = false;
+    HWND dragged_splitter_ = nullptr;
+    int splitter_preview_ = 0;
     win32ui::UniqueIcon address_go_icon_;
     HWND value_tooltip_ = nullptr;
     std::unique_ptr<win32ui::PrivilegeScope> backup_privileges_;

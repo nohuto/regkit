@@ -149,6 +149,14 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
     case cmd::kOptionsRestartUser:
         {
             static const RestartTarget user = {win32::kRestartUserArg, nullptr, win32ui::LaunchAsShellUser, nullptr, util::TrNoop(L"Failed to restart as the signed-in user."), nullptr};
+            constexpr size_t kMaxTokenCommandLength = 1024;
+            std::wstring exe;
+            win32ui::AppendArgument(&exe, win32ui::ModulePath());
+            if (exe.size() + 1 + win32::RestartArguments(user.arg).size() > kMaxTokenCommandLength)
+            {
+                ui::ShowError(hwnd_, util::TrDetail(user.launch_failure, util::Tr(L"The command line is too long.")));
+                return true;
+            }
             OnClose(&user);
             return true;
         }

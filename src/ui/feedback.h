@@ -38,6 +38,7 @@ void ShowRegFileMergeFailed(HWND owner, const std::wstring& path, const std::wst
 bool ConfirmOverwrite(HWND owner, const std::wstring& path);
 bool ConfirmConversionSkips(HWND owner, const std::vector<std::wstring>& skipped, const wchar_t* action = nullptr);
 void ShowConversionSucceeded(HWND owner, const std::wstring& path);
+std::wstring EditorText(std::wstring text, bool multiline = false);
 bool ConfirmDelete(HWND owner, const std::wstring& title, const std::wstring& name, const std::wstring& message = std::wstring());
 bool ConfirmDelete(HWND owner, const std::wstring& title, const std::vector<std::wstring>& names, const std::wstring& message = std::wstring());
 struct ChoiceButtonWidths

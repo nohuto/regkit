@@ -336,6 +336,10 @@ std::wstring SaveDownload(const std::wstring& url, const std::wstring& file_name
                 name.insert(name.size() - 4, L" (" + std::to_wstring(copy) + L")");
             }
             std::wstring candidate = win32ui::JoinPath(directory, name);
+            if (candidate.size() >= MAX_PATH)
+            {
+                candidate = win32ui::ExtendedPath(candidate.c_str());
+            }
             win32ui::UniqueFile file(CreateFileW(candidate.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
             code = file ? ERROR_SUCCESS : GetLastError();
             if (file)
@@ -551,19 +555,44 @@ bool UpdateChecker::StartSetup()
         const win32ui::UniqueFile verified = std::move(setup_file_);
         completion->setup_exited = true;
         const std::wstring arguments = SetupArguments(InstallScope());
-        SHELLEXECUTEINFOW info = {sizeof(info)};
-        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-        info.hwnd = owner_;
-        info.lpFile = completion->download_path.c_str();
-        info.lpParameters = arguments.c_str();
-        info.nShow = SW_SHOWNORMAL;
-        if (arguments.empty() || !ShellExecuteExW(&info) || !info.hProcess)
+        const auto& path = completion->download_path;
+        if (arguments.empty())
         {
-            const DWORD error = arguments.empty() ? ERROR_INVALID_DATA : GetLastError();
+            SetLastError(ERROR_INVALID_DATA);
+        }
+        else if (path.size() >= MAX_PATH)
+        {
+            // shell launch can reject extended setup paths
+            std::wstring command;
+            win32ui::AppendArgument(&command, path);
+            command.append(L" ").append(arguments);
+            STARTUPINFOW startup = {sizeof(startup)};
+            PROCESS_INFORMATION process = {};
+            if (CreateProcessW(path.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
+            {
+                const win32ui::UniqueHandle thread(process.hThread);
+                setup.reset(process.hProcess);
+            }
+        }
+        else
+        {
+            SHELLEXECUTEINFOW info = {sizeof(info)};
+            info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+            info.hwnd = owner_;
+            info.lpFile = path.c_str();
+            info.lpParameters = arguments.c_str();
+            info.nShow = SW_SHOWNORMAL;
+            if (ShellExecuteExW(&info))
+            {
+                setup.reset(info.hProcess);
+            }
+        }
+        if (!setup)
+        {
+            const DWORD error = GetLastError();
             ui::ShowError(owner_, util::TrError(L"The setup couldn't be started.", error));
             return false;
         }
-        setup.reset(info.hProcess);
     }
     catch (const std::bad_alloc&)
     {

@@ -1503,6 +1503,10 @@ msgid "Failed to restart as the signed-in user."
 msgstr "No se pudo reiniciar como el usuario que inició sesión."
 
 #: frame/commands/workspace_commands.cpp
+msgid "The command line is too long."
+msgstr "La línea de comandos es demasiado larga."
+
+#: frame/commands/workspace_commands.cpp
 msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit elevated."
 msgstr "El modo de copia de seguridad/restauración requiere los privilegios de copia de seguridad y restauración. Ejecuta RegKit con derechos elevados."
 

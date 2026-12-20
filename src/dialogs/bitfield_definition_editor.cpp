@@ -40,31 +40,9 @@ using bitfield::State;
 
 constexpr unsigned kWidths[] = {8, 16, 32, 64};
 
-std::wstring EditorText(std::wstring text, bool multiline = false)
-{
-    if (!multiline && text.find_first_of(L"\0\r\n\u2400\u240a\u240d\u241b", 0, 7) == std::wstring::npos)
-    {
-        return text;
-    }
-    std::wstring result;
-    for (wchar_t ch : text)
-    {
-        if (ch == L'\0' || (!multiline && (ch == L'\r' || ch == L'\n')))
-        {
-            ch += 0x2400;
-        }
-        else if (ch == L'\u2400' || ch == L'\u240a' || ch == L'\u240d' || ch == L'\u241b')
-        {
-            result += L'\u241b';
-        }
-        result += ch;
-    }
-    return multiline ? win32ui::EditLineBreaks(result) : result;
-}
-
 std::wstring DefinitionText(std::wstring_view text, const std::wstring* multiline = nullptr)
 {
-    if (multiline && text == EditorText(*multiline, true))
+    if (multiline && text == ui::EditorText(*multiline, true))
     {
         return *multiline;
     }
@@ -325,8 +303,8 @@ INT_PTR CALLBACK StateDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
         {
             SetDlgItemTextW(dialog, IDC_STATE_VALUE, std::to_wstring(state->state.value).c_str());
         }
-        SetDlgItemTextW(dialog, IDC_STATE_NAME, EditorText(state->state.name).c_str());
-        SetDlgItemTextW(dialog, IDC_STATE_MEANING, EditorText(state->state.meaning, true).c_str());
+        SetDlgItemTextW(dialog, IDC_STATE_NAME, ui::EditorText(state->state.name).c_str());
+        SetDlgItemTextW(dialog, IDC_STATE_MEANING, ui::EditorText(state->state.meaning, true).c_str());
         win32ui::AllowLineBreaks(GetDlgItem(dialog, IDC_STATE_MEANING));
         win32ui::AnchorDialogControls(dialog, {
                                                   {IDC_STATE_VALUE, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
@@ -489,8 +467,8 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
         state = reinterpret_cast<FieldEditor*>(lparam);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         SetWindowTextW(dialog, state->editing < 0 ? util::Tr(L"Add Field") : util::Tr(L"Edit Field"));
-        SetDlgItemTextW(dialog, IDC_FIELD_NAME, EditorText(state->field.name).c_str());
-        SetDlgItemTextW(dialog, IDC_FIELD_MEANING, EditorText(state->field.meaning, true).c_str());
+        SetDlgItemTextW(dialog, IDC_FIELD_NAME, ui::EditorText(state->field.name).c_str());
+        SetDlgItemTextW(dialog, IDC_FIELD_MEANING, ui::EditorText(state->field.meaning, true).c_str());
         win32ui::AllowLineBreaks(GetDlgItem(dialog, IDC_FIELD_MEANING));
         const HWND list = GetDlgItem(dialog, IDC_FIELD_BITS);
         static const win32ui::ListViewHooks bits_hooks = win32ui::DialogListHooks(BitsRowMenu);
@@ -689,14 +667,14 @@ void ShowDefinition(HWND dialog, Editor* state)
 {
     state->loading = true;
     const Definition& definition = state->definition();
-    SetDlgItemTextW(dialog, IDC_DEF_VALUE_NAME, EditorText(definition.value_name).c_str());
+    SetDlgItemTextW(dialog, IDC_DEF_VALUE_NAME, ui::EditorText(definition.value_name).c_str());
     std::vector<std::wstring> paths;
     for (const auto& path : definition.key_paths)
     {
-        paths.push_back(EditorText(path));
+        paths.push_back(ui::EditorText(path));
     }
     SetDlgItemTextW(dialog, IDC_DEF_KEY_PATHS, win32ui::JoinLines(paths).c_str());
-    SetDlgItemTextW(dialog, IDC_DEF_COMMENT, EditorText(definition.comment, true).c_str());
+    SetDlgItemTextW(dialog, IDC_DEF_COMMENT, ui::EditorText(definition.comment, true).c_str());
     SetDlgItemInt(dialog, IDC_DEF_OFFSET, definition.byte_offset, FALSE);
     SelectWidth(dialog, definition.bit_width);
     RefreshFieldList(dialog, state);
@@ -712,7 +690,7 @@ void RefreshDefinitionCombo(HWND dialog, Editor* state)
         state->labels.reserve(state->file.definitions.size());
         for (const Definition& definition : state->file.definitions)
         {
-            state->labels.push_back(EditorText(bitfield::DisplayName(definition)));
+            state->labels.push_back(ui::EditorText(bitfield::DisplayName(definition)));
         }
     }
     else if (SendMessageW(combo, CB_GETCOUNT, 0, 0) == static_cast<LRESULT>(state->labels.size()))

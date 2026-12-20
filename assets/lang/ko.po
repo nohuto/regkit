@@ -1503,6 +1503,10 @@ msgid "Failed to restart as the signed-in user."
 msgstr "로그인한 사용자로 다시 시작하지 못했습니다."
 
 #: frame/commands/workspace_commands.cpp
+msgid "The command line is too long."
+msgstr "명령줄이 너무 깁니다."
+
+#: frame/commands/workspace_commands.cpp
 msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit elevated."
 msgstr "백업/복원 모드에는 백업 및 복원 권한이 필요합니다. RegKit을 관리자 권한으로 실행하세요."
 

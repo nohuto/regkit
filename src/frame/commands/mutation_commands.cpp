@@ -680,7 +680,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id, const ValueTarg
         {
             return true;
         }
-        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), registry_path::DisplayName(name)) ||
+        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), name) ||
             (!target.tab_id && !EnsureWritable(&target)) || !EnsureSameTarget(target))
         {
             return true;
@@ -774,7 +774,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
                 continue;
             }
             entries.push_back({selected.name});
-            names.push_back(registry_path::DisplayName(selected.name));
+            names.push_back(selected.name);
         }
         if (entries.empty())
         {
@@ -811,8 +811,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         const RegistrySession* session = session_.get();
         const RegistryTree* tree = &browse_.tree();
         const std::wstring name = tree_key ? LeafName(node) : row->extra;
-        const std::wstring display_name = tree_key ? registry_path::DisplayName(name) : row->name;
-        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), display_name) || !EnsureSameTarget(session, tree, &node))
+        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), name) || !EnsureSameTarget(session, tree, &node))
         {
             return true;
         }
@@ -826,7 +825,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         if (!snapshot.complete)
         {
             const auto warning = util::Tr(L"Part of this key couldn't be read, so this delete can't be undone. Delete anyway?");
-            if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), display_name, warning) || !EnsureSameTarget(session, tree, &node))
+            if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), name, warning) || !EnsureSameTarget(session, tree, &node))
             {
                 return true;
             }
@@ -889,7 +888,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         return true;
     }
     const auto& name = target->values.front().name;
-    if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), registry_path::DisplayName(name)) ||
+    if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), name) ||
         (find && !EnsureWritable(target)) || !EnsureSameTarget(*target))
     {
         return true;

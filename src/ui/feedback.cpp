@@ -142,6 +142,28 @@ void ShowRegFileMergeFailed(HWND owner, const std::wstring& path, const std::wst
     ShowChoiceDialog(owner, kAppTitle, message, util::Tr(L"OK"), L"", L"", IDI_ERROR, 520, {}, path);
 }
 
+std::wstring EditorText(std::wstring text, bool multiline)
+{
+    if (!multiline && text.find_first_of(L"\0\r\n\u2400\u240a\u240d\u241b", 0, 7) == std::wstring::npos)
+    {
+        return text;
+    }
+    std::wstring result;
+    for (wchar_t ch : text)
+    {
+        if (ch == L'\0' || (!multiline && (ch == L'\r' || ch == L'\n')))
+        {
+            ch += 0x2400;
+        }
+        else if (ch == L'\u2400' || ch == L'\u240a' || ch == L'\u240d' || ch == L'\u241b')
+        {
+            result += L'\u241b';
+        }
+        result += ch;
+    }
+    return multiline ? win32ui::EditLineBreaks(result) : result;
+}
+
 bool ConfirmDelete(HWND owner, const std::wstring& title, const std::vector<std::wstring>& names, const std::wstring& override_message)
 {
     if (names.empty())
@@ -167,9 +189,18 @@ bool ConfirmDelete(HWND owner, const std::wstring& title, const std::vector<std:
     }
 
     std::wstring detail;
+    const auto default_name = util::Tr(L"(Default)");
     for (const std::wstring& name : names)
     {
-        detail.append(detail.empty() ? L"" : L"\r\n").append(name.empty() ? util::Tr(L"(Default)") : name);
+        if (!detail.empty())
+        {
+            detail += L"\r\n";
+        }
+        if (name == default_name)
+        {
+            detail += L'\u241b';
+        }
+        detail += name.empty() ? default_name : EditorText(name);
     }
 
     return ShowChoiceDialog(owner, title, message, util::Tr(L"Delete"), L"", util::Tr(L"Cancel"), nullptr, 460, {}, detail) == IDYES;

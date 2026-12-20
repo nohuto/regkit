@@ -189,6 +189,8 @@ KeyHandleSnapshot SnapshotKeyHandles(const std::atomic_bool& cancel)
     }
     const win32ui::PrivilegeScope debug({SE_DEBUG_NAME});
     std::vector<HandleEntry> keys;
+    FILETIME table_time;
+    GetSystemTimeAsFileTime(&table_time);
     snapshot.error = LoadKeyEntries(&keys);
     if (snapshot.error != ERROR_SUCCESS)
     {
@@ -207,11 +209,18 @@ KeyHandleSnapshot SnapshotKeyHandles(const std::atomic_bool& cancel)
         {
             ++last;
         }
-        win32ui::UniqueHandle process(pid == self ? nullptr : OpenProcess(PROCESS_DUP_HANDLE, FALSE, static_cast<DWORD>(pid)));
+        win32ui::UniqueHandle process(pid == self ? nullptr : OpenProcess(PROCESS_DUP_HANDLE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid)));
         const HANDLE source = pid == self ? GetCurrentProcess() : process.get();
         if (!source)
         {
             ++snapshot.inaccessible_processes;
+            first = last;
+            continue;
+        }
+        // a process created after the table read reuses the id of one that exited
+        FILETIME created, unused;
+        if (process && GetProcessTimes(process.get(), &created, &unused, &unused, &unused) && CompareFileTime(&created, &table_time) >= 0)
+        {
             first = last;
             continue;
         }
