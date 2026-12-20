@@ -891,7 +891,8 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                 RegistryStore::KeyEnumResult enum_result;
                 enum_result.value_revision = criteria.value_revision;
                 std::wstring resolved_path;
-                if (want_subkeys && !criteria.skip_links)
+                // a link cycle keeps going deeper than real trees, so shallower keys skip the name query
+                if (want_subkeys && !criteria.skip_links && entry.depth >= 16)
                 {
                     enum_result.resolved_path = &resolved_path;
                 }
@@ -1051,7 +1052,8 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     enum_max_data,
                     &scratch
                 );
-                if (!enumerated || enum_result.error != ERROR_SUCCESS)
+                // keys that deny access are skipped like regedit does, only other failures leave the results incomplete
+                if ((!enumerated || enum_result.error != ERROR_SUCCESS) && enum_result.error != ERROR_ACCESS_DENIED)
                 {
                     partial.store(true);
                 }
