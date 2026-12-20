@@ -154,8 +154,6 @@ constexpr int kBrowseOnly[] = {
     cmd::kEditCopyKeyPathEscaped,
     cmd::kEditCopyKeyPathNative,
     cmd::kEditCopyKeyPathNativeResolved,
-    cmd::kEditUndo,
-    cmd::kEditRedo,
     cmd::kEditReplace,
     cmd::kNewKey,
     cmd::kNewVolatileKey,
@@ -652,6 +650,10 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         if (IsValueCommand(command) && command != cmd::kEditResetDefault)
         {
             return ValueCommandEnabled(command, selection);
+        }
+        if ((command == cmd::kEditUndo || command == cmd::kEditRedo) && selection && selection->session.lock() != session_)
+        {
+            return false;
         }
     }
     const RegistryNode* node = browse_.current_node();

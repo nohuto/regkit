@@ -396,6 +396,18 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
                 return true;
             }
             const bool redo = command_id == cmd::kEditRedo;
+            search::Source source = CurrentTabSource();
+            if (SearchTab* tab = ShownSearchTab())
+            {
+                // a search tab undoes in the tab behind it, unless the selected hit belongs to another session
+                const auto hit = SearchValueTarget(*tab, win32ui::SelectedListItems(search_results_list_), false);
+                const auto owner = std::ranges::find(tabs_, &browse_.tree(), &TabEntry::tree);
+                if ((hit && hit->session.lock() != session_) || owner == tabs_.end() || owner->session != session_)
+                {
+                    return true;
+                }
+                source = TabSource(*owner);
+            }
             // the stack transition comes before the error dialog, its modal loop can switch tabs or push newer operations
             const std::shared_ptr<RegistrySession> session = session_;
             auto operation = session->undo.Take(redo);
@@ -407,7 +419,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             bool left_both_names = false;
             std::wstring temporary;
             LONG error = ERROR_GEN_FAILURE;
-            const ReplayResult result = ApplyUndoOperation(*operation, redo, &replayed, &left_both_names, &temporary, &error);
+            const ReplayResult result = ApplyUndoOperation(*operation, redo, source, &replayed, &left_both_names, &temporary, &error);
             const bool drop_rename = left_both_names || !temporary.empty();
             const auto type = operation->type;
             const bool moved = result == ReplayResult::kSuccess || (result == ReplayResult::kPartial && type == changes::UndoOperation::Type::kReplaceKey);

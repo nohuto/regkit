@@ -400,15 +400,10 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
     return saved;
 }
 
-MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::UndoOperation& operation, bool redo, size_t* replayed, bool* left_both_names, std::wstring* temporary, LONG* error)
+MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::UndoOperation& operation, bool redo, const search::Source& source, size_t* replayed, bool* left_both_names, std::wstring* temporary, LONG* error)
 {
-    if (!browse_.current_node())
-    {
-        return ReplayResult::kUnchanged;
-    }
     const RegistrySession* session = session_.get();
     const RegistryTree* tree = &browse_.tree();
-    const auto source = CurrentTabSource();
     std::optional<std::wstring> restored_value;
     size_t steps = 0;
     bool changed = false;
