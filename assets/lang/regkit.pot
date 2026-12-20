@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 21:18+0100\n"
+"POT-Creation-Date: 2026-12-20 22:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -541,7 +541,7 @@ msgstr ""
 msgid "The requested icon could not be loaded."
 msgstr ""
 
-#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+#: dialogs/decoder_dialog.cpp
 msgid "Icon previews are available for local registry values only."
 msgstr ""
 
@@ -886,6 +886,10 @@ msgstr ""
 
 #: dialogs/value_editor.cpp
 msgid "Continue"
+msgstr ""
+
+#: dialogs/value_editor.cpp
+msgid "Icon previews are available for local registry values only"
 msgstr ""
 
 #: dialogs/value_editor.cpp

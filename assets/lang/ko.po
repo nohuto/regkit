@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 21:18+0100\n"
+"POT-Creation-Date: 2026-12-20 22:29+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -541,7 +541,7 @@ msgstr "이 위치에서는 미리 보기를 사용할 수 없습니다."
 msgid "The requested icon could not be loaded."
 msgstr "요청한 아이콘을 로드하지 못했습니다."
 
-#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+#: dialogs/decoder_dialog.cpp
 msgid "Icon previews are available for local registry values only."
 msgstr "아이콘 미리 보기는 로컬 레지스트리 값에만 사용할 수 있습니다."
 
@@ -893,6 +893,10 @@ msgstr "데이터 형식 변경"
 #: dialogs/value_editor.cpp
 msgid "Continue"
 msgstr "계속"
+
+#: dialogs/value_editor.cpp
+msgid "Icon previews are available for local registry values only"
+msgstr "아이콘 미리 보기는 로컬 레지스트리 값에만 사용할 수 있습니다"
 
 #: dialogs/value_editor.cpp
 msgid "This value has no data to edit as bits."

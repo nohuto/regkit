@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 21:18+0100\n"
+"POT-Creation-Date: 2026-12-20 22:29+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -540,7 +540,7 @@ msgstr "L'anteprima non è disponibile per questo percorso."
 msgid "The requested icon could not be loaded."
 msgstr "Non è possibile caricare l'icona richiesta."
 
-#: dialogs/decoder_dialog.cpp dialogs/value_editor.cpp
+#: dialogs/decoder_dialog.cpp
 msgid "Icon previews are available for local registry values only."
 msgstr "Anteprima icone solo per i valori del Registro locale."
 
@@ -892,6 +892,10 @@ msgstr "Cambia tipo di dati"
 #: dialogs/value_editor.cpp
 msgid "Continue"
 msgstr "Continua"
+
+#: dialogs/value_editor.cpp
+msgid "Icon previews are available for local registry values only"
+msgstr "Anteprima icone solo per i valori del Registro locale"
 
 #: dialogs/value_editor.cpp
 msgid "This value has no data to edit as bits."
