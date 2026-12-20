@@ -30,4 +30,5 @@ target_link_libraries(regkit_dialogs PRIVATE
     regkit_ui
     regkit_win32
     aclui
+    comctl32
 )

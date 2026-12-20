@@ -43,7 +43,7 @@ if (MSVC)
     else()
         cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH msvc_bin)
         file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/run-asan.bat"
-            CONTENT "@echo off\nsetlocal\nset \"PATH=$<SHELL_PATH:${msvc_bin}>;%PATH%\"\n%*\n"
+            CONTENT "@echo off\nsetlocal\nrem relative paths use the build directory\npushd \"%~dp0\" || exit /b 1\nset \"PATH=$<SHELL_PATH:${msvc_bin}>;%PATH%\"\n%*\npopd & exit /b %errorlevel%\n"
             NEWLINE_STYLE CRLF
         )
     endif()
@@ -75,10 +75,6 @@ add_custom_target(regkit_assets
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${PROJECT_SOURCE_DIR}/redist/pcre2/LICENCE.md"
         "$<TARGET_FILE_DIR:RegKit>/licences/PCRE2-LICENCE.md"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:RegKit>/assets/records"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        records/23H2.txt records/24H2.txt records/25H2.txt
-        "$<TARGET_FILE_DIR:RegKit>/assets/records"
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/assets"
     VERBATIM
 )

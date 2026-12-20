@@ -33,7 +33,7 @@ function(regkit_verify_layers)
                 string(REGEX MATCH "[<\"]([^>\"]+)[>\"]" match "${line}")
                 string(REPLACE "\\" "/" path "${CMAKE_MATCH_1}")
                 string(REGEX MATCH "^([.]/+)*([^/]+)/" match "${path}")
-                set(included "${CMAKE_MATCH_2}")
+                string(TOLOWER "${CMAKE_MATCH_2}" included)
                 if (path MATCHES "(^|/)[.][.](/|$)" OR
                     (included IN_LIST ARGN AND NOT included STREQUAL layer AND NOT included IN_LIST earlier))
                     file(RELATIVE_PATH relative "${PROJECT_SOURCE_DIR}" "${source}")
