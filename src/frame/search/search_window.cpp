@@ -912,6 +912,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     UpdateStatus();
 
     criteria.remote = options.scope == SearchScope::kEntireRegistry ? remote_nodes : session_->mode == RegistryMode::kRemote;
+    criteria.share_classes = options.scope == SearchScope::kEntireRegistry && !backup_privileges_ && util::GetClassesUserSidString() == util::GetCurrentUserSidString();
     criteria.value_revision = &search_revision_;
     run->incomplete = sources_loading || (want_trace && sources_.traces_parsing()) || (want_registry && criteria.default_text && sources_.defaults_parsing());
 

@@ -346,6 +346,15 @@ struct Ancestor
     std::shared_ptr<const Ancestor> parent;
 };
 
+enum class ClassScan
+{
+    kNormal,
+    kMergeChildren,
+    kBackingStore,
+    kCheckMatch,
+    kSkip,
+};
+
 struct NodeTask
 {
     RegistryNode node;
@@ -354,7 +363,75 @@ struct NodeTask
     std::shared_ptr<const Ancestor> ancestors;
     size_t observed_revision = 0;
     bool no_store_copy = false;
+    ClassScan classes = ClassScan::kNormal;
 };
+
+constexpr std::wstring_view kClasses = L"SOFTWARE\\Classes";
+constexpr unsigned kCycleCheckDepth = 16;
+
+RegistryNode MergedClass(const RegistryNode& node)
+{
+    return {HKEY_CLASSES_ROOT, node.subkey.size() == kClasses.size() ? std::wstring() : node.subkey.substr(kClasses.size() + 1)};
+}
+
+struct ClassChildren
+{
+    std::vector<NodeTask> nodes;
+    unsigned lists = 0;
+};
+
+void MergeClassChildren(std::vector<NodeTask>& children)
+{
+    struct Group
+    {
+        NodeTask* merged = nullptr;
+        NodeTask* machine = nullptr;
+        NodeTask* user = nullptr;
+    };
+
+    const auto less = [](std::wstring_view left, std::wstring_view right) { return win32ui::CompareInsensitive(left, right) < 0; };
+    std::map<std::wstring_view, Group, decltype(less)> groups;
+    for (auto& child : children)
+    {
+        auto& group = groups[registry_path::LeafView(child.node.subkey)];
+        if (child.node.root == HKEY_CLASSES_ROOT)
+        {
+            group.merged = &child;
+        }
+        else if (child.node.root == HKEY_LOCAL_MACHINE)
+        {
+            group.machine = &child;
+        }
+        else
+        {
+            group.user = &child;
+        }
+    }
+    // a name in both stores needs the actual merged view
+    for (const auto& [name, group] : groups)
+    {
+        const auto [merged, machine, user] = group;
+        if (!merged)
+        {
+            continue;
+        }
+        if (machine && user)
+        {
+            if (merged->depth < 3)
+            {
+                merged->classes = machine->classes = user->classes = ClassScan::kMergeChildren;
+            }
+            continue;
+        }
+        NodeTask* store = machine ? machine : user;
+        if (store && merged->observed_revision == store->observed_revision && registry_path::LeafView(merged->node.subkey) == registry_path::LeafView(store->node.subkey))
+        {
+            store->classes = ClassScan::kBackingStore;
+            merged->classes = ClassScan::kSkip;
+        }
+    }
+    std::erase_if(children, [](const auto& child) { return child.classes == ClassScan::kSkip; });
+}
 
 std::vector<BYTE> ParseHexQuery(std::wstring_view query)
 {
@@ -701,6 +778,15 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
     std::mutex mutex;
     std::condition_variable cv;
     std::vector<NodeTask> stack;
+    std::map<std::wstring, ClassChildren> pending;
+    const auto full_root = [&](HKEY root) {
+        return std::ranges::any_of(criteria.start_nodes, [&](const StartNode& start) {
+            return start.node.root == root && !start.source && start.node.subkey.empty() && !start.node.view;
+        });
+    };
+    // HKCU Software\Classes is a link, skipping links would leave the user side empty
+    const bool share_classes = criteria.share_classes && want_subkeys && !criteria.skip_links && !has_excludes && !criteria.anomalies && !criteria.comment_text && !criteria.default_text &&
+                               full_root(HKEY_CLASSES_ROOT) && full_root(HKEY_LOCAL_MACHINE) && full_root(HKEY_CURRENT_USER);
     stack.reserve(criteria.start_nodes.size());
     for (auto start = criteria.start_nodes.rbegin(); start != criteria.start_nodes.rend(); ++start)
     {
@@ -825,6 +911,13 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
             {
                 std::unique_lock<std::mutex> lock(mutex);
                 cv.wait(lock, [&]() { return should_stop() || !stack.empty() || active == 0; });
+                // a denied or pruned parent can leave its counterparts unpaired
+                while (!should_stop() && stack.empty() && !pending.empty())
+                {
+                    stack = std::move(pending.begin()->second.nodes);
+                    pending.erase(pending.begin());
+                    total_keys.fetch_add(stack.size());
+                }
                 if (should_stop() || stack.empty())
                 {
                     break;
@@ -883,7 +976,9 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     local_cutoff = cutoff_path;
                     local_cutoff_version = cutoff_version.load();
                 }
-                if (!local_cutoff.empty() && win32ui::CompareListText(path_text(), local_cutoff) > 0)
+                const bool shared = entry.classes == ClassScan::kBackingStore;
+                if (!local_cutoff.empty() && win32ui::CompareListText(path_text(), local_cutoff) > 0 &&
+                    (!shared || win32ui::CompareListText(registry_path::Build(MergedClass(node)), local_cutoff) > 0))
                 {
                     continue;
                 }
@@ -892,7 +987,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                 enum_result.value_revision = criteria.value_revision;
                 std::wstring resolved_path;
                 // a link cycle keeps going deeper than real trees, so shallower keys skip the name query
-                if (want_subkeys && !criteria.skip_links && entry.depth >= 16)
+                if (want_subkeys && !criteria.skip_links && entry.depth >= kCycleCheckDepth)
                 {
                     enum_result.resolved_path = &resolved_path;
                 }
@@ -913,6 +1008,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                 };
 
                 children.clear();
+                bool matched = false;
                 bool saw_link = false;
                 auto value_cb = [&](const ValueInfo& value, const BYTE* data, DWORD data_size) -> bool {
                     if (should_stop())
@@ -1009,12 +1105,9 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                         }
                     }
 
+                    matched = true;
                     batch.push_back(std::move(result));
-                    if (batch.size() >= kResultBatchSize && !publish_batch(batch))
-                    {
-                        return false;
-                    }
-                    return true;
+                    return batch.size() < kResultBatchSize || publish_batch(batch);
                 };
 
                 auto subkey_cb = [&](const std::wstring& name) -> bool {
@@ -1047,8 +1140,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     {.values = want_values, .data = want_data, .subkeys = want_subkeys, .ordered = false, .open_link = criteria.skip_links},
                     &enum_result,
                     want_values ? RegistryStore::ValueStreamCallback(value_cb) : RegistryStore::ValueStreamCallback(),
-                    want_subkeys ? RegistryStore::SubkeyStreamCallback(subkey_cb)
-                                 : RegistryStore::SubkeyStreamCallback(),
+                    want_subkeys && entry.classes != ClassScan::kCheckMatch ? RegistryStore::SubkeyStreamCallback(subkey_cb) : RegistryStore::SubkeyStreamCallback(),
                     enum_max_data,
                     &scratch
                 );
@@ -1127,6 +1219,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                         result.match_start = key_match.matched ? static_cast<uint32_t>(path_start + key_match.start) : 0u;
                         result.match_length = static_cast<uint32_t>(key_match.length);
 
+                        matched = true;
                         batch.push_back(std::move(result));
                         if (batch.size() >= kResultBatchSize && !publish_batch(batch))
                         {
@@ -1135,6 +1228,38 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     }
                 }
 
+                if (shared)
+                {
+                    const bool split = !enumerated || entry.depth + 1 == kCycleCheckDepth;
+                    if (!split)
+                    {
+                        for (auto& child : children)
+                        {
+                            child.classes = ClassScan::kBackingStore;
+                        }
+                    }
+                    if (matched || split)
+                    {
+                        children.push_back({MergedClass(node), entry.source, entry.depth - 2, {}, entry.observed_revision, false, split ? ClassScan::kNormal : ClassScan::kCheckMatch});
+                    }
+                }
+                if (share_classes && enumerated && !should_stop() &&
+                    (entry.classes == ClassScan::kMergeChildren || (node.root == HKEY_CLASSES_ROOT && node.subkey.empty()) ||
+                     ((node.root == HKEY_LOCAL_MACHINE || node.root == HKEY_CURRENT_USER) && entry.depth == 2 && win32ui::EqualsInsensitive(node.subkey, kClasses))))
+                {
+                    const auto relative = node.root == HKEY_CLASSES_ROOT ? node.subkey : MergedClass(node).subkey;
+                    std::unique_lock lock(mutex);
+                    auto& group = pending[relative];
+                    group.nodes.insert(group.nodes.end(), std::make_move_iterator(children.begin()), std::make_move_iterator(children.end()));
+                    if (++group.lists < 3)
+                    {
+                        continue;
+                    }
+                    children = std::move(group.nodes);
+                    pending.erase(relative);
+                    lock.unlock();
+                    MergeClassChildren(children);
+                }
                 if (!should_stop() && want_subkeys && !children.empty())
                 {
                     std::lock_guard<std::mutex> lock(mutex);

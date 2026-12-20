@@ -126,6 +126,7 @@ struct Criteria
     std::vector<std::wstring> exclude_paths;
     uint64_t max_results = 1000;
     bool remote = false;
+    bool share_classes = false;
     const RegistryStore::SearchRevision* value_revision = nullptr;
     std::function<std::wstring(const RegistryNode& node, uint16_t source, const std::wstring* value_name, DWORD type, DWORD data_size)> comment_text;
     std::function<std::vector<std::wstring>(const std::wstring& key_path, const std::wstring& value_name)> default_text;
