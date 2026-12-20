@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(RegKit VERSION 1.2.0 LANGUAGES C CXX)
+project(RegKit VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
