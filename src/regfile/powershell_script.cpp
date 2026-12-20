@@ -266,6 +266,11 @@ std::vector<Token> Tokenize(std::wstring_view text, const std::atomic_bool* canc
             index = close + 2;
             continue;
         }
+        const bool joined = adjacent && !tokens.empty() && (tokens.back().kind == Kind::kVariable || tokens.back().kind == Kind::kString || tokens.back().kind == Kind::kWord);
+        if (joined && (character == L'$' || IsSingleQuote(character) || IsDoubleQuote(character)))
+        {
+            fail(util::TrLabel(L"Unexpected character", std::wstring(1, character)));
+        }
         if (character == L'@' && (IsSingleQuote(at(index + 1)) || IsDoubleQuote(at(index + 1))) && newline_width(index + 2))
         {
             const bool literal = IsSingleQuote(at(index + 1));
@@ -436,7 +441,7 @@ std::vector<Token> Tokenize(std::wstring_view text, const std::atomic_bool* canc
                 }
                 word.push_back(next);
             }
-            if (word.empty() || (adjacent && (tokens.back().kind == Kind::kVariable || tokens.back().kind == Kind::kString)))
+            if (word.empty() || joined)
             {
                 fail(util::TrLabel(L"Unexpected character", std::wstring(1, character)));
             }

@@ -364,6 +364,10 @@ void MainWindow::Impl::ScheduleValueListRename(LPARAM kind, std::wstring_view na
 {
     pending_value_list_kind_ = kind;
     pending_value_list_name_ = name;
+    if (pending_value_ && pending_value_->command == 0)
+    {
+        pending_value_.reset();
+    }
 }
 
 void MainWindow::Impl::RetryRename(HWND control, const wchar_t* text)

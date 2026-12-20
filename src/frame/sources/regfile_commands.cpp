@@ -357,7 +357,7 @@ void MainWindow::Impl::OpenSavedFile(const std::wstring& path, win32::OpenAfter 
 
 bool MainWindow::Impl::OpenFile(const std::wstring& path)
 {
-    return IsHiveFile(path) ? LoadOfflineRegistryFromPath(path, true) : OpenRegFileTab(win32ui::FullPath(path.c_str()));
+    return IsHiveFile(path) ? LoadOfflineRegistryFromPath(path, true) : OpenRegFileTab(path);
 }
 
 const std::wstring& MainWindow::Impl::RegFileSessionKey(TabEntry& entry)

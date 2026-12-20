@@ -1290,7 +1290,7 @@ bool MainWindow::Impl::EditComments(const std::vector<changes::CommentTarget>& t
     editors::CommentResult result;
     while (editors::EditComment(hwnd_, request, &result))
     {
-        if (!result.restore_default && same_text && shown.rule.text.empty() && result.text.empty())
+        if (!result.restore_default && same_text && !shown.user && shown.rule.text.empty() && result.text.empty())
         {
             return false;
         }

@@ -254,8 +254,14 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
     if (source.kind != search::Source::Kind::kLocal || source.view)
     {
         const auto* owner = !new_tab && source.kind == search::Source::Kind::kOffline ? SearchSourceTab(search_tab, row->source) : nullptr;
-        const bool create = new_tab || (!owner && source.instance.empty() && FindSourceTab(source) < 0);
-        opened = OpenSourceEntry(source, path, value_name, create, value_row, true, raw_subkey.get(), owner);
+        search::Source target = source;
+        if (!new_tab && !owner && source.kind == search::Source::Kind::kOffline)
+        {
+            // the producing tab is gone, any tab of that file or a fresh one will do
+            target.instance.clear();
+        }
+        const bool create = new_tab || (!owner && target.instance.empty() && FindSourceTab(target) < 0);
+        opened = OpenSourceEntry(target, path, value_name, create, value_row, true, raw_subkey.get(), owner);
     }
     else
     {
