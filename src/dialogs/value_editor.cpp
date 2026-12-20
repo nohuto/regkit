@@ -14,8 +14,10 @@
 
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/edit.h>
+#include <win32ui/dialog/tooltip.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/system/strings.h>
+#include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
 
 #include <algorithm>
@@ -771,12 +773,12 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
             {
                 if (state->base_type != REG_LINK)
                 {
-                    ShowWindow(GetDlgItem(dlg, IDC_VALUE_PREVIEW), SW_SHOW);
-                    EnableWindow(GetDlgItem(dlg, IDC_VALUE_PREVIEW), state->local_view != 0);
+                    const HWND preview = GetDlgItem(dlg, IDC_VALUE_PREVIEW);
+                    ShowWindow(preview, SW_SHOW);
+                    EnableWindow(preview, state->local_view != 0);
                     if (!state->local_view)
                     {
-                        SetDlgItemTextW(dlg, IDC_PREVIEW_REASON, util::Tr(L"Icon previews are available for local registry values only."));
-                        ShowWindow(GetDlgItem(dlg, IDC_PREVIEW_REASON), SW_SHOW);
+                        win32ui::ApplyThemeToWindow(win32ui::AddTooltip(dlg, preview, util::Tr(L"Icon previews are available for local registry values only."), true));
                     }
                 }
                 win32ui::AnchorDialogControls(dlg, {
@@ -784,7 +786,6 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
                                                        {IDC_LABEL, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                        {IDC_EDIT, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                        {IDC_VALUE_PREVIEW, win32ui::kAnchorRight | win32ui::kAnchorTop},
-                                                       {IDC_PREVIEW_REASON, win32ui::kAnchorLeft | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                        {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                        {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    });
