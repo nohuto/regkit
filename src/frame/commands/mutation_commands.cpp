@@ -216,7 +216,7 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
                 AppendHistoryEntry((made_volatile ? L"Create volatile key " : L"Create key ") + name, L"", L"");
                 if (made_volatile && command_id == cmd::kNewKey)
                 {
-                    SetStatusMessage(util::Tr(L"Created a volatile key, because its parent key is volatile."));
+                    SetStatusMessage(util::Tr(L"Created as volatile, like its parent key."));
                 }
                 MarkOfflineDirty();
                 changes::UndoOperation op;

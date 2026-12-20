@@ -276,7 +276,7 @@ std::optional<RegistryNode> MainWindow::Impl::PrepareHistoryRevert(const History
     }
     if (entry.raw_subkey.empty() && entry.key_path.find(registry_path::kNullSymbol) != std::wstring::npos)
     {
-        SetStatusMessage(util::Tr(L"Can't revert because the key name is ambiguous."));
+        SetStatusMessage(util::Tr(L"Can't revert: ambiguous key name."));
         return std::nullopt;
     }
     RegistryNode node;
@@ -299,7 +299,7 @@ std::optional<RegistryNode> MainWindow::Impl::PrepareHistoryRevert(const History
     }
     if (expected ? missing || current.type != expected->type || current.data != expected->data : !missing)
     {
-        SetStatusMessage(util::Tr(L"Can't revert because the value changed since this entry."));
+        SetStatusMessage(util::Tr(L"Can't revert: the value changed later."));
         return std::nullopt;
     }
     return node;
