@@ -202,8 +202,20 @@ std::vector<Token> Tokenize(std::wstring_view text, const std::atomic_bool* canc
         tokens.push_back(std::move(token));
         return tokens.back();
     };
+    auto newline_width = [&](size_t position) -> size_t {
+        if (at(position) == L'\r')
+        {
+            return at(position + 1) == L'\n' ? 2 : 1;
+        }
+        return at(position) == L'\n';
+    };
     auto count_lines = [&](size_t from, size_t to) {
-        line += std::ranges::count(text.substr(from, to - from), L'\n');
+        while (from < to)
+        {
+            const size_t width = newline_width(from);
+            line += width != 0;
+            from += width ? width : 1;
+        }
     };
     while (index < text.size())
     {
@@ -216,31 +228,31 @@ std::vector<Token> Tokenize(std::wstring_view text, const std::atomic_bool* canc
         const bool adjacent = last_end == index;
         const bool was_member = member;
         member = false;
-        if (character == L' ' || character == L'\t' || character == L'\r' || character == 0xFEFF)
+        if (character == L' ' || character == L'\t' || character == 0xFEFF)
         {
             ++index;
             continue;
         }
-        if (character == L'`' && (at(index + 1) == L'\n' || (at(index + 1) == L'\r' && at(index + 2) == L'\n')))
+        if (character == L'`' && newline_width(index + 1))
         {
-            index += at(index + 1) == L'\r' ? 3 : 2;
+            index += 1 + newline_width(index + 1);
             ++line;
             continue;
         }
-        if (character == L'\n' || character == L';')
+        if (const size_t width = newline_width(index); width || character == L';')
         {
             const bool joins = !tokens.empty() && tokens.back().kind == Kind::kPunct && (tokens.back().text == L"|" || tokens.back().text == L",");
-            if (depth == 0 && !(character == L'\n' && joins))
+            if (depth == 0 && !(width && joins))
             {
                 push(Kind::kNewline, {});
             }
-            line += character == L'\n';
-            ++index;
+            line += width != 0;
+            index += width ? width : 1;
             continue;
         }
         if (character == L'#')
         {
-            index = std::min(text.find(L'\n', index), text.size());
+            index = std::min(text.find_first_of(L"\r\n", index), text.size());
             continue;
         }
         if (character == L'<' && at(index + 1) == L'#')
@@ -254,22 +266,22 @@ std::vector<Token> Tokenize(std::wstring_view text, const std::atomic_bool* canc
             index = close + 2;
             continue;
         }
-        if (character == L'@' && (IsSingleQuote(at(index + 1)) || IsDoubleQuote(at(index + 1))) && (at(index + 2) == L'\n' || at(index + 2) == L'\r'))
+        if (character == L'@' && (IsSingleQuote(at(index + 1)) || IsDoubleQuote(at(index + 1))) && newline_width(index + 2))
         {
             const bool literal = IsSingleQuote(at(index + 1));
-            const size_t body = index + (text.substr(index + 2, 2) == L"\r\n" ? 4 : 3);
+            const size_t body = index + 2 + newline_width(index + 2);
             size_t close = body;
             while (!((literal ? IsSingleQuote(at(close)) : IsDoubleQuote(at(close))) && at(close + 1) == L'@'))
             {
-                close = text.find(L'\n', close);
+                close = text.find_first_of(L"\r\n", close);
                 if (close == std::wstring_view::npos)
                 {
                     fail(util::Tr(L"Unterminated here-string."));
                 }
-                ++close;
+                close += newline_width(close);
             }
             size_t end = close - 1;
-            end -= end > body && text[end - 1] == L'\r';
+            end -= end > body && text[end] == L'\n' && text[end - 1] == L'\r';
             const std::wstring_view content = end > body ? text.substr(body, end - body) : std::wstring_view{};
             Token& token = push(Kind::kString, std::wstring(content));
             if (!literal)
@@ -424,7 +436,7 @@ std::vector<Token> Tokenize(std::wstring_view text, const std::atomic_bool* canc
                 }
                 word.push_back(next);
             }
-            if (word.empty())
+            if (word.empty() || (adjacent && (tokens.back().kind == Kind::kVariable || tokens.back().kind == Kind::kString)))
             {
                 fail(util::TrLabel(L"Unexpected character", std::wstring(1, character)));
             }
@@ -1493,12 +1505,12 @@ bool Literal(std::wstring_view text, std::wstring* output)
             output->push_back(character);
             continue;
         }
-        const std::wstring_view values(L"\0\t\r\n", 4);
+        const std::wstring_view values = L"\t\r\n";
         const size_t code = values.find(character);
         if (code != std::wstring_view::npos)
         {
             output->push_back(L'`');
-            output->push_back(L"0trn"[code]);
+            output->push_back(L"trn"[code]);
             continue;
         }
         if (character < 0x20)

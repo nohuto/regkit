@@ -98,6 +98,10 @@ bool ParseOptions(const std::vector<std::wstring>& args, Options* options, std::
         {
             if (!next(&options->separator))
                 return false;
+            if (options->separator.size() != 1)
+            {
+                return Fail(error, util::TrLabel(L"Invalid option", arg));
+            }
         }
         else if (IsSwitch(arg, L"s"))
         {

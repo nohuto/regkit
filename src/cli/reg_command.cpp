@@ -26,6 +26,7 @@
 #include <sddl.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <iterator>
 #include <numeric>
 #include <optional>
@@ -1298,6 +1299,12 @@ int CmdConvert(const std::vector<std::wstring>& args)
     if (positional.size() != 2 || !regfile::FormatFromPath(positional[1], &format))
     {
         PrintError(L"Usage: convert <input> <output> [/y], both .reg, .bat, .cmd or .ps1.");
+        return kFailed;
+    }
+    std::error_code file_error;
+    if (win32ui::EqualsInsensitive(positional[0], positional[1]) || std::filesystem::equivalent(positional[0], positional[1], file_error))
+    {
+        PrintError(util::Tr(L"The output file can't be the input file."));
         return kFailed;
     }
     if (!options.force && !win32ui::IsMissing(positional[1].c_str()))

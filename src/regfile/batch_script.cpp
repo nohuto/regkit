@@ -415,22 +415,26 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
             }
             ++it;
             ++next_line;
-            if (it == lines.end() || line.empty() || line.back() != L'^')
+            size_t end = line.size();
+            while (end && line[end - 1] == L'^')
+            {
+                --end;
+            }
+            if (it == lines.end() || (line.size() - end) % 2 == 0)
             {
                 break;
             }
             line.pop_back();
         }
-        std::wstring text = win32ui::TrimWhitespace(line);
-        text.erase(0, text.find_first_not_of(L"@ \t"));
-        if (text.empty() || text.front() == L':' || IsWord(text, L"rem") || text == kAdminCheck)
+        line.erase(0, line.find_first_not_of(L"@ \t"));
+        if (line.empty() || line.front() == L':' || IsWord(line, L"rem") || win32ui::TrimView(line) == kAdminCheck)
         {
             continue;
         }
         std::wstring expanded;
         std::wstring message;
         std::vector<Command> commands;
-        if (!ExpandPercents(text, variables, &expanded, &message))
+        if (!ExpandPercents(line, variables, &expanded, &message))
         {
             return fail(message);
         }
@@ -448,21 +452,22 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
         {
             std::wstring ensured;
             const std::vector<std::wstring> query = SplitArguments(commands.front().text);
-            if (query.size() != 3 || !IsReg(query[0]) || !win32ui::EqualsInsensitive(query[1], L"query") || !NormalizeKeyPath(query[2], &ensured) || (delayed && text.find(L'!') != std::wstring::npos) ||
-                text != EnsureKeyLine(Quote(registry_path::Format(ensured, registry_path::Style::kAbbreviated))))
+            if (query.size() != 3 || !IsReg(query[0]) || !win32ui::EqualsInsensitive(query[1], L"query") || !NormalizeKeyPath(query[2], &ensured) || (delayed && line.find(L'!') != std::wstring::npos) ||
+                win32ui::TrimView(line) != EnsureKeyLine(Quote(registry_path::Format(ensured, registry_path::Style::kAbbreviated))))
             {
                 return fail(util::TrLabel(L"Unsupported command", chained->separator));
             }
             output->push_back({Operation::Kind::kKey, std::move(ensured)});
             continue;
         }
-        for (size_t at = 0; at < commands.size(); ++at)
+        for (Command& entry : commands)
         {
-            std::wstring command = win32ui::TrimWhitespace(commands[at].text);
+            std::wstring& command = entry.text;
             command.erase(0, command.find_first_not_of(L"@ \t"));
             const size_t space = command.find_first_of(L" \t");
             const std::wstring verb = win32ui::ToLower(command.substr(0, space));
-            const std::wstring rest = space == std::wstring::npos ? std::wstring() : command.substr(space + 1);
+            std::wstring rest = space == std::wstring::npos ? std::wstring() : command.substr(space + 1);
+            rest.erase(0, rest.find_first_not_of(L" \t"));
             const bool reg = IsReg(verb);
             // delayed expansion rewrites every ! at run time
             if (delayed && (reg || verb == L"set") && command.find(L'!') != std::wstring::npos)
@@ -483,19 +488,18 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
             }
             else if (verb == L"set")
             {
-                std::wstring assignment = win32ui::TrimWhitespace(rest);
-                if (!assignment.empty() && assignment.front() == L'/')
+                if (rest.starts_with(L'/'))
                 {
                     return fail(util::Tr(L"set /a and set /p aren't supported."));
                 }
-                if (!assignment.empty() && assignment.front() == L'"')
+                if (rest.starts_with(L'"'))
                 {
-                    assignment = assignment.substr(1, assignment.rfind(L'"') - 1);
+                    rest = rest.substr(1, rest.rfind(L'"') - 1);
                 }
-                const size_t equals = assignment.find(L'=');
+                const size_t equals = rest.find(L'=');
                 if (equals != std::wstring::npos && equals != 0)
                 {
-                    variables[win32ui::ToLower(assignment.substr(0, equals))] = assignment.substr(equals + 1);
+                    variables[win32ui::ToLower(rest.substr(0, equals))] = rest.substr(equals + 1);
                 }
             }
             else if (verb == L"setlocal")

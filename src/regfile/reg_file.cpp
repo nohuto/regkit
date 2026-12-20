@@ -774,10 +774,15 @@ std::wstring RenderReg(const std::vector<Operation>& operations, std::vector<std
             if (!created.empty())
             {
                 const std::wstring prefix = win32ui::ToLower(operation.path) + L"\\";
+                const size_t before = created.size();
                 auto child = created.lower_bound(prefix);
                 while (child != created.end() && child->starts_with(prefix))
                 {
                     child = created.erase(child);
+                }
+                if (created.size() != before && operation.path.find(L'\\') != std::wstring::npos)
+                {
+                    created.insert(registry_path::Parent(prefix) + L"\\");
                 }
             }
             writer.AppendRemovedKey(operation.path);
