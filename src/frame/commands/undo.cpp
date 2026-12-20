@@ -42,7 +42,30 @@ void MainWindow::Impl::PushUndo(std::vector<changes::UndoOperation> steps, const
     const auto session = target ? target->session.lock() : session_;
     UpdateComments(steps, target ? target->source : CurrentTabSource(), true);
     session->undo.Push(std::move(steps));
+    if (SearchTab* tab = target ? ShownSearchTab() : nullptr)
+    {
+        tab->undo_session = session;
+    }
     UpdateToolbarStates();
+}
+
+// a search tab undoes only in the session it was opened from or last edited, when that tab is behind it and owns every selected hit
+const MainWindow::Impl::TabEntry* MainWindow::Impl::SearchUndoOwner(const SearchTab& tab)
+{
+    const auto owner = std::ranges::find(tabs_, &browse_.tree(), &TabEntry::tree);
+    if (tab.is_compare || owner == tabs_.end() || !owner->session || owner->session != session_ || tab.undo_session.lock() != session_)
+    {
+        return nullptr;
+    }
+    for (const int row : win32ui::SelectedListItems(search_results_list_))
+    {
+        const TabEntry* source = static_cast<size_t>(row) < tab.results.size() ? SearchSourceTab(tab, tab.results[static_cast<size_t>(row)].source) : nullptr;
+        if (!source || source->session != session_)
+        {
+            return nullptr;
+        }
+    }
+    return &*owner;
 }
 
 namespace

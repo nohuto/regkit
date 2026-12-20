@@ -399,10 +399,8 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             search::Source source = CurrentTabSource();
             if (SearchTab* tab = ShownSearchTab())
             {
-                // a search tab undoes in the tab behind it, unless the selected hit belongs to another session
-                const auto hit = SearchValueTarget(*tab, win32ui::SelectedListItems(search_results_list_), false);
-                const auto owner = std::ranges::find(tabs_, &browse_.tree(), &TabEntry::tree);
-                if ((hit && hit->session.lock() != session_) || owner == tabs_.end() || owner->session != session_)
+                const TabEntry* owner = SearchUndoOwner(*tab);
+                if (!owner)
                 {
                     return true;
                 }

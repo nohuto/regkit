@@ -587,6 +587,7 @@ struct MainWindow::Impl::CommandState
                                            : ListView_GetSelectedCount(window->browse_.values().hwnd()) == 1 ? window->MainValueTarget()
                                                                                                              : std::nullopt;
     std::optional<CacheAvailability> cache;
+    std::optional<const TabEntry*> undo_owner;
     bool reset_enabled = false;
 };
 
@@ -651,9 +652,16 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         {
             return ValueCommandEnabled(command, selection);
         }
-        if ((command == cmd::kEditUndo || command == cmd::kEditRedo) && selection && selection->session.lock() != session_)
+        if (command == cmd::kEditUndo || command == cmd::kEditRedo)
         {
-            return false;
+            if (!state->undo_owner)
+            {
+                state->undo_owner = SearchUndoOwner(*state->search);
+            }
+            if (!*state->undo_owner)
+            {
+                return false;
+            }
         }
     }
     const RegistryNode* node = browse_.current_node();

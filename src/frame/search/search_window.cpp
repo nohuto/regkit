@@ -842,6 +842,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     tab.label = std::move(label);
     tab.max_results = criteria.max_results;
     tab.open_in_new_tab = options.open_in_new_tab;
+    tab.undo_session = session_;
     TCITEMW item = {};
     item.mask = TCIF_TEXT;
     item.pszText = tab.label.data();

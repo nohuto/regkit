@@ -519,6 +519,7 @@ class MainWindow::Impl
     bool OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row = false, bool accept_pending = false, const std::wstring* raw_subkey = nullptr, const TabEntry* owner = nullptr);
     int FindSourceTab(const search::Source& source, bool unique = false) const;
     const TabEntry* SearchSourceTab(const SearchTab& tab, size_t index) const;
+    const TabEntry* SearchUndoOwner(const SearchTab& tab);
     void AppendHistoryCache(const std::vector<HistoryEntry>& entries);
     static bool HistoryStaysInMemory();
     static std::wstring HistoryCachePath();
@@ -835,6 +836,7 @@ class MainWindow::Impl
         std::vector<search::Source> sources;
         std::vector<std::optional<std::weak_ptr<RegistrySession>>> source_sessions;
         std::vector<std::vector<RegistryRootEntry>> source_roots;
+        std::weak_ptr<RegistrySession> undo_session;
         std::vector<SearchValueChange> pending_changes;
         uint64_t max_results = 0;
         std::shared_ptr<SearchRun> run;
