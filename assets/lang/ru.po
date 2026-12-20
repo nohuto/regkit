@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 14:59+0100\n"
+"POT-Creation-Date: 2026-12-20 21:18+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
@@ -1427,8 +1427,8 @@ msgid "Failed to create the key."
 msgstr "Не удалось создать раздел"
 
 #: frame/commands/mutation_commands.cpp
-msgid "Created a volatile key, because its parent key is volatile."
-msgstr "Создан временный раздел, так как родительский раздел является временным"
+msgid "Created as volatile, like its parent key."
+msgstr "Создан как временный, как и родительский раздел."
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to paste value."
@@ -1684,13 +1684,23 @@ msgstr "Найдено: %llu (поиск остановлен)"
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Results: %llu (incomplete)"
-msgstr "Найдено: %llu (неполные результаты)"
+msgid "Results: %llu (%.2fs, unreadable keys: %llu)"
+msgstr "Найдено: %llu (%.2f сек., нечитаемых разделов: %llu)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (%.2fs, sources still loading)"
+msgstr "Найдено: %llu (%.2f сек., источники ещё загружаются)"
 
 #: frame/search/search_window.cpp
 #, c-format
 msgid "Results: %llu (%.2fs)"
 msgstr "Найдено: %llu (%.2f сек.)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (incomplete)"
+msgstr "Найдено: %llu (неполные результаты)"
 
 #: frame/search/search_window.cpp
 #, c-format
@@ -2426,12 +2436,12 @@ msgid "Result"
 msgstr "Результат"
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the key name is ambiguous."
-msgstr "Невозможно отменить изменение, так как наименование раздела неоднозначно."
+msgid "Can't revert: ambiguous key name."
+msgstr "Невозможно отменить: неоднозначное имя раздела."
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the value changed since this entry."
-msgstr "Невозможно отменить изменение, так как значение изменилось с момента создания этой записи."
+msgid "Can't revert: the value changed later."
+msgstr "Невозможно отменить: значение было изменено позже."
 
 #: frame/views/history_workspace.cpp
 msgid "Revert this change with elevated rights?"

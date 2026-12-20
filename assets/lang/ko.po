@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 14:59+0100\n"
+"POT-Creation-Date: 2026-12-20 21:18+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1423,8 +1423,8 @@ msgid "Failed to create the key."
 msgstr "키를 만들지 못했습니다."
 
 #: frame/commands/mutation_commands.cpp
-msgid "Created a volatile key, because its parent key is volatile."
-msgstr "부모 키가 휘발성이므로 휘발성 키를 만들었습니다."
+msgid "Created as volatile, like its parent key."
+msgstr "부모 키처럼 휘발성으로 만들었습니다."
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to paste value."
@@ -1679,13 +1679,23 @@ msgstr "결과: %llu (검색 중지됨)"
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Results: %llu (incomplete)"
-msgstr "결과: %llu (불완전)"
+msgid "Results: %llu (%.2fs, unreadable keys: %llu)"
+msgstr "결과: %llu (%.2f초, 읽을 수 없는 키: %llu)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (%.2fs, sources still loading)"
+msgstr "결과: %llu (%.2f초, 원본 로드 중)"
 
 #: frame/search/search_window.cpp
 #, c-format
 msgid "Results: %llu (%.2fs)"
 msgstr "결과: %llu (%.2f초)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (incomplete)"
+msgstr "결과: %llu (불완전)"
 
 #: frame/search/search_window.cpp
 #, c-format
@@ -2421,12 +2431,12 @@ msgid "Result"
 msgstr "결과"
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the key name is ambiguous."
-msgstr "키 이름이 모호하여 되돌릴 수 없습니다."
+msgid "Can't revert: ambiguous key name."
+msgstr "되돌릴 수 없음: 키 이름이 모호합니다."
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the value changed since this entry."
-msgstr "이 항목이 기록된 후 값이 변경되어 되돌릴 수 없습니다."
+msgid "Can't revert: the value changed later."
+msgstr "되돌릴 수 없음: 이후에 값이 변경되었습니다."
 
 #: frame/views/history_workspace.cpp
 msgid "Revert this change with elevated rights?"

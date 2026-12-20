@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 14:59+0100\n"
+"POT-Creation-Date: 2026-12-20 21:18+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1423,8 +1423,8 @@ msgid "Failed to create the key."
 msgstr "No se pudo crear la clave."
 
 #: frame/commands/mutation_commands.cpp
-msgid "Created a volatile key, because its parent key is volatile."
-msgstr "Se creó una clave volátil, porque su clave principal es volátil."
+msgid "Created as volatile, like its parent key."
+msgstr "Creada como volátil, igual que su clave principal."
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to paste value."
@@ -1679,13 +1679,23 @@ msgstr "Resultados: %llu (búsqueda detenida)"
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Results: %llu (incomplete)"
-msgstr "Resultados: %llu (incompletos)"
+msgid "Results: %llu (%.2fs, unreadable keys: %llu)"
+msgstr "Resultados: %llu (%.2fs, claves ilegibles: %llu)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (%.2fs, sources still loading)"
+msgstr "Resultados: %llu (%.2fs, orígenes aún cargándose)"
 
 #: frame/search/search_window.cpp
 #, c-format
 msgid "Results: %llu (%.2fs)"
 msgstr "Resultados: %llu (%.2fs)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (incomplete)"
+msgstr "Resultados: %llu (incompletos)"
 
 #: frame/search/search_window.cpp
 #, c-format
@@ -2421,12 +2431,12 @@ msgid "Result"
 msgstr "Resultado"
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the key name is ambiguous."
-msgstr "No se puede revertir el cambio porque el nombre de la clave es ambiguo."
+msgid "Can't revert: ambiguous key name."
+msgstr "No se puede revertir: nombre de clave ambiguo."
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the value changed since this entry."
-msgstr "No se puede revertir el cambio porque el valor ha cambiado desde esta entrada."
+msgid "Can't revert: the value changed later."
+msgstr "No se puede revertir: el valor cambió después."
 
 #: frame/views/history_workspace.cpp
 msgid "Revert this change with elevated rights?"

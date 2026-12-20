@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 14:59+0100\n"
+"POT-Creation-Date: 2026-12-20 21:18+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1423,8 +1423,8 @@ msgid "Failed to create the key."
 msgstr "キーを作成できませんでした。"
 
 #: frame/commands/mutation_commands.cpp
-msgid "Created a volatile key, because its parent key is volatile."
-msgstr "親キーが揮発性のため、揮発性キーを作成しました。"
+msgid "Created as volatile, like its parent key."
+msgstr "親キーと同様に揮発性として作成しました。"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to paste value."
@@ -1679,13 +1679,23 @@ msgstr "結果: %llu (検索を中止)"
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Results: %llu (incomplete)"
-msgstr "結果: %llu (一部のみ)"
+msgid "Results: %llu (%.2fs, unreadable keys: %llu)"
+msgstr "結果: %llu (%.2f 秒、読み取れないキー: %llu)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (%.2fs, sources still loading)"
+msgstr "結果: %llu (%.2f 秒、検索元を読み込み中)"
 
 #: frame/search/search_window.cpp
 #, c-format
 msgid "Results: %llu (%.2fs)"
 msgstr "結果: %llu (%.2f 秒)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (incomplete)"
+msgstr "結果: %llu (一部のみ)"
 
 #: frame/search/search_window.cpp
 #, c-format
@@ -2421,12 +2431,12 @@ msgid "Result"
 msgstr "結果"
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the key name is ambiguous."
-msgstr "キー名があいまいなため、元に戻せません。"
+msgid "Can't revert: ambiguous key name."
+msgstr "元に戻せません: キー名があいまいです。"
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the value changed since this entry."
-msgstr "この項目の記録後に値が変更されたため、元に戻せません。"
+msgid "Can't revert: the value changed later."
+msgstr "元に戻せません: 値が後で変更されています。"
 
 #: frame/views/history_workspace.cpp
 msgid "Revert this change with elevated rights?"

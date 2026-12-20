@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 14:59+0100\n"
+"POT-Creation-Date: 2026-12-20 21:18+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1417,7 +1417,7 @@ msgid "Failed to create the key."
 msgstr ""
 
 #: frame/commands/mutation_commands.cpp
-msgid "Created a volatile key, because its parent key is volatile."
+msgid "Created as volatile, like its parent key."
 msgstr ""
 
 #: frame/commands/mutation_commands.cpp
@@ -1673,12 +1673,22 @@ msgstr ""
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Results: %llu (incomplete)"
+msgid "Results: %llu (%.2fs, unreadable keys: %llu)"
+msgstr ""
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (%.2fs, sources still loading)"
 msgstr ""
 
 #: frame/search/search_window.cpp
 #, c-format
 msgid "Results: %llu (%.2fs)"
+msgstr ""
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (incomplete)"
 msgstr ""
 
 #: frame/search/search_window.cpp
@@ -2404,11 +2414,11 @@ msgid "Result"
 msgstr ""
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the key name is ambiguous."
+msgid "Can't revert: ambiguous key name."
 msgstr ""
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the value changed since this entry."
+msgid "Can't revert: the value changed later."
 msgstr ""
 
 #: frame/views/history_workspace.cpp

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 14:59+0100\n"
+"POT-Creation-Date: 2026-12-20 21:18+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1423,8 +1423,8 @@ msgid "Failed to create the key."
 msgstr "无法创建项。"
 
 #: frame/commands/mutation_commands.cpp
-msgid "Created a volatile key, because its parent key is volatile."
-msgstr "已创建易失性项，因为其父项是易失性的。"
+msgid "Created as volatile, like its parent key."
+msgstr "已创建为易失性项，与其父项相同。"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to paste value."
@@ -1679,13 +1679,23 @@ msgstr "结果: %llu (搜索已停止)"
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Results: %llu (incomplete)"
-msgstr "结果: %llu (不完整)"
+msgid "Results: %llu (%.2fs, unreadable keys: %llu)"
+msgstr "结果: %llu (%.2f秒，无法读取的项: %llu)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (%.2fs, sources still loading)"
+msgstr "结果: %llu (%.2f秒，来源仍在加载)"
 
 #: frame/search/search_window.cpp
 #, c-format
 msgid "Results: %llu (%.2fs)"
 msgstr "结果: %llu (%.2f秒)"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Results: %llu (incomplete)"
+msgstr "结果: %llu (不完整)"
 
 #: frame/search/search_window.cpp
 #, c-format
@@ -2421,12 +2431,12 @@ msgid "Result"
 msgstr "结果"
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the key name is ambiguous."
-msgstr "项名称含义不明确，无法撤消。"
+msgid "Can't revert: ambiguous key name."
+msgstr "无法撤消: 项名称不明确。"
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert because the value changed since this entry."
-msgstr "记录此条目后，该值已更改，无法撤消。"
+msgid "Can't revert: the value changed later."
+msgstr "无法撤消: 该值之后已更改。"
 
 #: frame/views/history_workspace.cpp
 msgid "Revert this change with elevated rights?"
