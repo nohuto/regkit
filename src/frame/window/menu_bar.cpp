@@ -677,12 +677,18 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     auto any_path = [](const std::vector<std::wstring>& paths, int limit) {
         return std::any_of(paths.begin(), paths.begin() + std::min(static_cast<ptrdiff_t>(paths.size()), static_cast<ptrdiff_t>(limit)), [](const std::wstring& path) { return !path.empty(); });
     };
+    // several selected rows with a subkey among them have no single key
+    const auto several_keys = [this]() {
+        const HWND values = browse_.values().hwnd();
+        return GetFocus() == values && ListView_GetSelectedCount(values) > 1 &&
+               std::ranges::any_of(SelectedListRows(browse_.values()), [](const ListRow* row) { return row->kind == rowkind::kKey; });
+    };
     switch (command)
     {
     case cmd::kEditPermissions:
-        return node != nullptr && !RegistryStore::IsVirtualRoot(node->root);
+        return node != nullptr && !RegistryStore::IsVirtualRoot(node->root) && !several_keys();
     case cmd::kEditKeyInfo:
-        return node != nullptr;
+        return node != nullptr && !several_keys();
     case cmd::kEditModifyComment:
         return !CommentTargets().empty();
     case cmd::kEditModify:
@@ -730,6 +736,10 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         if (history_list_ && GetFocus() == history_list_)
         {
             return command == cmd::kEditDelete && ListView_GetSelectedCount(history_list_) > 0;
+        }
+        if (command == cmd::kEditRename && GetFocus() == browse_.values().hwnd() && ListView_GetSelectedCount(browse_.values().hwnd()) > 1)
+        {
+            return false;
         }
         if (selection && !selection->values.empty() && !selection->values.front().simulated && GetFocus() == browse_.values().hwnd())
         {

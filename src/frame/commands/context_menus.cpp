@@ -118,7 +118,7 @@ void AppendKeyMenu(HMENU menu, const KeyMenu& key)
     frame::AppendCommand(menu, flags(key.can_rename && key.can_modify), cmd::kEditDelete, util::Tr(L"&Delete"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     frame::AppendCommand(menu, flags(writable && key.has_security), cmd::kEditPermissions, util::Tr(L"Perm&issions..."));
-    frame::AppendCommand(menu, MF_STRING, cmd::kEditKeyInfo, util::Tr(L"&Key Information..."));
+    frame::AppendCommand(menu, flags(key.has_node), cmd::kEditKeyInfo, util::Tr(L"&Key Information..."));
 }
 
 } // namespace
@@ -329,20 +329,23 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     std::optional<RegistryNode> child;
     if (row && row->kind == rowkind::kKey)
     {
+        // key commands need one target row
+        const bool single = ListView_GetSelectedCount(browse_.values().hwnd()) == 1;
         KeyMenu key;
+        key.has_node = single;
         key.powershell_drive = selected && registry_path::HasPowerShellDrive(registry_path::Build(*selected));
         key.simulated = row->simulated;
         key.can_modify = !settings_.read_only;
-        key.has_security = selected && !RegistryStore::IsVirtualRoot(selected->root);
-        key.can_comment = !row->extra.empty();
-        key.can_rename = !row->extra.empty();
+        key.has_security = single && selected && !RegistryStore::IsVirtualRoot(selected->root);
+        key.can_comment = single && !row->extra.empty();
+        key.can_rename = single && !row->extra.empty();
         key.expand_label = util::Tr(L"E&xpand Key");
         if (selected && !row->extra.empty())
         {
             child = ChildNode(*selected, row->extra);
         }
-        key.favorite = child && !row->simulated && ListView_GetSelectedCount(browse_.values().hwnd()) == 1 && FavoriteNode(&*child) != nullptr;
-        if (selected && !key.simulated)
+        key.favorite = single && child && !row->simulated && FavoriteNode(&*child) != nullptr;
+        if (single && selected && !key.simulated)
         {
             key.source_hive = selected->root == HKEY_CLASSES_ROOT;
             key.hive_file = CanOpenHiveFile(child ? *child : *selected);
