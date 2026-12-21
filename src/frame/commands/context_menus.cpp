@@ -71,7 +71,7 @@ struct KeyMenu
     bool hive_file = false;
     bool can_toggle = false;
     bool has_children = false;
-    std::optional<bool> favorite;
+    bool favorite = false;
     std::wstring expand_label;
 };
 
@@ -110,10 +110,7 @@ void AppendKeyMenu(HMENU menu, const KeyMenu& key)
     AppendSubmenu(menu, BuildNewMenu(), util::Tr(L"Ne&w"), writable ? 0u : MF_GRAYED);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     frame::AppendCommand(menu, flags(key.has_node), cmd::kFileExport, util::Tr(L"&Export..."));
-    if (key.favorite)
-    {
-        frame::AppendCommand(menu, flags(*key.favorite), cmd::kFavoritesAdd, util::Tr(L"Add to &Favorites..."));
-    }
+    frame::AppendCommand(menu, flags(key.favorite), cmd::kFavoritesAdd, util::Tr(L"Add to &Favorites..."));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     frame::AppendCommand(menu, MF_STRING, cmd::kViewRefresh, util::Tr(L"&Refresh"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -187,10 +184,7 @@ void MainWindow::Impl::ShowTreeContextMenu(HTREEITEM item, POINT screen_pt)
     key.can_rename = key.has_node && !node->subkey.empty();
     key.source_hive = key.has_node && !key.simulated && node->root == HKEY_CLASSES_ROOT && !node->subkey.empty();
     key.hive_file = key.has_node && !key.simulated && CanOpenHiveFile(*node);
-    if (!settings_.simple_mode)
-    {
-        key.favorite = FavoriteNode(node) != nullptr;
-    }
+    key.favorite = FavoriteNode(node) != nullptr;
     bool expanded = false;
     if (target)
     {
@@ -274,11 +268,8 @@ int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTar
         can_export = std::ranges::any_of(SelectedListRows(browse_.values()), [](const ListRow* row) { return !row->missing; });
     }
     frame::AppendCommand(menu, can_export && !simulated ? MF_STRING : MF_GRAYED, cmd::kFileExport, util::Tr(L"&Export..."));
-    if (!settings_.simple_mode)
-    {
-        const bool favorite = target && !simulated && FavoriteTarget(target->node, target->source);
-        frame::AppendCommand(menu, favorite ? MF_STRING : MF_GRAYED, cmd::kFavoritesAdd, util::Tr(L"Add to &Favorites..."));
-    }
+    const bool favorite = target && !simulated && FavoriteTarget(target->node, target->source);
+    frame::AppendCommand(menu, favorite ? MF_STRING : MF_GRAYED, cmd::kFavoritesAdd, util::Tr(L"Add to &Favorites..."));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     frame::AppendCommand(menu, flags(cmd::kEditRename), cmd::kEditRename, util::Tr(L"Re&name"));
     frame::AppendCommand(menu, flags(cmd::kEditDelete), cmd::kEditDelete, util::Tr(L"&Delete"));
@@ -350,10 +341,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         {
             child = ChildNode(*selected, row->extra);
         }
-        if (!settings_.simple_mode)
-        {
-            key.favorite = child && !row->simulated && FavoriteNode(&*child) != nullptr;
-        }
+        key.favorite = child && !row->simulated && FavoriteNode(&*child) != nullptr;
         if (selected && !key.simulated)
         {
             key.source_hive = selected->root == HKEY_CLASSES_ROOT;
@@ -670,7 +658,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     else
     {
         AppendMenuW(menu, MF_STRING | (key_exists ? 0 : MF_GRAYED), cmd::kFileExport, util::Tr(L"&Export..."));
-        if (!compare_row && !settings_.simple_mode)
+        if (!compare_row)
         {
             AppendMenuW(menu, MF_STRING | (can_favorite ? 0 : MF_GRAYED), cmd::kFavoritesAdd, util::Tr(L"Add to &Favorites..."));
         }
