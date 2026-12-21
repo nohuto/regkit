@@ -741,8 +741,9 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
     case cmd::kRegistryOtherView:
         return mode == RegistryMode::kLocal && node != nullptr;
     case cmd::kFavoritesAdd:
-    case cmd::kFavoritesRemove:
         return FavoriteNode(browse_.current_node()) != nullptr;
+    case cmd::kFavoritesRemove:
+        return favorite_listed_ && FavoriteNode(browse_.current_node()) != nullptr;
     case cmd::kEditGoToVirtualStore:
         return !VirtualStoreTarget().empty();
     case cmd::kEditGoToGlobalKey:
@@ -1034,6 +1035,9 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
         constexpr size_t kSlots = cmd::kFavoritesItemMax - cmd::kFavoritesItemBase + 1;
         std::wstring error;
         FavoritesStore::Load(&favorite_menu_rows_, &error);
+        const RegistryNode* node = FavoriteNode(browse_.current_node());
+        const workspace::Favorite current = node ? workspace::Favorite{registry_path::JoinSubkey(node->root_name, node->subkey), {}, node->view} : workspace::Favorite{};
+        favorite_listed_ = node && std::ranges::any_of(favorite_menu_rows_, [&](const workspace::Favorite& row) { return row.SameTarget(current); });
         const bool more = favorite_menu_rows_.size() > kSlots;
         if (more)
         {

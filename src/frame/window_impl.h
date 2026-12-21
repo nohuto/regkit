@@ -1030,6 +1030,7 @@ class MainWindow::Impl
     bool comments_loaded_ = false;
     win32ui::UniqueHKey registry_root_;
     std::vector<workspace::Favorite> favorite_menu_rows_;
+    bool favorite_listed_ = false;
     HMENU favorites_menu_ = nullptr;
     HMENU trace_menu_ = nullptr;
     HMENU default_menu_ = nullptr;
