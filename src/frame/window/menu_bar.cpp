@@ -727,6 +727,10 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         return writable && mode == RegistryMode::kLocal && !ShowsRegFile();
     case cmd::kEditRename:
     case cmd::kEditDelete:
+        if (history_list_ && GetFocus() == history_list_)
+        {
+            return command == cmd::kEditDelete && ListView_GetSelectedCount(history_list_) > 0;
+        }
         if (selection && !selection->values.empty() && !selection->values.front().simulated && GetFocus() == browse_.values().hwnd())
         {
             return ValueCommandEnabled(command, selection);
@@ -1054,6 +1058,15 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
 
 bool MainWindow::Impl::HandleMenuCommand(int command_id, const ValueTarget* target)
 {
+    // del and f2 reach the focused history list through the shortcut table
+    if ((command_id == cmd::kEditDelete || command_id == cmd::kEditRename) && !target && history_list_ && GetFocus() == history_list_)
+    {
+        if (command_id == cmd::kEditDelete)
+        {
+            RemoveSelectedHistoryItems();
+        }
+        return true;
+    }
     const bool reset = command_id == cmd::kEditResetDefault || (command_id >= cmd::kResetDefaultBase && command_id <= cmd::kResetDefaultMax);
     auto* search = ShownSearchTab();
     if (search && std::ranges::find(kBrowseOnly, command_id) != std::end(kBrowseOnly))
