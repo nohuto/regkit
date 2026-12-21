@@ -153,7 +153,7 @@ void MainWindow::Impl::ApplyTreeSelectionEffects(RegistryNode* node, const wchar
 void MainWindow::Impl::FocusAddressBarForExternalJump(bool defer_if_needed)
 {
     HWND target = browse_.address();
-    if (!IsWindowEnabled(target))
+    if (!IsWindowEnabled(target) || !settings_.show_address_bar)
     {
         return;
     }
@@ -211,14 +211,9 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
         }
 
         // alt d opens the german file menu
-        if (ctrl && !alt && msg.wParam == 'L' && !IsSearchTabSelected() && browse_.address())
+        if (ctrl && !alt && msg.wParam == 'L' && !IsSearchTabSelected())
         {
-            if (!settings_.show_address_bar)
-            {
-                HandleViewCommand(cmd::kViewAddressBar);
-            }
-            SetFocus(browse_.address());
-            SendMessageW(browse_.address(), EM_SETSEL, 0, -1);
+            HandleEditToolsCommand(cmd::kEditGoTo, nullptr);
             return true;
         }
 

@@ -669,7 +669,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
             }
         }
     }
-    if (start_nodes.empty())
+    if (start_nodes.empty() && !*out_loading)
     {
         ui::ShowError(hwnd_, util::Tr(L"No keys to search in the selected sources."));
         return false;
@@ -733,7 +733,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     }
 
     const bool want_registry = !start_nodes.empty();
-    if (!want_registry && !want_trace)
+    if (!want_registry && !want_trace && !sources_loading)
     {
         return;
     }

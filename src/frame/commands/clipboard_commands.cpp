@@ -207,8 +207,12 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
     switch (command_id)
     {
     case cmd::kEditGoTo:
-        if (browse_.address())
+        if (browse_.address() && IsWindowEnabled(browse_.address()))
         {
+            if (!settings_.show_address_bar)
+            {
+                HandleViewCommand(cmd::kViewAddressBar);
+            }
             SetFocus(browse_.address());
             SendMessageW(browse_.address(), EM_SETSEL, 0, -1);
         }
@@ -260,7 +264,7 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
             sources.anomalies = !settings_.simple_mode;
             sources.offline = session->mode == RegistryMode::kOffline && !session->roots.empty();
             sources.reg_files = std::any_of(tabs_.begin(), tabs_.end(), [](const TabEntry& tab) {
-                return tab.kind == TabEntry::Kind::kRegFile && tab.session && !tab.session->roots.empty();
+                return tab.kind == TabEntry::Kind::kRegFile && (tab.reg_file_loading || (tab.session ? !tab.session->roots.empty() : !tab.reg_file_path.empty()));
             });
             sources.remote = static_cast<bool>(session->remote_hklm);
             sources.extra_hives = settings_.show_extra_hives;

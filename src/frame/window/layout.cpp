@@ -180,9 +180,7 @@ void MainWindow::Impl::ApplyViewVisibility()
     ShowWindow(browse_.address(), settings_.show_address_bar ? SW_SHOW : SW_HIDE);
     ShowWindow(browse_.go_button(), settings_.show_address_bar ? SW_SHOW : SW_HIDE);
     ShowWindow(tab_, settings_.show_tab_control ? SW_SHOW : SW_HIDE);
-    // disabling the focused edit would leave no focus
     const HWND focus = GetFocus();
-    const bool row_focused = show_search && focus && (focus == browse_.address() || focus == browse_.go_button() || focus == browse_.filter() || focus == filter_clear_btn_);
     const bool address_changed = win32ui::SetEnabled(browse_.address(), show_value);
     win32ui::SetEnabled(browse_.filter(), show_value);
     win32ui::SetEnabled(filter_clear_btn_, show_value);
@@ -210,9 +208,11 @@ void MainWindow::Impl::ApplyViewVisibility()
     RECT rect = {};
     GetClientRect(hwnd_, &rect);
     LayoutControls(rect.right, rect.bottom);
-    if (row_focused)
+    // hiding or disabling the focused control would leave no focus
+    if (focus && IsChild(hwnd_, focus) && IsWindowVisible(hwnd_) && (!IsWindowVisible(focus) || !IsWindowEnabled(focus)))
     {
-        FocusPane(search_results_list_);
+        FocusPane(show_search ? search_results_list_ : show_tree ? browse_.tree().hwnd()
+                                                                 : browse_.values().hwnd());
     }
 }
 
