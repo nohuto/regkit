@@ -731,6 +731,7 @@ void MainWindow::Impl::RemoveSelectedHistoryItems()
         change_history_.entries() = std::move(remaining);
     }
     RebuildHistoryList();
+    win32ui::SelectOnlyListRow(history_list_, std::min(selected.front(), ListView_GetItemCount(history_list_) - 1));
 }
 
 void MainWindow::Impl::RebuildHistoryList()
@@ -1003,13 +1004,16 @@ void MainWindow::Impl::CloseTab(int tab_index)
 void MainWindow::Impl::SelectTabAfterClose(int closed_index, int previous_index)
 {
     TabCtrl_DeleteItem(tab_, closed_index);
-    if (active_search_tab_index_ == closed_index)
+    for (int* index : {&active_search_tab_index_, &search_results_view_tab_index_})
     {
-        active_search_tab_index_ = -1;
-    }
-    else if (active_search_tab_index_ > closed_index)
-    {
-        --active_search_tab_index_;
+        if (*index == closed_index)
+        {
+            *index = -1;
+        }
+        else if (*index > closed_index)
+        {
+            --*index;
+        }
     }
     const int count = tab_ ? TabCtrl_GetItemCount(tab_) : 0;
     if (count <= 0)
@@ -1023,7 +1027,6 @@ void MainWindow::Impl::SelectTabAfterClose(int closed_index, int previous_index)
     if (closed_active)
     {
         pending_value_.reset();
-        search_results_view_tab_index_ = -1;
     }
     TabCtrl_SetCurSel(tab_, next);
     if (closed_active)

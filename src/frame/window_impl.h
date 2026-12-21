@@ -416,6 +416,7 @@ class MainWindow::Impl
     bool HandleWindowAppearanceCommand(int command_id);
     bool HandleLaunchHelpCommand(int command_id);
     bool HandleFavoritesCommand(int command_id);
+    void CopyListSelection(HWND list);
     bool HandleClipboardCommand(int command_id, const ValueTarget* target);
     bool CaptureValueForPaste(const ValueTarget& target);
     void CaptureKeyForPaste(const RegistryNode& node);
@@ -462,6 +463,7 @@ class MainWindow::Impl
     std::optional<search::Source> HistorySource() const;
     static HistoryEntry ValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, const RegistryValue* previous = nullptr, const RegistryValue* written = nullptr);
     std::optional<RegistryNode> PrepareHistoryRevert(const HistoryEntry& entry);
+    void OpenHistoryEntry(HistoryEntry entry);
     bool OpenHistoryTarget(const HistoryEntry& entry);
     bool RevertHistoryEntry(const HistoryEntry& entry);
     void ShowTreeContextMenu(HTREEITEM item, POINT screen_pt);

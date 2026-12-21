@@ -60,6 +60,15 @@ bool MainWindow::Impl::CaptureValueForPaste(const ValueTarget& target)
     return true;
 }
 
+void MainWindow::Impl::CopyListSelection(HWND list)
+{
+    const std::wstring text = win32ui::SelectedRowsText(list);
+    if (!text.empty())
+    {
+        ui::CopyText(hwnd_, text);
+    }
+}
+
 bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget* target)
 {
     switch (command_id)
@@ -160,11 +169,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
                 int selected = ListView_GetSelectedCount(list);
                 if (selected > 0)
                 {
-                    std::wstring text = win32ui::SelectedRowsText(list);
-                    if (!text.empty())
-                    {
-                        ui::CopyText(hwnd_, text);
-                    }
+                    CopyListSelection(list);
                     if (find || list == browse_.values().hwnd())
                     {
                         if (selected == 1 && (!find || target))
@@ -183,7 +188,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
                     return true;
                 }
             }
-            if (find || !browse_.current_node())
+            if (find || focus == history_list_ || !browse_.current_node())
             {
                 return true;
             }

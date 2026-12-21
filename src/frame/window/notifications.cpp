@@ -234,7 +234,8 @@ LRESULT MainWindow::Impl::HandleTooltipNotification(NMHDR* header)
 bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
 {
     const int index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
-    if (item < 0 || index < 0 || static_cast<size_t>(item) >= SearchRowCount(index))
+    if (item < 0 || index < 0 || static_cast<size_t>(item) >= SearchRowCount(index) ||
+        ListView_GetSelectedCount(search_results_list_) != 1 || !ListView_GetItemState(search_results_list_, item, LVIS_SELECTED))
     {
         return false;
     }
@@ -962,6 +963,16 @@ LRESULT MainWindow::Impl::HandleSearchListCustomDraw(NMLVCUSTOMDRAW* draw)
 
 LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam)
 {
+    if (header->code == LVN_ITEMACTIVATE)
+    {
+        const int row = reinterpret_cast<NMITEMACTIVATE*>(lparam)->iItem;
+        if (row >= 0 && static_cast<size_t>(row) < change_history_.entries().size() &&
+            ListView_GetSelectedCount(history_list_) == 1 && ListView_GetItemState(history_list_, row, LVIS_SELECTED))
+        {
+            OpenHistoryEntry(change_history_.entries()[static_cast<size_t>(row)]);
+        }
+        return 0;
+    }
     if (header->code == LVN_GETDISPINFOW)
     {
         auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);

@@ -411,8 +411,12 @@ void MainWindow::Impl::UpdateSearchResultsView()
     {
         return;
     }
-    EnsureSearchTabResultsLoaded(search_index);
     bool force_redraw = (search_results_view_tab_index_ != sel);
+    if (force_redraw)
+    {
+        win32ui::ApplyListSelection(search_results_list_, {});
+    }
+    EnsureSearchTabResultsLoaded(search_index);
     search_results_view_tab_index_ = sel;
     auto& tab = search_tabs_[static_cast<size_t>(search_index)];
     const bool compare = tab.is_compare;

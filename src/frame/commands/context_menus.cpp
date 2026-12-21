@@ -416,29 +416,47 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     HandleMenuCommand(command);
 }
 
+void MainWindow::Impl::OpenHistoryEntry(HistoryEntry entry)
+{
+    if (entry.key_path.empty())
+    {
+        return;
+    }
+    if (win32ui::StartsWithInsensitive(entry.action, L"Rename value ") && entry.revert_value.name.empty())
+    {
+        ui::ShowError(hwnd_, util::Tr(L"The key couldn't be found."));
+    }
+    else if (!OpenHistoryTarget(entry))
+    {
+        ui::ShowError(hwnd_, util::Tr(L"Failed to open history target."));
+    }
+}
+
 void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
 {
     if (!history_list_)
     {
         return;
     }
-    // copy entries because the menu loop allows appends and sorting
+    HMENU menu = CreatePopupMenu();
+    if (!menu)
+    {
+        return;
+    }
     std::optional<HistoryEntry> entry;
     if (index >= 0 && static_cast<size_t>(index) < change_history_.entries().size())
     {
-        entry = change_history_.entries()[static_cast<size_t>(index)];
-    }
-
-    const bool missing_rename = entry && win32ui::StartsWithInsensitive(entry->action, L"Rename value ") && entry->revert_value.name.empty();
-    HMENU menu = CreatePopupMenu();
-    if (entry)
-    {
-        AppendMenuW(menu, MF_STRING | (entry->key_path.empty() ? MF_GRAYED : 0), cmd::kHistoryOpenTarget, util::Tr(L"&Open Entry"));
-        AppendMenuW(menu, MF_STRING | (PrepareHistoryRevert(*entry) ? 0 : MF_GRAYED), cmd::kHistoryRevert, util::Tr(L"R&evert"));
+        // the menu loop allows appends and sorting
+        if (ListView_GetSelectedCount(history_list_) == 1)
+        {
+            entry = change_history_.entries()[static_cast<size_t>(index)];
+        }
+        win32ui::AppendMenuItem(menu, MF_STRING | (entry && !entry->key_path.empty() ? 0 : MF_GRAYED), cmd::kHistoryOpenTarget, util::Tr(L"&Open Entry"), L"Enter");
+        AppendMenuW(menu, MF_STRING | (entry && PrepareHistoryRevert(*entry) ? 0 : MF_GRAYED), cmd::kHistoryRevert, util::Tr(L"R&evert"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, cmd::kEditCopyKey, util::Tr(L"&Copy"));
+        frame::AppendCommand(menu, MF_STRING, cmd::kEditCopy, util::Tr(L"&Copy"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, cmd::kHistoryRemove, util::Tr(L"Remove &from History"));
+        win32ui::AppendMenuItem(menu, MF_STRING, cmd::kHistoryRemove, util::Tr(L"Remove &from History"), L"Del");
     }
     else
     {
@@ -449,26 +467,17 @@ void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
 
     const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
 
-    if (missing_rename && command == cmd::kHistoryOpenTarget)
+    if (command == cmd::kHistoryOpenTarget && entry)
     {
-        ui::ShowError(hwnd_, util::Tr(L"The key couldn't be found."));
-    }
-    else if (command == cmd::kHistoryOpenTarget && entry)
-    {
-        if (!OpenHistoryTarget(*entry))
-        {
-            ui::ShowError(hwnd_, util::Tr(L"Failed to open history target."));
-        }
+        OpenHistoryEntry(std::move(*entry));
     }
     else if (command == cmd::kHistoryRevert && entry)
     {
         RevertHistoryEntry(*entry);
     }
-    else if (command == cmd::kEditCopyKey && entry)
+    else if (command == cmd::kEditCopy)
     {
-        const std::wstring combined =
-            entry->time_text + L" | " + entry->action + L" | " + entry->old_data + L" | " + entry->new_data;
-        ui::CopyText(hwnd_, combined);
+        CopyListSelection(history_list_);
     }
     else if (command == cmd::kHistoryRemove)
     {
@@ -486,8 +495,18 @@ void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
 
 void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
 {
-    if (!search_results_list_ || index < 0)
+    if (!search_results_list_)
     {
+        return;
+    }
+    if (index < 0)
+    {
+        if (HMENU menu = CreatePopupMenu())
+        {
+            win32ui::AppendListRowCommands(menu, search_results_list_);
+            const int command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
+            win32ui::RunListRowCommand(search_results_list_, static_cast<UINT>(command));
+        }
         return;
     }
 
@@ -549,6 +568,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     {
         return;
     }
+    const bool single = ListView_GetSelectedCount(search_results_list_) == 1;
     const bool find_value = !compare_row && !is_key_row && !trace_row;
     const auto target = find_value ? SearchValueTarget(search_tab, win32ui::SelectedListItems(search_results_list_)) : std::nullopt;
     search::Source target_source = row_source;
@@ -570,7 +590,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         node = target->node;
         producer = target->session.lock();
     }
-    else if (!compare_row && !find_value)
+    else if (single && !compare_row && !find_value)
     {
         if (const auto* owner = SearchSourceTab(search_tab, source_index))
         {
@@ -578,7 +598,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
             node_ok = ResolveSearchNode(target_source, search_tab.results[index], producer->roots, &node);
         }
     }
-    else if (compare_row)
+    else if (single && compare_row)
     {
         const auto owner = slot >= 0 ? tabs_[static_cast<size_t>(slot)].session : nullptr;
         auto path = target_path;
@@ -605,7 +625,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     bool can_rename = key_exists && can_modify && (is_key_row ? !node.subkey.empty() : !row_value_name.empty());
     bool can_delete = key_exists && can_modify && (!is_key_row || !node.subkey.empty());
     bool can_permissions = key_exists && can_modify && target_source.kind != search::Source::Kind::kRegFile;
-    bool can_open_hive = key_exists && CanOpenHiveFile(node);
+    bool can_open_hive = single && key_exists && CanOpenHiveFile(node);
     const bool can_favorite = key_exists && !compare_row && FavoriteTarget(node, target_source);
 
     enum
@@ -620,10 +640,15 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     };
 
     HMENU menu = CreatePopupMenu();
+    if (!menu)
+    {
+        return;
+    }
+    const UINT one = MF_STRING | (single ? 0 : MF_GRAYED);
     if (compare_row)
     {
-        const UINT first_flags = MF_STRING | (first_key_path.empty() ? MF_GRAYED : 0);
-        const UINT second_flags = MF_STRING | (second_key_path.empty() ? MF_GRAYED : 0);
+        const UINT first_flags = one | (first_key_path.empty() ? MF_GRAYED : 0);
+        const UINT second_flags = one | (second_key_path.empty() ? MF_GRAYED : 0);
         const UINT first_open_flags = first_flags | (FindSourceTab(first_source) < 0 ? MF_GRAYED : 0);
         const UINT second_open_flags = second_flags | (FindSourceTab(second_source) < 0 ? MF_GRAYED : 0);
         AppendMenuW(menu, first_open_flags, kSearchOpenKey, util::Tr(L"Open &First Entry"));
@@ -633,7 +658,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     }
     else
     {
-        const UINT flags = MF_STRING | (SearchUserMatches(target_source, target_path) ? 0 : MF_GRAYED);
+        const UINT flags = one | (SearchUserMatches(target_source, target_path) ? 0 : MF_GRAYED);
         const UINT open_flags = flags | (slot < 0 ? MF_GRAYED : 0);
         win32ui::AppendMenuItem(menu, open_flags, kSearchOpenKey, util::Tr(L"Open &Key"), find_value || SearchResultOpensInNewTab() ? nullptr : L"Enter");
         win32ui::AppendMenuItem(menu, flags, kSearchOpenKeyNewTab, util::Tr(L"Open Key in New &Tab"), L"Ctrl+Shift+G");
@@ -641,15 +666,17 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     if (!is_key_row && !find_value)
     {
-        AppendMenuW(menu, MF_STRING, cmd::kEditModify, util::Tr(L"&Modify..."));
-        AppendMenuW(menu, MF_STRING, cmd::kEditModifyBinary, util::Tr(L"Modify &Binary Data..."));
-        AppendMenuW(menu, MF_STRING | (trace_row ? MF_GRAYED : 0), cmd::kEditDecodeValue, util::Tr(L"Decode &Value..."));
-        AppendMenuW(menu, MF_STRING, cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
+        AppendMenuW(menu, one, cmd::kEditModify, util::Tr(L"&Modify..."));
+        AppendMenuW(menu, one, cmd::kEditModifyBinary, util::Tr(L"Modify &Binary Data..."));
+        AppendMenuW(menu, one | (trace_row ? MF_GRAYED : 0), cmd::kEditDecodeValue, util::Tr(L"Decode &Value..."));
+        AppendMenuW(menu, one, cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     }
-    AppendMenuW(menu, MF_STRING, kSearchCopyKeyName, util::Tr(L"&Copy Key Name"));
-    AppendMenuW(menu, MF_STRING, kSearchCopyKeyPath, find_value ? util::Tr(L"Copy Key Pat&h") : util::Tr(L"Copy Key &Path"));
-    AppendSubmenu(menu, BuildCopyKeyPathMenu(registry_path::HasPowerShellDrive(key_path)), util::Tr(L"Copy Key Path &As"));
+    win32ui::AppendListRowCommands(menu, search_results_list_);
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, one, kSearchCopyKeyName, util::Tr(L"&Copy Key Name"));
+    AppendMenuW(menu, one, kSearchCopyKeyPath, find_value ? util::Tr(L"Copy Key Pat&h") : util::Tr(L"Copy Key &Path"));
+    AppendSubmenu(menu, BuildCopyKeyPathMenu(registry_path::HasPowerShellDrive(key_path)), util::Tr(L"Copy Key Path &As"), one);
     UINT open_hive_flags = MF_STRING | (can_open_hive ? 0 : MF_GRAYED);
     AppendMenuW(menu, open_hive_flags, kSearchOpenHive, find_value ? util::Tr(L"On-Disk Hive &File") : util::Tr(L"On-Disk &Hive File"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -672,7 +699,7 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
         AppendMenuW(menu, MF_STRING | (can_permissions ? 0 : MF_GRAYED), cmd::kEditPermissions, util::Tr(L"Perm&issions..."));
         command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
     }
-    if (command == 0)
+    if (command == 0 || win32ui::RunListRowCommand(search_results_list_, static_cast<UINT>(command)) || (!single && !target))
     {
         return;
     }
