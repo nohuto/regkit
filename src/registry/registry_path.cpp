@@ -87,7 +87,9 @@ std::wstring Join(std::wstring_view root, std::wstring_view rest)
     {
         return std::wstring(root);
     }
-    std::wstring result(root);
+    std::wstring result;
+    result.reserve(root.size() + 1 + rest.size());
+    result.append(root);
     result.push_back(L'\\');
     result.append(rest);
     return result;

@@ -140,6 +140,8 @@ class RegistryStore
         bool subkeys = false;
         bool ordered = true;
         bool open_link = false;
+        const win32ui::UniqueHKey* parent = nullptr;
+        win32ui::UniqueHKey* keep_open = nullptr;
     };
 
     struct SearchRevision

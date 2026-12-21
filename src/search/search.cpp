@@ -364,6 +364,7 @@ struct NodeTask
     size_t observed_revision = 0;
     bool no_store_copy = false;
     ClassScan classes = ClassScan::kNormal;
+    std::shared_ptr<const win32ui::UniqueHKey> parent;
 };
 
 constexpr std::wstring_view kClasses = L"SOFTWARE\\Classes";
@@ -417,7 +418,7 @@ void MergeClassChildren(std::vector<NodeTask>& children)
         }
         if (machine && user)
         {
-            if (merged->depth < 3)
+            if (machine->depth + 1 < kCycleCheckDepth)
             {
                 merged->classes = machine->classes = user->classes = ClassScan::kMergeChildren;
             }
@@ -977,8 +978,9 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     local_cutoff_version = cutoff_version.load();
                 }
                 const bool shared = entry.classes == ClassScan::kBackingStore;
+                const bool paired = shared || (entry.classes == ClassScan::kMergeChildren && node.root != HKEY_CLASSES_ROOT);
                 if (!local_cutoff.empty() && win32ui::CompareListText(path_text(), local_cutoff) > 0 &&
-                    (!shared || win32ui::CompareListText(registry_path::Build(MergedClass(node)), local_cutoff) > 0))
+                    (!paired || win32ui::CompareListText(registry_path::Build(MergedClass(node)), local_cutoff) > 0))
                 {
                     continue;
                 }
@@ -1030,10 +1032,10 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                             return true;
                         }
                     }
-                    const std::wstring display_name = value.name.empty() ? std::wstring(util::Tr(L"(Default)")) : value.name;
                     Match name_match;
                     if (criteria.search_values && !match_all)
                     {
+                        const std::wstring_view display_name = value.name.empty() ? std::wstring_view(util::Tr(L"(Default)")) : value.name;
                         name_match = matcher.Find(display_name);
                         record_status(name_match.status);
                     }
@@ -1135,9 +1137,10 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     return true;
                 };
 
+                win32ui::UniqueHKey opened;
                 const bool enumerated = RegistryStore::EnumKeyStreaming(
                     node,
-                    {.values = want_values, .data = want_data, .subkeys = want_subkeys, .ordered = false, .open_link = criteria.skip_links},
+                    {.values = want_values, .data = want_data, .subkeys = want_subkeys, .ordered = false, .open_link = criteria.skip_links, .parent = entry.parent.get(), .keep_open = entry.depth + 1 < kCycleCheckDepth ? &opened : nullptr},
                     &enum_result,
                     want_values ? RegistryStore::ValueStreamCallback(value_cb) : RegistryStore::ValueStreamCallback(),
                     want_subkeys && entry.classes != ClassScan::kCheckMatch ? RegistryStore::SubkeyStreamCallback(subkey_cb) : RegistryStore::SubkeyStreamCallback(),
@@ -1188,11 +1191,10 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                 const bool key_wanted = criteria.anomalies ? !key_anomaly.empty() : enumerated && enum_result.info_valid;
                 if (key_wanted && (criteria.search_keys || criteria.comment_text || match_all) && is_key_in_range())
                 {
-                    const std::wstring leaf = registry_path::DisplayName(name);
                     Match key_match;
                     if (criteria.search_keys && !match_all)
                     {
-                        key_match = matcher.Find(leaf);
+                        key_match = name.find(L'\0') == std::wstring_view::npos ? matcher.Find(name) : matcher.Find(registry_path::DisplayName(name));
                         record_status(key_match.status);
                     }
                     Match comment_match;
@@ -1213,7 +1215,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                         result.data_text = std::move(key_anomaly);
                         result.modified = enum_result.info_valid ? enum_result.info.last_write : FILETIME{};
                         const size_t path_start =
-                            result.key_path.size() >= leaf.size() ? result.key_path.size() - leaf.size() : 0;
+                            result.key_path.size() >= name.size() ? result.key_path.size() - name.size() : 0;
                         result.match_field = key_match.matched ? MatchField::kPath : comment_match.matched ? MatchField::kComment
                                                                                                            : MatchField::kData;
                         result.match_start = key_match.matched ? static_cast<uint32_t>(path_start + key_match.start) : 0u;
@@ -1228,6 +1230,14 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     }
                 }
 
+                if (opened && !children.empty())
+                {
+                    const auto parent = std::make_shared<const win32ui::UniqueHKey>(std::move(opened));
+                    for (auto& child : children)
+                    {
+                        child.parent = parent;
+                    }
+                }
                 if (shared)
                 {
                     const bool split = !enumerated || entry.depth + 1 == kCycleCheckDepth;
@@ -1277,7 +1287,8 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
         flush_progress(true);
     };
 
-    const unsigned int recursive_limit = criteria.remote ? 2u : 4u;
+    const unsigned int local_limit = share_classes && sizeof(void*) == 8 ? 12u : 4u;
+    const unsigned int recursive_limit = criteria.remote ? 2u : local_limit;
     const unsigned int worker_count =
         std::clamp(std::thread::hardware_concurrency(), 1u, criteria.recursive ? recursive_limit : 1u);
 

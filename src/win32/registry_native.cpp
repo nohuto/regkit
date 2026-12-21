@@ -29,6 +29,7 @@ using NtCreateKeyFn = NTSTATUS(NTAPI*)(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES,
 using NtRenameKeyFn = NTSTATUS(NTAPI*)(HANDLE, PUNICODE_STRING);
 using NtDeleteKeyFn = NTSTATUS(NTAPI*)(HANDLE);
 using NtQueryKeyFn = NTSTATUS(NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+using NtEnumerateFn = NTSTATUS(NTAPI*)(HANDLE, ULONG, ULONG, PVOID, ULONG, PULONG);
 using NtSetInformationKeyFn = NTSTATUS(NTAPI*)(HANDLE, ULONG, PVOID, ULONG);
 using NtQueryValueKeyFn = NTSTATUS(NTAPI*)(HANDLE, PUNICODE_STRING, ULONG, PVOID, ULONG, PULONG);
 using NtSetValueKeyFn = NTSTATUS(NTAPI*)(HANDLE, PUNICODE_STRING, ULONG, ULONG, PVOID, ULONG);
@@ -39,6 +40,8 @@ using NtRestoreKeyFn = NTSTATUS(NTAPI*)(HANDLE, HANDLE, ULONG);
 constexpr REGSAM kViewFlags = KEY_WOW64_32KEY | KEY_WOW64_64KEY;
 constexpr NTSTATUS kBufferOverflow = static_cast<NTSTATUS>(0x80000005L);
 constexpr NTSTATUS kBufferTooSmall = static_cast<NTSTATUS>(0xC0000023L);
+constexpr ULONG kKeyBasicInformation = 0;
+constexpr ULONG kKeyFullInformation = 2;
 constexpr ULONG kKeyNameInformation = 3;
 constexpr ULONG kKeyFlagsInformation = 5;
 constexpr ULONG kKeyVirtualizationInformation = 6;
@@ -46,6 +49,7 @@ constexpr ULONG kKeyTrustInformation = 8;
 constexpr ULONG kKeyLayerInformation = 9;
 constexpr ULONG kKeyWriteTimeInformation = 0;
 constexpr ULONG kKeyControlFlagsInformation = 2;
+constexpr ULONG kKeyValueFullInformation = 1;
 constexpr ULONG kKeyValuePartialInformation = 2;
 constexpr ULONG kPartialHeader = 3 * sizeof(ULONG);
 
@@ -56,14 +60,14 @@ HANDLE RootHandle(HKEY key)
     return (value & 1) ? nullptr : reinterpret_cast<HANDLE>(value & ~static_cast<ULONG_PTR>(3));
 }
 
-bool CountedName(const std::wstring& text, UNICODE_STRING* name)
+bool CountedName(std::wstring_view text, UNICODE_STRING* name)
 {
     // counted names preserve embedded NULs truncated by Win32 APIs
-    if (text.size() * sizeof(wchar_t) > (std::numeric_limits<USHORT>::max)())
+    if (text.size() > (std::numeric_limits<USHORT>::max)() / sizeof(wchar_t))
     {
         return false;
     }
-    name->Buffer = const_cast<PWSTR>(text.c_str());
+    name->Buffer = const_cast<PWSTR>(text.data());
     name->Length = static_cast<USHORT>(text.size() * sizeof(wchar_t));
     name->MaximumLength = name->Length;
     return true;
@@ -72,7 +76,7 @@ bool CountedName(const std::wstring& text, UNICODE_STRING* name)
 std::atomic_bool g_backup_restore{false};
 thread_local unsigned g_rollback_depth = 0;
 
-LONG OpenNative(HKEY parent, const std::wstring& path, REGSAM access, bool open_link, win32ui::UniqueHKey* key, ULONG options = 0)
+LONG OpenNative(HKEY parent, std::wstring_view path, REGSAM access, bool open_link, win32ui::UniqueHKey* key, std::optional<ULONG> options = std::nullopt)
 {
     static const auto open_key = win32ui::ImportProc<NtOpenKeyFn>(L"ntdll.dll", "NtOpenKey");
     static const auto open_key_ex = win32ui::ImportProc<NtOpenKeyExFn>(L"ntdll.dll", "NtOpenKeyEx");
@@ -90,7 +94,7 @@ LONG OpenNative(HKEY parent, const std::wstring& path, REGSAM access, bool open_
     // OBJ_OPENLINK opens the link itself on NtOpenKey too, which Vista needs
     InitializeObjectAttributes(&attributes, &name, OBJ_CASE_INSENSITIVE | (open_link ? OBJ_OPENLINK : 0ul), parent ? RootHandle(parent) : nullptr, nullptr);
     HANDLE handle = nullptr;
-    const NTSTATUS status = options ? open_key_ex(&handle, access & ~kViewFlags, &attributes, options) : open_key(&handle, access & ~kViewFlags, &attributes);
+    const NTSTATUS status = options ? open_key_ex(&handle, access & ~kViewFlags, &attributes, *options) : open_key(&handle, access & ~kViewFlags, &attributes);
     if (NT_SUCCESS(status))
     {
         key->reset(reinterpret_cast<HKEY>(handle));
@@ -127,6 +131,116 @@ win32ui::UniqueHKey OpenNativeRegistryKey(const std::wstring& path, REGSAM acces
         *error = result;
     }
     return key;
+}
+
+win32ui::UniqueHKey OpenRegistryChild(HKEY parent, std::wstring_view name, REGSAM access)
+{
+    win32ui::UniqueHKey key;
+    if (parent && !(reinterpret_cast<ULONG_PTR>(parent) & 3) && !g_backup_restore)
+    {
+        OpenNative(parent, name, access, false, &key, 0);
+    }
+    return key;
+}
+
+bool QueryNativeKeySizes(HKEY key, DWORD* subkeys, DWORD* max_subkey, DWORD* values, DWORD* max_name, DWORD* max_data, FILETIME* last_write)
+{
+    static const auto query = win32ui::ImportProc<NtQueryKeyFn>(L"ntdll.dll", "NtQueryKey");
+
+    struct
+    {
+        FILETIME time;
+        ULONG title;
+        ULONG offset;
+        ULONG class_length;
+        ULONG children;
+        ULONG max_child;
+        ULONG max_class;
+        ULONG count;
+        ULONG name_bytes;
+        ULONG data_bytes;
+    } info;
+
+    ULONG length = 0;
+    if (!query || !NT_SUCCESS(query(key, kKeyFullInformation, &info, sizeof(info), &length)) || length != sizeof(info) ||
+        info.max_child % sizeof(wchar_t) || info.name_bytes % sizeof(wchar_t))
+    {
+        return false;
+    }
+    *subkeys = info.children;
+    *max_subkey = info.max_child / sizeof(wchar_t);
+    *values = info.count;
+    *max_name = info.name_bytes / sizeof(wchar_t);
+    *max_data = info.data_bytes;
+    *last_write = info.time;
+    return true;
+}
+
+bool EnumNativeSubkey(HKEY key, DWORD index, std::wstring* name, DWORD* length)
+{
+    static const auto enumerate = win32ui::ImportProc<NtEnumerateFn>(L"ntdll.dll", "NtEnumerateKey");
+
+    struct
+    {
+        FILETIME time;
+        ULONG title;
+        ULONG bytes;
+        wchar_t text[256];
+    } info;
+
+    constexpr ULONG header = sizeof(info) - sizeof(info.text);
+    const ULONG capacity = header + static_cast<ULONG>(std::min(name->size(), std::size(info.text)) * sizeof(wchar_t));
+    ULONG returned = 0;
+    if (!enumerate || !NT_SUCCESS(enumerate(key, index, kKeyBasicInformation, &info, capacity, &returned)) ||
+        returned < header || returned > capacity || info.bytes > returned - header || info.bytes % sizeof(wchar_t))
+    {
+        return false;
+    }
+    *length = info.bytes / sizeof(wchar_t);
+    std::memcpy(name->data(), info.text, info.bytes);
+    return true;
+}
+
+bool EnumNativeValue(HKEY key, DWORD index, DWORD max_name, DWORD max_data, std::vector<BYTE>* record, std::wstring* name, DWORD* type, const BYTE** data, DWORD* size)
+{
+    static const auto enumerate = win32ui::ImportProc<NtEnumerateFn>(L"ntdll.dll", "NtEnumerateValueKey");
+
+    struct Header
+    {
+        ULONG title;
+        ULONG type;
+        ULONG offset;
+        ULONG bytes;
+        ULONG name_bytes;
+    } info;
+
+    const auto bound = ((sizeof(Header) + static_cast<ULONGLONG>(max_name) * sizeof(wchar_t) + 7) & ~7ull) + max_data;
+    if (!enumerate || bound > MAXDWORD)
+    {
+        return false;
+    }
+    const ULONG capacity = static_cast<ULONG>(bound);
+    if (record->size() < capacity)
+    {
+        record->resize(capacity);
+    }
+    ULONG returned = 0;
+    BYTE* buffer = record->data();
+    if (!NT_SUCCESS(enumerate(key, index, kKeyValueFullInformation, buffer, capacity, &returned)) || returned < sizeof(Header) || returned > capacity)
+    {
+        return false;
+    }
+    std::memcpy(&info, buffer, sizeof(info));
+    if (info.name_bytes % sizeof(wchar_t) || info.name_bytes > returned - sizeof(Header) || info.bytes > max_data ||
+        (info.bytes && (info.offset < sizeof(Header) + info.name_bytes || info.offset % sizeof(wchar_t) || info.offset > returned || info.bytes > returned - info.offset)))
+    {
+        return false;
+    }
+    name->assign(reinterpret_cast<const wchar_t*>(buffer + sizeof(Header)), info.name_bytes / sizeof(wchar_t));
+    *type = info.type;
+    *size = info.bytes;
+    *data = info.bytes ? buffer + info.offset : nullptr;
+    return true;
 }
 
 LONG OpenRegistryPath(HKEY root, const std::wstring& subkey, REGSAM access, bool open_link, win32ui::UniqueHKey* key)

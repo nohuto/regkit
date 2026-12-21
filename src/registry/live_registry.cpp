@@ -29,6 +29,11 @@ class LiveKey : public RegistryKeyHandle
     LiveKey() = default;
     using RegistryKeyHandle::RegistryKeyHandle;
 
+    win32ui::UniqueHKey Take()
+    {
+        return std::move(key_);
+    }
+
     LONG error() const noexcept
     {
         return error_;
@@ -37,6 +42,21 @@ class LiveKey : public RegistryKeyHandle
   private:
     LONG error_ = ERROR_INVALID_HANDLE;
 };
+
+bool CanOpenRelative(const RegistryNode& node, const RegistryStore::EnumerationOptions& options, std::wstring_view leaf)
+{
+    if constexpr (sizeof(void*) != 8)
+    {
+        return false;
+    }
+    if ((!options.parent && !options.keep_open) || !options.subkeys || options.open_link ||
+        node.view || node.subkey.empty() || !util::IsLocalRoot(node.root) || node.root == HKEY_CLASSES_ROOT)
+    {
+        return false;
+    }
+    // perflib language keys need win32 to supply counter data
+    return node.root != HKEY_LOCAL_MACHINE || (options.parent ? !win32ui::EqualsInsensitive(leaf, L"Perflib") : !win32ui::ContainsInsensitive(node.subkey, L"\\Perflib"));
+}
 
 LiveKey OpenInspected(const RegistryNode& node, const std::wstring& native, LONG* error)
 {
@@ -170,7 +190,19 @@ std::vector<std::wstring> EnumSubKeyNames(const RegistryNode& node, bool sorted)
 
 bool EnumKeyStreaming(const RegistryNode& node, const RegistryStore::EnumerationOptions& options, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch)
 {
-    LiveKey key(node, options.subkeys ? kKeyReadAccess : KEY_QUERY_VALUE, options.open_link);
+    const REGSAM access = options.subkeys ? kKeyReadAccess : KEY_QUERY_VALUE;
+    const auto leaf = options.parent ? registry_path::LeafView(node.subkey) : std::wstring_view();
+    const bool relative = CanOpenRelative(node, options, leaf);
+    LiveKey key;
+    if (relative && options.parent)
+    {
+        key = LiveKey(util::OpenRegistryChild(options.parent->get(), leaf, access));
+    }
+    const HKEY native = key.get();
+    if (!key)
+    {
+        key = LiveKey(node, access, options.open_link);
+    }
     if (key && out_info && out_info->resolved_path && KernelHandle(node))
     {
         *out_info->resolved_path = util::QueryKeyName(key.get());
@@ -204,7 +236,12 @@ bool EnumKeyStreaming(const RegistryNode& node, const RegistryStore::Enumeration
     {
         out_info->error = key.error();
     }
-    return key && EnumerateKey(key, {.values = include_values, .data = options.data, .subkeys = include_subkeys}, out_info, value_callback, subkey_callback, max_data_size, scratch);
+    const bool listed = key && EnumerateKey(key, {.values = include_values, .data = options.data, .subkeys = include_subkeys}, out_info, value_callback, subkey_callback, max_data_size, scratch, native);
+    if (relative && options.keep_open && out_info && out_info->info.subkey_count)
+    {
+        *options.keep_open = key.Take();
+    }
+    return listed;
 }
 
 bool QueryValue(const RegistryNode& node, const std::wstring& value_name, RegistryValue* out, bool* missing)

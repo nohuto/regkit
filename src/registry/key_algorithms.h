@@ -204,14 +204,19 @@ inline std::shared_lock<std::shared_mutex> ObserveRevision(RegistryStore::KeyEnu
 }
 
 template <typename Key>
-bool EnumerateKey(const Key& key, const RegistryStore::EnumerationOptions options, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch)
+bool EnumerateKey(const Key& key, const RegistryStore::EnumerationOptions options, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size, EnumerationScratch* scratch, HKEY native = nullptr)
 {
     EnumerationScratch local;
     EnumerationScratch& buffers = scratch ? *scratch : local;
     KeyDetails details;
     const bool want_options = out_info && out_info->want_options;
-    const LONG status = want_options ? QueryKeyDetails(key, &details)
-                                     : key.QueryInfo(&details.info.subkey_count, &details.max_subkey_name, &details.info.value_count, &details.max_value_name, &details.max_value_data, &details.info.last_write);
+    LONG status = ERROR_SUCCESS;
+    if (want_options || !native || !util::QueryNativeKeySizes(native, &details.info.subkey_count, &details.max_subkey_name, &details.info.value_count, &details.max_value_name, &details.max_value_data, &details.info.last_write))
+    {
+        native = nullptr;
+        status = want_options ? QueryKeyDetails(key, &details)
+                              : key.QueryInfo(&details.info.subkey_count, &details.max_subkey_name, &details.info.value_count, &details.max_value_name, &details.max_value_data, &details.info.last_write);
+    }
     if (status != ERROR_SUCCESS)
     {
         if (out_info)
@@ -246,13 +251,38 @@ bool EnumerateKey(const Key& key, const RegistryStore::EnumerationOptions option
     {
         std::wstring& name = buffers.value_name;
         std::vector<BYTE>& data = buffers.value_data;
-        name.resize(static_cast<size_t>(max_value_name_length) + 1);
-        if (options.data)
-        {
-            data.resize(std::min({max_value_data_length, max_data_size, kValueDataProbe}));
-        }
+        const DWORD capacity = std::min({max_value_data_length, max_data_size, kValueDataProbe});
         ValueInfo value;
-        for (DWORD index = 0; index < info.value_count; ++index)
+        DWORD index = 0;
+        if (native && options.data && max_value_name_length <= kMaxValueNameLength)
+        {
+            for (; index < info.value_count; ++index)
+            {
+                const BYTE* bytes = nullptr;
+                DWORD length = 0;
+                {
+                    const auto lock = ObserveRevision(out_info);
+                    if (!util::EnumNativeValue(native, index, max_value_name_length, capacity, &data, &value.name, &value.type, &bytes, &length))
+                    {
+                        break;
+                    }
+                }
+                if (!value_callback(value, bytes, length))
+                {
+                    return false;
+                }
+            }
+        }
+        // resume at the same index on a larger record or unsupported key
+        if (index < info.value_count)
+        {
+            name.resize(static_cast<size_t>(max_value_name_length) + 1);
+            if (options.data)
+            {
+                data.resize(capacity);
+            }
+        }
+        for (; index < info.value_count; ++index)
         {
             DWORD name_length = static_cast<DWORD>(name.size());
             DWORD data_length = options.data ? static_cast<DWORD>(std::min<size_t>(data.size(), kValueDataProbe)) : 0;
@@ -310,7 +340,7 @@ bool EnumerateKey(const Key& key, const RegistryStore::EnumerationOptions option
             LONG result;
             {
                 const auto lock = ObserveRevision(out_info);
-                result = EnumKeyName(key, index, &name, &name_length);
+                result = native && util::EnumNativeSubkey(native, index, &name, &name_length) ? ERROR_SUCCESS : EnumKeyName(key, index, &name, &name_length);
             }
             if (result != ERROR_SUCCESS)
             {
