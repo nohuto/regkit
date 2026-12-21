@@ -325,7 +325,8 @@ void RunDecoder(HWND dialog, State* state)
     }
     if (index >= static_cast<int>(state->decoders.size()))
     {
-        state->color = PreviewColor(request.type, request.data);
+        const bool dword = request.type == REG_DWORD;
+        state->color = PreviewColor(request.type, request.data, dword && index > static_cast<int>(state->decoders.size()));
         if (!state->color)
         {
             ShowOutput(dialog, state, util::Tr(L"Invalid value data."));
@@ -336,7 +337,11 @@ void RunDecoder(HWND dialog, State* state)
         wchar_t hex[8];
         swprintf_s(rgb, L"%u %u %u", GetRValue(color), GetGValue(color), GetBValue(color));
         swprintf_s(hex, L"#%02X%02X%02X", GetRValue(color), GetGValue(color), GetBValue(color));
-        const std::vector<value_decoder::Field> fields = {{L"RGB", rgb}, {util::Tr(L"Hex"), hex}};
+        std::vector<value_decoder::Field> fields = {{L"RGB", rgb}, {util::Tr(L"Hex"), hex}};
+        if (dword)
+        {
+            fields.push_back({L"Alpha", std::to_wstring(request.data[3])});
+        }
         ShowOutput(dialog, state, FieldsText(fields), &fields);
         ShowWindow(GetDlgItem(dialog, IDC_DECODE_PREVIEW), SW_SHOW);
         return;
@@ -397,8 +402,11 @@ void RebuildDecoders(HWND dialog, State* state, bool preview_icon = false)
         }
         if (state->request->local_view && (type == REG_SZ || type == REG_DWORD))
         {
-            const auto* label = type == REG_DWORD ? L"COLORREF" : util::Tr(L"Color");
-            SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
+            SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(type == REG_DWORD ? L"COLORREF" : util::Tr(L"Color")));
+            if (type == REG_DWORD)
+            {
+                SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"ARGB"));
+            }
         }
     }
     RunDecoder(dialog, state);

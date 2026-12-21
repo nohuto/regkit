@@ -163,15 +163,16 @@ win32ui::UniqueIcon LoadPreviewIcon(const IconLocation& location, int pixels, st
     return win32ui::LoadIconLocation(file->c_str(), location.selector, pixels);
 }
 
-std::optional<COLORREF> PreviewColor(DWORD type, std::span<const BYTE> data)
+std::optional<COLORREF> PreviewColor(DWORD type, std::span<const BYTE> data, bool argb)
 {
     if (!value_format::HasTypedForm(type, data))
     {
         return {};
     }
-    if (type == REG_DWORD && data[3] == 0)
+    // the top byte is alpha, colorref order is abgr
+    if (type == REG_DWORD)
     {
-        return RGB(data[0], data[1], data[2]);
+        return argb ? RGB(data[2], data[1], data[0]) : RGB(data[0], data[1], data[2]);
     }
     if (type != REG_SZ)
     {
