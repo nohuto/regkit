@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:13+0100\n"
+"POT-Creation-Date: 2026-12-21 09:52+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1224,7 +1224,7 @@ msgid "Failed to save favorites."
 msgstr ""
 
 #: frame/commands/favorites_commands.cpp
-msgid "Add Current Key..."
+msgid "Add to Favorites"
 msgstr ""
 
 #: frame/commands/favorites_commands.cpp
@@ -4724,7 +4724,11 @@ msgid "Edit Favorites"
 msgstr ""
 
 #: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
+msgid "Add Current Key..."
+msgstr ""
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite"
 msgstr ""
 
 #: ../resources/editor_dialogs.rc

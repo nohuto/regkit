@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:13+0100\n"
+"POT-Creation-Date: 2026-12-21 09:52+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1230,8 +1230,8 @@ msgid "Failed to save favorites."
 msgstr "즐겨찾기를 저장하지 못했습니다."
 
 #: frame/commands/favorites_commands.cpp
-msgid "Add Current Key..."
-msgstr "현재 키 추가..."
+msgid "Add to Favorites"
+msgstr "즐겨찾기에 추가"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Label"
@@ -4758,8 +4758,12 @@ msgid "Edit Favorites"
 msgstr "즐겨찾기 편집"
 
 #: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "즐겨찾기 편집..."
+msgid "Add Current Key..."
+msgstr "현재 키 추가..."
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite"
+msgstr "즐겨찾기 편집"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5320,6 +5324,9 @@ msgstr "결과 수 제한"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "키 찾아보기"
+
+#~ msgid "Edit Favorite..."
+#~ msgstr "즐겨찾기 편집..."
 
 #~ msgid "&Remove Favorite"
 #~ msgstr "즐겨찾기 제거(&R)"

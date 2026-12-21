@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:13+0100\n"
+"POT-Creation-Date: 2026-12-21 09:52+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1230,8 +1230,8 @@ msgid "Failed to save favorites."
 msgstr "Falha ao salvar favoritos."
 
 #: frame/commands/favorites_commands.cpp
-msgid "Add Current Key..."
-msgstr "Adicionar chave atual..."
+msgid "Add to Favorites"
+msgstr "Adicionar aos favoritos"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Label"
@@ -4758,8 +4758,12 @@ msgid "Edit Favorites"
 msgstr "Editar favoritos"
 
 #: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "Editar favorito..."
+msgid "Add Current Key..."
+msgstr "Adicionar chave atual..."
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite"
+msgstr "Editar favorito"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5320,6 +5324,9 @@ msgstr "Limitar resultados a"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Procurar chave"
+
+#~ msgid "Edit Favorite..."
+#~ msgstr "Editar favorito..."
 
 #~ msgid "&Remove Favorite"
 #~ msgstr "&Remover favorito"

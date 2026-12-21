@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:13+0100\n"
+"POT-Creation-Date: 2026-12-21 09:52+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1230,8 +1230,8 @@ msgid "Failed to save favorites."
 msgstr "お気に入りを保存できませんでした。"
 
 #: frame/commands/favorites_commands.cpp
-msgid "Add Current Key..."
-msgstr "現在のキーを追加..."
+msgid "Add to Favorites"
+msgstr "お気に入りに追加"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Label"
@@ -4758,8 +4758,12 @@ msgid "Edit Favorites"
 msgstr "お気に入りの編集"
 
 #: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "お気に入りの編集..."
+msgid "Add Current Key..."
+msgstr "現在のキーを追加..."
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite"
+msgstr "お気に入りの編集"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5320,6 +5324,9 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
+
+#~ msgid "Edit Favorite..."
+#~ msgstr "お気に入りの編集..."
 
 #~ msgid "&Remove Favorite"
 #~ msgstr "お気に入りから削除(&R)"

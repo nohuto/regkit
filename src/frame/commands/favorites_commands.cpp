@@ -44,6 +44,7 @@ struct State
     Favorite current;
     std::vector<Favorite> original;
     std::vector<Favorite> rows;
+    std::vector<int> selection;
     int selected = -1;
 };
 
@@ -123,7 +124,7 @@ int PromptLabel(HWND owner, const std::vector<Favorite>& rows, Favorite* favorit
         leaf = FavoriteName(*favorite);
         favorite->label = leaf;
     }
-    const DWORD result = win32ui::PromptText(owner, {.title = util::Tr(L"Add Current Key..."), .label = util::Tr(L"Label")}, &favorite->label);
+    const DWORD result = win32ui::PromptText(owner, {.title = util::Tr(L"Add to Favorites"), .label = util::Tr(L"Label")}, &favorite->label);
     if (result == ERROR_CANCELLED)
     {
         return -1;
@@ -193,21 +194,28 @@ INT_PTR CALLBACK FavoriteProc(HWND dialog, UINT message, WPARAM wparam, LPARAM l
     }
 }
 
+void ReadSelection(HWND dialog, State* state)
+{
+    state->selection = win32ui::SelectedListItems(GetDlgItem(dialog, IDC_FAVORITES));
+    state->selected = state->selection.size() == 1 ? state->selection.front() : -1;
+}
+
 bool CommandEnabled(const State* state, int id)
 {
-    const int row = state->selected;
+    const auto& selection = state->selection;
     switch (id)
     {
     case IDC_FAVORITE_ADD:
         return !state->current.path.empty();
     case IDC_FAVORITE_EDIT:
-    case IDC_FAVORITE_REMOVE:
     case IDC_FAVORITE_GO:
-        return row >= 0;
+        return state->selected >= 0;
+    case IDC_FAVORITE_REMOVE:
+        return !selection.empty();
     case IDC_FAVORITE_UP:
-        return row > 0;
+        return !selection.empty() && selection.front() > 0;
     case IDC_FAVORITE_DOWN:
-        return row >= 0 && row + 1 < static_cast<int>(state->rows.size());
+        return !selection.empty() && selection.back() + 1 < static_cast<int>(state->rows.size());
     default:
         return true;
     }
@@ -221,7 +229,7 @@ bool FavoriteRowMenu(void*, HWND list, int, POINT screen)
     {
         return false;
     }
-    state->selected = ListView_GetNextItem(list, -1, LVNI_SELECTED);
+    ReadSelection(dialog, state);
     HMENU menu = CreatePopupMenu();
     if (!menu)
     {
@@ -245,12 +253,16 @@ bool FavoriteRowMenu(void*, HWND list, int, POINT screen)
     return true;
 }
 
-void ShowRows(HWND dialog, State* state, int selected)
+void ShowRows(HWND dialog, State* state, const std::vector<int>& selection)
 {
     const HWND list = GetDlgItem(dialog, IDC_FAVORITES);
     const int count = static_cast<int>(state->rows.size());
     ListView_SetItemCountEx(list, count, 0);
-    win32ui::SelectOnlyListRow(list, std::min(selected, count - 1));
+    win32ui::SelectOnlyListRow(list, std::min(selection.front(), count - 1));
+    for (size_t i = 1; i < selection.size(); ++i)
+    {
+        ListView_SetItemState(list, selection[i], LVIS_SELECTED, LVIS_SELECTED);
+    }
 }
 
 INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
@@ -274,7 +286,7 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
                                                   {IDCANCEL, kBottomRight},
                                               });
         EnableWindow(GetDlgItem(dialog, IDC_FAVORITE_ADD), CommandEnabled(state, IDC_FAVORITE_ADD));
-        ShowRows(dialog, state, 0);
+        ShowRows(dialog, state, {0});
         return TRUE;
     }
     if (!state)
@@ -321,14 +333,13 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     {
         return FALSE;
     }
-    const HWND list = GetDlgItem(dialog, IDC_FAVORITES);
-    state->selected = ListView_GetNextItem(list, -1, LVNI_SELECTED);
-    const int id = LOWORD(wparam) == IDOK && GetFocus() == list && state->selected >= 0 ? IDC_FAVORITE_EDIT : LOWORD(wparam);
+    ReadSelection(dialog, state);
+    const int id = LOWORD(wparam) == IDOK && GetFocus() == GetDlgItem(dialog, IDC_FAVORITES) && !state->selection.empty() ? IDC_FAVORITE_EDIT : LOWORD(wparam);
     if (!CommandEnabled(state, id))
     {
-        return FALSE;
+        return TRUE;
     }
-    int index = state->selected;
+    std::vector<int> selection = state->selection;
     switch (id)
     {
     case IDCANCEL:
@@ -345,7 +356,7 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
             }
             if (id == IDC_FAVORITE_GO)
             {
-                state->current = rows[index];
+                state->current = rows[state->selected];
             }
             win32ui::EndDialogWindow(dialog, id);
             return TRUE;
@@ -353,11 +364,12 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     case IDC_FAVORITE_ADD:
         {
             auto favorite = state->current;
-            index = PromptLabel(dialog, rows, &favorite);
+            const int index = PromptLabel(dialog, rows, &favorite);
             if (index < 0)
             {
                 return TRUE;
             }
+            selection = {index};
             std::wstring error;
             if (!favorite.Validate(&error))
             {
@@ -388,20 +400,30 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
             break;
         }
     case IDC_FAVORITE_REMOVE:
-        rows.erase(rows.begin() + index);
+        for (auto row = selection.rbegin(); row != selection.rend(); ++row)
+        {
+            rows.erase(rows.begin() + *row);
+        }
+        selection.resize(1);
         break;
     case IDC_FAVORITE_UP:
-    case IDC_FAVORITE_DOWN:
+        for (int& row : selection)
         {
-            const int to = index + (id == IDC_FAVORITE_UP ? -1 : 1);
-            std::swap(rows[index], rows[to]);
-            index = to;
-            break;
+            std::swap(rows[row - 1], rows[row]);
+            --row;
         }
+        break;
+    case IDC_FAVORITE_DOWN:
+        for (auto row = selection.rbegin(); row != selection.rend(); ++row)
+        {
+            std::swap(rows[*row], rows[*row + 1]);
+            ++*row;
+        }
+        break;
     default:
         return FALSE;
     }
-    ShowRows(dialog, state, index);
+    ShowRows(dialog, state, selection);
     return TRUE;
 }
 

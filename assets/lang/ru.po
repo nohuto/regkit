@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:13+0100\n"
+"POT-Creation-Date: 2026-12-21 09:52+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
@@ -1233,8 +1233,8 @@ msgid "Failed to save favorites."
 msgstr "Не удалось сохранить избранное"
 
 #: frame/commands/favorites_commands.cpp
-msgid "Add Current Key..."
-msgstr "Добавить текущий раздел..."
+msgid "Add to Favorites"
+msgstr "Добавить в избранное"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Label"
@@ -4764,8 +4764,12 @@ msgid "Edit Favorites"
 msgstr "Редактирование избранного"
 
 #: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "Правка записи избранного..."
+msgid "Add Current Key..."
+msgstr "Добавить текущий раздел..."
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite"
+msgstr "Изменение записи избранного"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5326,6 +5330,9 @@ msgstr "Ограничить результат до:"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Обзор разделов"
+
+#~ msgid "Edit Favorite..."
+#~ msgstr "Правка записи избранного..."
 
 #~ msgid "&Remove Favorite"
 #~ msgstr "&Удалить из избранного"

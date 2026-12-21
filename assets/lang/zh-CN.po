@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:13+0100\n"
+"POT-Creation-Date: 2026-12-21 09:52+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1230,8 +1230,8 @@ msgid "Failed to save favorites."
 msgstr "无法保存收藏夹。"
 
 #: frame/commands/favorites_commands.cpp
-msgid "Add Current Key..."
-msgstr "添加当前项..."
+msgid "Add to Favorites"
+msgstr "添加到收藏夹"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Label"
@@ -4758,8 +4758,12 @@ msgid "Edit Favorites"
 msgstr "编辑收藏夹"
 
 #: ../resources/editor_dialogs.rc
-msgid "Edit Favorite..."
-msgstr "编辑收藏项..."
+msgid "Add Current Key..."
+msgstr "添加当前项..."
+
+#: ../resources/editor_dialogs.rc
+msgid "Edit Favorite"
+msgstr "编辑收藏项"
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Comment"
@@ -5320,6 +5324,9 @@ msgstr "结果数量上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "浏览项"
+
+#~ msgid "Edit Favorite..."
+#~ msgstr "编辑收藏项..."
 
 #~ msgid "&Remove Favorite"
 #~ msgstr "移除收藏项(&R)"
