@@ -26,6 +26,8 @@
 #include <strsafe.h>
 
 #include <algorithm>
+#include <numeric>
+#include <ranges>
 #include <string_view>
 #include <utility>
 
@@ -407,19 +409,39 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
         selection.resize(1);
         break;
     case IDC_FAVORITE_UP:
-        for (int& row : selection)
-        {
-            std::swap(rows[row - 1], rows[row]);
-            --row;
-        }
-        break;
     case IDC_FAVORITE_DOWN:
-        for (auto row = selection.rbegin(); row != selection.rend(); ++row)
         {
-            std::swap(rows[*row], rows[*row + 1]);
-            ++*row;
+            const HWND list = GetDlgItem(dialog, IDC_FAVORITES);
+            auto moved = win32ui::CaptureListSelection(list);
+            std::vector<int> order(rows.size());
+            std::iota(order.begin(), order.end(), 0);
+            const auto swap = [&](int row) {
+                std::swap(rows[row], rows[row + 1]);
+                std::swap(order[row], order[row + 1]);
+            };
+            if (id == IDC_FAVORITE_UP)
+            {
+                std::ranges::for_each(selection, [&](int row) { swap(row - 1); });
+            }
+            else
+            {
+                std::ranges::for_each(selection | std::views::reverse, swap);
+            }
+            // focus and the shift anchor follow their rows
+            std::vector<int> position(order.size());
+            for (size_t i = 0; i < order.size(); ++i)
+            {
+                position[order[i]] = static_cast<int>(i);
+            }
+            const auto place = [&](int row) { return row >= 0 && row < static_cast<int>(position.size()) ? position[row] : row; };
+            std::ranges::transform(moved.rows, moved.rows.begin(), place);
+            moved.focused = place(moved.focused);
+            moved.mark = place(moved.mark);
+            ListView_RedrawItems(list, 0, static_cast<int>(rows.size()) - 1);
+            win32ui::ApplyListSelection(list, moved);
+            ListView_EnsureVisible(list, moved.focused, FALSE);
+            return TRUE;
         }
-        break;
     default:
         return FALSE;
     }

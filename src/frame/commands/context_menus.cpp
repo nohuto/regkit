@@ -341,7 +341,7 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
         {
             child = ChildNode(*selected, row->extra);
         }
-        key.favorite = child && !row->simulated && FavoriteNode(&*child) != nullptr;
+        key.favorite = child && !row->simulated && ListView_GetSelectedCount(browse_.values().hwnd()) == 1 && FavoriteNode(&*child) != nullptr;
         if (selected && !key.simulated)
         {
             key.source_hive = selected->root == HKEY_CLASSES_ROOT;
