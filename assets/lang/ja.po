@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:44+0100\n"
+"POT-Creation-Date: 2026-12-21 09:13+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1048,11 +1048,16 @@ msgstr "新規(&W)"
 msgid "&Export..."
 msgstr "エクスポート(&E)..."
 
+#: frame/commands/context_menus.cpp
+msgid "Add to &Favorites..."
+msgstr "お気に入りに追加(&F)..."
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "Re&name"
 msgstr "名前の変更(&N)"
 
-#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+#: frame/commands/context_menus.cpp frame/commands/favorites_commands.cpp
+#: frame/window/menu_bar.cpp
 msgid "&Delete"
 msgstr "削除(&D)"
 
@@ -1072,7 +1077,8 @@ msgstr "キーを折りたたむ(&L)"
 msgid "E&xpand Key"
 msgstr "キーを展開(&X)"
 
-#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+#: frame/commands/context_menus.cpp frame/commands/favorites_commands.cpp
+#: frame/window/menu_bar.cpp
 msgid "&Modify..."
 msgstr "修正(&M)..."
 
@@ -1230,6 +1236,18 @@ msgstr "現在のキーを追加..."
 #: frame/commands/favorites_commands.cpp
 msgid "Label"
 msgstr "ラベル"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Move &Up"
+msgstr "上へ移動(&U)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Move Do&wn"
+msgstr "下へ移動(&W)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "&Go to Key"
+msgstr "キーへ移動(&G)"
 
 #: frame/commands/favorites_commands.cpp frame/views/browse_view.cpp
 msgid "Path"
@@ -3128,28 +3146,24 @@ msgid "Reset &Settings..."
 msgstr "設定のリセット(&S)..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Add to Favorites..."
-msgstr "お気に入りに追加(&A)..."
+msgid "&Add..."
+msgstr "追加(&A)..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Remove Favorite"
-msgstr "お気に入りから削除(&R)"
+msgid "&Remove"
+msgstr "削除(&R)"
 
 #: frame/window/menu_bar.cpp
-msgid "Edit &Favorites..."
-msgstr "お気に入りの編集(&F)..."
+msgid "&Edit..."
+msgstr "編集(&E)..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Import Favorites..."
-msgstr "お気に入りのインポート(&I)..."
+msgid "I&mport from RegEdit"
+msgstr "RegEdit からインポート(&M)"
 
 #: frame/window/menu_bar.cpp
-msgid "I&mport RegEdit Favorites"
-msgstr "RegEdit のお気に入りをインポート(&M)"
-
-#: frame/window/menu_bar.cpp
-msgid "&Export Favorites..."
-msgstr "お気に入りのエクスポート(&E)..."
+msgid "E&xport..."
+msgstr "エクスポート(&X)..."
 
 #: frame/window/menu_bar.cpp
 msgid "F&avorites"
@@ -3296,8 +3310,8 @@ msgid "&Help"
 msgstr "ヘルプ(&H)"
 
 #: frame/window/menu_bar.cpp
-msgid "More Favorites..."
-msgstr "その他のお気に入り..."
+msgid "More..."
+msgstr "その他..."
 
 #: frame/window/message_routes.cpp
 msgid "RegKit is running with elevated rights and only opens local files handed to it by another instance."
@@ -4743,22 +4757,6 @@ msgstr "キー ハンドル"
 msgid "Edit Favorites"
 msgstr "お気に入りの編集"
 
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr "編集..."
-
-#: ../resources/editor_dialogs.rc
-msgid "Move Up"
-msgstr "上へ移動"
-
-#: ../resources/editor_dialogs.rc
-msgid "Move Down"
-msgstr "下へ移動"
-
-#: ../resources/editor_dialogs.rc
-msgid "Go to Key"
-msgstr "キーへ移動"
-
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorite..."
 msgstr "お気に入りの編集..."
@@ -5002,6 +5000,10 @@ msgstr "定義:"
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
 msgstr "読み込み..."
+
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
+msgstr "編集..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Save As..."
@@ -5318,6 +5320,21 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
+
+#~ msgid "&Remove Favorite"
+#~ msgstr "お気に入りから削除(&R)"
+
+#~ msgid "Edit &Favorites..."
+#~ msgstr "お気に入りの編集(&F)..."
+
+#~ msgid "&Import Favorites..."
+#~ msgstr "お気に入りのインポート(&I)..."
+
+#~ msgid "&Export Favorites..."
+#~ msgstr "お気に入りのエクスポート(&E)..."
+
+#~ msgid "More Favorites..."
+#~ msgstr "その他のお気に入り..."
 
 #~ msgid "Key found"
 #~ msgstr "キーが見つかりました"

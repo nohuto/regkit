@@ -394,7 +394,8 @@ class MainWindow::Impl
     bool ResolveJumpTarget(const std::wstring& target, std::wstring* key_path, std::wstring* value_name, bool* value_missing) const;
     bool LoadTraceFromPrompt();
     bool LoadDefaultFromPrompt();
-    const RegistryNode* FavoriteNode() const;
+    const RegistryNode* FavoriteNode(const RegistryNode* node) const;
+    void AddFavorite(const RegistryNode& node);
     void GoToFavorite(workspace::Favorite favorite);
     std::vector<std::wstring> FavoriteMenuLabels() const;
     void FillMenuLists(HMENU menu);

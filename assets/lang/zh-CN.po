@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:44+0100\n"
+"POT-Creation-Date: 2026-12-21 09:13+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1048,11 +1048,16 @@ msgstr "新建(&W)"
 msgid "&Export..."
 msgstr "导出(&E)..."
 
+#: frame/commands/context_menus.cpp
+msgid "Add to &Favorites..."
+msgstr "添加到收藏夹(&F)..."
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "Re&name"
 msgstr "重命名(&N)"
 
-#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+#: frame/commands/context_menus.cpp frame/commands/favorites_commands.cpp
+#: frame/window/menu_bar.cpp
 msgid "&Delete"
 msgstr "删除(&D)"
 
@@ -1072,7 +1077,8 @@ msgstr "折叠项(&L)"
 msgid "E&xpand Key"
 msgstr "展开项(&X)"
 
-#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+#: frame/commands/context_menus.cpp frame/commands/favorites_commands.cpp
+#: frame/window/menu_bar.cpp
 msgid "&Modify..."
 msgstr "修改(&M)..."
 
@@ -1230,6 +1236,18 @@ msgstr "添加当前项..."
 #: frame/commands/favorites_commands.cpp
 msgid "Label"
 msgstr "标签"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Move &Up"
+msgstr "上移(&U)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Move Do&wn"
+msgstr "下移(&W)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "&Go to Key"
+msgstr "转到项(&G)"
 
 #: frame/commands/favorites_commands.cpp frame/views/browse_view.cpp
 msgid "Path"
@@ -3128,28 +3146,24 @@ msgid "Reset &Settings..."
 msgstr "重置设置(&S)..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Add to Favorites..."
-msgstr "添加到收藏夹(&A)..."
+msgid "&Add..."
+msgstr "添加(&A)..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Remove Favorite"
-msgstr "移除收藏项(&R)"
+msgid "&Remove"
+msgstr "移除(&R)"
 
 #: frame/window/menu_bar.cpp
-msgid "Edit &Favorites..."
-msgstr "编辑收藏夹(&F)..."
+msgid "&Edit..."
+msgstr "编辑(&E)..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Import Favorites..."
-msgstr "导入收藏夹(&I)..."
+msgid "I&mport from RegEdit"
+msgstr "从 RegEdit 导入(&M)"
 
 #: frame/window/menu_bar.cpp
-msgid "I&mport RegEdit Favorites"
-msgstr "导入 RegEdit 收藏夹(&M)"
-
-#: frame/window/menu_bar.cpp
-msgid "&Export Favorites..."
-msgstr "导出收藏夹(&E)..."
+msgid "E&xport..."
+msgstr "导出(&X)..."
 
 #: frame/window/menu_bar.cpp
 msgid "F&avorites"
@@ -3296,8 +3310,8 @@ msgid "&Help"
 msgstr "帮助(&H)"
 
 #: frame/window/menu_bar.cpp
-msgid "More Favorites..."
-msgstr "更多收藏项..."
+msgid "More..."
+msgstr "更多..."
 
 #: frame/window/message_routes.cpp
 msgid "RegKit is running with elevated rights and only opens local files handed to it by another instance."
@@ -4743,22 +4757,6 @@ msgstr "项句柄"
 msgid "Edit Favorites"
 msgstr "编辑收藏夹"
 
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr "编辑..."
-
-#: ../resources/editor_dialogs.rc
-msgid "Move Up"
-msgstr "上移"
-
-#: ../resources/editor_dialogs.rc
-msgid "Move Down"
-msgstr "下移"
-
-#: ../resources/editor_dialogs.rc
-msgid "Go to Key"
-msgstr "转到项"
-
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorite..."
 msgstr "编辑收藏项..."
@@ -5002,6 +5000,10 @@ msgstr "定义:"
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
 msgstr "加载..."
+
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
+msgstr "编辑..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Save As..."
@@ -5318,6 +5320,21 @@ msgstr "结果数量上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "浏览项"
+
+#~ msgid "&Remove Favorite"
+#~ msgstr "移除收藏项(&R)"
+
+#~ msgid "Edit &Favorites..."
+#~ msgstr "编辑收藏夹(&F)..."
+
+#~ msgid "&Import Favorites..."
+#~ msgstr "导入收藏夹(&I)..."
+
+#~ msgid "&Export Favorites..."
+#~ msgstr "导出收藏夹(&E)..."
+
+#~ msgid "More Favorites..."
+#~ msgstr "更多收藏项..."
 
 #~ msgid "Key found"
 #~ msgstr "已找到项"

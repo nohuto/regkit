@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:44+0100\n"
+"POT-Creation-Date: 2026-12-21 09:13+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1048,11 +1048,16 @@ msgstr "새로 만들기(&W)"
 msgid "&Export..."
 msgstr "내보내기(&E)..."
 
+#: frame/commands/context_menus.cpp
+msgid "Add to &Favorites..."
+msgstr "즐겨찾기에 추가(&F)..."
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "Re&name"
 msgstr "이름 바꾸기(&N)"
 
-#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+#: frame/commands/context_menus.cpp frame/commands/favorites_commands.cpp
+#: frame/window/menu_bar.cpp
 msgid "&Delete"
 msgstr "삭제(&D)"
 
@@ -1072,7 +1077,8 @@ msgstr "키 축소(&L)"
 msgid "E&xpand Key"
 msgstr "키 확장(&X)"
 
-#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+#: frame/commands/context_menus.cpp frame/commands/favorites_commands.cpp
+#: frame/window/menu_bar.cpp
 msgid "&Modify..."
 msgstr "수정(&M)..."
 
@@ -1230,6 +1236,18 @@ msgstr "현재 키 추가..."
 #: frame/commands/favorites_commands.cpp
 msgid "Label"
 msgstr "레이블"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Move &Up"
+msgstr "위로 이동(&U)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Move Do&wn"
+msgstr "아래로 이동(&W)"
+
+#: frame/commands/favorites_commands.cpp
+msgid "&Go to Key"
+msgstr "키로 이동(&G)"
 
 #: frame/commands/favorites_commands.cpp frame/views/browse_view.cpp
 msgid "Path"
@@ -3128,28 +3146,24 @@ msgid "Reset &Settings..."
 msgstr "설정 초기화(&S)..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Add to Favorites..."
-msgstr "즐겨찾기에 추가(&A)..."
+msgid "&Add..."
+msgstr "추가(&A)..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Remove Favorite"
-msgstr "즐겨찾기 제거(&R)"
+msgid "&Remove"
+msgstr "제거(&R)"
 
 #: frame/window/menu_bar.cpp
-msgid "Edit &Favorites..."
-msgstr "즐겨찾기 편집(&F)..."
+msgid "&Edit..."
+msgstr "편집(&E)..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Import Favorites..."
-msgstr "즐겨찾기 가져오기(&I)..."
+msgid "I&mport from RegEdit"
+msgstr "RegEdit에서 가져오기(&M)"
 
 #: frame/window/menu_bar.cpp
-msgid "I&mport RegEdit Favorites"
-msgstr "RegEdit 즐겨찾기 가져오기(&M)"
-
-#: frame/window/menu_bar.cpp
-msgid "&Export Favorites..."
-msgstr "즐겨찾기 내보내기(&E)..."
+msgid "E&xport..."
+msgstr "내보내기(&X)..."
 
 #: frame/window/menu_bar.cpp
 msgid "F&avorites"
@@ -3296,8 +3310,8 @@ msgid "&Help"
 msgstr "도움말(&H)"
 
 #: frame/window/menu_bar.cpp
-msgid "More Favorites..."
-msgstr "즐겨찾기 더 보기..."
+msgid "More..."
+msgstr "더 보기..."
 
 #: frame/window/message_routes.cpp
 msgid "RegKit is running with elevated rights and only opens local files handed to it by another instance."
@@ -4743,22 +4757,6 @@ msgstr "키 핸들"
 msgid "Edit Favorites"
 msgstr "즐겨찾기 편집"
 
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr "편집..."
-
-#: ../resources/editor_dialogs.rc
-msgid "Move Up"
-msgstr "위로 이동"
-
-#: ../resources/editor_dialogs.rc
-msgid "Move Down"
-msgstr "아래로 이동"
-
-#: ../resources/editor_dialogs.rc
-msgid "Go to Key"
-msgstr "키로 이동"
-
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorite..."
 msgstr "즐겨찾기 편집..."
@@ -5002,6 +5000,10 @@ msgstr "정의:"
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
 msgstr "로드..."
+
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
+msgstr "편집..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Save As..."
@@ -5318,6 +5320,21 @@ msgstr "결과 수 제한"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "키 찾아보기"
+
+#~ msgid "&Remove Favorite"
+#~ msgstr "즐겨찾기 제거(&R)"
+
+#~ msgid "Edit &Favorites..."
+#~ msgstr "즐겨찾기 편집(&F)..."
+
+#~ msgid "&Import Favorites..."
+#~ msgstr "즐겨찾기 가져오기(&I)..."
+
+#~ msgid "&Export Favorites..."
+#~ msgstr "즐겨찾기 내보내기(&E)..."
+
+#~ msgid "More Favorites..."
+#~ msgstr "즐겨찾기 더 보기..."
 
 #~ msgid "Key found"
 #~ msgstr "키를 찾았습니다"

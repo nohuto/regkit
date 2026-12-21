@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:44+0100\n"
+"POT-Creation-Date: 2026-12-21 09:13+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1042,11 +1042,16 @@ msgstr ""
 msgid "&Export..."
 msgstr ""
 
+#: frame/commands/context_menus.cpp
+msgid "Add to &Favorites..."
+msgstr ""
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "Re&name"
 msgstr ""
 
-#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+#: frame/commands/context_menus.cpp frame/commands/favorites_commands.cpp
+#: frame/window/menu_bar.cpp
 msgid "&Delete"
 msgstr ""
 
@@ -1066,7 +1071,8 @@ msgstr ""
 msgid "E&xpand Key"
 msgstr ""
 
-#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+#: frame/commands/context_menus.cpp frame/commands/favorites_commands.cpp
+#: frame/window/menu_bar.cpp
 msgid "&Modify..."
 msgstr ""
 
@@ -1223,6 +1229,18 @@ msgstr ""
 
 #: frame/commands/favorites_commands.cpp
 msgid "Label"
+msgstr ""
+
+#: frame/commands/favorites_commands.cpp
+msgid "Move &Up"
+msgstr ""
+
+#: frame/commands/favorites_commands.cpp
+msgid "Move Do&wn"
+msgstr ""
+
+#: frame/commands/favorites_commands.cpp
+msgid "&Go to Key"
 msgstr ""
 
 #: frame/commands/favorites_commands.cpp frame/views/browse_view.cpp
@@ -3105,27 +3123,23 @@ msgid "Reset &Settings..."
 msgstr ""
 
 #: frame/window/menu_bar.cpp
-msgid "&Add to Favorites..."
+msgid "&Add..."
 msgstr ""
 
 #: frame/window/menu_bar.cpp
-msgid "&Remove Favorite"
+msgid "&Remove"
 msgstr ""
 
 #: frame/window/menu_bar.cpp
-msgid "Edit &Favorites..."
+msgid "&Edit..."
 msgstr ""
 
 #: frame/window/menu_bar.cpp
-msgid "&Import Favorites..."
+msgid "I&mport from RegEdit"
 msgstr ""
 
 #: frame/window/menu_bar.cpp
-msgid "I&mport RegEdit Favorites"
-msgstr ""
-
-#: frame/window/menu_bar.cpp
-msgid "&Export Favorites..."
+msgid "E&xport..."
 msgstr ""
 
 #: frame/window/menu_bar.cpp
@@ -3273,7 +3287,7 @@ msgid "&Help"
 msgstr ""
 
 #: frame/window/menu_bar.cpp
-msgid "More Favorites..."
+msgid "More..."
 msgstr ""
 
 #: frame/window/message_routes.cpp
@@ -4709,22 +4723,6 @@ msgstr ""
 msgid "Edit Favorites"
 msgstr ""
 
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr ""
-
-#: ../resources/editor_dialogs.rc
-msgid "Move Up"
-msgstr ""
-
-#: ../resources/editor_dialogs.rc
-msgid "Move Down"
-msgstr ""
-
-#: ../resources/editor_dialogs.rc
-msgid "Go to Key"
-msgstr ""
-
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorite..."
 msgstr ""
@@ -4967,6 +4965,10 @@ msgstr ""
 
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
+msgstr ""
+
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
 msgstr ""
 
 #: ../resources/editor_dialogs.rc

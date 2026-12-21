@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-20 22:44+0100\n"
+"POT-Creation-Date: 2026-12-21 09:13+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1047,11 +1047,16 @@ msgstr "Nuovo(&W)"
 msgid "&Export..."
 msgstr "Espor&ta..."
 
+#: frame/commands/context_menus.cpp
+msgid "Add to &Favorites..."
+msgstr "A&ggiungi ai preferiti..."
+
 #: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
 msgid "Re&name"
 msgstr "Rinomina(&Q)"
 
-#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+#: frame/commands/context_menus.cpp frame/commands/favorites_commands.cpp
+#: frame/window/menu_bar.cpp
 msgid "&Delete"
 msgstr "&Elimina"
 
@@ -1071,7 +1076,8 @@ msgstr "Co&mprimi chiave"
 msgid "E&xpand Key"
 msgstr "E&spandi chiave"
 
-#: frame/commands/context_menus.cpp frame/window/menu_bar.cpp
+#: frame/commands/context_menus.cpp frame/commands/favorites_commands.cpp
+#: frame/window/menu_bar.cpp
 msgid "&Modify..."
 msgstr "&Modifica..."
 
@@ -1229,6 +1235,18 @@ msgstr "Aggiungi chiave corrente..."
 #: frame/commands/favorites_commands.cpp
 msgid "Label"
 msgstr "Etichetta"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Move &Up"
+msgstr "Sposta &su"
+
+#: frame/commands/favorites_commands.cpp
+msgid "Move Do&wn"
+msgstr "Sposta &giù"
+
+#: frame/commands/favorites_commands.cpp
+msgid "&Go to Key"
+msgstr "&Vai alla chiave"
 
 #: frame/commands/favorites_commands.cpp frame/views/browse_view.cpp
 msgid "Path"
@@ -3127,28 +3145,24 @@ msgid "Reset &Settings..."
 msgstr "&Reimposta impostazioni..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Add to Favorites..."
-msgstr "&Aggiungi ai preferiti..."
+msgid "&Add..."
+msgstr "&Aggiungi..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Remove Favorite"
-msgstr "&Rimuovi preferito"
+msgid "&Remove"
+msgstr "&Rimuovi"
 
 #: frame/window/menu_bar.cpp
-msgid "Edit &Favorites..."
-msgstr "&Modifica preferiti..."
+msgid "&Edit..."
+msgstr "Mo&difica..."
 
 #: frame/window/menu_bar.cpp
-msgid "&Import Favorites..."
-msgstr "Importa &preferiti..."
+msgid "I&mport from RegEdit"
+msgstr "Importa da Reg&Edit"
 
 #: frame/window/menu_bar.cpp
-msgid "I&mport RegEdit Favorites"
-msgstr "&Importa preferiti di RegEdit"
-
-#: frame/window/menu_bar.cpp
-msgid "&Export Favorites..."
-msgstr "&Esporta preferiti..."
+msgid "E&xport..."
+msgstr "Espor&ta..."
 
 #: frame/window/menu_bar.cpp
 msgid "F&avorites"
@@ -3295,8 +3309,8 @@ msgid "&Help"
 msgstr "G&uida"
 
 #: frame/window/menu_bar.cpp
-msgid "More Favorites..."
-msgstr "Altri preferiti..."
+msgid "More..."
+msgstr "Altro..."
 
 #: frame/window/message_routes.cpp
 msgid "RegKit is running with elevated rights and only opens local files handed to it by another instance."
@@ -4742,22 +4756,6 @@ msgstr "Handle di chiavi"
 msgid "Edit Favorites"
 msgstr "Modifica preferiti"
 
-#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
-msgid "Edit..."
-msgstr "Modifica..."
-
-#: ../resources/editor_dialogs.rc
-msgid "Move Up"
-msgstr "Sposta su"
-
-#: ../resources/editor_dialogs.rc
-msgid "Move Down"
-msgstr "Sposta giù"
-
-#: ../resources/editor_dialogs.rc
-msgid "Go to Key"
-msgstr "Vai alla chiave"
-
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorite..."
 msgstr "Modifica preferito..."
@@ -5001,6 +4999,10 @@ msgstr "Definizione:"
 #: ../resources/editor_dialogs.rc
 msgid "Load..."
 msgstr "Carica..."
+
+#: ../resources/editor_dialogs.rc ../resources/search_dialogs.rc
+msgid "Edit..."
+msgstr "Modifica..."
 
 #: ../resources/editor_dialogs.rc
 msgid "Save As..."
@@ -5317,6 +5319,21 @@ msgstr "Limita risultati a"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Sfoglia chiavi"
+
+#~ msgid "&Remove Favorite"
+#~ msgstr "&Rimuovi preferito"
+
+#~ msgid "Edit &Favorites..."
+#~ msgstr "&Modifica preferiti..."
+
+#~ msgid "&Import Favorites..."
+#~ msgstr "Importa &preferiti..."
+
+#~ msgid "&Export Favorites..."
+#~ msgstr "&Esporta preferiti..."
+
+#~ msgid "More Favorites..."
+#~ msgstr "Altri preferiti..."
 
 #~ msgid "Key found"
 #~ msgstr "Chiave trovata"

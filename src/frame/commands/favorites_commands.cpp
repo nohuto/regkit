@@ -193,16 +193,56 @@ INT_PTR CALLBACK FavoriteProc(HWND dialog, UINT message, WPARAM wparam, LPARAM l
     }
 }
 
-void UpdateSelection(HWND dialog, State* state)
+bool CommandEnabled(const State* state, int id)
 {
-    const int row = ListView_GetNextItem(GetDlgItem(dialog, IDC_FAVORITES), -1, LVNI_SELECTED);
-    state->selected = row;
-    for (int id : {IDC_FAVORITE_EDIT, IDC_FAVORITE_REMOVE, IDC_FAVORITE_GO})
+    const int row = state->selected;
+    switch (id)
     {
-        EnableWindow(GetDlgItem(dialog, id), row >= 0);
+    case IDC_FAVORITE_ADD:
+        return !state->current.path.empty();
+    case IDC_FAVORITE_EDIT:
+    case IDC_FAVORITE_REMOVE:
+    case IDC_FAVORITE_GO:
+        return row >= 0;
+    case IDC_FAVORITE_UP:
+        return row > 0;
+    case IDC_FAVORITE_DOWN:
+        return row >= 0 && row + 1 < static_cast<int>(state->rows.size());
+    default:
+        return true;
     }
-    EnableWindow(GetDlgItem(dialog, IDC_FAVORITE_UP), row > 0);
-    EnableWindow(GetDlgItem(dialog, IDC_FAVORITE_DOWN), row >= 0 && row + 1 < static_cast<int>(state->rows.size()));
+}
+
+bool FavoriteRowMenu(void*, HWND list, int, POINT screen)
+{
+    const HWND dialog = GetParent(list);
+    auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
+    if (!state)
+    {
+        return false;
+    }
+    state->selected = ListView_GetNextItem(list, -1, LVNI_SELECTED);
+    HMENU menu = CreatePopupMenu();
+    if (!menu)
+    {
+        return true;
+    }
+    const auto flags = [state](int id) { return MF_STRING | (CommandEnabled(state, id) ? 0u : MF_GRAYED); };
+    win32ui::AppendMenuItem(menu, flags(IDC_FAVORITE_EDIT), IDC_FAVORITE_EDIT, util::Tr(L"&Modify..."), L"Enter");
+    win32ui::AppendMenuItem(menu, flags(IDC_FAVORITE_REMOVE), IDC_FAVORITE_REMOVE, util::Tr(L"&Delete"), L"Del");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, flags(IDC_FAVORITE_UP), IDC_FAVORITE_UP, util::Tr(L"Move &Up"));
+    AppendMenuW(menu, flags(IDC_FAVORITE_DOWN), IDC_FAVORITE_DOWN, util::Tr(L"Move Do&wn"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, flags(IDC_FAVORITE_GO), IDC_FAVORITE_GO, util::Tr(L"&Go to Key"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    win32ui::AppendListRowCommands(menu, list);
+    const int chosen = win32ui::TrackContextMenu(menu, screen, dialog);
+    if (!win32ui::RunListRowCommand(list, static_cast<UINT>(chosen)) && chosen != 0)
+    {
+        SendMessageW(dialog, WM_COMMAND, chosen, 0);
+    }
+    return true;
 }
 
 void ShowRows(HWND dialog, State* state, int selected)
@@ -211,7 +251,6 @@ void ShowRows(HWND dialog, State* state, int selected)
     const int count = static_cast<int>(state->rows.size());
     ListView_SetItemCountEx(list, count, 0);
     win32ui::SelectOnlyListRow(list, std::min(selected, count - 1));
-    UpdateSelection(dialog, state);
 }
 
 INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
@@ -221,24 +260,20 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     {
         state = reinterpret_cast<State*>(lparam);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
-        if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_FAVORITES), nullptr, 0, {{util::Tr(L"Label"), 140}, {util::Tr(L"Path"), 320}, {util::Tr(L"Registry view"), 120}}))
+        static const win32ui::ListViewHooks hooks = win32ui::DialogListHooks(FavoriteRowMenu);
+        if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_FAVORITES), &hooks, 0, {{util::Tr(L"Label"), 140}, {util::Tr(L"Path"), 320}, {util::Tr(L"Registry view"), 120}}))
         {
             win32ui::EndDialogWindow(dialog, -1);
             return TRUE;
         }
-        constexpr unsigned kRight = win32ui::kAnchorRight | win32ui::kAnchorTop;
+        constexpr unsigned kBottomRight = win32ui::kAnchorRight | win32ui::kAnchorBottom;
         win32ui::AnchorDialogControls(dialog, {
-                                                  {IDC_FAVORITES, win32ui::kAnchorLeft | kRight | win32ui::kAnchorBottom},
-                                                  {IDC_FAVORITE_ADD, kRight},
-                                                  {IDC_FAVORITE_EDIT, kRight},
-                                                  {IDC_FAVORITE_REMOVE, kRight},
-                                                  {IDC_FAVORITE_UP, kRight},
-                                                  {IDC_FAVORITE_DOWN, kRight},
-                                                  {IDC_FAVORITE_GO, kRight},
-                                                  {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
+                                                  {IDC_FAVORITES, win32ui::kAnchorLeft | win32ui::kAnchorTop | kBottomRight},
+                                                  {IDC_FAVORITE_ADD, win32ui::kAnchorLeft | win32ui::kAnchorBottom},
+                                                  {IDOK, kBottomRight},
+                                                  {IDCANCEL, kBottomRight},
                                               });
-        EnableWindow(GetDlgItem(dialog, IDC_FAVORITE_ADD), !state->current.path.empty());
+        EnableWindow(GetDlgItem(dialog, IDC_FAVORITE_ADD), CommandEnabled(state, IDC_FAVORITE_ADD));
         ShowRows(dialog, state, 0);
         return TRUE;
     }
@@ -268,12 +303,6 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
                 }
                 return TRUE;
             }
-        case LVN_ITEMCHANGED:
-            if (const auto* change = reinterpret_cast<NMLISTVIEW*>(lparam); (change->uOldState ^ change->uNewState) & LVIS_SELECTED)
-            {
-                UpdateSelection(dialog, state);
-            }
-            return TRUE;
         case LVN_ITEMACTIVATE:
             return SendMessageW(dialog, WM_COMMAND, IDC_FAVORITE_EDIT, 0);
         case LVN_KEYDOWN:
@@ -292,8 +321,10 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     {
         return FALSE;
     }
-    const int id = LOWORD(wparam);
-    if (!IsWindowEnabled(GetDlgItem(dialog, id)))
+    const HWND list = GetDlgItem(dialog, IDC_FAVORITES);
+    state->selected = ListView_GetNextItem(list, -1, LVNI_SELECTED);
+    const int id = LOWORD(wparam) == IDOK && GetFocus() == list && state->selected >= 0 ? IDC_FAVORITE_EDIT : LOWORD(wparam);
+    if (!CommandEnabled(state, id))
     {
         return FALSE;
     }
@@ -376,10 +407,25 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
 
 } // namespace
 
-const RegistryNode* MainWindow::Impl::FavoriteNode() const
+const RegistryNode* MainWindow::Impl::FavoriteNode(const RegistryNode* node) const
 {
-    const RegistryNode* node = browse_.current_node();
     return node && session_->mode == RegistryMode::kLocal && !node->simulated && !RegistryStore::IsVirtualRoot(node->root) ? node : nullptr;
+}
+
+void MainWindow::Impl::AddFavorite(const RegistryNode& node)
+{
+    std::vector<Favorite> rows;
+    std::wstring error;
+    if (!FavoritesStore::Load(&rows, &error))
+    {
+        ui::ShowError(hwnd_, util::TrDetail(L"Failed to save favorites.", error));
+        return;
+    }
+    Favorite favorite{registry_path::JoinSubkey(node.root_name, node.subkey), {}, node.view};
+    if (PromptLabel(hwnd_, rows, &favorite) >= 0 && !FavoritesStore::Add(std::move(favorite), &error))
+    {
+        ui::ShowError(hwnd_, util::TrDetail(L"Failed to save favorites.", error));
+    }
 }
 
 std::vector<std::wstring> MainWindow::Impl::FavoriteMenuLabels() const
@@ -455,11 +501,16 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
     switch (command_id)
     {
     case cmd::kFavoritesAdd:
+        if (const RegistryNode* node = FavoriteNode(browse_.current_node()))
+        {
+            AddFavorite(*node);
+        }
+        return true;
     case cmd::kFavoritesRemove:
     case cmd::kFavoritesEdit:
         {
             State state{settings_};
-            if (const RegistryNode* node = FavoriteNode())
+            if (const RegistryNode* node = FavoriteNode(browse_.current_node()))
             {
                 state.current = {registry_path::JoinSubkey(node->root_name, node->subkey), {}, node->view};
             }
@@ -467,41 +518,28 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             {
                 return true;
             }
-            if (command_id != cmd::kFavoritesRemove && !FavoritesStore::Load(&state.original, &error))
+            if (command_id == cmd::kFavoritesRemove)
             {
-                ui::ShowError(hwnd_, command_id == cmd::kFavoritesEdit ? util::TrDetail(L"Failed to load favorites.", error) : util::TrDetail(L"Failed to save favorites.", error));
-                return true;
-            }
-            if (command_id == cmd::kFavoritesEdit)
-            {
-                state.rows = state.original;
-                const auto result = win32ui::RunProcDialog(hwnd_, MAKEINTRESOURCEW(IDD_FAVORITES), FavoritesProc, reinterpret_cast<LPARAM>(&state));
-                if (result == IDC_FAVORITE_GO)
-                {
-                    GoToFavorite(std::move(state.current));
-                }
-                else if (result == -1)
-                {
-                    ui::ShowError(hwnd_, util::Tr(L"The dialog couldn't be opened."));
-                }
-                return true;
-            }
-            if (command_id == cmd::kFavoritesAdd)
-            {
-                if (PromptLabel(hwnd_, state.original, &state.current) < 0)
-                {
-                    return true;
-                }
-                if (!FavoritesStore::Add(std::move(state.current), &error))
+                if (!FavoritesStore::Remove(std::move(state.current), &error))
                 {
                     ui::ShowError(hwnd_, util::TrDetail(L"Failed to save favorites.", error));
-                    return true;
                 }
-            }
-            else if (!FavoritesStore::Remove(std::move(state.current), &error))
-            {
-                ui::ShowError(hwnd_, util::TrDetail(L"Failed to save favorites.", error));
                 return true;
+            }
+            if (!FavoritesStore::Load(&state.original, &error))
+            {
+                ui::ShowError(hwnd_, util::TrDetail(L"Failed to load favorites.", error));
+                return true;
+            }
+            state.rows = state.original;
+            const auto result = win32ui::RunProcDialog(hwnd_, MAKEINTRESOURCEW(IDD_FAVORITES), FavoritesProc, reinterpret_cast<LPARAM>(&state));
+            if (result == IDC_FAVORITE_GO)
+            {
+                GoToFavorite(std::move(state.current));
+            }
+            else if (result == -1)
+            {
+                ui::ShowError(hwnd_, util::Tr(L"The dialog couldn't be opened."));
             }
             return true;
         }

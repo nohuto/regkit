@@ -455,13 +455,13 @@ void MainWindow::Impl::BuildMenus()
     AppendSubmenu(options_menu, clear_cache_menu, util::Tr(L"&Clear Caches"));
     AppendMenuW(options_menu, MF_STRING, cmd::kOptionsResetSettings, util::Tr(L"Reset &Settings..."));
     HMENU favorites_menu = CreatePopupMenu();
-    AppendMenuW(favorites_menu, MF_STRING, cmd::kFavoritesAdd, util::Tr(L"&Add to Favorites..."));
-    AppendMenuW(favorites_menu, MF_STRING, cmd::kFavoritesRemove, util::Tr(L"&Remove Favorite"));
-    AppendMenuW(favorites_menu, MF_STRING, cmd::kFavoritesEdit, util::Tr(L"Edit &Favorites..."));
+    AppendMenuW(favorites_menu, MF_STRING, cmd::kFavoritesAdd, util::Tr(L"&Add..."));
+    AppendMenuW(favorites_menu, MF_STRING, cmd::kFavoritesRemove, util::Tr(L"&Remove"));
+    AppendMenuW(favorites_menu, MF_STRING, cmd::kFavoritesEdit, util::Tr(L"&Edit..."));
     separator(favorites_menu);
-    append_menu(favorites_menu, MF_STRING, cmd::kFavoritesImport, util::Tr(L"&Import Favorites..."));
-    append_menu(favorites_menu, MF_STRING, cmd::kFavoritesImportRegEdit, util::Tr(L"I&mport RegEdit Favorites"));
-    append_menu(favorites_menu, MF_STRING, cmd::kFavoritesExport, util::Tr(L"&Export Favorites..."));
+    append_menu(favorites_menu, MF_STRING, cmd::kFavoritesImport, util::Tr(L"&Import..."));
+    append_menu(favorites_menu, MF_STRING, cmd::kFavoritesImportRegEdit, util::Tr(L"I&mport from RegEdit"));
+    append_menu(favorites_menu, MF_STRING, cmd::kFavoritesExport, util::Tr(L"E&xport..."));
     HMENU favorites = AppendSubmenu(menu, favorites_menu, util::Tr(L"F&avorites")) ? favorites_menu : nullptr;
     AppendSubmenu(menu, options_menu, util::Tr(L"&Options"));
 
@@ -742,7 +742,7 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         return mode == RegistryMode::kLocal && node != nullptr;
     case cmd::kFavoritesAdd:
     case cmd::kFavoritesRemove:
-        return FavoriteNode() != nullptr;
+        return FavoriteNode(browse_.current_node()) != nullptr;
     case cmd::kEditGoToVirtualStore:
         return !VirtualStoreTarget().empty();
     case cmd::kEditGoToGlobalKey:
@@ -1043,7 +1043,7 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
         win32ui::ReplaceMenuRange(menu, cmd::kFavoritesItemBase, cmd::kFavoritesItemMax, 0, FavoriteMenuLabels());
         if (more)
         {
-            AppendMenuW(menu, MF_STRING, cmd::kFavoritesMore, util::Tr(L"More Favorites..."));
+            AppendMenuW(menu, MF_STRING, cmd::kFavoritesMore, util::Tr(L"More..."));
         }
     }
 }
