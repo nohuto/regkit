@@ -86,7 +86,8 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     auto* state = reinterpret_cast<ReplaceDialogState*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<ReplaceDialogState*>(lparam);
+        // filling the key box would clear the start node
+        SetWindowLongPtrW(dialog, DWLP_USER, 0);
         const auto* options = state->options;
         SetDlgItemTextW(dialog, IDC_REPLACE_FIND, options->find_text.c_str());
         SetDlgItemTextW(dialog, IDC_REPLACE_WITH, options->replace_text.c_str());

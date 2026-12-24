@@ -1524,7 +1524,7 @@ void MainWindow::Impl::StartTreeStateWorker()
     {
         return;
     }
-    tree_state_saver_.Start(L"TreeStateSaverThread", std::chrono::seconds(2), [this](const workspace::TreeState& state) {
+    tree_state_saver_.Start(L"TreeStateSaverThread", std::chrono::seconds(2), [](const workspace::TreeState& state) {
         workspace::SaveTreeState(TreeStatePath(), state);
     });
 }

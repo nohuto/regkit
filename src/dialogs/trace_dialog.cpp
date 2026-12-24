@@ -385,8 +385,6 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
     auto* state = reinterpret_cast<TraceDialogState*>(GetWindowLongPtrW(hwnd, DWLP_USER));
     if (msg == WM_INITDIALOG)
     {
-        state = reinterpret_cast<TraceDialogState*>(lparam);
-        SetWindowLongPtrW(hwnd, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         state->dialog = hwnd;
         state->status = GetDlgItem(hwnd, IDC_TRACE_STATUS);
         state->tree = GetDlgItem(hwnd, IDC_TRACE_TREE);

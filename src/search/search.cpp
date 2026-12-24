@@ -468,7 +468,7 @@ struct DataMatch
     std::wstring data_text;
 };
 
-DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_query, bool whole, DWORD type, const BYTE* data, DWORD size, std::wstring* scratch)
+DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_query, bool whole, DWORD type, const BYTE* data, DWORD size, std::wstring& scratch)
 {
     DataMatch result;
     if (!data && size != 0)
@@ -572,17 +572,14 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
         {
             --bytes;
         }
-        if (scratch)
+        scratch.assign(data, data + bytes);
+        const Match byte_match = matcher.Find(scratch);
+        if (byte_match.matched)
         {
-            scratch->assign(data, data + bytes);
-            const Match match = matcher.Find(*scratch);
-            if (match.matched)
-            {
-                accept_bytes(match.start, match.length);
-                return result;
-            }
-            note(match.status);
+            accept_bytes(byte_match.start, byte_match.length);
+            return result;
         }
+        note(byte_match.status);
 
         if (size >= sizeof(wchar_t) && (size % sizeof(wchar_t)) == 0 &&
             (reinterpret_cast<uintptr_t>(data) % alignof(wchar_t)) == 0)
@@ -734,11 +731,6 @@ bool IsKeyInRange(const Criteria& criteria, const FILETIME& last_write)
     return true;
 }
 
-} // namespace
-
-namespace
-{
-
 constexpr size_t kNodeChunkSize = 24;
 constexpr uint64_t kProgressKeyInterval = 256;
 constexpr uint64_t kProgressTickInterval = 200;
@@ -793,10 +785,6 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
     {
         stack.push_back({start->node, start->source});
     }
-    std::atomic<uint64_t> searched_keys(0);
-    std::atomic<uint64_t> total_keys(stack.size());
-    std::atomic<uint64_t> last_reported(0);
-    std::atomic<uint64_t> last_reported_tick(0);
     int active = 0;
     std::atomic_bool stop(false);
     std::atomic<uint64_t> unread(0);
@@ -808,24 +796,6 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
         std::lock_guard lock(mutex);
         stop.store(true);
         cv.notify_all();
-    };
-
-    auto report_progress = [&](bool force) {
-        uint64_t searched = searched_keys.load();
-        const uint64_t total = total_keys.load();
-        uint64_t last = last_reported.load();
-        const uint64_t now = GetTickCount64();
-        const uint64_t last_tick = last_reported_tick.load();
-        if (!force && searched - last < kProgressKeyInterval && now - last_tick < kProgressTickInterval &&
-            total != searched)
-        {
-            return;
-        }
-        if (last_reported.compare_exchange_strong(last, searched))
-        {
-            last_reported_tick.store(now);
-            progress(searched, total);
-        }
     };
 
     const uint64_t max_results = criteria.max_results;
@@ -892,7 +862,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
         uint64_t local_cutoff_version = 0;
 
         auto flush_progress = [&](bool force) {
-            if (local_searched == 0 && !force)
+            if (local_searched == 0)
             {
                 return;
             }
@@ -901,10 +871,9 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
             {
                 return;
             }
-            searched_keys.fetch_add(local_searched);
+            progress(local_searched);
             local_searched = 0;
             local_tick = now;
-            report_progress(force);
         };
 
         for (;;)
@@ -917,7 +886,6 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                 {
                     stack = std::move(pending.begin()->second.nodes);
                     pending.erase(pending.begin());
-                    total_keys.fetch_add(stack.size());
                 }
                 if (should_stop() || stack.empty())
                 {
@@ -993,22 +961,6 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                 {
                     enum_result.resolved_path = &resolved_path;
                 }
-                bool key_range_checked = false;
-                bool key_in_range = true;
-
-                auto is_key_in_range = [&]() -> bool {
-                    if (!criteria.use_modified_from && !criteria.use_modified_to)
-                    {
-                        return true;
-                    }
-                    if (!key_range_checked)
-                    {
-                        key_range_checked = true;
-                        key_in_range = enum_result.info_valid && IsKeyInRange(criteria, enum_result.info.last_write);
-                    }
-                    return key_in_range;
-                };
-
                 children.clear();
                 bool matched = false;
                 bool saw_link = false;
@@ -1019,7 +971,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     }
                     saw_link = saw_link || (value.type == REG_LINK && win32ui::EqualsInsensitive(value.name, L"SymbolicLinkValue"));
                     if ((criteria.skip_links && value.type == REG_LINK) || !IsTypeAllowed(criteria, value.type) ||
-                        !IsSizeAllowed(criteria, data_size) || !is_key_in_range())
+                        !IsSizeAllowed(criteria, data_size) || !IsKeyInRange(criteria, enum_result.info.last_write))
                     {
                         return true;
                     }
@@ -1043,7 +995,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     DataMatch data_match;
                     if (!name_match.matched && criteria.search_data && !match_all)
                     {
-                        data_match = MatchValueData(matcher, hex_query, criteria.match_whole, value.type, data, data_size, &widen_scratch);
+                        data_match = MatchValueData(matcher, hex_query, criteria.match_whole, value.type, data, data_size, widen_scratch);
                         record_status(data_match.match.status);
                     }
                     MatchField extra_field = MatchField::kNone;
@@ -1189,7 +1141,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     }
                 }
                 const bool key_wanted = criteria.anomalies ? !key_anomaly.empty() : enumerated && enum_result.info_valid;
-                if (key_wanted && (criteria.search_keys || criteria.comment_text || match_all) && is_key_in_range())
+                if (key_wanted && (criteria.search_keys || criteria.comment_text || match_all) && IsKeyInRange(criteria, enum_result.info.last_write))
                 {
                     Match key_match;
                     if (criteria.search_keys && !match_all)
@@ -1274,7 +1226,6 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     stack.insert(stack.end(), std::make_move_iterator(children.rbegin()), std::make_move_iterator(children.rend()));
-                    total_keys.fetch_add(static_cast<uint64_t>(children.size()));
                     cv.notify_all();
                 }
             }
@@ -1322,7 +1273,6 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
         thread.join();
     }
 
-    report_progress(true);
     *status = static_cast<regex::Status>(worst_status.load());
     *unread_keys = unread.load();
 }

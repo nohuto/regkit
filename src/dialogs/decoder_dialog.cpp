@@ -474,8 +474,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     }
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<State*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         ConfigureIdentity(dialog, *state->request);
         SendDlgItemMessageW(dialog, IDC_EDIT, EM_SETREADONLY, TRUE, 0);
         state->transforms = value_decoder::AvailableTransforms(state->request->type, state->request->data);
@@ -490,8 +488,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         win32ui::AnchorDialogControls(dialog, {
                                                   {IDC_VALUE_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_VALUE_BYTES, win32ui::kAnchorTop | win32ui::kAnchorRight},
-                                                  {IDC_DECODE_ENCODING, win32ui::kAnchorLeft | win32ui::kAnchorTop},
-                                                  {IDC_DECODE_FORMAT, win32ui::kAnchorLeft | win32ui::kAnchorTop},
                                                   {IDC_DECODE_PREVIEW, win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_EDIT, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDC_DECODE_FIELDS, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},

@@ -58,7 +58,6 @@ class ChangeHistory
     void Replace(std::vector<HistoryEntry> entries, size_t maximum);
     void Sort(int column, bool ascending, const win32ui::SortKeys& earlier = {});
 
-    const std::vector<HistoryEntry>& entries() const noexcept;
     std::vector<HistoryEntry>& entries() noexcept;
 
   private:

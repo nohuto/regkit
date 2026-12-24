@@ -121,7 +121,34 @@ void AppendKeyMenu(HMENU menu, const KeyMenu& key)
     frame::AppendCommand(menu, flags(key.has_node), cmd::kEditKeyInfo, util::Tr(L"&Key Information..."));
 }
 
+enum
+{
+    kSearchOpenKey = 51000,
+    kSearchOpenKeyNewTab = 51001,
+    kSearchCopyKeyName = 51005,
+    kSearchCopyKeyPath = 51006,
+    kSearchOpenHive = 51008,
+    kSearchOpenSecondKey = 51019,
+    kSearchOpenSecondKeyNewTab = 51020,
+};
+
 } // namespace
+
+struct MainWindow::Impl::ResultRow
+{
+    std::wstring key_path;
+    std::wstring value_name;
+    search::Source source;
+    RegistryNode node;
+    bool is_key = true;
+    bool is_trace = false;
+    bool value_menu = false;
+    bool single = false;
+    bool node_ok = false;
+    bool key_exists = false;
+    bool can_modify = false;
+    std::optional<bool> can_favorite; // only Find rows have the command
+};
 
 void MainWindow::Impl::RecordNavigation(const std::wstring& path)
 {
@@ -515,296 +542,309 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     {
         return;
     }
-
     SearchTab& search_tab = search_tabs_[static_cast<size_t>(search_index)];
-    std::wstring key_path;
-    std::wstring first_key_path;
-    std::wstring second_key_path;
-    std::wstring row_value_name;
-    search::Source first_source;
-    search::Source second_source;
-    const bool compare_row = search_tab.is_compare;
-    search::Source row_source;
-    size_t source_index = SIZE_MAX;
-    bool trace_row = false;
-    bool is_key_row = true;
-    bool value_on_second = false;
-    if (compare_row)
+    if (search_tab.is_compare)
     {
-        if (search_tab.sources.size() < 2)
-        {
-            return;
-        }
-        first_source = search_tab.sources[0];
-        second_source = search_tab.sources[1];
-        const auto& row = search_tab.compare_rows[static_cast<size_t>(index)];
-        key_path = row.key_path;
-        first_key_path = row.first_key_path;
-        second_key_path = row.second_key_path;
-        is_key_row = row.is_key;
-        if (!is_key_row)
-        {
-            row_value_name = row.value_name;
-            value_on_second = row.first_missing;
-        }
+        ShowCompareRowMenu(search_tab, static_cast<size_t>(index), screen_pt);
     }
     else
     {
-        const auto& row = search_tab.results[static_cast<size_t>(index)];
-        key_path = row.key_path;
-        source_index = row.source;
-        if (source_index < search_tab.sources.size())
-        {
-            row_source = search_tab.sources[source_index];
-        }
-        trace_row = row.kind == search::ResultKind::kTraceValue;
-        is_key_row = search::IsKeyRow(row);
-        if (!is_key_row)
-        {
-            row_value_name = row.value_name;
-        }
+        ShowFindRowMenu(search_tab, static_cast<size_t>(index), screen_pt);
     }
-    if (key_path.empty())
+}
+
+void MainWindow::Impl::ShowFindRowMenu(SearchTab& search_tab, size_t index, POINT screen_pt)
+{
+    const auto& result = search_tab.results[index];
+    if (result.key_path.empty())
     {
         return;
     }
-    const bool single = ListView_GetSelectedCount(search_results_list_) == 1;
-    const bool find_value = !compare_row && !is_key_row && !trace_row;
-    const auto target = find_value ? SearchValueTarget(search_tab, win32ui::SelectedListItems(search_results_list_)) : std::nullopt;
-    search::Source target_source = row_source;
-    std::wstring target_path = key_path;
-    const auto raw_subkey = compare_row ? nullptr : search_tab.results[index].raw_subkey;
-    RegistryNode node;
-    if (compare_row)
+    const size_t source_index = result.source;
+    const auto raw_subkey = result.raw_subkey;
+    ResultRow row;
+    row.key_path = result.key_path;
+    if (source_index < search_tab.sources.size())
     {
-        const bool second_side = first_key_path.empty() || value_on_second;
-        target_source = second_side ? second_source : first_source;
-        target_path = second_side ? second_key_path : first_key_path;
+        row.source = search_tab.sources[source_index];
     }
-    const int slot = FindSourceTab(target_source);
+    row.is_trace = result.kind == search::ResultKind::kTraceValue;
+    row.is_key = search::IsKeyRow(result);
+    if (!row.is_key)
+    {
+        row.value_name = result.value_name;
+    }
+    row.single = ListView_GetSelectedCount(search_results_list_) == 1;
+    row.value_menu = !row.is_key && !row.is_trace;
+    const auto target = row.value_menu ? SearchValueTarget(search_tab, win32ui::SelectedListItems(search_results_list_)) : std::nullopt;
     const uint64_t generation = search_tab.generation;
     std::shared_ptr<RegistrySession> producer;
-    bool node_ok = target.has_value();
+    row.node_ok = target.has_value();
     if (target)
     {
-        node = target->node;
+        row.node = target->node;
         producer = target->session.lock();
     }
-    else if (single && !compare_row && !find_value)
+    else if (row.single && !row.value_menu)
     {
         if (const auto* owner = SearchSourceTab(search_tab, source_index))
         {
             producer = owner->session;
-            node_ok = ResolveSearchNode(target_source, search_tab.results[index], producer->roots, &node);
-        }
-    }
-    else if (single && compare_row)
-    {
-        const auto owner = slot >= 0 ? tabs_[static_cast<size_t>(slot)].session : nullptr;
-        auto path = target_path;
-        if (owner && target_source.kind == search::Source::Kind::kOffline)
-        {
-            path = OfflineSourcePath(*owner, std::move(path), target_source.name);
-        }
-        if (target_source.kind == search::Source::Kind::kLocal)
-        {
-            node_ok = ResolvePathInRoots(LocalRoots(target_source.view), path, &node);
-        }
-        else if (owner)
-        {
-            node_ok = ResolvePathInRoots(owner->roots, path, &node);
+            row.node_ok = ResolveSearchNode(row.source, result, producer->roots, &row.node);
         }
     }
     KeyInfo info = {};
-    const bool key_exists = target || (node_ok && (!compare_row || slot >= 0) && RegistryStore::QueryKeyInfo(node, &info));
-    if (key_exists && producer)
+    row.key_exists = target || (row.node_ok && RegistryStore::QueryKeyInfo(row.node, &info));
+    if (row.key_exists && producer)
     {
         search_tab.source_sessions[source_index] = producer;
     }
-    bool can_modify = !settings_.read_only && !search_tab.run;
-    bool can_rename = key_exists && can_modify && (is_key_row ? !node.subkey.empty() : !row_value_name.empty());
-    bool can_delete = key_exists && can_modify && (!is_key_row || !node.subkey.empty());
-    bool can_permissions = key_exists && can_modify && target_source.kind != search::Source::Kind::kRegFile;
-    bool can_open_hive = single && key_exists && CanOpenHiveFile(node);
-    const bool can_favorite = key_exists && !compare_row && FavoriteTarget(node, target_source);
-
-    enum
-    {
-        kSearchOpenKey = 51000,
-        kSearchOpenKeyNewTab = 51001,
-        kSearchOpenSecondKey = 51019,
-        kSearchOpenSecondKeyNewTab = 51020,
-        kSearchCopyKeyName = 51005,
-        kSearchCopyKeyPath = 51006,
-        kSearchOpenHive = 51008,
-    };
+    row.can_modify = row.key_exists && !settings_.read_only && !search_tab.run;
+    row.can_favorite = row.key_exists && FavoriteTarget(row.node, row.source);
 
     HMENU menu = CreatePopupMenu();
     if (!menu)
     {
         return;
     }
-    const UINT one = MF_STRING | (single ? 0 : MF_GRAYED);
-    if (compare_row)
-    {
-        const UINT first_flags = one | (first_key_path.empty() ? MF_GRAYED : 0);
-        const UINT second_flags = one | (second_key_path.empty() ? MF_GRAYED : 0);
-        const UINT first_open_flags = first_flags | (FindSourceTab(first_source) < 0 ? MF_GRAYED : 0);
-        const UINT second_open_flags = second_flags | (FindSourceTab(second_source) < 0 ? MF_GRAYED : 0);
-        AppendMenuW(menu, first_open_flags, kSearchOpenKey, util::Tr(L"Open &First Entry"));
-        AppendMenuW(menu, first_flags, kSearchOpenKeyNewTab, util::Tr(L"Open Fi&rst Entry in New Tab"));
-        AppendMenuW(menu, second_open_flags, kSearchOpenSecondKey, util::Tr(L"&Open Second Entry"));
-        AppendMenuW(menu, second_flags, kSearchOpenSecondKeyNewTab, util::Tr(L"Open &Second Entry in New Tab"));
-    }
-    else
-    {
-        const UINT flags = one | (SearchUserMatches(target_source, target_path) ? 0 : MF_GRAYED);
-        const UINT open_flags = flags | (slot < 0 ? MF_GRAYED : 0);
-        win32ui::AppendMenuItem(menu, open_flags, kSearchOpenKey, util::Tr(L"Open &Key"), find_value || SearchResultOpensInNewTab() ? nullptr : L"Enter");
-        win32ui::AppendMenuItem(menu, flags, kSearchOpenKeyNewTab, util::Tr(L"Open Key in New &Tab"), L"Ctrl+Shift+G");
-    }
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    if (!is_key_row && !find_value)
-    {
-        AppendMenuW(menu, one, cmd::kEditModify, util::Tr(L"&Modify..."));
-        AppendMenuW(menu, one, cmd::kEditModifyBinary, util::Tr(L"Modify &Binary Data..."));
-        AppendMenuW(menu, one | (trace_row ? MF_GRAYED : 0), cmd::kEditDecodeValue, util::Tr(L"Decode &Value..."));
-        AppendMenuW(menu, one, cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    }
-    win32ui::AppendListRowCommands(menu, search_results_list_);
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, one, kSearchCopyKeyName, util::Tr(L"&Copy Key Name"));
-    AppendMenuW(menu, one, kSearchCopyKeyPath, find_value ? util::Tr(L"Copy Key Pat&h") : util::Tr(L"Copy Key &Path"));
-    AppendSubmenu(menu, BuildCopyKeyPathMenu(registry_path::HasPowerShellDrive(key_path)), util::Tr(L"Copy Key Path &As"), one);
-    UINT open_hive_flags = MF_STRING | (can_open_hive ? 0 : MF_GRAYED);
-    AppendMenuW(menu, open_hive_flags, kSearchOpenHive, find_value ? util::Tr(L"On-Disk Hive &File") : util::Tr(L"On-Disk &Hive File"));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    int command;
-    if (find_value)
-    {
-        command = TrackValueMenu(menu, screen_pt, target ? &*target : nullptr);
-    }
-    else
-    {
-        AppendMenuW(menu, MF_STRING | (key_exists ? 0 : MF_GRAYED), cmd::kFileExport, util::Tr(L"&Export..."));
-        if (!compare_row)
-        {
-            AppendMenuW(menu, MF_STRING | (can_favorite ? 0 : MF_GRAYED), cmd::kFavoritesAdd, util::Tr(L"Add to &Favorites..."));
-        }
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING | (can_rename ? 0 : MF_GRAYED), cmd::kEditRename, util::Tr(L"Re&name"));
-        AppendMenuW(menu, MF_STRING | (can_delete ? 0 : MF_GRAYED), cmd::kEditDelete, util::Tr(L"&Delete"));
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING | (can_permissions ? 0 : MF_GRAYED), cmd::kEditPermissions, util::Tr(L"Perm&issions..."));
-        command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
-    }
-    if (command == 0 || win32ui::RunListRowCommand(search_results_list_, static_cast<UINT>(command)) || (!single && !target))
+    const UINT flags = MF_STRING | (row.single && SearchUserMatches(row.source, row.key_path) ? 0 : MF_GRAYED);
+    const UINT open_flags = flags | (FindSourceTab(row.source) < 0 ? MF_GRAYED : 0);
+    win32ui::AppendMenuItem(menu, open_flags, kSearchOpenKey, util::Tr(L"Open &Key"), row.value_menu || SearchResultOpensInNewTab() ? nullptr : L"Enter");
+    win32ui::AppendMenuItem(menu, flags, kSearchOpenKeyNewTab, util::Tr(L"Open Key in New &Tab"), L"Ctrl+Shift+G");
+    const int command = TrackResultMenu(menu, screen_pt, row, target ? &*target : nullptr);
+    if (command == 0 || (!row.single && !target) || RunResultCopyCommand(command, row))
     {
         return;
     }
 
     auto open_key = [&](bool new_tab) {
-        return (compare_row || SearchUserMatches(target_source, target_path)) &&
-               OpenSourceEntry(target_source, target_path, row_value_name, new_tab, !is_key_row, false, raw_subkey.get());
+        return SearchUserMatches(row.source, row.key_path) &&
+               OpenSourceEntry(row.source, row.key_path, row.value_name, new_tab, !row.is_key, false, raw_subkey.get());
     };
     auto run_on_key = [&](int command) {
-        if (!compare_row)
-        {
-            const auto* shown = ShownSearchTab();
-            if (!key_exists || !shown || shown->generation != generation)
-            {
-                return;
-            }
-            const auto* owner = SearchSourceTab(*shown, source_index);
-            if (!owner || owner->session != producer || !RegistryStore::KeyExists(node))
-            {
-                return;
-            }
-            const int index = static_cast<int>(owner - tabs_.data());
-            if (!ActivateTabIndex(index) || session_ != producer)
-            {
-                return;
-            }
-            const ValueTarget key{producer, tabs_[index].id, node, target_source};
-            if (!SelectTreePath(registry_path::Build(node), raw_subkey.get()))
-            {
-                return;
-            }
-            SetFocus(browse_.tree().hwnd());
-            if (!EnsureSameTarget(key))
-            {
-                return;
-            }
-            if (command == cmd::kEditPermissions)
-            {
-                if (EnsureWritable())
-                {
-                    ShowPermissionsDialog(node, &key);
-                }
-                return;
-            }
-            if (GetFocus() != browse_.tree().hwnd())
-            {
-                return;
-            }
-        }
-        else if (open_key(false))
-        {
-            SetFocus(browse_.tree().hwnd());
-        }
-        else
+        const auto* shown = ShownSearchTab();
+        if (!row.key_exists || !shown || shown->generation != generation)
         {
             return;
         }
-        HandleMenuCommand(command);
+        const auto* owner = SearchSourceTab(*shown, source_index);
+        if (!owner || owner->session != producer || !RegistryStore::KeyExists(row.node))
+        {
+            return;
+        }
+        const int index = static_cast<int>(owner - tabs_.data());
+        if (!ActivateTabIndex(index) || session_ != producer)
+        {
+            return;
+        }
+        const ValueTarget key{producer, tabs_[index].id, row.node, row.source};
+        if (!SelectTreePath(registry_path::Build(row.node), raw_subkey.get()))
+        {
+            return;
+        }
+        SetFocus(browse_.tree().hwnd());
+        if (!EnsureSameTarget(key))
+        {
+            return;
+        }
+        if (command == cmd::kEditPermissions)
+        {
+            if (EnsureWritable())
+            {
+                ShowPermissionsDialog(row.node, &key);
+            }
+            return;
+        }
+        if (GetFocus() == browse_.tree().hwnd())
+        {
+            HandleMenuCommand(command);
+        }
     };
 
     switch (command)
     {
     case kSearchOpenKey:
     case kSearchOpenKeyNewTab:
+        open_key(command == kSearchOpenKeyNewTab || SearchResultOpensInNewTab());
+        return;
+    case cmd::kFavoritesAdd:
+        if (*row.can_favorite)
         {
-            const bool new_tab = command == kSearchOpenKeyNewTab || SearchResultOpensInNewTab();
-            if (compare_row)
-            {
-                OpenSourceEntry(first_source, first_key_path, row_value_name, new_tab, !is_key_row);
-                return;
-            }
-            open_key(new_tab);
-            return;
+            AddFavorite(row.node);
         }
+        return;
+    case kSearchOpenHive:
+        run_on_key(cmd::kOptionsHiveFileDir);
+        return;
+    }
+    if (target)
+    {
+        HandleMenuCommand(command, &*target);
+    }
+    else if (row.value_menu)
+    {
+        return;
+    }
+    else if (row.is_key || command == cmd::kEditPermissions)
+    {
+        run_on_key(command);
+    }
+    else if (open_key(false))
+    {
+        RunOnResultValue(command, row.value_name);
+    }
+}
+
+void MainWindow::Impl::ShowCompareRowMenu(const SearchTab& search_tab, size_t index, POINT screen_pt)
+{
+    const auto& result = search_tab.compare_rows[index];
+    if (search_tab.sources.size() < 2 || result.key_path.empty())
+    {
+        return;
+    }
+    const search::Source first_source = search_tab.sources[0];
+    const search::Source second_source = search_tab.sources[1];
+    const std::wstring first_key_path = result.first_key_path;
+    const std::wstring second_key_path = result.second_key_path;
+    const bool second_side = first_key_path.empty() || (!result.is_key && result.first_missing);
+    const std::wstring& target_path = second_side ? second_key_path : first_key_path;
+    ResultRow row;
+    row.key_path = result.key_path;
+    row.source = second_side ? second_source : first_source;
+    row.is_key = result.is_key;
+    if (!row.is_key)
+    {
+        row.value_name = result.value_name;
+    }
+    row.single = ListView_GetSelectedCount(search_results_list_) == 1;
+    const int slot = FindSourceTab(row.source);
+    if (row.single)
+    {
+        const auto owner = slot >= 0 ? tabs_[static_cast<size_t>(slot)].session : nullptr;
+        auto path = target_path;
+        if (owner && row.source.kind == search::Source::Kind::kOffline)
+        {
+            path = OfflineSourcePath(*owner, std::move(path), row.source.name);
+        }
+        if (row.source.kind == search::Source::Kind::kLocal)
+        {
+            row.node_ok = ResolvePathInRoots(LocalRoots(row.source.view), path, &row.node);
+        }
+        else if (owner)
+        {
+            row.node_ok = ResolvePathInRoots(owner->roots, path, &row.node);
+        }
+    }
+    KeyInfo info = {};
+    row.key_exists = row.node_ok && slot >= 0 && RegistryStore::QueryKeyInfo(row.node, &info);
+    row.can_modify = row.key_exists && !settings_.read_only && !search_tab.run;
+
+    HMENU menu = CreatePopupMenu();
+    if (!menu)
+    {
+        return;
+    }
+    const UINT first_flags = MF_STRING | (!row.single || first_key_path.empty() ? MF_GRAYED : 0);
+    const UINT second_flags = MF_STRING | (!row.single || second_key_path.empty() ? MF_GRAYED : 0);
+    const UINT first_open_flags = first_flags | (FindSourceTab(first_source) < 0 ? MF_GRAYED : 0);
+    const UINT second_open_flags = second_flags | (FindSourceTab(second_source) < 0 ? MF_GRAYED : 0);
+    AppendMenuW(menu, first_open_flags, kSearchOpenKey, util::Tr(L"Open &First Entry"));
+    AppendMenuW(menu, first_flags, kSearchOpenKeyNewTab, util::Tr(L"Open Fi&rst Entry in New Tab"));
+    AppendMenuW(menu, second_open_flags, kSearchOpenSecondKey, util::Tr(L"&Open Second Entry"));
+    AppendMenuW(menu, second_flags, kSearchOpenSecondKeyNewTab, util::Tr(L"Open &Second Entry in New Tab"));
+    const int command = TrackResultMenu(menu, screen_pt, row);
+    if (command == 0 || !row.single || RunResultCopyCommand(command, row))
+    {
+        return;
+    }
+
+    auto open_key = [&] { return OpenSourceEntry(row.source, target_path, row.value_name, false, !row.is_key); };
+    switch (command)
+    {
+    case kSearchOpenKey:
+    case kSearchOpenKeyNewTab:
+        OpenSourceEntry(first_source, first_key_path, row.value_name, command == kSearchOpenKeyNewTab || SearchResultOpensInNewTab(), !row.is_key);
+        return;
     case kSearchOpenSecondKey:
     case kSearchOpenSecondKeyNewTab:
-        OpenSourceEntry(second_source, second_key_path, row_value_name, command == kSearchOpenSecondKeyNewTab || SearchResultOpensInNewTab(), !is_key_row);
+        OpenSourceEntry(second_source, second_key_path, row.value_name, command == kSearchOpenSecondKeyNewTab || SearchResultOpensInNewTab(), !row.is_key);
         return;
+    }
+    if (row.is_key || command == cmd::kEditPermissions || command == kSearchOpenHive)
+    {
+        if (open_key())
+        {
+            SetFocus(browse_.tree().hwnd());
+            HandleMenuCommand(command == kSearchOpenHive ? cmd::kOptionsHiveFileDir : command);
+        }
+    }
+    else if (RegistryStore::QueryValue(row.node, row.value_name, nullptr) && open_key())
+    {
+        RunOnResultValue(command, row.value_name);
+    }
+}
+
+// adds everything below the open commands, 0 when a list command already ran
+int MainWindow::Impl::TrackResultMenu(HMENU menu, POINT screen_pt, const ResultRow& row, const ValueTarget* target)
+{
+    const auto flags = [](bool enabled) { return MF_STRING | (enabled ? 0u : MF_GRAYED); };
+    const UINT one = flags(row.single);
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    if (!row.is_key && !row.value_menu)
+    {
+        AppendMenuW(menu, one, cmd::kEditModify, util::Tr(L"&Modify..."));
+        AppendMenuW(menu, one, cmd::kEditModifyBinary, util::Tr(L"Modify &Binary Data..."));
+        AppendMenuW(menu, flags(row.single && !row.is_trace), cmd::kEditDecodeValue, util::Tr(L"Decode &Value..."));
+        AppendMenuW(menu, one, cmd::kEditModifyComment, util::Tr(L"Modif&y Comment..."));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    }
+    win32ui::AppendListRowCommands(menu, search_results_list_);
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, one, kSearchCopyKeyName, util::Tr(L"&Copy Key Name"));
+    AppendMenuW(menu, one, kSearchCopyKeyPath, row.value_menu ? util::Tr(L"Copy Key Pat&h") : util::Tr(L"Copy Key &Path"));
+    AppendSubmenu(menu, BuildCopyKeyPathMenu(registry_path::HasPowerShellDrive(row.key_path)), util::Tr(L"Copy Key Path &As"), one);
+    const bool has_hive = row.single && row.key_exists && CanOpenHiveFile(row.node);
+    AppendMenuW(menu, flags(has_hive), kSearchOpenHive, row.value_menu ? util::Tr(L"On-Disk Hive &File") : util::Tr(L"On-Disk &Hive File"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    int command;
+    if (row.value_menu)
+    {
+        command = TrackValueMenu(menu, screen_pt, target);
+    }
+    else
+    {
+        const bool has_parent = !row.node.subkey.empty();
+        AppendMenuW(menu, flags(row.key_exists), cmd::kFileExport, util::Tr(L"&Export..."));
+        if (row.can_favorite)
+        {
+            AppendMenuW(menu, flags(*row.can_favorite), cmd::kFavoritesAdd, util::Tr(L"Add to &Favorites..."));
+        }
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, flags(row.can_modify && (row.is_key ? has_parent : !row.value_name.empty())), cmd::kEditRename, util::Tr(L"Re&name"));
+        AppendMenuW(menu, flags(row.can_modify && (!row.is_key || has_parent)), cmd::kEditDelete, util::Tr(L"&Delete"));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, flags(row.can_modify && row.source.kind != search::Source::Kind::kRegFile), cmd::kEditPermissions, util::Tr(L"Perm&issions..."));
+        command = win32ui::TrackContextMenu(menu, screen_pt, hwnd_);
+    }
+    return win32ui::RunListRowCommand(search_results_list_, static_cast<UINT>(command)) ? 0 : command;
+}
+
+bool MainWindow::Impl::RunResultCopyCommand(int command, const ResultRow& row)
+{
+    switch (command)
+    {
     case kSearchCopyKeyName:
         {
-            std::wstring name;
-            if (node_ok)
-            {
-                name = registry_path::DisplayName(LeafName(node));
-            }
-            else
-            {
-                size_t pos = key_path.find_last_of(L"\\/");
-                name = (pos == std::wstring::npos) ? key_path : key_path.substr(pos + 1);
-            }
+            const std::wstring name = row.node_ok ? registry_path::DisplayName(LeafName(row.node)) : row.key_path.substr(row.key_path.find_last_of(L"\\/") + 1);
             if (!name.empty())
             {
                 ui::CopyText(hwnd_, name);
             }
-            return;
+            return true;
         }
     case kSearchCopyKeyPath:
-        ui::CopyText(hwnd_, key_path);
-        return;
-    case cmd::kFavoritesAdd:
-        if (can_favorite)
-        {
-            AddFavorite(node);
-        }
-        return;
+        ui::CopyText(hwnd_, row.key_path);
+        return true;
     case cmd::kEditCopyKeyPathAbbrev:
     case cmd::kEditCopyKeyPathRegEdit:
     case cmd::kEditCopyKeyPathRegFile:
@@ -813,38 +853,22 @@ void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
     case cmd::kEditCopyKeyPathEscaped:
     case cmd::kEditCopyKeyPathNative:
     case cmd::kEditCopyKeyPathNativeResolved:
-        CopyKeyPathAs(command, node, key_path);
-        return;
-    case kSearchOpenHive:
-        if (can_open_hive)
-        {
-            run_on_key(cmd::kOptionsHiveFileDir);
-        }
-        return;
+        CopyKeyPathAs(command, row.node, row.key_path);
+        return true;
     }
-    if (target)
+    return false;
+}
+
+void MainWindow::Impl::RunOnResultValue(int command, const std::wstring& value_name)
+{
+    if (browse_.SelectValue(value_name))
     {
-        HandleMenuCommand(command, &*target);
+        SetFocus(browse_.values().hwnd());
+        HandleMenuCommand(command);
     }
-    else if (find_value)
+    else if (pending_value_ && value_list_loading_)
     {
-        return;
-    }
-    else if (is_key_row || command == cmd::kEditPermissions)
-    {
-        run_on_key(command);
-    }
-    else if ((!compare_row || RegistryStore::QueryValue(node, row_value_name, nullptr)) && open_key(false))
-    {
-        if (browse_.SelectValue(row_value_name))
-        {
-            SetFocus(browse_.values().hwnd());
-            HandleMenuCommand(command);
-        }
-        else if (pending_value_ && value_list_loading_)
-        {
-            pending_value_->command = command;
-        }
+        pending_value_->command = command;
     }
 }
 

@@ -210,11 +210,6 @@ void ChangeHistory::Sort(int column, bool ascending, const win32ui::SortKeys& ea
     });
 }
 
-const std::vector<HistoryEntry>& ChangeHistory::entries() const noexcept
-{
-    return entries_;
-}
-
 std::vector<HistoryEntry>& ChangeHistory::entries() noexcept
 {
     return entries_;

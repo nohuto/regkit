@@ -345,13 +345,11 @@ void FillStates(HWND dialog, const std::vector<State>& states, std::optional<uin
     EnableRowButtons(dialog, list, IDC_FIELD_STATE_EDIT, IDC_FIELD_STATE_REMOVE);
 }
 
-INT_PTR CALLBACK StateDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK StateDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<StateEditor*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<StateEditor*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         SetWindowTextW(dialog, state->editing < 0 ? util::Tr(L"Add State") : util::Tr(L"Edit State"));
         if (state->editing >= 0)
         {
@@ -507,8 +505,6 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
     auto* state = reinterpret_cast<FieldEditor*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<FieldEditor*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         SetWindowTextW(dialog, state->editing < 0 ? util::Tr(L"Add Field") : util::Tr(L"Edit Field"));
         SetDlgItemTextW(dialog, IDC_FIELD_NAME, ui::EditorText(state->field.name).c_str());
         SetDlgItemTextW(dialog, IDC_FIELD_MEANING, ui::EditorText(state->field.meaning, true).c_str());
@@ -556,9 +552,6 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
                                                   {IDC_FIELD_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_FIELD_MEANING, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_FIELD_STATES, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
-                                                  {IDC_FIELD_STATE_ADD, win32ui::kAnchorLeft | win32ui::kAnchorTop},
-                                                  {IDC_FIELD_STATE_EDIT, win32ui::kAnchorLeft | win32ui::kAnchorTop},
-                                                  {IDC_FIELD_STATE_REMOVE, win32ui::kAnchorLeft | win32ui::kAnchorTop},
                                                   {IDC_FIELD_BITS, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
@@ -1020,8 +1013,6 @@ INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, 
     auto* state = reinterpret_cast<Editor*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<Editor*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         for (const unsigned width : kWidths)
         {
             SendDlgItemMessageW(dialog, IDC_DEF_WIDTH, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(std::to_wstring(width).c_str()));

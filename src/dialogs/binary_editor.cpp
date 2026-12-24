@@ -89,7 +89,7 @@ void ConfigureIdentity(HWND dialog, const BinaryRequest& request)
     SetWindowLongPtrW(name_control, GWL_STYLE, GetWindowLongPtrW(name_control, GWL_STYLE) & ~WS_TABSTOP);
 }
 
-INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_SETFONT && state)
@@ -102,9 +102,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     }
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<State*>(lparam);
         const std::wstring text = win32ui::HexByteLines(state->request->data);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         if (!SetDlgItemTextW(dialog, IDC_EDIT, text.c_str()))
         {
             ui::ShowError(dialog, util::Tr(L"The binary data couldn't be displayed."));

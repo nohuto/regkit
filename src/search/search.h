@@ -184,7 +184,7 @@ std::wstring_view DisplayName(const Result& result) noexcept;
 std::wstring TypeText(const Result& result);
 std::wstring SourceText(const Result& result, const std::vector<Source>& sources);
 
-using ProgressCallback = std::function<void(uint64_t searched, uint64_t total)>;
+using ProgressCallback = std::function<void(uint64_t new_keys)>;
 using ResultBatch = std::vector<Result>;
 using BatchCallback = std::function<bool(ResultBatch&&)>;
 

@@ -167,15 +167,13 @@ void PopulateFileKeys(HWND dlg, bool left, CompareDialogSelection* side, bool br
     }
 }
 
-INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<CompareDialogDefaults*>(GetWindowLongPtrW(dlg, DWLP_USER));
     switch (msg)
     {
     case WM_INITDIALOG:
         {
-            state = reinterpret_cast<CompareDialogDefaults*>(lparam);
-            SetWindowLongPtrW(dlg, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
             if (!state)
             {
                 return TRUE;

@@ -1143,11 +1143,11 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         if (!should_stop() && want_registry && regex_status == search::regex::Status::kNoMatch)
         {
             std::atomic<uint64_t> last_progress_tick{0};
-            auto progress_cb = [&](uint64_t searched, uint64_t total) {
-                run->searched.store(searched);
+            auto progress_cb = [&](uint64_t new_keys) {
+                run->searched.fetch_add(new_keys);
                 uint64_t now = GetTickCount64();
                 uint64_t last = last_progress_tick.load();
-                if (now - last < kSearchProgressUiMs && searched < total)
+                if (now - last < kSearchProgressUiMs)
                 {
                     return;
                 }

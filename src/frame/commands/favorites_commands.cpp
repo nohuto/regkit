@@ -26,7 +26,6 @@
 #include <strsafe.h>
 
 #include <algorithm>
-#include <numeric>
 #include <ranges>
 #include <string_view>
 #include <utility>
@@ -143,13 +142,11 @@ int PromptLabel(HWND owner, const std::vector<Favorite>& rows, Favorite* favorit
     return static_cast<int>(found - rows.begin());
 }
 
-INT_PTR CALLBACK FavoriteProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK FavoriteProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<State*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         const auto& row = state->rows[state->selected];
         const HWND combo = GetDlgItem(dialog, IDC_FAVORITE_VIEW);
         win32ui::SetComboItems(combo, {ViewName(0), ViewName(win32::kAlternateRegistryView)});
@@ -272,8 +269,6 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<State*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         static const win32ui::ListViewHooks hooks = win32ui::DialogListHooks(FavoriteRowMenu);
         if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_FAVORITES), &hooks, 0, {{util::Tr(L"Label"), 140}, {util::Tr(L"Path"), 320}, {util::Tr(L"Registry view"), 120}}))
         {
@@ -413,30 +408,27 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
         {
             const HWND list = GetDlgItem(dialog, IDC_FAVORITES);
             auto moved = win32ui::CaptureListSelection(list);
-            std::vector<int> order(rows.size());
-            std::iota(order.begin(), order.end(), 0);
-            const auto swap = [&](int row) {
-                std::swap(rows[row], rows[row + 1]);
-                std::swap(order[row], order[row + 1]);
+            const int step = id == IDC_FAVORITE_UP ? -1 : 1;
+            const auto move = [&](int& row) {
+                std::swap(rows[row], rows[row + step]);
+                // focus and the shift anchor follow their rows
+                for (int* tracked : {&moved.focused, &moved.mark})
+                {
+                    if (*tracked == row || *tracked == row + step)
+                    {
+                        *tracked = *tracked == row ? row + step : row;
+                    }
+                }
+                row += step;
             };
-            if (id == IDC_FAVORITE_UP)
+            if (step < 0)
             {
-                std::ranges::for_each(selection, [&](int row) { swap(row - 1); });
+                std::ranges::for_each(moved.rows, move);
             }
             else
             {
-                std::ranges::for_each(selection | std::views::reverse, swap);
+                std::ranges::for_each(moved.rows | std::views::reverse, move);
             }
-            // focus and the shift anchor follow their rows
-            std::vector<int> position(order.size());
-            for (size_t i = 0; i < order.size(); ++i)
-            {
-                position[order[i]] = static_cast<int>(i);
-            }
-            const auto place = [&](int row) { return row >= 0 && row < static_cast<int>(position.size()) ? position[row] : row; };
-            std::ranges::transform(moved.rows, moved.rows.begin(), place);
-            moved.focused = place(moved.focused);
-            moved.mark = place(moved.mark);
             ListView_RedrawItems(list, 0, static_cast<int>(rows.size()) - 1);
             win32ui::ApplyListSelection(list, moved);
             ListView_EnsureVisible(list, moved.focused, FALSE);

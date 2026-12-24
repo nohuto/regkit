@@ -652,12 +652,13 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
     return true;
 }
 
-INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<SearchDialogState*>(GetWindowLongPtrW(hwnd, DWLP_USER));
     if (msg == WM_INITDIALOG)
     {
-        state = reinterpret_cast<SearchDialogState*>(lparam);
+        // filling the scope box would clear the start node
+        SetWindowLongPtrW(hwnd, DWLP_USER, 0);
         state->dialog = hwnd;
         const std::wstring time_format = win32ui::DateTimePattern();
         for (const int id : {IDC_FIND_MODIFIED_FROM, IDC_FIND_MODIFIED_TO})

@@ -472,6 +472,12 @@ class MainWindow::Impl
     int TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTarget* target, bool simulated = false);
     void ShowHistoryContextMenu(int index, POINT screen_pt);
     void ShowSearchResultContextMenu(int index, POINT screen_pt);
+    struct ResultRow;
+    void ShowFindRowMenu(SearchTab& search_tab, size_t index, POINT screen_pt);
+    void ShowCompareRowMenu(const SearchTab& search_tab, size_t index, POINT screen_pt);
+    int TrackResultMenu(HMENU menu, POINT screen_pt, const ResultRow& row, const ValueTarget* target = nullptr);
+    bool RunResultCopyCommand(int command, const ResultRow& row);
+    void RunOnResultValue(int command, const std::wstring& value_name);
     void DrawPanelButton(const DRAWITEMSTRUCT* info);
     void ClearValueFilter(bool focus_values);
     void ShowPermissionsDialog(const RegistryNode& node, const ValueTarget* target);

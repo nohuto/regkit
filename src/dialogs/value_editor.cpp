@@ -536,26 +536,20 @@ bool SerializeTraceEditor(std::wstring_view text, const TraceValueDialogState& s
     return true;
 }
 
-INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<TraceValueDialogState*>(GetWindowLongPtrW(dlg, DWLP_USER));
     switch (msg)
     {
     case WM_INITDIALOG:
         {
-            state = reinterpret_cast<TraceValueDialogState*>(lparam);
-            SetWindowLongPtrW(dlg, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
             PopulateTraceTypeCombo(dlg);
             ConfigureReadOnlyNameField(dlg, state->value_name);
             SelectTraceType(dlg, state, state->type);
             PopulateTraceValueEditors(dlg, state);
 
             CheckDlgButton(dlg, IDC_REG_DWORD_HEX, BST_CHECKED);
-            CheckDlgButton(dlg, IDC_REG_DWORD_DEC, BST_UNCHECKED);
-            CheckDlgButton(dlg, IDC_REG_DWORD_BIN, BST_UNCHECKED);
             CheckDlgButton(dlg, IDC_REG_QWORD_HEX, BST_CHECKED);
-            CheckDlgButton(dlg, IDC_REG_QWORD_DEC, BST_UNCHECKED);
-            CheckDlgButton(dlg, IDC_REG_QWORD_BIN, BST_UNCHECKED);
             state->binary.CheckDefaults(dlg);
             state->none.CheckDefaults(dlg);
 
@@ -575,7 +569,6 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
                                                    {IDC_GROUP_REG_DWORD, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    {IDC_GROUP_REG_QWORD, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    {IDC_GROUP_REG_BINARY, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                   {IDC_REG_BINARY_LABEL_HEX, win32ui::kAnchorLeft | win32ui::kAnchorTop},
                                                    {IDC_REG_BINARY_EDIT, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    {IDC_REG_BINARY_LABEL_PREVIEW, win32ui::kAnchorLeft | win32ui::kAnchorBottom},
                                                    {IDC_REG_BINARY_PREVIEW, win32ui::kAnchorLeft | win32ui::kAnchorRight | win32ui::kAnchorBottom},
@@ -588,7 +581,6 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
                                                    {IDC_REG_BINARY_TEXT_ANSI, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    {IDC_REG_BINARY_TEXT_UNICODE, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    {IDC_GROUP_REG_NONE, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                   {IDC_REG_NONE_LABEL_HEX, win32ui::kAnchorLeft | win32ui::kAnchorTop},
                                                    {IDC_REG_NONE_EDIT, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    {IDC_REG_NONE_LABEL_PREVIEW, win32ui::kAnchorLeft | win32ui::kAnchorBottom},
                                                    {IDC_REG_NONE_PREVIEW, win32ui::kAnchorLeft | win32ui::kAnchorRight | win32ui::kAnchorBottom},
@@ -742,15 +734,13 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
     return FALSE;
 }
 
-INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<ExtendedValueDialogState*>(GetWindowLongPtrW(dlg, DWLP_USER));
     switch (msg)
     {
     case WM_INITDIALOG:
         {
-            state = reinterpret_cast<ExtendedValueDialogState*>(lparam);
-            SetWindowLongPtrW(dlg, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
             SetDlgItemTextW(dlg, IDC_EDIT, state->initial_text.c_str());
             state->initial_text = win32ui::DialogItemText(dlg, IDC_EDIT);
             ConfigureReadOnlyNameField(dlg, state->value_name);

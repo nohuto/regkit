@@ -401,8 +401,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        state = reinterpret_cast<State*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         const ConvertSettings& settings = *state->settings;
         Fill(dialog, IDC_CONVERT_SOURCE, {util::Tr(L"Local Registry"), util::Tr(L"Reg File"), util::Tr(L"Batch File"), util::Tr(L"PowerShell Script")}, static_cast<int>(settings.source));
         Fill(dialog, IDC_CONVERT_FORMAT, {util::Tr(L"Reg File"), util::Tr(L"Batch File"), util::Tr(L"PowerShell Script")}, static_cast<int>(settings.format));

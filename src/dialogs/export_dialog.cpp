@@ -71,13 +71,11 @@ void ApplyFormat(HWND dialog)
     }
 }
 
-INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
 {
     auto* value = reinterpret_cast<ExportRequest*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        value = reinterpret_cast<ExportRequest*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, lparam);
         SetDlgItemTextW(dialog, IDC_EXPORT_PATH, value->path.c_str());
         CheckDlgButton(dialog, IDC_EXPORT_RANGE_BRANCH, value->include_subkeys ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(dialog, IDC_EXPORT_RANGE_KEY, value->include_subkeys ? BST_UNCHECKED : BST_CHECKED);

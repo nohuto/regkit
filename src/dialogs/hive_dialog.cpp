@@ -26,13 +26,11 @@ namespace regkit
 namespace
 {
 
-INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
 {
     auto* root = reinterpret_cast<HKEY*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        root = reinterpret_cast<HKEY*>(lparam);
-        SetWindowLongPtrW(dialog, DWLP_USER, lparam);
         const bool users = *root == HKEY_USERS;
         CheckDlgButton(dialog, IDC_LOAD_HIVE_HKLM, users ? BST_UNCHECKED : BST_CHECKED);
         CheckDlgButton(dialog, IDC_LOAD_HIVE_HKU, users ? BST_CHECKED : BST_UNCHECKED);
@@ -120,15 +118,13 @@ namespace regkit::editors
 namespace
 {
 
-INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<SymbolicLinkResult*>(GetWindowLongPtrW(dlg, DWLP_USER));
     switch (msg)
     {
     case WM_INITDIALOG:
         {
-            state = reinterpret_cast<SymbolicLinkResult*>(lparam);
-            SetWindowLongPtrW(dlg, DWLP_USER, lparam);
             SetDlgItemTextW(dlg, IDC_SYMLINK_NAME, state->name.c_str());
             SetDlgItemTextW(dlg, IDC_SYMLINK_TARGET, state->target.c_str());
             win32ui::AttachAutoComplete(GetDlgItem(dlg, IDC_SYMLINK_TARGET), appearance::SuggestKeys);
