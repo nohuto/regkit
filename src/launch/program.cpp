@@ -10,7 +10,6 @@
 #include "registry/registry_path.h"
 #include "registry/registry_store.h"
 #include "resource.h"
-#include "ui/dialog_layout.h"
 #include "ui/feedback.h"
 #include "ui/presets.h"
 #include "win32/process_rights.h"
@@ -439,7 +438,8 @@ int Run(HINSTANCE instance, int cmd_show)
         ShowStartupError(util::Tr(L"COM initialization failed."));
         return 1;
     }
-    win32ui::RegisterDialogClass(instance, L"RegKit.Dialog", appearance::DialogThemeHooks(), IDI_APPICON);
+    // template edits are ES_MULTILINE for their vertical centring, prepared dialogs keep them to one line
+    win32ui::RegisterDialogClass(instance, L"RegKit.Dialog", true, IDI_APPICON);
     win32ui::SetListGridIcons(IDI_ICON_DARK_GRID, IDI_ICON_LIGHT_GRID);
 
     int cli_exit = 0;

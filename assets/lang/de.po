@@ -4554,10 +4554,6 @@ msgid "Invalid Base64 padding bits."
 msgstr "Ungültige Base64-Auffüllbits."
 
 #: win32ui/system/strings.cpp
-msgid "The text couldn't be decoded."
-msgstr "Der Text konnte nicht decodiert werden."
-
-#: win32ui/system/strings.cpp
 msgid "Base64 length isn't a multiple of four."
 msgstr "Die Base64-Länge ist kein Vielfaches von vier."
 

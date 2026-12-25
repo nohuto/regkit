@@ -726,7 +726,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             EnableWindow(GetDlgItem(dialog, IDC_BITFIELD_CLEAR_ALL), FALSE);
             EnableWindow(GetDlgItem(dialog, IDOK), FALSE);
         }
-        static const win32ui::ListViewHooks hooks = win32ui::DialogListHooks(BitRowMenu);
+        static const win32ui::ListViewHooks hooks{.row_menu = BitRowMenu};
         if (!win32ui::SetupDialogList(
                 GetDlgItem(dialog, IDC_BITFIELD_LIST),
                 &hooks,

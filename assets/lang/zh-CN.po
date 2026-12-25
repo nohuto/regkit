@@ -4554,10 +4554,6 @@ msgid "Invalid Base64 padding bits."
 msgstr "Base64 填充位无效。"
 
 #: win32ui/system/strings.cpp
-msgid "The text couldn't be decoded."
-msgstr "无法解码文本。"
-
-#: win32ui/system/strings.cpp
 msgid "Base64 length isn't a multiple of four."
 msgstr "Base64 长度不是四的倍数。"
 

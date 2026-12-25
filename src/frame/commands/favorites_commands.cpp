@@ -269,7 +269,7 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        static const win32ui::ListViewHooks hooks = win32ui::DialogListHooks(FavoriteRowMenu);
+        static const win32ui::ListViewHooks hooks{.row_menu = FavoriteRowMenu};
         if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_FAVORITES), &hooks, 0, {{util::Tr(L"Label"), 140}, {util::Tr(L"Path"), 320}, {util::Tr(L"Registry view"), 120}}))
         {
             win32ui::EndDialogWindow(dialog, -1);

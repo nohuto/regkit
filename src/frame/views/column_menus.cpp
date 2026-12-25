@@ -7,7 +7,6 @@
 #include "ui/column_set.h"
 
 #include <win32ui/list_view/list_view.h>
-#include <win32ui/theme/theme.h>
 
 namespace regkit
 {
@@ -68,7 +67,6 @@ bool MainWindow::Impl::AttachMainList(HWND list)
 {
     if (!main_list_hooks_.cell_text)
     {
-        main_list_hooks_ = win32ui::DialogListHooks();
         main_list_hooks_.context = this;
         main_list_hooks_.cell_text = [](void* context, HWND target, int row, int subitem, std::wstring* text) {
             *text = static_cast<MainWindow::Impl*>(context)->ListCellFieldText(target, row, subitem);

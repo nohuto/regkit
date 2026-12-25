@@ -4560,10 +4560,6 @@ msgid "Invalid Base64 padding bits."
 msgstr "Недопустимые биты дополнения строки Base64"
 
 #: win32ui/system/strings.cpp
-msgid "The text couldn't be decoded."
-msgstr "Не удалось декодировать текст"
-
-#: win32ui/system/strings.cpp
 msgid "Base64 length isn't a multiple of four."
 msgstr "Длина строки Base64 должна быть кратна четырём"
 

@@ -5,7 +5,6 @@
 
 #include "registry/registry_path.h"
 #include "resource.h"
-#include "ui/dialog_layout.h"
 #include "ui/feedback.h"
 #include "win32/key_handle_snapshot.h"
 #include "win32/process_rights.h"
@@ -573,11 +572,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             state->list = GetDlgItem(dialog, IDC_KH_LIST);
             state->status = GetDlgItem(dialog, IDC_KH_STATUS);
             SendDlgItemMessageW(dialog, IDC_KH_FILTER, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(util::Tr(L"Filter")));
-            static const win32ui::ListViewHooks hooks = [] {
-                win32ui::ListViewHooks list_hooks = win32ui::DialogListHooks(ShowRowMenu);
-                list_hooks.cell_text = CellText;
-                return list_hooks;
-            }();
+            static const win32ui::ListViewHooks hooks{.cell_text = CellText, .row_menu = ShowRowMenu};
             if (!win32ui::SetupDialogList(state->list, &hooks, 0, {{util::Tr(L"Process"), 150}, {util::Tr(L"PID"), 60}, {util::Tr(L"Handle"), 80}, {util::Tr(L"Object Address"), 140}, {util::Tr(L"Key"), 400}, {util::Tr(L"Access"), 300}, {util::Tr(L"Attributes"), 90}, {util::Tr(L"Native Name"), 400}}))
             {
                 win32ui::EndDialogWindow(dialog, -1);
@@ -587,8 +582,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             win32ui::AnchorDialogControls(dialog, {
                                                       {IDC_KH_FILTER, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   });
-            static const win32ui::StatusBarHooks status_hooks{.frame = appearance::DialogThemeHooks()};
-            win32ui::AttachStatusBar(state->status, util::Tr(L"Status Bar"), &status_hooks);
+            win32ui::AttachStatusBar(state->status, util::Tr(L"Status Bar"), nullptr);
             win32ui::SetStatusParts(state->status, {{L"", 170}, {L"", 170}, {L"", 0, true}});
             Layout(dialog, state);
             ShowRows(dialog, state);

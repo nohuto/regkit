@@ -1,6 +1,5 @@
 regkit_add_library(regkit_ui
     autocomplete.cpp
-    dialog_layout.cpp
     feedback.cpp
     presets.cpp
 )

@@ -10,7 +10,6 @@
 #include "frame/window/message_ids.h"
 #include "frame/window/shortcut_bindings.h"
 #include "ui/autocomplete.h"
-#include "ui/dialog_layout.h"
 #include "ui/feedback.h"
 #include "win32/file_text.h"
 #include "win32/translation.h"
@@ -74,7 +73,6 @@ bool MainWindow::Impl::OnCreate()
         return false;
     }
 
-    toolbar_hooks_.frame = appearance::DialogThemeHooks();
     toolbar_hooks_.icon = [](void* context, int command, UINT dpi) { return static_cast<const MainWindow::Impl*>(context)->ToolbarIconFor(command, dpi); };
     toolbar_hooks_.tip = [](void*, int command) { return CommandTooltipText(command); };
     toolbar_hooks_.shortcut = [](int command) { return frame::ShortcutText(command); };
@@ -135,7 +133,6 @@ bool MainWindow::Impl::OnCreate()
     SetWindowTextW(browse_.go_button(), util::Tr(L"Go"));
     win32ui::ApplyThemeToWindow(value_tooltip_);
 
-    tab_hooks_.frame = appearance::DialogThemeHooks();
     tab_hooks_.closable = [](void* context, int index) { return static_cast<MainWindow::Impl*>(context)->CanCloseTab(index); };
     tab_hooks_.close = [](void* context, int index) { static_cast<MainWindow::Impl*>(context)->CloseTab(index); };
     tab_hooks_.context = this;
@@ -198,7 +195,6 @@ bool MainWindow::Impl::OnCreate()
     splitter_hooks_.context = this;
     tree_splitter_ = win32ui::CreateSplitter(hwnd_, kTreeSplitterId, util::Tr(L"Key Tree Splitter"), &splitter_hooks_, true);
     history_splitter_ = win32ui::CreateSplitter(hwnd_, kHistorySplitterId, util::Tr(L"History Splitter"), &splitter_hooks_, false, true);
-    status_hooks_.frame = appearance::DialogThemeHooks();
     status_hooks_.message_ended = [](void* context) { static_cast<MainWindow::Impl*>(context)->UpdateStatus(); };
     status_hooks_.context = this;
     status_bar_ = win32ui::CreateStatusBar(hwnd_, kStatusBarId, util::Tr(L"Status Bar"), &status_hooks_);
