@@ -26,7 +26,6 @@
 #include <win32ui/menu/popup_menu.h>
 #include <win32ui/system/date_time.h>
 #include <win32ui/system/strings.h>
-#include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
 
 #include <commctrl.h>

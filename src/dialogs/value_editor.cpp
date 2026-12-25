@@ -16,7 +16,6 @@
 #include <win32ui/dialog/tooltip.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/system/strings.h>
-#include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
 
 #include <algorithm>

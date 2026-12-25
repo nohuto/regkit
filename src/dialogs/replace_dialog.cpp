@@ -15,7 +15,6 @@
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/tooltip.h>
-#include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
 
 namespace regkit

@@ -91,7 +91,7 @@ void MainWindow::Impl::AppendTraceChildren(const RegistryNode& node, const std::
 std::wstring frame::SourceLists::ResolveBundledTracePath(std::wstring_view label)
 {
     std::wstring file = win32ui::TrimWhitespace(label);
-    if (file.empty())
+    if (file.empty() || file.find_first_of(L"\\/:") != std::wstring::npos)
     {
         return L"";
     }
