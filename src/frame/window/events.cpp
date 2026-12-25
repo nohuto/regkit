@@ -399,13 +399,6 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
         }
         return result;
     }
-    if (message == WM_CTLCOLOREDIT)
-    {
-        HDC hdc = reinterpret_cast<HDC>(wparam);
-        SetTextColor(hdc, win32ui::CurrentThemeColors().text);
-        SetBkColor(hdc, win32ui::CurrentThemeColors().panel);
-        return reinterpret_cast<LRESULT>(win32ui::ThemeBrush(win32ui::ThemeFill::kPanel));
-    }
     if (message == WM_PRINTCLIENT)
     {
         HDC hdc = reinterpret_cast<HDC>(wparam);
