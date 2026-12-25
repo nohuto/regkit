@@ -1517,9 +1517,11 @@ void MainWindow::Impl::StartTreeStateWorker()
     {
         return;
     }
-    tree_state_saver_.Start(L"TreeStateSaverThread", std::chrono::seconds(2), [](const workspace::TreeState& state) {
-        workspace::SaveTreeState(TreeStatePath(), state);
-    });
+    tree_state_saver_.Start(
+        L"TreeStateSaverThread",
+        [](std::unique_ptr<workspace::TreeState> state, const std::atomic_bool&) { workspace::SaveTreeState(TreeStatePath(), *state); },
+        std::chrono::seconds(2)
+    );
 }
 
 } // namespace regkit

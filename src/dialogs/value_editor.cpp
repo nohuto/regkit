@@ -731,7 +731,7 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
                     EnableWindow(preview, state->local_view != 0);
                     if (!state->local_view)
                     {
-                        win32ui::ApplyThemeToWindow(win32ui::AddTooltip(dlg, preview, util::Tr(L"Icon previews are available for local registry values only"), true));
+                        win32ui::AddTooltip(dlg, preview, util::Tr(L"Icon previews are available for local registry values only"), true);
                     }
                 }
                 win32ui::AnchorDialogControls(dlg, {

@@ -131,7 +131,6 @@ bool MainWindow::Impl::OnCreate()
     value_tooltip_ = win32ui::AddTooltip(hwnd_, browse_.go_button(), util::Tr(L"Go"));
     // owner drawn buttons show only their glyph, the text names them for screen readers
     SetWindowTextW(browse_.go_button(), util::Tr(L"Go"));
-    win32ui::ApplyThemeToWindow(value_tooltip_);
 
     tab_hooks_.closable = [](void* context, int index) { return static_cast<MainWindow::Impl*>(context)->CanCloseTab(index); };
     tab_hooks_.close = [](void* context, int index) { static_cast<MainWindow::Impl*>(context)->CloseTab(index); };

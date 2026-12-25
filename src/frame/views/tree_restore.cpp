@@ -360,8 +360,8 @@ void MainWindow::Impl::MarkTreeStateDirty()
 
 void MainWindow::Impl::CaptureTreeStateNow()
 {
-    workspace::TreeState state;
-    if (CaptureLocalTreeState(&state, true))
+    auto state = std::make_unique<workspace::TreeState>();
+    if (CaptureLocalTreeState(state.get(), true))
     {
         tree_state_saver_.Submit(std::move(state));
     }

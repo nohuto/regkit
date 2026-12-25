@@ -632,14 +632,14 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM)
             }
             return items;
         });
-        win32ui::ApplyThemeToWindow(win32ui::AddTooltip(
+        win32ui::AddTooltip(
             hwnd,
             Item(state, IDC_FIND_REGEX),
             util::Tr(L"PCRE syntax: ^ $ anchors, character classes, greedy, lazy (*?) and possessive (*+) quantifiers,\n"
                      L"(?<name>...) groups, lookaround (?=...) (?<=...), backreferences \\1 and Unicode classes \\p{L}, \\w, "
                      L"\\X.\n"
                      L"Matching is unicode aware and ignores case unless 'Match case' is set.")
-        ));
+        );
         LoadInitialState(state);
         SetWindowLongPtrW(hwnd, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         UpdateDialogEnableState(state);

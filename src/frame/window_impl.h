@@ -724,7 +724,7 @@ class MainWindow::Impl
     std::wstring status_classes_sid_;
     std::wstring status_account_;
     work::KeyWatcher key_watcher_;
-    win32ui::DebouncedTask<workspace::TreeState> tree_state_saver_;
+    win32ui::LatestTask<workspace::TreeState> tree_state_saver_;
     win32ui::ThemeMode theme_mode_ = win32ui::ThemeMode::kSystem;
     std::vector<win32ui::LanguagePack> language_packs_;
     std::wstring icon_dir_;

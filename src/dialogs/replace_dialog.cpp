@@ -99,7 +99,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         }
         UpdateValueDataOptions(dialog);
         win32ui::AttachAutoComplete(GetDlgItem(dialog, IDC_REPLACE_KEY), appearance::SuggestKeys);
-        win32ui::ApplyThemeToWindow(win32ui::AddTooltip(
+        win32ui::AddTooltip(
             dialog,
             GetDlgItem(dialog, IDC_REPLACE_REGEX),
             util::Tr(L"PCRE syntax: ^ $ anchors, character classes, greedy, lazy (*?) and possessive (*+) quantifiers,\n"
@@ -107,7 +107,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
                      L"\\X.\n"
                      L"Replace with: $1 or ${1} for a group, $<name> or ${name} for a named group, $& for the whole match, $$ "
                      L"for a dollar.")
-        ));
+        );
         return TRUE;
     }
     if (message != WM_COMMAND || !state)
