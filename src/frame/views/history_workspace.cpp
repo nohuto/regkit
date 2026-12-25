@@ -230,7 +230,7 @@ std::optional<search::Source> MainWindow::Impl::HistorySource() const
 
 void MainWindow::Impl::AppendHistoryEntries(std::vector<HistoryEntry> entries, const std::optional<search::Source>& source)
 {
-    if (!history_list_ || entries.empty())
+    if (entries.empty())
     {
         return;
     }
@@ -252,7 +252,7 @@ void MainWindow::Impl::AppendHistoryEntries(std::vector<HistoryEntry> entries, c
             entry.source_instance = source->instance;
         }
     }
-    const std::vector<HistoryEntry> appended = change_history_.Append(std::move(entries), static_cast<size_t>(history_max_rows_));
+    const std::vector<HistoryEntry> appended = change_history_.Append(std::move(entries), kHistoryMaxRows);
     if (history_loaded_)
     {
         AppendHistoryCache(appended);
@@ -326,7 +326,7 @@ bool MainWindow::Impl::OpenHistoryTarget(const HistoryEntry& entry)
         return true;
     }
     const int index = FindSourceTab(source);
-    if (index < 0 || !tab_ || index != TabCtrl_GetCurSel(tab_))
+    if (index < 0 || index != TabCtrl_GetCurSel(tab_))
     {
         return false;
     }
@@ -683,10 +683,6 @@ bool MainWindow::Impl::ClearCache(CacheKind kind)
 
 void MainWindow::Impl::LoadTabs()
 {
-    if (!tab_)
-    {
-        return;
-    }
     const workspace::StateLock lock(util::GetCacheFolder());
     const auto& instance = MainWindow::InstanceName();
     if (lock.owned() && !instance.empty())
@@ -894,7 +890,7 @@ int MainWindow::Impl::TabSaveKind(const TabEntry& entry) const
 
 bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
 {
-    if (!tab_ || path.empty())
+    if (path.empty())
     {
         return true;
     }
@@ -1180,10 +1176,7 @@ bool MainWindow::Impl::ImportCommentsFromFile(const std::wstring& path, size_t* 
     std::vector<changes::CommentRule> rules;
     if (const DWORD code = win32ui::ReadTextFile(path.c_str(), &content, util::kMaxCommentFileBytes); code != ERROR_SUCCESS)
     {
-        if (error)
-        {
-            *error = win32ui::FileReadErrorText(code);
-        }
+        *error = win32ui::FileReadErrorText(code);
         return false;
     }
     if (!changes::ParseComments(content, &rules, error))

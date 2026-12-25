@@ -77,7 +77,7 @@ MainWindow::Impl::RegistrySession::~RegistrySession()
     for (const auto& entry : roots)
     {
         RegistryStore::RemoveOfflineRoot(entry.root);
-        RegistryStore::CloseOfflineHive(entry.root, nullptr);
+        RegistryStore::CloseOfflineHive(entry.root);
     }
 }
 
@@ -89,13 +89,13 @@ bool MainWindow::Impl::IsSelectedRegistryTab(int index, const RegistryTree* tree
 MainWindow::Impl::RegistrySession* MainWindow::Impl::CurrentTabSession()
 {
     const int index = CurrentRegistryTabIndex();
-    return index >= 0 && static_cast<size_t>(index) < tabs_.size() ? tabs_[static_cast<size_t>(index)].session.get() : nullptr;
+    return index >= 0 ? tabs_[static_cast<size_t>(index)].session.get() : nullptr;
 }
 
 void MainWindow::Impl::ShowSession(const std::shared_ptr<RegistrySession>& session)
 {
     const int index = CurrentRegistryTabIndex();
-    if (index >= 0 && static_cast<size_t>(index) < tabs_.size())
+    if (index >= 0)
     {
         auto& current = tabs_[static_cast<size_t>(index)].session;
         if (std::exchange(current, session) == local_session_ && session != local_session_)
@@ -173,20 +173,10 @@ std::vector<std::wstring> MainWindow::Impl::BuildVisibleTreePathParts(const std:
         }
     }
 
-    if (!parts.empty())
+    if (!parts.empty() && !win32ui::EqualsInsensitive(parts.front(), kRootKeysGroupLabel) &&
+        !win32ui::EqualsInsensitive(parts.front(), kRealGroupLabel))
     {
-        if (!win32ui::EqualsInsensitive(parts.front(), kRootKeysGroupLabel) &&
-            !win32ui::EqualsInsensitive(parts.front(), kRealGroupLabel))
-        {
-            if (win32ui::EqualsInsensitive(parts.front(), L"REGISTRY"))
-            {
-                parts.insert(parts.begin(), kRealGroupLabel);
-            }
-            else
-            {
-                parts.insert(parts.begin(), kRootKeysGroupLabel);
-            }
-        }
+        parts.insert(parts.begin(), kRootKeysGroupLabel);
     }
     return parts;
 }
@@ -208,10 +198,6 @@ int MainWindow::Impl::TreeRootIcon() const
 
 void MainWindow::Impl::SelectDefaultTreeItem()
 {
-    if (!browse_.tree().hwnd())
-    {
-        return;
-    }
     HTREEITEM root = TreeView_GetRoot(browse_.tree().hwnd());
     if (!root)
     {
@@ -220,24 +206,6 @@ void MainWindow::Impl::SelectDefaultTreeItem()
     if (HTREEITEM standard_group = win32ui::FindTreeChild(browse_.tree().hwnd(), root, kRootKeysGroupLabel))
     {
         TreeView_SelectItem(browse_.tree().hwnd(), standard_group);
-        return;
-    }
-    HTREEITEM group = TreeView_GetChild(browse_.tree().hwnd(), root);
-    while (group)
-    {
-        RegistryNode* node = browse_.tree().NodeFromItem(group);
-        if (node)
-        {
-            TreeView_SelectItem(browse_.tree().hwnd(), group);
-            return;
-        }
-        HTREEITEM child = TreeView_GetChild(browse_.tree().hwnd(), group);
-        if (child)
-        {
-            TreeView_SelectItem(browse_.tree().hwnd(), child);
-            return;
-        }
-        group = TreeView_GetNextSibling(browse_.tree().hwnd(), group);
     }
 }
 
@@ -291,10 +259,6 @@ void MainWindow::Impl::CaptureRegistryTabState(int index, bool tree_state)
 
 void MainWindow::Impl::ResetRegistryTreeState()
 {
-    if (!browse_.tree().hwnd())
-    {
-        return;
-    }
     HTREEITEM root = TreeView_GetRoot(browse_.tree().hwnd());
     if (!root)
     {
@@ -351,7 +315,7 @@ std::wstring MainWindow::Impl::OfflineTreePrefix(const RegistrySession& session)
 
 void MainWindow::Impl::RestoreRegistryTabState(int index)
 {
-    if (index < 0 || static_cast<size_t>(index) >= tabs_.size() || !browse_.tree().hwnd())
+    if (index < 0 || static_cast<size_t>(index) >= tabs_.size())
     {
         return;
     }
@@ -500,26 +464,14 @@ std::wstring MainWindow::Impl::LocalRegistryTabLabel(int index) const
 
 void MainWindow::Impl::RefreshRegistryTabLabels()
 {
-    if (!tab_)
-    {
-        return;
-    }
     for (size_t i = 0; i < tabs_.size(); ++i)
     {
         const TabEntry& entry = tabs_[i];
-        if (entry.kind != TabEntry::Kind::kRegistry)
+        if (entry.kind != TabEntry::Kind::kRegistry || entry.registry_mode != RegistryMode::kLocal)
         {
             continue;
         }
-        std::wstring label;
-        if (entry.registry_mode == RegistryMode::kLocal)
-        {
-            label = LocalRegistryTabLabel(static_cast<int>(i));
-        }
-        else
-        {
-            continue;
-        }
+        std::wstring label = LocalRegistryTabLabel(static_cast<int>(i));
         TCITEMW item = {};
         item.mask = TCIF_TEXT;
         item.pszText = const_cast<wchar_t*>(label.c_str());
@@ -531,10 +483,6 @@ void MainWindow::Impl::RefreshRegistryTabLabels()
 
 void MainWindow::Impl::AppendRealRegistryRoot(std::vector<RegistryRootEntry>* roots)
 {
-    if (!roots)
-    {
-        return;
-    }
     if (!registry_root_.get())
     {
         registry_root_ = util::OpenNativeRegistryKey(L"\\REGISTRY", KEY_READ);
@@ -576,7 +524,7 @@ void MainWindow::Impl::ReloadLocalRoots()
         }
     }
     RegistryStore::NoteKeyChange();
-    const int index = tab_ ? TabCtrl_GetCurSel(tab_) : -1;
+    const int index = TabCtrl_GetCurSel(tab_);
     if (session_->mode == RegistryMode::kLocal && (index < 0 || (static_cast<size_t>(index) < tabs_.size() && tabs_[static_cast<size_t>(index)].kind == TabEntry::Kind::kRegistry)))
     {
         ReapplyRoots();
@@ -750,7 +698,7 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     {
         session->roots.push_back({session->remote_hku.get(), L"HKEY_USERS", prefix + L"HKEY_USERS"});
     }
-    if (tab_ && open_new_tab && AddRegistryTab(RegistryMode::kRemote, util::Tr(L"Remote Registry")) < 0)
+    if (open_new_tab && AddRegistryTab(RegistryMode::kRemote, util::Tr(L"Remote Registry")) < 0)
     {
         OfferRemoteServiceRestore(*session);
         return false;
@@ -928,7 +876,7 @@ bool MainWindow::Impl::LoadOfflineRegistryFromPath(const std::wstring& path, boo
         RegistryStore::AddOfflineRoot(session->roots.back().root);
     }
 
-    if (tab_ && open_new_tab && AddRegistryTab(RegistryMode::kOffline, util::Tr(L"Offline Registry")) < 0)
+    if (open_new_tab && AddRegistryTab(RegistryMode::kOffline, util::Tr(L"Offline Registry")) < 0)
     {
         return false;
     }
@@ -956,55 +904,37 @@ bool MainWindow::Impl::SaveOfflineRegistry(RegistrySession& session, bool choose
         ui::ShowError(hwnd_, util::Tr(L"No offline registry is loaded."));
         return false;
     }
-    if (session.roots.size() > 1)
+    const bool single = session.roots.size() == 1;
+    std::vector<std::wstring> paths = session.offline_root_paths;
+    if (single && choose_path &&
+        !ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, ui::kHiveFileFilter, paths.front(), &paths.front())))
     {
-        for (size_t i = 0; i < session.roots.size(); ++i)
+        return false;
+    }
+    for (size_t i = 0; i < session.roots.size(); ++i)
+    {
+        std::wstring error;
+        if (!SaveHiveAtomically(session.roots[i].root, paths[i], &error))
         {
-            const std::wstring& path = session.offline_root_paths[i];
-            if (path.empty())
-            {
-                ui::ShowError(hwnd_, util::Tr(L"Failed to resolve offline hive path for saving."));
-                return false;
-            }
-            std::wstring error;
-            if (!SaveHiveAtomically(session.roots[i].root, path, &error))
-            {
-                ui::ShowError(hwnd_, error.empty() ? util::Tr(L"Failed to save offline hive.") : error);
-                return false;
-            }
+            ui::ShowError(hwnd_, error);
+            return false;
         }
-        session.offline_dirty = false;
-        HistoryEntry history;
-        history.action = L"Save offline registry";
-        history.new_data = std::to_wstring(session.roots.size()) + L" hives";
-        AppendHistoryEntry(std::move(history));
-        return true;
     }
-    std::wstring path = session.offline_root_paths.front();
-    if ((choose_path || path.empty()) &&
-        !ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, ui::kHiveFileFilter, path, &path)))
+    if (single)
     {
-        return false;
-    }
-
-    std::wstring error;
-    if (!SaveHiveAtomically(session.roots.front().root, path, &error))
-    {
-        ui::ShowError(hwnd_, error.empty() ? util::Tr(L"Failed to save offline hive.") : error);
-        return false;
-    }
-    session.offline_root_paths.front() = path;
-    for (TabEntry& tab : tabs_)
-    {
-        if (tab.session.get() == &session)
+        for (TabEntry& tab : tabs_)
         {
-            tab.offline_path = path;
+            if (tab.session.get() == &session)
+            {
+                tab.offline_path = paths.front();
+            }
         }
     }
     session.offline_dirty = false;
     HistoryEntry history;
     history.action = L"Save offline registry";
-    history.new_data = path;
+    history.new_data = single ? paths.front() : std::to_wstring(paths.size()) + L" hives";
+    session.offline_root_paths = std::move(paths);
     AppendHistoryEntry(std::move(history));
     return true;
 }

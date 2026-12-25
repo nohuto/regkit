@@ -46,7 +46,7 @@ struct CompareDialogDefaults
     search::compare::RowFilter filter = search::compare::RowFilter::kDifferences;
 };
 
-bool ShowCompareDialog(HWND owner, const CompareDialogDefaults& defaults, CompareDialogDefaults* out);
+bool ShowCompareDialog(HWND owner, CompareDialogDefaults* selection);
 void CompareDialogFields(workspace::DialogFields& fields, CompareDialogDefaults* data);
 
 } // namespace regkit::command_detail

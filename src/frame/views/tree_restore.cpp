@@ -48,7 +48,7 @@ std::wstring NativePath(const RegistryNode& node)
 void MainWindow::Impl::RefreshMatchingTreeNodes(HTREEITEM selected)
 {
     HWND tree = browse_.tree().hwnd();
-    if (tree && !selected)
+    if (!selected)
     {
         selected = TreeView_GetSelection(tree);
     }
@@ -121,10 +121,6 @@ void MainWindow::Impl::RefreshTreeSelection()
 {
     // other tab trees resync when shown
     RegistryStore::NoteKeyChange();
-    if (!browse_.tree().hwnd())
-    {
-        return;
-    }
     HTREEITEM selected = TreeView_GetSelection(browse_.tree().hwnd());
     RefreshTreeItem(selected);
     RefreshMatchingTreeNodes(selected);
@@ -132,7 +128,7 @@ void MainWindow::Impl::RefreshTreeSelection()
 
 void MainWindow::Impl::RefreshTreeItem(HTREEITEM item)
 {
-    if (!browse_.tree().hwnd() || !item)
+    if (!item)
     {
         return;
     }
@@ -144,18 +140,15 @@ void MainWindow::Impl::RefreshTreeItem(HTREEITEM item)
 
 void MainWindow::Impl::RefreshWholeTree()
 {
-    if (browse_.tree().hwnd())
-    {
-        // sample before resync so changes during it mark the tree stale
-        const uint64_t revision = RegistryStore::KeyRevision();
-        RefreshTreeItem(TreeView_GetRoot(browse_.tree().hwnd()));
-        browse_.tree().synced_revision = revision;
-    }
+    // sample before resync so changes during it mark the tree stale
+    const uint64_t revision = RegistryStore::KeyRevision();
+    RefreshTreeItem(TreeView_GetRoot(browse_.tree().hwnd()));
+    browse_.tree().synced_revision = revision;
 }
 
 void MainWindow::Impl::UpdateSimulatedChain(HTREEITEM item)
 {
-    if (!browse_.tree().hwnd() || !item)
+    if (!item)
     {
         return;
     }
@@ -189,10 +182,6 @@ void MainWindow::Impl::CaptureTreeState(const RegistryTree& tree, std::wstring* 
         expanded_paths->clear();
     }
     const HWND hwnd = tree.hwnd();
-    if (!hwnd)
-    {
-        return;
-    }
     RegistryNode* node = tree.current_node();
     if (!node)
     {
@@ -231,7 +220,7 @@ void MainWindow::Impl::CaptureTreeState(const RegistryTree& tree, std::wstring* 
 void MainWindow::Impl::RestoreTreeState(workspace::TreeState state)
 {
     const int local = FindLocalRegistryTabIndex();
-    if (local < 0 || !browse_.tree().hwnd())
+    if (local < 0)
     {
         return;
     }
@@ -273,10 +262,6 @@ void MainWindow::Impl::ApplySavedWindowPlacement()
 HTREEITEM MainWindow::Impl::FindTreeItem(const std::wstring& path, bool refresh_missing, const std::wstring* raw_subkey)
 {
     HWND tree = browse_.tree().hwnd();
-    if (!tree)
-    {
-        return nullptr;
-    }
     std::vector<std::wstring> parts = BuildVisibleTreePathParts(path);
     if (parts.empty())
     {
@@ -319,7 +304,7 @@ HTREEITEM MainWindow::Impl::FindTreeItem(const std::wstring& path, bool refresh_
 void MainWindow::Impl::ExpandTreePaths(const std::vector<std::wstring>& paths)
 {
     HWND tree = browse_.tree().hwnd();
-    if (!tree || paths.empty())
+    if (paths.empty())
     {
         return;
     }

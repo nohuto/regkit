@@ -43,10 +43,6 @@ bool RequireOneType(HWND dialog, const std::vector<size_t>& checked)
 
 bool ShowDataTypes(HWND owner, std::vector<DWORD>* types)
 {
-    if (!types)
-    {
-        return false;
-    }
     constexpr DWORD kFlags[] = {0, 0x20000, 0x40000};
     const auto base_types = value_format::TypeLabels();
     std::vector<DWORD> items;
@@ -172,7 +168,7 @@ INT_PTR CALLBACK BrowseKeyProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
 bool ShowRegistryKey(HWND owner, std::wstring* selected_path)
 {
     RegistryNode selected;
-    if (!selected_path || !ShowRegistryKey(owner, &selected, RegistryStore::DefaultRoots()))
+    if (!ShowRegistryKey(owner, &selected, RegistryStore::DefaultRoots()))
     {
         return false;
     }

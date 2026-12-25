@@ -27,18 +27,6 @@ bool Cancelled(const std::atomic_bool* cancel)
 
 bool Decode(std::string_view buffer, std::wstring* content, std::wstring* error)
 {
-    if (!content)
-    {
-        return false;
-    }
-    if (buffer.empty())
-    {
-        if (error)
-        {
-            *error = util::Tr(L"Trace file is empty or too large to load.");
-        }
-        return false;
-    }
     if (buffer.size() >= 3 && static_cast<unsigned char>(buffer[0]) == 0xEF &&
         static_cast<unsigned char>(buffer[1]) == 0xBB && static_cast<unsigned char>(buffer[2]) == 0xBF)
     {
@@ -47,10 +35,7 @@ bool Decode(std::string_view buffer, std::wstring* content, std::wstring* error)
     *content = win32ui::Utf8ToWide(buffer).value_or(std::wstring());
     if (content->empty())
     {
-        if (error)
-        {
-            *error = util::Tr(L"Trace file has no readable entries.");
-        }
+        *error = util::Tr(L"Trace file has no readable entries.");
         return false;
     }
     return true;
@@ -60,10 +45,6 @@ bool Decode(std::string_view buffer, std::wstring* content, std::wstring* error)
 
 bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const EntryCallback& callback, std::wstring* error, const std::atomic_bool* cancel)
 {
-    if (!normalizers.key || !normalizers.display || !callback)
-    {
-        return false;
-    }
     std::wstring content;
     if (!Decode(buffer, &content, error))
     {
@@ -114,10 +95,7 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
         }
         if (entry.display_path.empty())
         {
-            if (error)
-            {
-                *error = util::TrDetail(L"Invalid or ambiguous trace entry.", util::BadLineReason(line_number));
-            }
+            *error = util::TrDetail(L"Invalid or ambiguous trace entry.", util::BadLineReason(line_number));
             return false;
         }
         if (win32ui::EqualsInsensitive(entry.value_name, L"(Default)"))
@@ -133,10 +111,7 @@ bool ParseEntries(std::string_view buffer, const Normalizers& normalizers, const
 
     if (!saw_entry)
     {
-        if (error)
-        {
-            *error = util::Tr(L"Trace file contains no usable entries.");
-        }
+        *error = util::Tr(L"Trace file contains no usable entries.");
         return false;
     }
     return true;

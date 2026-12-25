@@ -183,10 +183,6 @@ INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARA
 
 bool PromptSymbolicLink(HWND owner, const std::wstring& suggested_name, SymbolicLinkResult* result)
 {
-    if (!result)
-    {
-        return false;
-    }
     result->name = suggested_name;
     return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_NEW_SYMLINK), SymbolicLinkDialogProc, reinterpret_cast<LPARAM>(result)) == IDOK;
 }

@@ -21,7 +21,6 @@ FetchContent_MakeAvailable(win32ui)
 win32ui_app_settings(regkit_compile_settings
     _WIN32_WINNT=0x0600
     WINVER=0x0600
-    _WIN32_IE=0x0600
     REGKIT_VERSION_TEXT=L"${PROJECT_VERSION}"
 )
 
@@ -48,6 +47,12 @@ if (MSVC)
         )
     endif()
 endif()
+target_compile_definitions(RegKit PRIVATE
+    REGKIT_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+    REGKIT_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+    REGKIT_VERSION_PATCH=${PROJECT_VERSION_PATCH}
+    REGKIT_VERSION_STRING="${PROJECT_VERSION}"
+)
 target_include_directories(RegKit PRIVATE "${PROJECT_SOURCE_DIR}/resources")
 target_link_libraries(RegKit PRIVATE
     regkit_compile_settings

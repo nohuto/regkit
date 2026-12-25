@@ -41,12 +41,11 @@ std::wstring GetAppDataFolder(std::wstring_view leaf)
 
 std::wstring GetCacheFolder(std::wstring_view leaf)
 {
-    std::wstring folder = GetAppDataFolder();
+    const std::wstring folder = GetAppDataFolder(L"cache");
     if (folder.empty())
     {
         return {};
     }
-    folder = win32ui::JoinPath(folder, L"cache");
     win32ui::EnsureDirectory(folder.c_str());
     if (leaf.empty())
     {

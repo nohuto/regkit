@@ -20,10 +20,6 @@ namespace regkit::defaults
 
 bool Load(const std::wstring& path, NormalizePath normalize, std::vector<Entry>* entries, std::wstring* error, const std::atomic_bool* cancel)
 {
-    if (!entries || !normalize)
-    {
-        return false;
-    }
     regfile::Document document;
     if (!regfile::Load(path, &document, error, cancel))
     {
@@ -48,10 +44,6 @@ bool Load(const std::wstring& path, NormalizePath normalize, std::vector<Entry>*
         {
             key_path = source_path;
         }
-        if (key_path.empty())
-        {
-            continue;
-        }
         parsed_entries.push_back({source_path, key_path});
         for (const auto& pair : source.values)
         {
@@ -71,10 +63,7 @@ bool Load(const std::wstring& path, NormalizePath normalize, std::vector<Entry>*
 
     if (parsed_entries.empty())
     {
-        if (error)
-        {
-            *error = util::Tr(L"Default file contains no usable entries.");
-        }
+        *error = util::Tr(L"Default file contains no usable entries.");
         return false;
     }
     *entries = std::move(parsed_entries);

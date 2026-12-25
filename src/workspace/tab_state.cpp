@@ -140,10 +140,6 @@ bool ParseTaggedFields(const std::vector<std::wstring>& fields, PersistedTab* ta
         {
             tab->is_compare = Number(value) != 0;
         }
-        else if (key == L"incomplete")
-        {
-            tab->incomplete = Number(value) != 0;
-        }
         else if (key == L"cmpf")
         {
             tab->compare_filter = Number(value);
@@ -271,7 +267,7 @@ bool LoadTabs(const std::wstring& path, TabState* state, std::wstring* error)
 {
     std::wstring content;
     std::wstring reason;
-    if (state && util::ReadStateFile(path, &content, &reason) && !content.empty())
+    if (util::ReadStateFile(path, &content, &reason) && !content.empty())
     {
         TabState parsed = ParseTabs(content, &reason);
         if (reason.empty())
@@ -280,10 +276,7 @@ bool LoadTabs(const std::wstring& path, TabState* state, std::wstring* error)
             return true;
         }
     }
-    if (error)
-    {
-        *error = std::move(reason);
-    }
+    *error = std::move(reason);
     return false;
 }
 

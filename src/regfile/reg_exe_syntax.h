@@ -33,7 +33,6 @@ struct Options
     bool all_values = false;
     bool recurse = false;
     bool force = false;
-    bool has_data = false;
     std::wstring find;
     bool has_find = false;
     bool keys_only = false;

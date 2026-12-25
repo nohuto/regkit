@@ -266,13 +266,10 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
             }
             if (IsRegFileTabSelected())
             {
-                int tab_index = TabCtrl_GetCurSel(tab_);
-                if (tab_index >= 0 && static_cast<size_t>(tab_index) < tabs_.size())
+                const int tab_index = TabCtrl_GetCurSel(tab_);
+                if (tabs_[static_cast<size_t>(tab_index)].reg_file_dirty)
                 {
-                    if (tabs_[static_cast<size_t>(tab_index)].reg_file_dirty)
-                    {
-                        SaveRegFileTab(tab_index);
-                    }
+                    SaveRegFileTab(tab_index);
                 }
                 return true;
             }
@@ -338,7 +335,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
                 }
                 return true;
             };
-            if (find || (browse_.values().hwnd() && GetFocus() == browse_.values().hwnd()))
+            if (find || GetFocus() == browse_.values().hwnd())
             {
                 std::vector<std::wstring> selected_values;
                 std::vector<std::wstring> selected_keys;
@@ -557,44 +554,22 @@ bool MainWindow::Impl::HandleViewCommand(int command_id)
             SaveSettings();
             ApplyViewVisibility();
         }
-        if (browse_.filter())
-        {
-            SetFocus(browse_.filter());
-            SendMessageW(browse_.filter(), EM_SETSEL, 0, -1);
-        }
+        SetFocus(browse_.filter());
+        SendMessageW(browse_.filter(), EM_SETSEL, 0, -1);
         return true;
     case cmd::kTreeToggleExpand:
         {
-            if (!browse_.tree().hwnd())
+            HWND tree = browse_.tree().hwnd();
+            if (HTREEITEM item = TreeView_GetSelection(tree))
             {
-                return true;
+                TreeView_Expand(tree, item, TVE_TOGGLE);
             }
-            HTREEITEM item = TreeView_GetSelection(browse_.tree().hwnd());
-            if (!item)
-            {
-                return true;
-            }
-            TVITEMW tvi = {};
-            tvi.hItem = item;
-            tvi.mask = TVIF_STATE | TVIF_CHILDREN;
-            tvi.stateMask = TVIS_EXPANDED;
-            if (!TreeView_GetItem(browse_.tree().hwnd(), &tvi))
-            {
-                return true;
-            }
-            bool expanded = (tvi.state & TVIS_EXPANDED) != 0;
-            bool has_child = TreeView_GetChild(browse_.tree().hwnd(), item) != nullptr || tvi.cChildren != 0;
-            if (!expanded && !has_child)
-            {
-                return true;
-            }
-            TreeView_Expand(browse_.tree().hwnd(), item, expanded ? TVE_COLLAPSE : TVE_EXPAND);
             return true;
         }
     case cmd::kTreeExpandAll:
         {
             HWND tree = browse_.tree().hwnd();
-            HTREEITEM root = tree ? TreeView_GetSelection(tree) : nullptr;
+            HTREEITEM root = TreeView_GetSelection(tree);
             if (!root)
             {
                 return true;
@@ -743,26 +718,18 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
     switch (command_id)
     {
     case cmd::kTraceLoad23H2:
-        if (FinishSourceChange(sources_.RemoveTraceByLabel(hwnd_, L"23H2")))
-        {
-            return true;
-        }
-        FinishSourceChange(sources_.LoadBundledTrace(hwnd_, L"23H2"));
-        return true;
     case cmd::kTraceLoad24H2:
-        if (FinishSourceChange(sources_.RemoveTraceByLabel(hwnd_, L"24H2")))
-        {
-            return true;
-        }
-        FinishSourceChange(sources_.LoadBundledTrace(hwnd_, L"24H2"));
-        return true;
     case cmd::kTraceLoad25H2:
-        if (FinishSourceChange(sources_.RemoveTraceByLabel(hwnd_, L"25H2")))
         {
+            const wchar_t* label = command_id == cmd::kTraceLoad23H2 ? L"23H2" : command_id == cmd::kTraceLoad24H2 ? L"24H2"
+                                                                                                                   : L"25H2";
+            const std::wstring path = frame::SourceLists::ResolveBundledTracePath(label);
+            if (!FinishSourceChange(sources_.RemoveTraceByPath(hwnd_, path)))
+            {
+                FinishSourceChange(sources_.AddTraceFromFile(hwnd_, label, path));
+            }
             return true;
         }
-        FinishSourceChange(sources_.LoadBundledTrace(hwnd_, L"25H2"));
-        return true;
     case cmd::kTraceLoadCustom:
         LoadTraceFromPrompt();
         return true;

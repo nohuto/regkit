@@ -210,21 +210,15 @@ void MainWindow::Impl::UpdateStatus()
     }
     if (IsRegFileTabSelected())
     {
-        int sel = TabCtrl_GetCurSel(tab_);
-        if (IsTabKind(sel, TabEntry::Kind::kRegFile))
+        const TabEntry& entry = tabs_[static_cast<size_t>(TabCtrl_GetCurSel(tab_))];
+        if (entry.reg_file_loading)
         {
-            const TabEntry& entry = tabs_[static_cast<size_t>(sel)];
-            if (entry.reg_file_loading)
-            {
-                show_one(util::TrLabel(L"Loading", entry.reg_file_label), false);
-                return;
-            }
+            show_one(util::TrLabel(L"Loading", entry.reg_file_label), false);
+            return;
         }
     }
 
     win32ui::ShowStatusProgress(status_bar_, 1, false);
-    int selected = ListView_GetSelectedCount(browse_.values().hwnd());
-    wchar_t buffer[256] = {};
     std::wstring path_text = message;
     if (path_text.empty() && value_list_error_ != ERROR_SUCCESS && browse_.current_node())
     {
@@ -255,31 +249,26 @@ void MainWindow::Impl::UpdateStatus()
     {
         mode_text.append(mode_text.empty() ? L"" : L", ").append(util::Tr(L"Backup/restore mode"));
     }
-    _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Keys: %d"), current_key_count_);
-    std::wstring keys_text = buffer;
-    _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Values: %d"), current_value_count_);
-    std::wstring values_text = buffer;
-    _snwprintf_s(buffer, _TRUNCATE, util::Tr(L"Selected: %d"), selected);
-    std::wstring selected_text = buffer;
-
     std::vector<win32ui::StatusPart> parts = {{L"", 0, true}};
+    std::vector<std::wstring> texts = {path_text};
     if (!mode_text.empty())
     {
         parts.push_back({mode_text});
+        texts.push_back(mode_text);
     }
+    const int selected = ListView_GetSelectedCount(browse_.values().hwnd());
     for (const auto& [format, count] : {std::pair{util::Tr(L"Values: %d"), current_value_count_}, std::pair{util::Tr(L"Selected: %d"), selected}, std::pair{util::Tr(L"Keys: %d"), current_key_count_}})
     {
+        wchar_t buffer[256] = {};
         _snwprintf_s(buffer, _TRUNCATE, format, std::max(count, 99999));
         parts.push_back({buffer});
+        _snwprintf_s(buffer, _TRUNCATE, format, count);
+        texts.push_back(buffer);
     }
     win32ui::SetStatusParts(status_bar_, parts);
-    int part = 0;
-    for (const std::wstring* text : {&path_text, &mode_text, &values_text, &selected_text, &keys_text})
+    for (size_t part = 0; part < texts.size(); ++part)
     {
-        if (text != &mode_text || !mode_text.empty())
-        {
-            win32ui::SetStatusText(status_bar_, part++, *text);
-        }
+        win32ui::SetStatusText(status_bar_, static_cast<int>(part), texts[part]);
     }
 }
 
@@ -295,10 +284,6 @@ bool MainWindow::Impl::IsSearchTabSelected() const
 
 bool MainWindow::Impl::IsRegFileTabSelected() const
 {
-    if (!tab_)
-    {
-        return false;
-    }
     int index = TabCtrl_GetCurSel(tab_);
     return IsTabKind(index, TabEntry::Kind::kRegFile);
 }
@@ -354,7 +339,7 @@ int MainWindow::Impl::FindFirstRegistryTabIndex() const
 
 bool MainWindow::Impl::SyncRegFileTabSelection(bool opening)
 {
-    const int index = tab_ ? TabCtrl_GetCurSel(tab_) : -1;
+    const int index = TabCtrl_GetCurSel(tab_);
     if (!IsTabKind(index, TabEntry::Kind::kRegFile))
     {
         return false;
@@ -401,10 +386,6 @@ bool MainWindow::Impl::SyncRegFileTabSelection(bool opening)
 
 void MainWindow::Impl::UpdateSearchResultsView()
 {
-    if (!search_results_list_)
-    {
-        return;
-    }
     int sel = TabCtrl_GetCurSel(tab_);
     int search_index = SearchIndexFromTab(sel);
     if (search_index < 0)
@@ -507,7 +488,7 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
         {
             node = *browse_.current_node();
         }
-        else if (!registry_scope_path.empty())
+        else
         {
             if (!ResolvePathToNode(registry_scope_path, &node))
             {
@@ -523,11 +504,6 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 ui::ShowError(hwnd_, util::Tr(L"Select a starting key first."));
                 return false;
             }
-        }
-        else
-        {
-            ui::ShowError(hwnd_, util::Tr(L"Select a starting key first."));
-            return false;
         }
         auto source = TabSource(*owner);
         using Kind = search::Source::Kind;
@@ -741,10 +717,6 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
     {
         return;
     }
-    if (!tab_)
-    {
-        return;
-    }
 
     search::Criteria criteria = options.criteria;
     criteria.start_nodes = std::move(start_nodes);
@@ -808,7 +780,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
             std::vector<std::wstring> values;
             for (const auto& set : defaults)
             {
-                if (!set.data || !set.selection || !trace::IncludesKey(*set.selection, key_lower) || !trace::IncludesValue(*set.selection, key_lower, value_lower))
+                if (!trace::IncludesKey(*set.selection, key_lower) || !trace::IncludesValue(*set.selection, key_lower, value_lower))
                 {
                     continue;
                 }
@@ -1027,10 +999,6 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
                 if (should_stop() || regex_status != search::regex::Status::kNoMatch)
                 {
                     break;
-                }
-                if (!trace.data || !trace.selection)
-                {
-                    continue;
                 }
                 // parsing can sort the keys, queue waits must not hold the parser lock
                 std::vector<std::wstring> keys;
@@ -1837,7 +1805,7 @@ void MainWindow::Impl::StopReplace()
 
 void MainWindow::Impl::CancelSearch(SearchTab* tab)
 {
-    if (!tab || !tab->run)
+    if (!tab->run)
     {
         return;
     }
@@ -1850,12 +1818,7 @@ void MainWindow::Impl::CancelSearch(SearchTab* tab)
 void MainWindow::Impl::CloseSearchTab(int tab_index)
 {
     const int search_index = SearchIndexFromTab(tab_index);
-    if (!tab_ || search_index < 0)
-    {
-        return;
-    }
-    int count = TabCtrl_GetItemCount(tab_);
-    if (tab_index >= count)
+    if (search_index < 0)
     {
         return;
     }

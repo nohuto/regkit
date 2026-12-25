@@ -82,7 +82,7 @@ ListRow MakeValueListRow(const std::wstring& name, DWORD type, const BYTE* data,
 
 void UpdateLeafName(RegistryNode* node, const std::wstring& new_name)
 {
-    if (!node || node->subkey.empty())
+    if (node->subkey.empty())
     {
         return;
     }
@@ -187,7 +187,7 @@ int CompareValueRow(const ListRow& left, const ListRow& right, int column)
 
 void SortValueRows(std::vector<ListRow>* rows, int column, bool ascending, const win32ui::SortKeys& earlier)
 {
-    if (!rows || rows->size() < 2)
+    if (rows->size() < 2)
     {
         return;
     }

@@ -527,10 +527,6 @@ std::vector<DecoderEntry> AvailableDecoders(const BYTE* data, size_t size)
 
 bool Transform(TransformId id, DWORD type, const std::vector<BYTE>& source, std::vector<BYTE>* out, std::wstring* error)
 {
-    if (!out || !error)
-    {
-        return false;
-    }
     error->clear();
     if (id == TransformId::kNone)
     {
@@ -560,10 +556,6 @@ bool Transform(TransformId id, DWORD type, const std::vector<BYTE>& source, std:
 
 Decoded Decode(DecoderId id, const BYTE* data, size_t size)
 {
-    if (!data && size != 0)
-    {
-        return Failure(util::Tr(L"No data."));
-    }
     switch (id)
     {
     case DecoderId::kRawBytes:

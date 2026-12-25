@@ -140,6 +140,10 @@ bool MainWindow::Impl::OnCreate()
     tab_hooks_.close = [](void* context, int index) { static_cast<MainWindow::Impl*>(context)->CloseTab(index); };
     tab_hooks_.context = this;
     tab_ = win32ui::CreateTabStrip(hwnd_, kTabId, util::Tr(L"Tabs"), &tab_hooks_);
+    if (!tab_)
+    {
+        return false;
+    }
     ApplyFont(tab_, ui_font_);
 
     tree_header_ = CreateWindowExW(0, L"STATIC", util::Tr(L"Key Tree"), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | SS_LEFT | SS_OWNERDRAW, 0, 0, 0, 0, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kTreeHeaderId)), instance_, nullptr);
@@ -248,7 +252,7 @@ bool MainWindow::Impl::OnCreate()
     browse_.tree().SetRootLabel(TreeRootLabel(), TreeRootIcon());
     browse_.tree().PopulateRoots(browse_.roots());
 
-    int initial_tab = tab_ ? TabCtrl_GetCurSel(tab_) : -1;
+    int initial_tab = TabCtrl_GetCurSel(tab_);
     if (initial_tab >= 0 && win32ui::IsProcessPrivileged() && !IsLocalRegistryTabIndex(initial_tab))
     {
         const int local_tab = FindLocalRegistryTabIndex();
@@ -333,11 +337,8 @@ void MainWindow::Impl::RunDeferredStartup(int show_cmd)
 
 void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
 {
-    int history_max_rows = history_max_rows_;
-    int history_sort_column = history_sort_column_;
-    bool history_sort_ascending = history_sort_ascending_;
     const HWND hwnd = hwnd_;
-    startup_cache_session_.StartOrRun(L"StartupCacheThread", [this, include_tree_state, history_max_rows, history_sort_column, history_sort_ascending, hwnd](uint64_t generation, const std::atomic_bool& cancel) {
+    startup_cache_session_.StartOrRun(L"StartupCacheThread", [this, include_tree_state, hwnd](uint64_t generation, const std::atomic_bool& cancel) {
         auto payload = std::make_unique<StartupCachePayload>();
         payload->generation = generation;
 
@@ -369,8 +370,7 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
         {
             auto entries = changes::ParseHistory(history_content, &history_error);
             changes::ChangeHistory history;
-            history.Replace(std::move(entries), static_cast<size_t>(history_max_rows));
-            history.Sort(history_sort_column, history_sort_ascending);
+            history.Replace(std::move(entries), kHistoryMaxRows);
             payload->history_entries = std::move(history.entries());
         }
         if (!history_error.empty())
@@ -445,7 +445,7 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
         auto& pending = change_history_.entries();
         owned->history_entries.insert(owned->history_entries.end(), pending.begin(), pending.end());
         auto session_entries = std::move(pending);
-        change_history_.Replace(std::move(owned->history_entries), static_cast<size_t>(history_max_rows_));
+        change_history_.Replace(std::move(owned->history_entries), kHistoryMaxRows);
         change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
         history_loaded_ = true;
         AppendHistoryCache(session_entries);

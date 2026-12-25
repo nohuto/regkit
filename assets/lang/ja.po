@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:52+0100\n"
+"POT-Creation-Date: 2026-12-25 00:31+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1139,6 +1139,14 @@ msgstr "貼り付け(&P)"
 msgid "The selection changed. Reopen the menu and choose again."
 msgstr "選択内容が変わりました。メニューを開き直して、もう一度選択してください。"
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr "キーが見つかりませんでした。"
+
+#: frame/commands/context_menus.cpp
+msgid "Failed to open history target."
+msgstr "履歴の参照先を開けませんでした。"
+
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
 msgstr "項目を開く(&O)"
@@ -1159,13 +1167,13 @@ msgstr "履歴から削除(&F)"
 msgid "Clear &History"
 msgstr "履歴のクリア(&H)"
 
-#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
-msgstr "キーが見つかりませんでした。"
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open &Key"
+msgstr "キーを開く(&K)"
 
-#: frame/commands/context_menus.cpp
-msgid "Failed to open history target."
-msgstr "履歴の参照先を開けませんでした。"
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open Key in New &Tab"
+msgstr "キーを新しいタブで開く(&G)"
 
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
@@ -1182,14 +1190,6 @@ msgstr "2 番目の項目を開く(&O)"
 #: frame/commands/context_menus.cpp
 msgid "Open &Second Entry in New Tab"
 msgstr "2 番目の項目を新しいタブで開く(&S)"
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open &Key"
-msgstr "キーを開く(&K)"
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open Key in New &Tab"
-msgstr "キーを新しいタブで開く(&G)"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key Pat&h"
@@ -1473,9 +1473,13 @@ msgstr "編集を続ける"
 msgid "Failed to update value."
 msgstr "値を更新できませんでした。"
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Value"
 msgstr "値の削除"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this value?"
+msgstr "この値を削除しますか?"
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
 msgid "The defaults changed. Reopen the menu and choose again."
@@ -1489,9 +1493,13 @@ msgstr "値を削除できませんでした。"
 msgid "Bulk deletion only supports registry values."
 msgstr "一括削除はレジストリ値のみサポートしています。"
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Values"
 msgstr "複数の値の削除"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete these values?"
+msgstr "これらの値を削除しますか?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to read all selected values."
@@ -1501,9 +1509,13 @@ msgstr "選択した値のすべてを読み取ることはできませんでし
 msgid "Some of the selected values couldn't be deleted."
 msgstr "選択した値の一部を削除できませんでした。"
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Key"
 msgstr "キーの削除"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this key and all of its subkeys?"
+msgstr "このキーとすべてのサブキーを削除しますか?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
@@ -1742,11 +1754,6 @@ msgstr "バックアップ/復元モード"
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Keys: %d"
-msgstr "キー: %d"
-
-#: frame/search/search_window.cpp
-#, c-format
 msgid "Values: %d"
 msgstr "値: %d"
 
@@ -1754,6 +1761,11 @@ msgstr "値: %d"
 #, c-format
 msgid "Selected: %d"
 msgstr "選択数: %d"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Keys: %d"
+msgstr "キー: %d"
 
 #: frame/search/search_window.cpp
 msgid "Select a starting key first."
@@ -1828,10 +1840,6 @@ msgstr "レジストリ ファイルをエクスポートできませんでし�
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
 msgstr "レジストリ ファイルが見つかりません。"
-
-#: frame/sources/regfile_commands.cpp
-msgid "Registry File"
-msgstr "レジストリ ファイル"
 
 #: frame/sources/source_detail.h
 msgid "RegKit couldn't load the selection tree."
@@ -1963,7 +1971,7 @@ msgid "Object Address"
 msgstr "オブジェクト アドレス"
 
 #: frame/tools/key_handles_window.cpp frame/views/value_loading.cpp
-#: frame/window/notifications.cpp search/search.cpp
+#: search/search.cpp
 msgid "Key"
 msgstr "キー"
 
@@ -2573,14 +2581,6 @@ msgid "No offline registry is loaded."
 msgstr "オフライン レジストリが読み込まれていません。"
 
 #: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive path for saving."
-msgstr "保存に必要なオフライン ハイブのパスを解決できませんでした。"
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to save offline hive."
-msgstr "オフライン ハイブを保存できませんでした。"
-
-#: frame/views/registry_sessions.cpp
 msgid "The key was opened, but it doesn't contain this value:"
 msgstr "キーを開きましたが、次の値は含まれていません:"
 
@@ -2672,6 +2672,10 @@ msgstr "プリセット名は空にできません。"
 #: frame/window/appearance.cpp
 msgid "Delete Preset"
 msgstr "プリセットの削除"
+
+#: frame/window/appearance.cpp
+msgid "Delete this item?"
+msgstr "この項目を削除しますか?"
 
 #: frame/window/appearance.cpp
 msgid "Failed to import theme presets."
@@ -4205,10 +4209,6 @@ msgid "Unknown encoding."
 msgstr "不明なエンコードです。"
 
 #: registry/value_decoder.cpp
-msgid "No data."
-msgstr "データがありません。"
-
-#: registry/value_decoder.cpp
 msgid "Unknown interpretation."
 msgstr "不明な解釈形式です。"
 
@@ -4281,10 +4281,6 @@ msgid "Failed to read trace file."
 msgstr "Trace ファイルを読み取れませんでした。"
 
 #: trace/trace_parser.cpp
-msgid "Trace file is empty or too large to load."
-msgstr "Trace ファイルが空か、大きすぎて読み込めません。"
-
-#: trace/trace_parser.cpp
 msgid "Trace file has no readable entries."
 msgstr "Trace ファイルに読み取れる項目がありません。"
 
@@ -4353,30 +4349,6 @@ msgstr "含まれるキーと値がレジストリに追加されました。"
 #: ui/feedback.cpp
 msgid "The registry file couldn't be imported. Some changes may already have been applied."
 msgstr "レジストリ ファイルをインポートできませんでした。一部の変更は既に適用されている可能性があります。"
-
-#: ui/feedback.cpp
-msgid "Delete these keys and all of their subkeys?"
-msgstr "これらのキーとすべてのサブキーを削除しますか?"
-
-#: ui/feedback.cpp
-msgid "Delete this key and all of its subkeys?"
-msgstr "このキーとすべてのサブキーを削除しますか?"
-
-#: ui/feedback.cpp
-msgid "Delete these values?"
-msgstr "これらの値を削除しますか?"
-
-#: ui/feedback.cpp
-msgid "Delete this value?"
-msgstr "この値を削除しますか?"
-
-#: ui/feedback.cpp
-msgid "Delete these items?"
-msgstr "これらの項目を削除しますか?"
-
-#: ui/feedback.cpp
-msgid "Delete this item?"
-msgstr "この項目を削除しますか?"
 
 #: ui/feedback.cpp
 msgid "The file already exists. Replace it?"
@@ -5324,6 +5296,27 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
+
+#~ msgid "Registry File"
+#~ msgstr "レジストリ ファイル"
+
+#~ msgid "Failed to resolve offline hive path for saving."
+#~ msgstr "保存に必要なオフライン ハイブのパスを解決できませんでした。"
+
+#~ msgid "Failed to save offline hive."
+#~ msgstr "オフライン ハイブを保存できませんでした。"
+
+#~ msgid "No data."
+#~ msgstr "データがありません。"
+
+#~ msgid "Trace file is empty or too large to load."
+#~ msgstr "Trace ファイルが空か、大きすぎて読み込めません。"
+
+#~ msgid "Delete these keys and all of their subkeys?"
+#~ msgstr "これらのキーとすべてのサブキーを削除しますか?"
+
+#~ msgid "Delete these items?"
+#~ msgstr "これらの項目を削除しますか?"
 
 #~ msgid "Edit Favorite..."
 #~ msgstr "お気に入りの編集..."

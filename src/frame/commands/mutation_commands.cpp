@@ -4,7 +4,6 @@
 #include "frame/window_impl.h"
 
 #include "changes/key_snapshot.h"
-#include "dialogs/binary_editor.h"
 #include "dialogs/hive_dialog.h"
 #include "dialogs/value_editor.h"
 #include "frame/commands/command_detail.h"
@@ -226,7 +225,7 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
                 op.key_snapshot.options.is_volatile = made_volatile;
                 PushUndo(std::move(op));
                 HWND focus = GetFocus();
-                bool edit_in_list = (focus == browse_.values().hwnd()) && settings_.show_keys_in_list && browse_.values().hwnd();
+                bool edit_in_list = (focus == browse_.values().hwnd()) && settings_.show_keys_in_list;
                 if (edit_in_list)
                 {
                     ScheduleValueListRename(rowkind::kKey, name);
@@ -234,45 +233,25 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
                 }
                 else
                 {
-                    const std::wstring parent_path = registry_path::Build(*browse_.current_node());
-                    HTREEITEM parent_item = TreeView_GetSelection(browse_.tree().hwnd());
-                    if (!parent_item && !parent_path.empty())
-                    {
-                        SelectTreePath(parent_path);
-                        parent_item = TreeView_GetSelection(browse_.tree().hwnd());
-                    }
-
-                    if (parent_item)
-                    {
-                        TreeView_SelectItem(browse_.tree().hwnd(), parent_item);
-                    }
-                    HTREEITEM target = browse_.tree().InsertChild(parent_item, name);
+                    HWND tree = browse_.tree().hwnd();
+                    HTREEITEM parent = TreeView_GetSelection(tree);
+                    HTREEITEM target = browse_.tree().InsertChild(parent, name);
                     if (!target)
                     {
                         RefreshTreeSelection();
+                        target = FindChildByText(tree, parent, name);
                     }
                     else
                     {
                         RefreshMatchingTreeNodes();
                     }
 
-                    if (!target && parent_item)
-                    {
-                        target = FindChildByText(browse_.tree().hwnd(), parent_item, name);
-                    }
                     if (target)
                     {
-                        TreeView_SelectItem(browse_.tree().hwnd(), target);
-                        TreeView_EnsureVisible(browse_.tree().hwnd(), target);
-                    }
-                    if (!target && !parent_path.empty() && SelectTreePath(parent_path + L"\\" + name))
-                    {
-                        target = TreeView_GetSelection(browse_.tree().hwnd());
-                    }
-                    if (target)
-                    {
-                        SetFocus(browse_.tree().hwnd());
-                        TreeView_EditLabel(browse_.tree().hwnd(), target);
+                        TreeView_SelectItem(tree, target);
+                        TreeView_EnsureVisible(tree, target);
+                        SetFocus(tree);
+                        TreeView_EditLabel(tree, target);
                     }
                 }
             }
@@ -429,7 +408,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id, const ValueTarget* ta
             if (change_type || trace)
             {
                 editors::CustomValueResult result;
-                accepted = editors::EditCustomValue(hwnd_, {draft.name, path, draft.type, std::move(draft.data), settings_.read_only}, &result);
+                accepted = editors::EditCustomValue(hwnd_, {draft.name, path, draft.type, draft.data, settings_.read_only}, &result);
                 if (accepted)
                 {
                     draft.type = result.type;
@@ -446,7 +425,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id, const ValueTarget* ta
             }
             else
             {
-                accepted = editors::EditBinary(hwnd_, {draft.name, path, draft.data, settings_.read_only}, &draft.data);
+                accepted = editors::EditBinary(hwnd_, {draft.name, path, draft.type, draft.data, settings_.read_only}, &draft.data);
             }
             if (!accepted || settings_.read_only || !EnsureSameTarget(*target))
             {
@@ -534,15 +513,8 @@ void MainWindow::Impl::CommitValueEdit(const ValueTarget& target, RegistryValue 
     }
     UpdateSearchValue(target, draft, false);
     op.new_value = std::move(draft);
-    if (!reset)
-    {
-        MarkSessionDirty(*target.session.lock());
-    }
+    MarkSessionDirty(*target.session.lock());
     PushUndo(std::move(op), &target);
-    if (reset)
-    {
-        MarkSessionDirty(*target.session.lock());
-    }
     if (trace)
     {
         RefreshTreeSelection();
@@ -678,7 +650,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id, const ValueTarg
         {
             return true;
         }
-        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), name) ||
+        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), util::Tr(L"Delete this value?"), {name}) ||
             (!target.tab_id && !EnsureWritable(&target)) || !EnsureSameTarget(target))
         {
             return true;
@@ -710,7 +682,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id, const ValueTarg
             }
             return true;
         }
-        const LONG status = DeleteValues(target, {&entry, 1}, true);
+        const LONG status = DeleteValues(target, {&entry, 1});
         if (status != ERROR_SUCCESS)
         {
             ui::ShowError(hwnd_, util::TrError(L"Failed to delete value.", status));
@@ -778,7 +750,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         {
             return true;
         }
-        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Values"), names) || (find && !EnsureWritable(target)) || !EnsureSameTarget(*target))
+        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Values"), names.size() > 1 ? util::Tr(L"Delete these values?") : util::Tr(L"Delete this value?"), names) || (find && !EnsureWritable(target)) || !EnsureSameTarget(*target))
         {
             return true;
         }
@@ -809,7 +781,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         const RegistrySession* session = session_.get();
         const RegistryTree* tree = &browse_.tree();
         const std::wstring name = tree_key ? LeafName(node) : row->extra;
-        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), name) || !EnsureSameTarget(session, tree, &node))
+        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), util::Tr(L"Delete this key and all of its subkeys?"), {name}) || !EnsureSameTarget(session, tree, &node))
         {
             return true;
         }
@@ -823,7 +795,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         if (!snapshot.complete)
         {
             const auto warning = util::Tr(L"Part of this key couldn't be read, so this delete can't be undone. Delete anyway?");
-            if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), name, warning) || !EnsureSameTarget(session, tree, &node))
+            if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), warning, {name}) || !EnsureSameTarget(session, tree, &node))
             {
                 return true;
             }
@@ -886,7 +858,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         return true;
     }
     const auto& name = target->values.front().name;
-    if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), name) ||
+    if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Value"), util::Tr(L"Delete this value?"), {name}) ||
         (find && !EnsureWritable(target)) || !EnsureSameTarget(*target))
     {
         return true;
@@ -905,7 +877,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
     return true;
 }
 
-LONG MainWindow::Impl::DeleteValues(const ValueTarget& target, std::span<RegistryValue> entries, bool reset)
+LONG MainWindow::Impl::DeleteValues(const ValueTarget& target, std::span<RegistryValue> entries)
 {
     std::vector<changes::UndoOperation> steps;
     std::vector<HistoryEntry> history;
@@ -935,16 +907,8 @@ LONG MainWindow::Impl::DeleteValues(const ValueTarget& target, std::span<Registr
     {
         AppendHistoryEntries(std::move(history), target.source);
         ReconcileSearchOperations(target, steps, true);
-        const bool single = !reset && target.values.size() == 1;
-        if (single)
-        {
-            MarkSessionDirty(*target.session.lock());
-        }
+        MarkSessionDirty(*target.session.lock());
         PushUndo(std::move(steps), &target);
-        if (!single)
-        {
-            MarkSessionDirty(*target.session.lock());
-        }
         RefreshValueTarget(target);
     }
     return first_error;

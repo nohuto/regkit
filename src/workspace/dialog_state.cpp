@@ -34,10 +34,7 @@ DialogState LoadDialogState(std::wstring* error)
         const size_t separator = line.find(L'=');
         if (separator == std::wstring_view::npos && !win32ui::IsBlank(line))
         {
-            if (error)
-            {
-                *error = util::BadLineReason(index + 1);
-            }
+            *error = util::BadLineReason(index + 1);
             NoteStateRead(path, true);
             return {};
         }

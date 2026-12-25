@@ -31,28 +31,9 @@ using namespace window_detail;
 namespace
 {
 
-const wchar_t* CompareSourceLabel(CompareSourceType type)
+CompareSourceType CompareSourceAt(HWND dlg, bool left)
 {
-    switch (type)
-    {
-    case CompareSourceType::kRegFile:
-        return util::Tr(L"Reg File");
-    case CompareSourceType::kNetwork:
-        return util::Tr(L"Network Registry");
-    case CompareSourceType::kOfflineHive:
-        return util::Tr(L"Offline Hive");
-    default:
-        return util::Tr(L"Registry");
-    }
-}
-
-CompareSourceType CompareSourceFromIndex(int index)
-{
-    if (index < static_cast<int>(CompareSourceType::kRegistry) || index > static_cast<int>(CompareSourceType::kNetwork))
-    {
-        return CompareSourceType::kRegistry;
-    }
-    return static_cast<CompareSourceType>(index);
+    return static_cast<CompareSourceType>(SendDlgItemMessageW(dlg, left ? IDC_COMPARE_LEFT_SOURCE : IDC_COMPARE_RIGHT_SOURCE, CB_GETCURSEL, 0, 0));
 }
 
 std::vector<std::wstring> ExtractRegFileKeys(const regfile::Document& data)
@@ -174,17 +155,13 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
     {
     case WM_INITDIALOG:
         {
-            if (!state)
+            for (const auto& [id, type] : {std::pair{IDC_COMPARE_LEFT_SOURCE, state->left.type}, std::pair{IDC_COMPARE_RIGHT_SOURCE, state->right.type}})
             {
-                return TRUE;
-            }
-            for (const int id : {IDC_COMPARE_LEFT_SOURCE, IDC_COMPARE_RIGHT_SOURCE})
-            {
-                win32ui::SetComboItems(GetDlgItem(dlg, id), {CompareSourceLabel(CompareSourceType::kRegistry), CompareSourceLabel(CompareSourceType::kRegFile), CompareSourceLabel(CompareSourceType::kOfflineHive), CompareSourceLabel(CompareSourceType::kNetwork)});
+                // same order as CompareSourceType
+                win32ui::SetComboItems(GetDlgItem(dlg, id), {util::Tr(L"Registry"), util::Tr(L"Reg File"), util::Tr(L"Offline Hive"), util::Tr(L"Network Registry")});
+                SendDlgItemMessageW(dlg, id, CB_SETCURSEL, static_cast<WPARAM>(type), 0);
             }
 
-            SetComboSelection(GetDlgItem(dlg, IDC_COMPARE_LEFT_SOURCE), CompareSourceLabel(state->left.type));
-            SetComboSelection(GetDlgItem(dlg, IDC_COMPARE_RIGHT_SOURCE), CompareSourceLabel(state->right.type));
             SetDlgItemTextW(dlg, IDC_COMPARE_LEFT_FILE, state->left.file_path.c_str());
             SetDlgItemTextW(dlg, IDC_COMPARE_RIGHT_FILE, state->right.file_path.c_str());
             SetDlgItemTextW(dlg, IDC_COMPARE_LEFT_KEY, state->left.key_path.c_str());
@@ -210,9 +187,8 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
                     PopulateFileKeys(dlg, left, &side, false);
                 }
                 HWND combo = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY);
-                HWND source = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_SOURCE : IDC_COMPARE_RIGHT_SOURCE);
-                win32ui::AttachAutoComplete(combo, [combo, source](const std::wstring& text) -> std::vector<std::wstring> {
-                    switch (CompareSourceFromIndex(static_cast<int>(SendMessageW(source, CB_GETCURSEL, 0, 0))))
+                win32ui::AttachAutoComplete(combo, [dlg, combo, left](const std::wstring& text) -> std::vector<std::wstring> {
+                    switch (CompareSourceAt(dlg, left))
                     {
                     case CompareSourceType::kRegistry:
                         return appearance::SuggestKeys(text);
@@ -241,10 +217,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
             if (code == CBN_SELCHANGE && (id == IDC_COMPARE_LEFT_SOURCE || id == IDC_COMPARE_RIGHT_SOURCE))
             {
                 bool left = id == IDC_COMPARE_LEFT_SOURCE;
-                HWND combo = GetDlgItem(dlg, id);
-                int sel = combo ? static_cast<int>(SendMessageW(combo, CB_GETCURSEL, 0, 0)) : 0;
-                CompareSourceType type = CompareSourceFromIndex(sel);
-                ToggleCompareControls(dlg, left, type);
+                ToggleCompareControls(dlg, left, CompareSourceAt(dlg, left));
                 (left ? state->left : state->right).document.reset();
                 SetDlgItemTextW(dlg, left ? IDC_COMPARE_LEFT_FILE : IDC_COMPARE_RIGHT_FILE, L"");
                 SendDlgItemMessageW(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY, CB_RESETCONTENT, 0, 0);
@@ -253,8 +226,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
             if (code == EN_KILLFOCUS && (id == IDC_COMPARE_LEFT_FILE || id == IDC_COMPARE_RIGHT_FILE))
             {
                 const bool left = id == IDC_COMPARE_LEFT_FILE;
-                HWND source = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_SOURCE : IDC_COMPARE_RIGHT_SOURCE);
-                if (CompareSourceFromIndex(static_cast<int>(SendMessageW(source, CB_GETCURSEL, 0, 0))) == CompareSourceType::kRegFile)
+                if (CompareSourceAt(dlg, left) == CompareSourceType::kRegFile)
                 {
                     PopulateFileKeys(dlg, left, left ? &state->left : &state->right, false);
                 }
@@ -263,10 +235,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
             if (code == BN_CLICKED && (id == IDC_COMPARE_LEFT_BROWSE || id == IDC_COMPARE_RIGHT_BROWSE))
             {
                 bool left = id == IDC_COMPARE_LEFT_BROWSE;
-                HWND browse_source = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_SOURCE : IDC_COMPARE_RIGHT_SOURCE);
-                const CompareSourceType browse_type = CompareSourceFromIndex(
-                    browse_source ? static_cast<int>(SendMessageW(browse_source, CB_GETCURSEL, 0, 0)) : 0
-                );
+                const CompareSourceType browse_type = CompareSourceAt(dlg, left);
                 std::wstring path;
                 static constexpr COMDLG_FILTERSPEC kHives[] = {{util::TrNoop(L"Registry Hive Files"), L"*.*"}};
                 const bool picked = browse_type == CompareSourceType::kNetwork
@@ -288,9 +257,7 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
                 CompareDialogDefaults result;
                 auto read_side = [&](bool left, CompareDialogSelection* out) -> bool {
                     out->recursive = IsDlgButtonChecked(dlg, left ? IDC_COMPARE_LEFT_RECURSIVE : IDC_COMPARE_RIGHT_RECURSIVE) == BST_CHECKED;
-                    HWND source_combo = GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_SOURCE : IDC_COMPARE_RIGHT_SOURCE);
-                    int source_index = source_combo ? static_cast<int>(SendMessageW(source_combo, CB_GETCURSEL, 0, 0)) : 0;
-                    out->type = CompareSourceFromIndex(source_index);
+                    out->type = CompareSourceAt(dlg, left);
                     out->key_path = win32ui::WindowText(GetDlgItem(dlg, left ? IDC_COMPARE_LEFT_KEY : IDC_COMPARE_RIGHT_KEY));
                     const bool network = out->type == CompareSourceType::kNetwork;
                     if ((out->type == CompareSourceType::kRegistry || network) && out->key_path.empty())
@@ -365,20 +332,9 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
 }
 } // namespace
 
-bool ShowCompareDialog(HWND owner, const CompareDialogDefaults& defaults, CompareDialogDefaults* out)
+bool ShowCompareDialog(HWND owner, CompareDialogDefaults* selection)
 {
-    if (!out)
-    {
-        return false;
-    }
-    CompareDialogDefaults state = defaults;
-    INT_PTR result = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_COMPARE), CompareDialogProc, reinterpret_cast<LPARAM>(&state));
-    if (result != IDOK)
-    {
-        return false;
-    }
-    *out = std::move(state);
-    return true;
+    return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_COMPARE), CompareDialogProc, reinterpret_cast<LPARAM>(selection)) == IDOK;
 }
 
 void CompareDialogFields(workspace::DialogFields& fields, CompareDialogDefaults* data)

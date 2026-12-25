@@ -22,19 +22,7 @@ using namespace window_detail;
 
 bool frame::SourceLists::AllowTraceSimulation(const RegistryNode& node, bool show_simulated_keys) const
 {
-    if (active_traces_.empty())
-    {
-        return false;
-    }
-    if (!show_simulated_keys)
-    {
-        return false;
-    }
-    if (!node.root_name.empty() && win32ui::EqualsInsensitive(node.root_name, L"REGISTRY"))
-    {
-        return false;
-    }
-    return true;
+    return show_simulated_keys && !active_traces_.empty() && !win32ui::EqualsInsensitive(node.root_name, L"REGISTRY");
 }
 
 std::wstring frame::SourceLists::SourceLookupPath(const RegistryNode& node)
@@ -58,12 +46,8 @@ void frame::SourceLists::CollectTraceChildren(const std::vector<ActiveTrace>& tr
     std::unordered_set<std::wstring> seen;
     for (const auto& trace : traces)
     {
-        if (!trace.data)
-        {
-            continue;
-        }
         std::shared_lock<std::shared_mutex> trace_lock(*trace.data->mutex);
-        if (!trace.selection || !trace::IncludesKey(*trace.selection, key_lower))
+        if (!trace::IncludesKey(*trace.selection, key_lower))
         {
             continue;
         }
@@ -87,10 +71,6 @@ void frame::SourceLists::CollectTraceChildren(const std::vector<ActiveTrace>& tr
 
 void MainWindow::Impl::AppendTraceChildren(const RegistryNode& node, const std::unordered_set<std::wstring>& existing_lower, std::vector<std::wstring>* out) const
 {
-    if (!out)
-    {
-        return;
-    }
     out->clear();
     if (IsRegFileTabSelected())
     {
@@ -120,23 +100,7 @@ std::wstring frame::SourceLists::ResolveBundledTracePath(std::wstring_view label
         file.append(L".txt");
     }
 
-    std::wstring module_dir = win32ui::ModuleDirectory();
-    if (module_dir.empty())
-    {
-        return L"";
-    }
-    std::wstring assets = win32ui::JoinPath(module_dir, L"assets");
-    return win32ui::JoinPath(win32ui::JoinPath(assets, L"records"), file);
-}
-
-frame::SourceLists::Refresh frame::SourceLists::LoadBundledTrace(HWND hwnd, const std::wstring& label)
-{
-    std::wstring path = ResolveBundledTracePath(label);
-    if (path.empty())
-    {
-        return Refresh::kNone;
-    }
-    return AddTraceFromFile(hwnd, label, path);
+    return win32ui::JoinPath(win32ui::JoinPath(win32ui::ModuleDirectory(), L"assets\\records"), file);
 }
 
 std::wstring frame::SourceLists::ResolveBundledDefaultPath(const std::wstring& label, const std::vector<BundledDefault>& catalog)
@@ -151,13 +115,7 @@ std::wstring frame::SourceLists::ResolveBundledDefaultPath(const std::wstring& l
         file.append(L".reg");
     }
 
-    std::wstring module_dir = win32ui::ModuleDirectory();
-    if (module_dir.empty())
-    {
-        return L"";
-    }
-    std::wstring assets = win32ui::JoinPath(module_dir, L"assets");
-    std::wstring defaults = win32ui::JoinPath(assets, L"defaults");
+    std::wstring defaults = win32ui::JoinPath(win32ui::ModuleDirectory(), L"assets\\defaults");
     std::wstring direct = win32ui::JoinPath(defaults, file);
     if (win32ui::IsFile(direct.c_str()))
     {
@@ -195,32 +153,14 @@ frame::SourceLists::Refresh frame::SourceLists::AddTraceFromFile(HWND hwnd, cons
     {
         return Refresh::kNone;
     }
-    std::wstring use_label = label;
     if (!win32ui::IsFile(source.c_str()))
     {
-        std::wstring candidate_label = use_label.empty() ? source : use_label;
-        std::wstring bundled = ResolveBundledTracePath(candidate_label);
-        if (!bundled.empty() && win32ui::IsFile(bundled.c_str()))
-        {
-            source = bundled;
-            if (use_label.empty())
-            {
-                use_label = candidate_label;
-            }
-        }
-        else
+        source = ResolveBundledTracePath(source);
+        if (!win32ui::IsFile(source.c_str()))
         {
             ui::ShowError(hwnd, util::Tr(L"Trace file not found."));
             return Refresh::kNone;
         }
-    }
-    if (use_label.empty())
-    {
-        use_label = win32ui::FileBaseName(source);
-    }
-    if (use_label.empty())
-    {
-        use_label = L"Trace";
     }
     source = win32ui::FullPath(source.c_str());
     for (const auto& trace : active_traces_)
@@ -237,12 +177,12 @@ frame::SourceLists::Refresh frame::SourceLists::AddTraceFromFile(HWND hwnd, cons
     }
 
     auto session = std::make_unique<TraceParseSession>();
-    session->label = use_label;
+    session->label = label;
     session->source_path = source;
     session->source_lower = source_lower;
     session->data = std::make_shared<trace::Data>();
     const wchar_t* title = util::Tr(L"Trace entries");
-    if (!RegisterSource(hwnd, use_label, title, std::move(session), trace_parse_sessions_, active_traces_, [hwnd](TraceParseSession* pending) { return StartTraceParseThread(hwnd, pending); }))
+    if (!RegisterSource(hwnd, label, title, std::move(session), trace_parse_sessions_, active_traces_, [hwnd](TraceParseSession* pending) { return StartTraceParseThread(hwnd, pending); }))
     {
         return Refresh::kNone;
     }

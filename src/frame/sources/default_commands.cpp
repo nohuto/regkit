@@ -30,31 +30,14 @@ frame::SourceLists::Refresh frame::SourceLists::AddDefaultFromFile(HWND hwnd, co
         return Refresh::kNone;
     }
     std::wstring source = path;
-    std::wstring use_label = label;
     if (!win32ui::IsFile(source.c_str()))
     {
-        std::wstring bundled = ResolveBundledDefaultPath(path, bundled_defaults_);
-        if (!bundled.empty() && win32ui::IsFile(bundled.c_str()))
-        {
-            source = bundled;
-            if (use_label.empty())
-            {
-                use_label = path;
-            }
-        }
-        else
+        source = ResolveBundledDefaultPath(path, bundled_defaults_);
+        if (!win32ui::IsFile(source.c_str()))
         {
             ui::ShowError(hwnd, util::Tr(L"Default file not found."));
             return Refresh::kNone;
         }
-    }
-    if (use_label.empty())
-    {
-        use_label = win32ui::FileBaseName(source);
-    }
-    if (use_label.empty())
-    {
-        use_label = L"Default";
     }
     source = win32ui::FullPath(source.c_str());
     for (const auto& defaults : active_defaults_)
@@ -75,7 +58,7 @@ frame::SourceLists::Refresh frame::SourceLists::AddDefaultFromFile(HWND hwnd, co
     session->source_lower = source_lower;
     session->data = std::make_shared<defaults::Data>();
     const wchar_t* title = util::Tr(L"Default entries");
-    if (!RegisterSource(hwnd, use_label, title, std::move(session), default_parse_sessions_, active_defaults_, [hwnd](DefaultParseSession* pending) { return StartDefaultParseThread(hwnd, pending); }))
+    if (!RegisterSource(hwnd, label, title, std::move(session), default_parse_sessions_, active_defaults_, [hwnd](DefaultParseSession* pending) { return StartDefaultParseThread(hwnd, pending); }))
     {
         return Refresh::kNone;
     }
@@ -132,10 +115,6 @@ std::vector<frame::SourceLists::DefaultValueChoice> frame::SourceLists::CollectD
         if (choices.size() == limit)
         {
             break;
-        }
-        if (!defaults.data || !defaults.selection)
-        {
-            continue;
         }
         if (!trace::IncludesKey(*defaults.selection, key_lower) ||
             !trace::IncludesValue(*defaults.selection, key_lower, value_lower))

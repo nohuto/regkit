@@ -154,7 +154,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 bool ShowReplaceDialog(HWND owner, search::ReplaceOptions* result, const std::vector<RegistryRootEntry>& roots)
 {
     ReplaceDialogState state{result, roots};
-    return result && win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_REPLACE), DialogProc, reinterpret_cast<LPARAM>(&state)) == IDOK;
+    return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_REPLACE), DialogProc, reinterpret_cast<LPARAM>(&state)) == IDOK;
 }
 
 void ReplaceDialogFields(workspace::DialogFields& fields, search::ReplaceOptions* result)

@@ -18,7 +18,6 @@
 #include <win32ui/window_metrics.h>
 
 #include <algorithm>
-#include <utility>
 
 namespace regkit
 {
@@ -306,10 +305,7 @@ void MainWindow::Impl::EnsureHiveListLoaded()
     {
         return;
     }
-    if (auto hives = ReadHiveList(hklm))
-    {
-        hive_list_ = std::move(hives);
-    }
+    hive_list_ = ReadHiveList(hklm);
 }
 
 std::wstring MainWindow::Impl::LookupHivePath(const RegistryNode& node, bool* is_root)

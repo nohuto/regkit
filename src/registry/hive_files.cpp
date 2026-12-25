@@ -257,10 +257,6 @@ std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> ReadHiveLi
 
 void CollectOfflineHivesInFolder(const std::wstring& folder, std::vector<OfflineHiveCandidate>* out)
 {
-    if (!out)
-    {
-        return;
-    }
     out->clear();
     std::unordered_set<std::wstring> seen;
     static const wchar_t* kMachineHives[] = {
@@ -315,15 +311,7 @@ std::wstring ResolveOfflineRootName(const std::wstring& path, bool is_dir, const
             return L"HKEY_LOCAL_MACHINE";
         }
     }
-    if (current_node && (current_node->root == HKEY_LOCAL_MACHINE || current_node->root == HKEY_USERS))
-    {
-        std::wstring root_name = registry_path::RootName(current_node->root);
-        if (!root_name.empty())
-        {
-            return root_name;
-        }
-    }
-    return L"HKEY_LOCAL_MACHINE";
+    return current_node && current_node->root == HKEY_USERS ? L"HKEY_USERS" : L"HKEY_LOCAL_MACHINE";
 }
 
 } // namespace regkit

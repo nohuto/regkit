@@ -293,7 +293,7 @@ bool LoadRegFile(const regfile::Document& document, const std::wstring& base_pat
 
 void SortRows(std::vector<Row>* rows, int column, bool ascending, const win32ui::SortKeys& earlier)
 {
-    if (!rows || rows->size() < 2)
+    if (rows->size() < 2)
     {
         return;
     }
@@ -479,10 +479,6 @@ std::wstring SerializeRows(const std::vector<Row>& rows)
 
 bool ParseRows(const std::wstring& content, std::vector<Row>* rows, std::wstring* error)
 {
-    if (!rows)
-    {
-        return false;
-    }
     std::vector<Row> parsed;
     bool legacy = false;
     size_t line_number = 0;
@@ -540,10 +536,7 @@ bool LoadRows(const std::wstring& path, std::vector<Row>* rows, std::wstring* er
     const DWORD code = win32ui::ReadTextFile(path.c_str(), &content, kMaxCompareFileBytes);
     if (code != ERROR_SUCCESS)
     {
-        if (error)
-        {
-            *error = win32ui::FileReadErrorText(code);
-        }
+        *error = win32ui::FileReadErrorText(code);
         return false;
     }
     return ParseRows(content, rows, error);

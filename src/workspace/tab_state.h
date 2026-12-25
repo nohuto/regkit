@@ -53,7 +53,7 @@ struct TabState
 
 TabState ParseTabs(std::wstring_view content, std::wstring* error = nullptr);
 std::wstring SerializeTabs(const TabState& state);
-bool LoadTabs(const std::wstring& path, TabState* state, std::wstring* error = nullptr);
+bool LoadTabs(const std::wstring& path, TabState* state, std::wstring* error);
 bool SaveTabs(const std::wstring& path, const TabState& state);
 
 } // namespace regkit::workspace

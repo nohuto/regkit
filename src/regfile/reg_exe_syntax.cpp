@@ -92,7 +92,6 @@ bool ParseOptions(const std::vector<std::wstring>& args, Options* options, std::
         {
             if (!next(&options->data))
                 return false;
-            options->has_data = true;
         }
         else if ((IsSwitch(arg, L"s") && verb == Verb::kAdd) || (IsSwitch(arg, L"se") && verb == Verb::kQuery))
         {

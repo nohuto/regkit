@@ -103,10 +103,6 @@ bool RegistryStore::HasSubKeys(const RegistryNode& node)
 
 bool RegistryStore::QueryKeyInfo(const RegistryNode& node, KeyInfo* info)
 {
-    if (!info)
-    {
-        return false;
-    }
     return Dispatch(
         node,
         [&](const VirtualRegistryData& data) {

@@ -523,20 +523,12 @@ std::wstring MainWindow::Impl::ResolveSelectedHiveFilePath()
         return L"";
     }
     RegistryNode* node = browse_.current_node();
-    if (!node && browse_.tree().hwnd())
-    {
-        HTREEITEM selected = TreeView_GetSelection(browse_.tree().hwnd());
-        if (selected)
-        {
-            node = browse_.tree().NodeFromItem(selected);
-        }
-    }
     if (!node)
     {
         return L"";
     }
     RegistryNode target = *node;
-    int index = browse_.values().hwnd() ? ListView_GetNextItem(browse_.values().hwnd(), -1, LVNI_SELECTED) : -1;
+    int index = ListView_GetNextItem(browse_.values().hwnd(), -1, LVNI_SELECTED);
     if (index >= 0)
     {
         const ListRow* row = browse_.values().RowAt(index);

@@ -15,10 +15,6 @@ namespace regkit
 
 void MainWindow::Impl::ClearValueFilter(bool focus_values)
 {
-    if (!browse_.filter())
-    {
-        return;
-    }
     if (GetWindowTextLengthW(browse_.filter()) > 0)
     {
         SetWindowTextW(browse_.filter(), L"");
@@ -31,26 +27,10 @@ void MainWindow::Impl::ClearValueFilter(bool focus_values)
     }
 }
 
-bool MainWindow::Impl::SelectChildKey(const RegistryNode& parent, std::wstring_view name)
-{
-    if (name.empty())
-    {
-        return false;
-    }
-    std::wstring path = registry_path::Build(parent);
-    if (path.empty())
-    {
-        return false;
-    }
-    path.append(L"\\");
-    path.append(name);
-    return SelectTreePath(path);
-}
-
 std::wstring MainWindow::Impl::TreeNeighbourPath(HTREEITEM item)
 {
     HWND tree = browse_.tree().hwnd();
-    if (!tree || !item)
+    if (!item)
     {
         return std::wstring();
     }
@@ -108,10 +88,6 @@ void MainWindow::Impl::RestoreValueSelection()
     const int top = pending_value_top_index_;
     pending_value_top_index_ = 0;
     pending_value_selection_key_.clear();
-    if (!list)
-    {
-        return;
-    }
     std::unordered_multiset<std::wstring> wanted(names.begin(), names.end());
     if (select_link)
     {

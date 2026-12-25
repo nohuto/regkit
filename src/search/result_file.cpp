@@ -77,10 +77,6 @@ bool ParseVersionedRecord(std::vector<std::wstring>&& fields, Result* out)
 
 bool ParseResults(const std::wstring& content, std::vector<Result>* out, std::wstring* error)
 {
-    if (!out)
-    {
-        return false;
-    }
     std::vector<Result> results;
     size_t line_number = 0;
     for (const std::wstring_view line : win32ui::LineViews(content))
@@ -129,7 +125,7 @@ std::wstring SerializeResults(const std::vector<Result>& results)
 bool LoadResults(const std::wstring& path, std::vector<Result>* results, std::wstring* error)
 {
     std::wstring content;
-    return results && !path.empty() && util::ReadStateFile(path, &content, error, kMaxResultFileBytes) && !content.empty() && ParseResults(content, results, error);
+    return !path.empty() && util::ReadStateFile(path, &content, error, kMaxResultFileBytes) && !content.empty() && ParseResults(content, results, error);
 }
 
 bool SaveResults(const std::wstring& path, const std::vector<Result>& results)

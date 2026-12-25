@@ -85,30 +85,18 @@ void ApplyListColumns(HWND list, const ui::ColumnSet& set, const std::function<b
 void MainWindow::Impl::ApplyValueColumns()
 {
     HWND list = browse_.values().hwnd();
-    if (!list)
-    {
-        return;
-    }
     ApplyListColumns(list, browse_.columns(), [this](size_t index) { return settings_.simple_mode && index > kValueColData; });
     win32ui::UpdateListViewSort(list, browse_.columns().sort_column, browse_.columns().sort_ascending);
 }
 
 void MainWindow::Impl::ApplyHistoryColumns()
 {
-    if (!history_list_)
-    {
-        return;
-    }
     ApplyListColumns(history_list_, history_columns_);
     win32ui::UpdateListViewSort(history_list_, history_sort_column_, history_sort_ascending_);
 }
 
 void MainWindow::Impl::CreateSearchColumns()
 {
-    if (!search_results_list_)
-    {
-        return;
-    }
     search_columns_.Reset({
         {.title = util::Tr(L"Path"), .width_dip = 320},
         {.title = util::Tr(L"Value"), .width_dip = 180},
@@ -281,27 +269,26 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
         return;
     }
 
-    RegistryNode snapshot = *node;
-    RecordNavigation(registry_path::Build(snapshot));
-    const std::wstring lookup_path = frame::SourceLists::SourceLookupPath(snapshot);
-    std::wstring trace_path_lower = trace::LookupPathLower(lookup_path, true);
-    std::wstring default_path_lower = trace::LookupPathLower(lookup_path, false);
-    const bool is_reg_file = ShowsRegFile();
-    auto trace_data_list = is_reg_file ? std::vector<frame::SourceLists::ActiveTrace>() : sources_.traces();
-    auto default_data_list = is_reg_file ? std::vector<frame::SourceLists::ActiveDefault>() : sources_.defaults();
-    bool show_simulated_keys = settings_.show_simulated_keys && !is_reg_file;
-    constexpr size_t kDateColumn = static_cast<size_t>(kValueColDate);
-    bool include_dates = browse_.columns().SortsBy(static_cast<int>(kDateColumn));
-    if (kDateColumn < browse_.columns().items.size() && browse_.columns().items[kDateColumn].visible)
+    auto task = std::make_unique<ValueListTask>();
+    task->generation = generation;
+    task->snapshot = *node;
+    task->hold.sessions.push_back(session_);
+    RecordNavigation(registry_path::Build(task->snapshot));
+    const std::wstring lookup_path = frame::SourceLists::SourceLookupPath(task->snapshot);
+    task->trace_path_lower = trace::LookupPathLower(lookup_path, true);
+    task->default_path_lower = trace::LookupPathLower(lookup_path, false);
+    if (!ShowsRegFile())
     {
-        include_dates = true;
+        task->trace_data_list = sources_.traces();
+        task->default_data_list = sources_.defaults();
+        task->show_simulated_keys = settings_.show_simulated_keys;
     }
-    constexpr size_t kDetailsColumn = static_cast<size_t>(kValueColDetails);
-    bool include_details = browse_.columns().SortsBy(static_cast<int>(kDetailsColumn));
-    if (kDetailsColumn < browse_.columns().items.size() && browse_.columns().items[kDetailsColumn].visible)
-    {
-        include_details = true;
-    }
+    const auto& columns = browse_.columns();
+    const auto needs_column = [&](size_t column) {
+        return columns.SortsBy(static_cast<int>(column)) || (column < columns.items.size() && columns.items[column].visible);
+    };
+    task->include_dates = needs_column(kValueColDate);
+    task->include_details = needs_column(kValueColDetails);
 
     if (!merge)
     {
@@ -316,35 +303,18 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     updating_value_list_ = false;
     value_list_loading_ = true;
 
-    int sort_column = browse_.columns().sort_column;
-    bool sort_ascending = browse_.columns().sort_ascending;
-    bool show_keys_in_list = settings_.show_keys_in_list;
-    if (show_keys_in_list)
+    task->sort_column = columns.sort_column;
+    task->sort_ascending = columns.sort_ascending;
+    task->sort_earlier = columns.sort_earlier;
+    task->include_all_value_data = columns.SortsBy(kValueColData) || browse_.values().HasFilter();
+    task->hwnd = hwnd_;
+    task->show_keys_in_list = settings_.show_keys_in_list;
+    if (task->show_keys_in_list)
     {
         EnsureHiveListLoaded();
+        task->hive_list = hive_list_;
     }
-    if (!value_loader_.running())
-    {
-        StartValueListWorker();
-    }
-    auto task = std::make_unique<ValueListTask>();
-    task->generation = generation;
-    task->snapshot = snapshot;
-    task->hold.sessions.push_back(session_);
-    task->trace_path_lower = std::move(trace_path_lower);
-    task->default_path_lower = std::move(default_path_lower);
-    task->include_dates = include_dates;
-    task->sort_column = sort_column;
-    task->sort_ascending = sort_ascending;
-    task->sort_earlier = browse_.columns().sort_earlier;
-    task->show_keys_in_list = show_keys_in_list;
-    task->include_details = include_details;
-    task->show_simulated_keys = show_simulated_keys;
-    task->include_all_value_data = browse_.columns().SortsBy(kValueColData) || browse_.values().HasFilter();
-    task->hwnd = hwnd_;
-    task->trace_data_list = std::move(trace_data_list);
-    task->default_data_list = std::move(default_data_list);
-    task->hive_list = show_keys_in_list ? hive_list_ : nullptr;
+    StartValueListWorker();
     bool accepted = false;
     task->payload.reset(new (std::nothrow) ValueListPayload);
     if (task->payload)
@@ -460,7 +430,7 @@ void MainWindow::Impl::StartPendingValueListRename(const ValueTarget* target)
         SetWindowPos(edit, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
         return;
     }
-    if (pending_value_list_name_.empty() || !browse_.values().hwnd())
+    if (pending_value_list_name_.empty())
     {
         return;
     }
@@ -501,7 +471,7 @@ void MainWindow::Impl::StartPendingValueListRename(const ValueTarget* target)
 void MainWindow::Impl::FocusFirstValue()
 {
     HWND list = browse_.values().hwnd();
-    if (!list || ListView_GetItemCount(list) <= 0)
+    if (ListView_GetItemCount(list) <= 0)
     {
         return;
     }
@@ -530,7 +500,7 @@ void MainWindow::Impl::UpdateAddressBar(RegistryNode* node)
 void MainWindow::Impl::UpdateGoButtonState()
 {
     HWND go = browse_.go_button();
-    if (go && win32ui::SetEnabled(go, IsWindowEnabled(browse_.address()) && GetWindowTextLengthW(browse_.address()) > 0))
+    if (win32ui::SetEnabled(go, IsWindowEnabled(browse_.address()) && GetWindowTextLengthW(browse_.address()) > 0))
     {
         InvalidateRect(go, nullptr, TRUE);
     }

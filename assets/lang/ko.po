@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:52+0100\n"
+"POT-Creation-Date: 2026-12-25 00:31+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1139,6 +1139,14 @@ msgstr "붙여넣기(&P)"
 msgid "The selection changed. Reopen the menu and choose again."
 msgstr "선택 항목이 변경되었습니다. 메뉴를 다시 열고 다시 선택하세요."
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr "키를 찾지 못했습니다."
+
+#: frame/commands/context_menus.cpp
+msgid "Failed to open history target."
+msgstr "기록 대상을 열지 못했습니다."
+
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
 msgstr "항목 열기(&O)"
@@ -1159,13 +1167,13 @@ msgstr "기록에서 제거(&F)"
 msgid "Clear &History"
 msgstr "기록 지우기(&H)"
 
-#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
-msgstr "키를 찾지 못했습니다."
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open &Key"
+msgstr "키 열기(&K)"
 
-#: frame/commands/context_menus.cpp
-msgid "Failed to open history target."
-msgstr "기록 대상을 열지 못했습니다."
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open Key in New &Tab"
+msgstr "새 탭에서 키 열기(&G)"
 
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
@@ -1182,14 +1190,6 @@ msgstr "두 번째 항목 열기(&O)"
 #: frame/commands/context_menus.cpp
 msgid "Open &Second Entry in New Tab"
 msgstr "새 탭에서 두 번째 항목 열기(&S)"
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open &Key"
-msgstr "키 열기(&K)"
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open Key in New &Tab"
-msgstr "새 탭에서 키 열기(&G)"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key Pat&h"
@@ -1473,9 +1473,13 @@ msgstr "계속 편집"
 msgid "Failed to update value."
 msgstr "값을 업데이트하지 못했습니다."
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Value"
 msgstr "값 삭제"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this value?"
+msgstr "이 값을 삭제하시겠습니까?"
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
 msgid "The defaults changed. Reopen the menu and choose again."
@@ -1489,9 +1493,13 @@ msgstr "값을 삭제하지 못했습니다."
 msgid "Bulk deletion only supports registry values."
 msgstr "일괄 삭제는 레지스트리 값만 지원합니다."
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Values"
 msgstr "값 삭제"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete these values?"
+msgstr "이 값들을 삭제하시겠습니까?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to read all selected values."
@@ -1501,9 +1509,13 @@ msgstr "선택한 값을 모두 읽지 못했습니다."
 msgid "Some of the selected values couldn't be deleted."
 msgstr "선택한 값 중 일부를 삭제하지 못했습니다."
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Key"
 msgstr "키 삭제"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this key and all of its subkeys?"
+msgstr "이 키와 모든 하위 키를 삭제하시겠습니까?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
@@ -1742,11 +1754,6 @@ msgstr "백업/복원 모드"
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Keys: %d"
-msgstr "키: %d"
-
-#: frame/search/search_window.cpp
-#, c-format
 msgid "Values: %d"
 msgstr "값: %d"
 
@@ -1754,6 +1761,11 @@ msgstr "값: %d"
 #, c-format
 msgid "Selected: %d"
 msgstr "선택됨: %d"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Keys: %d"
+msgstr "키: %d"
 
 #: frame/search/search_window.cpp
 msgid "Select a starting key first."
@@ -1828,10 +1840,6 @@ msgstr "레지스트리 파일을 내보내지 못했습니다."
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
 msgstr "레지스트리 파일을 찾지 못했습니다."
-
-#: frame/sources/regfile_commands.cpp
-msgid "Registry File"
-msgstr "레지스트리 파일"
 
 #: frame/sources/source_detail.h
 msgid "RegKit couldn't load the selection tree."
@@ -1963,7 +1971,7 @@ msgid "Object Address"
 msgstr "개체 주소"
 
 #: frame/tools/key_handles_window.cpp frame/views/value_loading.cpp
-#: frame/window/notifications.cpp search/search.cpp
+#: search/search.cpp
 msgid "Key"
 msgstr "키"
 
@@ -2573,14 +2581,6 @@ msgid "No offline registry is loaded."
 msgstr "로드된 오프라인 레지스트리가 없습니다."
 
 #: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive path for saving."
-msgstr "저장할 오프라인 하이브 경로를 확인하지 못했습니다."
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to save offline hive."
-msgstr "오프라인 하이브를 저장하지 못했습니다."
-
-#: frame/views/registry_sessions.cpp
 msgid "The key was opened, but it doesn't contain this value:"
 msgstr "키를 열었지만 이 값이 없습니다:"
 
@@ -2672,6 +2672,10 @@ msgstr "프리셋 이름은 비워 둘 수 없습니다."
 #: frame/window/appearance.cpp
 msgid "Delete Preset"
 msgstr "프리셋 삭제"
+
+#: frame/window/appearance.cpp
+msgid "Delete this item?"
+msgstr "이 항목을 삭제하시겠습니까?"
 
 #: frame/window/appearance.cpp
 msgid "Failed to import theme presets."
@@ -4205,10 +4209,6 @@ msgid "Unknown encoding."
 msgstr "알 수 없는 인코딩입니다."
 
 #: registry/value_decoder.cpp
-msgid "No data."
-msgstr "데이터가 없습니다."
-
-#: registry/value_decoder.cpp
 msgid "Unknown interpretation."
 msgstr "알 수 없는 해석 방식입니다."
 
@@ -4281,10 +4281,6 @@ msgid "Failed to read trace file."
 msgstr "Trace 파일을 읽지 못했습니다."
 
 #: trace/trace_parser.cpp
-msgid "Trace file is empty or too large to load."
-msgstr "Trace 파일이 비어 있거나 너무 커서 로드할 수 없습니다."
-
-#: trace/trace_parser.cpp
 msgid "Trace file has no readable entries."
 msgstr "Trace 파일에 읽을 수 있는 항목이 없습니다."
 
@@ -4353,30 +4349,6 @@ msgstr "포함된 키와 값이 레지스트리에 추가되었습니다."
 #: ui/feedback.cpp
 msgid "The registry file couldn't be imported. Some changes may already have been applied."
 msgstr "레지스트리 파일을 가져오지 못했습니다. 일부 변경 사항이 이미 적용되었을 수 있습니다."
-
-#: ui/feedback.cpp
-msgid "Delete these keys and all of their subkeys?"
-msgstr "이 키들과 모든 하위 키를 삭제하시겠습니까?"
-
-#: ui/feedback.cpp
-msgid "Delete this key and all of its subkeys?"
-msgstr "이 키와 모든 하위 키를 삭제하시겠습니까?"
-
-#: ui/feedback.cpp
-msgid "Delete these values?"
-msgstr "이 값들을 삭제하시겠습니까?"
-
-#: ui/feedback.cpp
-msgid "Delete this value?"
-msgstr "이 값을 삭제하시겠습니까?"
-
-#: ui/feedback.cpp
-msgid "Delete these items?"
-msgstr "이 항목들을 삭제하시겠습니까?"
-
-#: ui/feedback.cpp
-msgid "Delete this item?"
-msgstr "이 항목을 삭제하시겠습니까?"
 
 #: ui/feedback.cpp
 msgid "The file already exists. Replace it?"
@@ -5324,6 +5296,27 @@ msgstr "결과 수 제한"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "키 찾아보기"
+
+#~ msgid "Registry File"
+#~ msgstr "레지스트리 파일"
+
+#~ msgid "Failed to resolve offline hive path for saving."
+#~ msgstr "저장할 오프라인 하이브 경로를 확인하지 못했습니다."
+
+#~ msgid "Failed to save offline hive."
+#~ msgstr "오프라인 하이브를 저장하지 못했습니다."
+
+#~ msgid "No data."
+#~ msgstr "데이터가 없습니다."
+
+#~ msgid "Trace file is empty or too large to load."
+#~ msgstr "Trace 파일이 비어 있거나 너무 커서 로드할 수 없습니다."
+
+#~ msgid "Delete these keys and all of their subkeys?"
+#~ msgstr "이 키들과 모든 하위 키를 삭제하시겠습니까?"
+
+#~ msgid "Delete these items?"
+#~ msgstr "이 항목들을 삭제하시겠습니까?"
 
 #~ msgid "Edit Favorite..."
 #~ msgstr "즐겨찾기 편집..."

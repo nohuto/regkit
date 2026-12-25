@@ -25,10 +25,7 @@ bool LoadEntries(const std::wstring& path, const Normalizers& normalizers, const
     std::vector<BYTE> bytes;
     if (win32ui::ReadFileBytes(path.c_str(), &bytes, kMaxTraceFileBytes) != ERROR_SUCCESS || bytes.empty())
     {
-        if (error)
-        {
-            *error = util::Tr(L"Failed to read trace file.");
-        }
+        *error = util::Tr(L"Failed to read trace file.");
         return false;
     }
     const std::string_view buffer(reinterpret_cast<const char*>(bytes.data()), bytes.size());
@@ -37,10 +34,6 @@ bool LoadEntries(const std::wstring& path, const Normalizers& normalizers, const
 
 bool Load(const std::wstring& path, const Normalizers& normalizers, Data* data, std::wstring* error, const std::atomic_bool* cancel)
 {
-    if (!data)
-    {
-        return false;
-    }
     Data parsed;
     const bool ok = LoadEntries(
         path,

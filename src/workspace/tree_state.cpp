@@ -86,10 +86,6 @@ std::wstring SerializeTreeState(const TreeState& state)
 
 bool LoadTreeState(const std::wstring& path, TreeState* state, std::wstring* error)
 {
-    if (!state)
-    {
-        return false;
-    }
     *state = {};
     std::wstring content;
     std::wstring reason;
@@ -104,10 +100,7 @@ bool LoadTreeState(const std::wstring& path, TreeState* state, std::wstring* err
         }
     }
     NoteStateRead(path, !reason.empty());
-    if (error)
-    {
-        *error = std::move(reason);
-    }
+    *error = std::move(reason);
     return false;
 }
 

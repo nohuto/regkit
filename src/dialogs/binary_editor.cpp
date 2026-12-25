@@ -74,19 +74,16 @@ namespace
 
 struct State
 {
-    const BinaryRequest* request = nullptr;
+    const ValueRequest* request = nullptr;
     std::vector<BYTE> data;
     BinaryGroupState binary{IDC_EDIT, IDC_BINARY_PREVIEW, IDC_FORMAT_BYTE, IDC_FORMAT_QWORD, IDC_TEXT_ANSI, IDC_TEXT_UNICODE, IDC_VALUE_BYTES};
     win32ui::UniqueFont mono_font;
 };
 
-void ConfigureIdentity(HWND dialog, const BinaryRequest& request)
+void ConfigureIdentity(HWND dialog, const ValueRequest& request)
 {
     const std::wstring name = request.value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(request.value_name);
     SetDlgItemTextW(dialog, IDC_VALUE_NAME, name.c_str());
-    SendDlgItemMessageW(dialog, IDC_VALUE_NAME, EM_SETREADONLY, TRUE, 0);
-    const HWND name_control = GetDlgItem(dialog, IDC_VALUE_NAME);
-    SetWindowLongPtrW(name_control, GWL_STYLE, GetWindowLongPtrW(name_control, GWL_STYLE) & ~WS_TABSTOP);
 }
 
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
@@ -221,12 +218,8 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
 
 } // namespace
 
-bool EditBinary(HWND owner, const BinaryRequest& request, std::vector<BYTE>* result)
+bool EditBinary(HWND owner, const ValueRequest& request, std::vector<BYTE>* result)
 {
-    if (!result)
-    {
-        return false;
-    }
     State state;
     state.request = &request;
     const INT_PTR dialog_result = win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_BINARY), DialogProc, reinterpret_cast<LPARAM>(&state));

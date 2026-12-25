@@ -12,7 +12,6 @@
 #include <shlobj.h>
 
 #include <cwctype>
-#include <span>
 
 namespace regkit::win32
 {
@@ -61,20 +60,16 @@ bool RegistryStringEquals(const wchar_t* subkey, const wchar_t* value_name, cons
            win32ui::EqualsInsensitive(value, expected);
 }
 
-LONG DeleteEditMenu(std::span<const EditMenu> menus, const std::wstring* owner)
+LONG DeleteEditMenu(const std::wstring* owner)
 {
     LONG first_error = ERROR_SUCCESS;
-    for (const EditMenu& menu : menus)
+    for (const EditMenu& menu : kEditMenus)
     {
         if (owner && !RegistryStringEquals(CommandKey(menu).c_str(), nullptr, EditMenuCommand(*owner)))
         {
             continue;
         }
-        LONG result = RegDeleteTreeW(HKEY_CURRENT_USER, menu.key);
-        if (result == ERROR_SUCCESS)
-        {
-            result = RegDeleteKeyW(HKEY_CURRENT_USER, menu.key);
-        }
+        const LONG result = RegDeleteTreeW(HKEY_CURRENT_USER, menu.key);
         if (result != ERROR_SUCCESS && !Missing(result) && first_error == ERROR_SUCCESS)
         {
             first_error = result;
@@ -213,7 +208,7 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
     }
     else
     {
-        result = DeleteEditMenu(kEditMenus, nullptr);
+        result = DeleteEditMenu(nullptr);
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     return result;
@@ -221,7 +216,7 @@ LONG SetEditMenu(const std::wstring& exe_path, bool enable, LONG* cleanup_error)
 
 LONG RemoveEditMenuIfOwned(const std::wstring& exe_path)
 {
-    const LONG result = DeleteEditMenu(kEditMenus, &exe_path);
+    const LONG result = DeleteEditMenu(&exe_path);
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     return result;
 }

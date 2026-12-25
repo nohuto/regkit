@@ -324,23 +324,15 @@ std::vector<unsigned> CheckedBits(HWND dialog)
 void FillStates(HWND dialog, const std::vector<State>& states, std::optional<uint64_t> select)
 {
     const HWND list = GetDlgItem(dialog, IDC_FIELD_STATES);
-    ListView_DeleteAllItems(list);
-    for (size_t i = 0; i < states.size(); ++i)
+    win32ui::TextRows rows;
+    for (const State& state : states)
     {
-        const std::wstring value = std::to_wstring(states[i].value);
-        const std::wstring meaning = win32ui::SingleLineText(states[i].meaning);
-        LVITEMW item = {};
-        item.mask = LVIF_TEXT | LVIF_PARAM;
-        item.iItem = static_cast<int>(i);
-        item.pszText = const_cast<wchar_t*>(value.c_str());
-        item.lParam = static_cast<LPARAM>(i);
-        const int row = ListView_InsertItem(list, &item);
-        ListView_SetItemText(list, row, 1, const_cast<wchar_t*>(states[i].name.c_str()));
-        ListView_SetItemText(list, row, 2, const_cast<wchar_t*>(meaning.c_str()));
-        if (select == states[i].value)
-        {
-            win32ui::SelectOnlyListRow(list, row);
-        }
+        rows.push_back({std::to_wstring(state.value), state.name, win32ui::SingleLineText(state.meaning)});
+    }
+    win32ui::SetListRows(list, rows);
+    if (const auto found = std::ranges::find_if(states, [&](const State& state) { return select == state.value; }); found != states.end())
+    {
+        win32ui::SelectOnlyListRow(list, static_cast<int>(found - states.begin()));
     }
     EnableRowButtons(dialog, list, IDC_FIELD_STATE_EDIT, IDC_FIELD_STATE_REMOVE);
 }
@@ -645,23 +637,12 @@ void RefreshFieldList(HWND dialog, Editor* state)
     const Definition& definition = state->definition();
     const HWND list = GetDlgItem(dialog, IDC_DEF_LIST);
     const win32ui::RedrawScope redraw(list, RDW_INVALIDATE | RDW_NOERASE | RDW_ALLCHILDREN);
-    ListView_DeleteAllItems(list);
-    for (size_t i = 0; i < definition.fields.size(); ++i)
+    win32ui::TextRows rows;
+    for (const Field& field : definition.fields)
     {
-        const Field& field = definition.fields[i];
-        LVITEMW item = {};
-        item.mask = LVIF_TEXT | LVIF_PARAM;
-        item.iItem = static_cast<int>(i);
-        item.pszText = const_cast<wchar_t*>(field.name.c_str());
-        item.lParam = static_cast<LPARAM>(i);
-        ListView_InsertItem(list, &item);
-        const std::wstring bits = BitsText(field);
-        ListView_SetItemText(list, item.iItem, 1, const_cast<wchar_t*>(bits.c_str()));
-        const std::wstring states = win32ui::SingleLineText(StatesText(field));
-        ListView_SetItemText(list, item.iItem, 2, const_cast<wchar_t*>(states.c_str()));
-        const std::wstring meaning = win32ui::SingleLineText(field.meaning);
-        ListView_SetItemText(list, item.iItem, 3, const_cast<wchar_t*>(meaning.c_str()));
+        rows.push_back({field.name, BitsText(field), win32ui::SingleLineText(StatesText(field)), win32ui::SingleLineText(field.meaning)});
     }
+    win32ui::SetListRows(list, rows);
     win32ui::SortListViewItems(list, state->field_sort_column, false, &state->field_sort_column, &state->field_sort_ascending, &state->field_sort_earlier, CompareDefinitionFields, state);
     EnableRowButtons(dialog, list, IDC_DEF_EDIT, IDC_DEF_REMOVE);
 }
@@ -1190,19 +1171,10 @@ bool EditBitfieldField(HWND owner, Definition* parent, int* editing, Field field
 
 bool EditBitfieldDefinition(HWND owner, Definition* definition, bool lock_width)
 {
-    if (!definition)
-    {
-        return false;
-    }
     Editor state;
     state.single = true;
     state.lock_width = lock_width;
     state.file.definitions.push_back(*definition);
-    Definition& working = state.file.definitions.front();
-    if (!bitfield::ValidWidth(working.bit_width))
-    {
-        working.bit_width = 32;
-    }
     if (RunDefinitionDialog(owner, &state) != IDOK)
     {
         return false;

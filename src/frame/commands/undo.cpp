@@ -502,7 +502,7 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         case Type::kDeleteKey:
             if (redo == (operation.type == Type::kCreateKey))
             {
-                SelectChildKey(operation.node, operation.key_snapshot.name);
+                SelectTreePath(registry_path::Build(operation.node) + L"\\" + operation.key_snapshot.name);
             }
             break;
         case Type::kRenameKey:
@@ -564,7 +564,7 @@ bool MainWindow::Impl::EnsureSameTarget(const ValueTarget& target)
     const auto session = target.session.lock();
     if (target.tab_id)
     {
-        const size_t index = tab_ ? TabCtrl_GetCurSel(tab_) : -1;
+        const size_t index = static_cast<size_t>(TabCtrl_GetCurSel(tab_));
         if (index < tabs_.size() && tabs_[index].id == target.tab_id && tabs_[index].session == session)
         {
             return EnsureSameTarget(session.get(), tabs_[index].tree, &target.node);
@@ -659,7 +659,7 @@ bool MainWindow::Impl::ResolvePathToNode(std::wstring_view path, RegistryNode* n
 
 bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& roots, std::wstring_view path, RegistryNode* node)
 {
-    if (!node || path.empty())
+    if (path.empty())
     {
         return false;
     }

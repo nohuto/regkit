@@ -137,11 +137,8 @@ void ValueList::AppendRow(ListRow row)
     filter_cache_.emplace_back();
     visible_indices_.push_back(row_index);
     const int visible_index = static_cast<int>(visible_indices_.size() - 1);
-    if (hwnd_)
-    {
-        ListView_SetItemCountEx(hwnd_, static_cast<int>(visible_indices_.size()), LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
-        ListView_RedrawItems(hwnd_, visible_index, visible_index);
-    }
+    ListView_SetItemCountEx(hwnd_, static_cast<int>(visible_indices_.size()), LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
+    ListView_RedrawItems(hwnd_, visible_index, visible_index);
 }
 
 void ValueList::SetImageList(HIMAGELIST image_list)
@@ -244,21 +241,7 @@ void ValueList::InvalidateFilterCache()
 
 void ValueList::InvalidateFilterCache(const ListRow* row)
 {
-    if (!row || rows_.empty())
-    {
-        return;
-    }
-    const ListRow* first = rows_.data();
-    const ListRow* last = first + rows_.size();
-    if (row < first || row >= last)
-    {
-        return;
-    }
-    size_t index = static_cast<size_t>(row - first);
-    if (index < filter_cache_.size())
-    {
-        filter_cache_[index].clear();
-    }
+    filter_cache_[static_cast<size_t>(row - rows_.data())].clear();
 }
 
 bool ValueList::HasFilter() const
@@ -277,12 +260,7 @@ const ListRow* ValueList::RowAt(int index) const
     {
         return nullptr;
     }
-    int mapped = visible_indices_[static_cast<size_t>(index)];
-    if (mapped < 0 || static_cast<size_t>(mapped) >= rows_.size())
-    {
-        return nullptr;
-    }
-    return &rows_[static_cast<size_t>(mapped)];
+    return &rows_[static_cast<size_t>(visible_indices_[static_cast<size_t>(index)])];
 }
 
 ListRow* ValueList::MutableRowAt(int index)

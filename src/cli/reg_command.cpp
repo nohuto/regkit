@@ -1484,7 +1484,7 @@ int RunWithRights(VerbHandler run, const std::vector<std::wstring>& args, const 
 
 bool Execute(const std::vector<std::wstring>& args, int* exit_code)
 {
-    if (args.empty() || !exit_code)
+    if (args.empty())
     {
         return false;
     }

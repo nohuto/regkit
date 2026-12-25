@@ -78,13 +78,13 @@ void MainWindow::Impl::StartCompareRegistries()
     }
     const std::wstring path = browse_.current_node() ? registry_path::Build(*browse_.current_node()) : L"HKEY_LOCAL_MACHINE";
     const std::wstring selected_subkey = browse_.current_node() ? browse_.current_node()->subkey : L"";
-    CompareDialogDefaults defaults;
-    defaults.left.key_path = path;
-    defaults.right.key_path = path;
+    CompareDialogDefaults selection;
+    selection.left.key_path = path;
+    selection.right.key_path = path;
     workspace::DialogState state = LoadDialogState();
     workspace::DialogFields last(&state, false);
-    CompareDialogFields(last, &defaults);
-    for (CompareDialogSelection* side : {&defaults.left, &defaults.right})
+    CompareDialogFields(last, &selection);
+    for (CompareDialogSelection* side : {&selection.left, &selection.right})
     {
         if (side->type == CompareSourceType::kRegistry)
         {
@@ -92,8 +92,7 @@ void MainWindow::Impl::StartCompareRegistries()
         }
     }
 
-    CompareDialogDefaults selection;
-    if (!ShowCompareDialog(hwnd_, defaults, &selection))
+    if (!ShowCompareDialog(hwnd_, &selection))
     {
         return;
     }
@@ -195,7 +194,7 @@ void MainWindow::Impl::StartCompareRegistries()
                 {
                     auto close = [](HKEY hive) {
                         RegistryStore::RemoveOfflineRoot(hive);
-                        RegistryStore::CloseOfflineHive(hive, nullptr);
+                        RegistryStore::CloseOfflineHive(hive);
                     };
                     win32ui::UniqueNullable<HKEY, decltype(close)> hive;
                     if (!RegistryStore::OpenOfflineHive(source.file_path, hive.put(), error))
@@ -388,7 +387,7 @@ search::Source MainWindow::Impl::TabSource(const TabEntry& entry)
 
 search::Source MainWindow::Impl::CurrentTabSource() const
 {
-    const int index = tab_ ? TabCtrl_GetCurSel(tab_) : -1;
+    const int index = TabCtrl_GetCurSel(tab_);
     return index >= 0 && static_cast<size_t>(index) < tabs_.size() ? TabSource(tabs_[static_cast<size_t>(index)]) : search::Source{};
 }
 
@@ -615,7 +614,7 @@ std::wstring MainWindow::Impl::OfflineSourcePath(const RegistrySession& session,
 
 bool MainWindow::Impl::OpenSourceEntry(const search::Source& source, const std::wstring& path, const std::wstring& value_name, bool new_tab, bool value_row, bool accept_pending, const std::wstring* raw_subkey, const TabEntry* owner)
 {
-    if (!tab_ || path.empty() || (!raw_subkey && path.find(registry_path::kNullSymbol) != std::wstring::npos))
+    if (path.empty() || (!raw_subkey && path.find(registry_path::kNullSymbol) != std::wstring::npos))
     {
         return false;
     }

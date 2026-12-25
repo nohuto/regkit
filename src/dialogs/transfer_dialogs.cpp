@@ -167,10 +167,7 @@ bool ReadExport(RegistryNode node, bool recurse, const std::vector<std::wstring>
         {
             if (top && status != ERROR_SYMLINK_CLASS_DISABLED)
             {
-                if (error)
-                {
-                    *error = win32ui::FormatWin32Error(status) + L"\n" + display;
-                }
+                *error = win32ui::FormatWin32Error(status) + L"\n" + display;
                 return false;
             }
             const std::wstring reason = status == ERROR_SYMLINK_CLASS_DISABLED ? util::Tr(L"registry symbolic link") : win32ui::FormatWin32Error(status);
@@ -393,14 +390,11 @@ bool UnloadHive(HKEY root, const std::wstring& subkey, std::wstring* error)
     const win32ui::PrivilegeScope privileges({SE_RESTORE_NAME, SE_BACKUP_NAME});
     if (!privileges.held())
     {
-        if (error)
-        {
-            *error = util::Tr(L"Unloading a hive needs the backup and restore privileges. Run RegKit elevated.");
-        }
+        *error = util::Tr(L"Unloading a hive needs the backup and restore privileges. Run RegKit elevated.");
         return false;
     }
     const LONG result = RegUnLoadKeyW(root, subkey.c_str());
-    if (result != ERROR_SUCCESS && error)
+    if (result != ERROR_SUCCESS)
     {
         *error = win32ui::FormatWin32Error(result);
     }

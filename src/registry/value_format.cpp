@@ -268,7 +268,7 @@ std::wstring StringText(std::span<const BYTE> data)
 
 bool DecodeString(std::span<const BYTE> data, std::wstring* output)
 {
-    if (!output || data.size() % sizeof(wchar_t) != 0)
+    if (data.size() % sizeof(wchar_t) != 0)
     {
         return false;
     }

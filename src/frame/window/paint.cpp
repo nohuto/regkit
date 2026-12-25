@@ -42,37 +42,6 @@ using namespace window_detail;
 namespace
 {
 
-std::wstring FindIconsBelow(std::wstring base, int levels)
-{
-    for (int i = 0; i < levels && !base.empty(); ++i)
-    {
-        std::wstring candidate = win32ui::JoinPath(base, L"assets\\icons");
-        if (win32ui::IsDirectory(candidate.c_str()))
-        {
-            return candidate;
-        }
-        std::wstring parent = win32ui::ParentDirectory(base);
-        if (parent == base)
-        {
-            break;
-        }
-        base = std::move(parent);
-    }
-    return L"";
-}
-
-std::wstring FindAssetsIconsRoot()
-{
-    std::wstring found = FindIconsBelow(win32ui::ModuleDirectory(), 6);
-    return found.empty() ? FindIconsBelow(win32ui::FullPath(L"."), 3) : found;
-}
-
-std::wstring AssetsIconsRoot()
-{
-    static const std::wstring cached = FindAssetsIconsRoot();
-    return cached;
-}
-
 std::wstring ResolveIconDir(std::wstring_view icon_set, bool use_light)
 {
     if (win32ui::EqualsInsensitive(icon_set, kIconSetCustom))
@@ -92,12 +61,11 @@ std::wstring ResolveIconDir(std::wstring_view icon_set, bool use_light)
         }
         return win32ui::IsDirectory(root.c_str()) ? root : L"";
     }
-    const std::wstring base = AssetsIconsRoot();
-    if (!win32ui::EqualsInsensitive(icon_set, kIconSetClassic) || base.empty())
+    if (!win32ui::EqualsInsensitive(icon_set, kIconSetClassic))
     {
         return L"";
     }
-    const std::wstring dir = win32ui::JoinPath(base, kIconSetClassic);
+    const std::wstring dir = win32ui::JoinPath(win32ui::ModuleDirectory(), L"assets\\icons\\classic");
     return win32ui::IsDirectory(dir.c_str()) ? dir : L"";
 }
 
@@ -133,10 +101,7 @@ void MainWindow::Impl::ApplySystemTheme()
     applying_theme_ = true;
     ApplyThemeToChildren();
     ReloadThemeIcons();
-    if (hwnd_)
-    {
-        InvalidateRect(hwnd_, nullptr, TRUE);
-    }
+    InvalidateRect(hwnd_, nullptr, TRUE);
     applying_theme_ = false;
 }
 
@@ -204,10 +169,6 @@ bool MainWindow::Impl::UpdateThemePresets(const std::vector<win32ui::ThemePreset
 
 void MainWindow::Impl::ApplyAlwaysOnTop()
 {
-    if (!hwnd_)
-    {
-        return;
-    }
     SetWindowPos(hwnd_, settings_.always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
 }
 
@@ -223,10 +184,6 @@ void MainWindow::Impl::UpdateUIFont()
 
 void MainWindow::Impl::ApplyUIFontToControls()
 {
-    if (!ui_font_)
-    {
-        return;
-    }
     ApplyFont(toolbar_, ui_font_);
     ApplyFont(browse_.address(), ui_font_);
     ApplyFont(browse_.go_button(), ui_font_);
@@ -252,12 +209,9 @@ void MainWindow::Impl::ApplyUIFontToControls()
     win32ui::RefreshStatusBar(status_bar_);
     menu_bar_.ApplyTheme();
     InvalidateRect(hwnd_, nullptr, TRUE);
-    if (hwnd_)
-    {
-        RECT rect = {};
-        GetClientRect(hwnd_, &rect);
-        LayoutControls(rect.right, rect.bottom);
-    }
+    RECT rect = {};
+    GetClientRect(hwnd_, &rect);
+    LayoutControls(rect.right, rect.bottom);
 }
 
 HICON MainWindow::Impl::ToolbarIconFor(int command, UINT dpi) const
@@ -345,7 +299,7 @@ void MainWindow::Impl::ReloadThemeIcons()
     }
     list_images_ = std::move(images);
 
-    address_go_icon_.reset(win32ui::LoadIconResource(use_light ? IDI_ICON_LIGHT_GO : IDI_ICON_DARK_GO, dpi));
+    address_go_icon_.reset(win32ui::LoadIconResource(IDI_ICON_FORWARD + (use_light ? IDI_ICON_LIGHT_OFFSET : 0), dpi));
     for (HWND list : {browse_.values().hwnd(), history_list_, search_results_list_})
     {
         if (list)

@@ -250,7 +250,7 @@ MainWindow::Impl::SearchTab* MainWindow::Impl::SearchTabByGeneration(uint64_t ge
 
 MainWindow::Impl::SearchTab* MainWindow::Impl::ShownSearchTab()
 {
-    const int index = tab_ ? SearchIndexFromTab(TabCtrl_GetCurSel(tab_)) : -1;
+    const int index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
     return index >= 0 ? &search_tabs_[static_cast<size_t>(index)] : nullptr;
 }
 
@@ -354,10 +354,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleSearchWorkerMessage(UINT message,
     case frame::message_id::kSearchPreviewRequest:
         {
             search_preview_request_posted_ = false;
-            if (!search_results_list_)
-            {
-                return 0;
-            }
             const int top = ListView_GetTopIndex(search_results_list_);
             const int page = ListView_GetCountPerPage(search_results_list_);
             const int count = ListView_GetItemCount(search_results_list_);
@@ -813,9 +809,9 @@ std::optional<LRESULT> MainWindow::Impl::HandleBrowseMessage(UINT message, WPARA
                 UpdateStatus();
                 return 0;
             }
-            if (HIWORD(wparam) <= 1 && HandleMenuCommand(LOWORD(wparam)))
+            if (HIWORD(wparam) <= 1)
             {
-                return 0;
+                HandleMenuCommand(LOWORD(wparam));
             }
             return 0;
         }

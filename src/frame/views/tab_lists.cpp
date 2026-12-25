@@ -224,7 +224,7 @@ void MainWindow::Impl::SortValueList(int column)
 
 void MainWindow::Impl::SortHistoryList(int column)
 {
-    if (!history_list_ || column < 0)
+    if (column < 0)
     {
         return;
     }
@@ -559,10 +559,6 @@ void MainWindow::Impl::ReconcileSearchValues(const ValueTarget& target, std::spa
 
 void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
 {
-    if (!tab)
-    {
-        return;
-    }
     if (ShownSearchTab() == tab && ListView_GetEditControl(search_results_list_))
     {
         tab->sort_dirty = true;
@@ -637,7 +633,7 @@ void MainWindow::Impl::ApplySortedSearchRows(SearchTab* tab, std::vector<search:
 
 void MainWindow::Impl::SortSearchResults(int column)
 {
-    if (!search_results_list_ || column < 0)
+    if (column < 0)
     {
         return;
     }
@@ -656,10 +652,6 @@ void MainWindow::Impl::SortSearchResults(int column)
 
 void MainWindow::Impl::ClearHistoryItems(bool delete_cache)
 {
-    if (!history_list_)
-    {
-        return;
-    }
     if (delete_cache)
     {
         const std::wstring path = HistoryCachePath();
@@ -686,10 +678,6 @@ void MainWindow::Impl::ClearHistoryItems(bool delete_cache)
 
 void MainWindow::Impl::RemoveSelectedHistoryItems()
 {
-    if (!history_list_)
-    {
-        return;
-    }
     std::vector<HistoryEntry> remaining = change_history_.entries();
     std::vector<int> selected = win32ui::SelectedListItems(history_list_);
     std::erase_if(selected, [&](int index) { return static_cast<size_t>(index) >= remaining.size(); });
@@ -719,7 +707,7 @@ void MainWindow::Impl::RemoveSelectedHistoryItems()
             return;
         }
         pending_history_.clear();
-        change_history_.Replace(std::move(remaining), static_cast<size_t>(history_max_rows_));
+        change_history_.Replace(std::move(remaining), kHistoryMaxRows);
         change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
     }
     else
@@ -736,10 +724,6 @@ void MainWindow::Impl::RemoveSelectedHistoryItems()
 
 void MainWindow::Impl::RebuildHistoryList()
 {
-    if (!history_list_)
-    {
-        return;
-    }
     const int count = static_cast<int>(change_history_.entries().size());
     win32ui::ApplyListSelection(history_list_, {});
     ListView_SetItemCountEx(history_list_, count, LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
@@ -757,7 +741,7 @@ void MainWindow::Impl::RefreshHistory()
         auto entries = changes::ParseHistory(content, &error);
         if (error.empty())
         {
-            change_history_.Replace(std::move(entries), static_cast<size_t>(history_max_rows_));
+            change_history_.Replace(std::move(entries), kHistoryMaxRows);
             change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
         }
     }
@@ -777,15 +761,7 @@ void MainWindow::Impl::ResetNavigationState()
 
 void MainWindow::Impl::UpdateTabText(const std::wstring& text)
 {
-    if (!tab_)
-    {
-        return;
-    }
-    int index = TabCtrl_GetCurSel(tab_);
-    if (IsTabKind(index, TabEntry::Kind::kSearch) || IsTabKind(index, TabEntry::Kind::kRegFile))
-    {
-        index = FindFirstRegistryTabIndex();
-    }
+    const int index = CurrentRegistryTabIndex();
     if (index < 0)
     {
         return;
@@ -822,7 +798,7 @@ void MainWindow::Impl::MarkSessionDirty(RegistrySession& session)
 
 bool MainWindow::Impl::ConfirmCloseTab(int tab_index)
 {
-    if (!tab_ || tab_index < 0 || static_cast<size_t>(tab_index) >= tabs_.size())
+    if (tab_index < 0 || static_cast<size_t>(tab_index) >= tabs_.size())
     {
         return false;
     }
@@ -834,15 +810,7 @@ bool MainWindow::Impl::ConfirmCloseTab(int tab_index)
                                         L"before closing the tab?");
         int result =
             ui::PromptChoice(hwnd_, message, util::Tr(L"Unsaved Changes"), util::Tr(L"Save"), util::Tr(L"Don't Save"), util::Tr(L"Cancel"), {70, 100, 70});
-        if (result == IDCANCEL)
-        {
-            return false;
-        }
-        if (result == IDNO)
-        {
-            return true;
-        }
-        return SaveRegFileTab(tab_index);
+        return result == IDNO || (result == IDYES && SaveRegFileTab(tab_index));
     }
     if (entry.kind != TabEntry::Kind::kRegistry || !entry.session)
     {
@@ -881,13 +849,12 @@ bool MainWindow::Impl::ConfirmOfflineChanges(RegistrySession& session, const wch
 
 bool MainWindow::Impl::CanCloseTab(int tab_index) const
 {
-    const int count = tab_ ? TabCtrl_GetItemCount(tab_) : 0;
+    const int count = TabCtrl_GetItemCount(tab_);
     if (count <= 1 || tab_index < 0 || tab_index >= count)
     {
         return false;
     }
-    if (IsTabKind(tab_index, TabEntry::Kind::kSearch) || static_cast<size_t>(tab_index) >= tabs_.size() ||
-        tabs_[static_cast<size_t>(tab_index)].kind != TabEntry::Kind::kRegistry)
+    if (!IsTabKind(tab_index, TabEntry::Kind::kRegistry))
     {
         return true;
     }
@@ -1015,7 +982,7 @@ void MainWindow::Impl::SelectTabAfterClose(int closed_index, int previous_index)
             --*index;
         }
     }
-    const int count = tab_ ? TabCtrl_GetItemCount(tab_) : 0;
+    const int count = TabCtrl_GetItemCount(tab_);
     if (count <= 0)
     {
         return;
@@ -1037,10 +1004,6 @@ void MainWindow::Impl::SelectTabAfterClose(int closed_index, int previous_index)
 
 void MainWindow::Impl::SelectTabIndex(int index)
 {
-    if (!tab_)
-    {
-        return;
-    }
     const int current = TabCtrl_GetCurSel(tab_);
     if (current != index)
     {
@@ -1088,10 +1051,6 @@ int MainWindow::Impl::AddRegistryTab(RegistryMode mode, const wchar_t* label, co
 
 bool MainWindow::Impl::OpenLocalRegistryTab(REGSAM view, const RegistryTree** created)
 {
-    if (!tab_)
-    {
-        return false;
-    }
     const int index = AddRegistryTab(RegistryMode::kLocal, util::Tr(L"Local Registry"), created);
     if (index < 0)
     {
@@ -1116,34 +1075,18 @@ bool MainWindow::Impl::OpenLocalRegistryTab(REGSAM view, const RegistryTree** cr
 
 int MainWindow::Impl::CurrentRegistryTabIndex() const
 {
-    if (!tab_)
-    {
-        return -1;
-    }
-    int index = TabCtrl_GetCurSel(tab_);
-    if (index < 0)
-    {
-        return -1;
-    }
-    if (!IsTabKind(index, TabEntry::Kind::kSearch) && !IsTabKind(index, TabEntry::Kind::kRegFile))
-    {
-        return index;
-    }
-    return FindFirstRegistryTabIndex();
+    const int index = TabCtrl_GetCurSel(tab_);
+    return index < 0 || IsTabKind(index, TabEntry::Kind::kRegistry) ? index : FindFirstRegistryTabIndex();
 }
 
 void MainWindow::Impl::UpdateRegistryTabEntry(RegistryMode mode, const std::wstring& offline_path, const std::wstring& remote_machine)
 {
-    int index = CurrentRegistryTabIndex();
-    if (index < 0 || static_cast<size_t>(index) >= tabs_.size())
+    const int index = CurrentRegistryTabIndex();
+    if (index < 0)
     {
         return;
     }
     TabEntry& entry = tabs_[static_cast<size_t>(index)];
-    if (entry.kind != TabEntry::Kind::kRegistry)
-    {
-        return;
-    }
     entry.registry_mode = mode;
     entry.offline_path = offline_path;
     entry.remote_machine = remote_machine;
@@ -1151,10 +1094,6 @@ void MainWindow::Impl::UpdateRegistryTabEntry(RegistryMode mode, const std::wstr
 
 void MainWindow::Impl::UpdateTabWidth()
 {
-    if (!tab_)
-    {
-        return;
-    }
     int count = TabCtrl_GetItemCount(tab_);
     if (count <= 0)
     {
@@ -1162,20 +1101,17 @@ void MainWindow::Impl::UpdateTabWidth()
     }
     win32ui::RefreshTabStrip(tab_);
     tab_height_ = win32ui::TabStripRowHeight(tab_);
-    if (hwnd_)
+    RECT rect = {};
+    GetClientRect(hwnd_, &rect);
+    if (rect.right > 0 && rect.bottom > 0)
     {
-        RECT rect = {};
-        GetClientRect(hwnd_, &rect);
-        if (rect.right > 0 && rect.bottom > 0)
-        {
-            LayoutControls(rect.right, rect.bottom);
-        }
+        LayoutControls(rect.right, rect.bottom);
     }
 }
 
 bool MainWindow::Impl::ActivateTabIndex(int index)
 {
-    if (!tab_ || index < 0 || index >= TabCtrl_GetItemCount(tab_))
+    if (index < 0 || index >= TabCtrl_GetItemCount(tab_))
     {
         return false;
     }
@@ -1193,10 +1129,6 @@ bool MainWindow::Impl::ActivateTabIndex(int index)
 
 bool MainWindow::Impl::HandleTabCommand(int command_id)
 {
-    if (!tab_)
-    {
-        return true;
-    }
     if (command_id >= cmd::kTabSelectBase && command_id <= cmd::kTabSelectMax)
     {
         ActivateTabIndex(command_id - cmd::kTabSelectBase);

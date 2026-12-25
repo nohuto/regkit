@@ -87,7 +87,7 @@ const std::wstring& RowMeaning(const Field& field, uint64_t value);
 bool BitForRow(HWND list, int row, unsigned* bit)
 {
     LPARAM data = 0;
-    if (!bit || !win32ui::ListViewItemData(list, row, &data) || data < 0)
+    if (!win32ui::ListViewItemData(list, row, &data) || data < 0)
     {
         return false;
     }
@@ -105,7 +105,7 @@ int CALLBACK CompareBitRows(LPARAM left_data, LPARAM right_data, int column, voi
     auto* editor = static_cast<Editor*>(context);
     const unsigned left = static_cast<unsigned>(left_data);
     const unsigned right = static_cast<unsigned>(right_data);
-    if (!editor || left >= editor->width || right >= editor->width)
+    if (left >= editor->width || right >= editor->width)
     {
         return 0;
     }
@@ -720,10 +720,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     if (message == WM_INITDIALOG)
     {
         SetDlgItemTextW(dialog, IDC_VALUE_NAME, editor->value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(editor->value_name).c_str());
-        SendDlgItemMessageW(dialog, IDC_VALUE_NAME, EM_SETREADONLY, TRUE, 0);
-        SendDlgItemMessageW(dialog, IDC_BITFIELD_COMMENT, EM_SETREADONLY, TRUE, 0);
-        const HWND name = GetDlgItem(dialog, IDC_VALUE_NAME);
-        SetWindowLongPtrW(name, GWL_STYLE, GetWindowLongPtrW(name, GWL_STYLE) & ~WS_TABSTOP);
         if (editor->read_only)
         {
             EnableWindow(GetDlgItem(dialog, IDC_BITFIELD_SET_ALL), FALSE);
@@ -858,10 +854,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
 
 bool EditBitfield(HWND owner, const BitfieldRequest& request, BitfieldResult* result)
 {
-    if (!result)
-    {
-        return false;
-    }
     Editor editor;
     editor.value_name = request.value_name;
     editor.key_path = request.key_path;
@@ -876,10 +868,6 @@ bool EditBitfield(HWND owner, const BitfieldRequest& request, BitfieldResult* re
     }
     else
     {
-        if (!bitfield::ValidWidth(request.bit_count))
-        {
-            return false;
-        }
         editor.width = request.bit_count;
         editor.value = request.value & bitfield::WidthMask(editor.width);
     }

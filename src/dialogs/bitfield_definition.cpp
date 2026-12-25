@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bitset>
 #include <unordered_set>
 #include <utility>
 
@@ -247,24 +246,10 @@ void AppendMember(std::wstring* out, const wchar_t* indent, const wchar_t* name,
     win32ui::AppendJsonString(out, text);
 }
 
-std::wstring BundleDirectory()
-{
-    const std::wstring module_dir = win32ui::ModuleDirectory();
-    if (module_dir.empty())
-    {
-        return L"";
-    }
-    return win32ui::JoinPath(win32ui::JoinPath(module_dir, L"assets"), L"bitfields");
-}
-
 std::vector<DefinitionFile> LoadBundledFiles()
 {
     std::vector<DefinitionFile> files;
-    const std::wstring directory = BundleDirectory();
-    if (directory.empty())
-    {
-        return files;
-    }
+    const std::wstring directory = win32ui::JoinPath(win32ui::ModuleDirectory(), L"assets\\bitfields");
     win32ui::ForEachFile(win32ui::JoinPath(directory, L"*.regkit-bitfield.jsonc").c_str(), [&](const WIN32_FIND_DATAW& found) {
         DefinitionFile file;
         std::wstring error;
@@ -349,18 +334,7 @@ const Field* Definition::FieldForBit(unsigned bit) const
 
 bool Definition::MatchesPath(const std::wstring& key_path) const
 {
-    if (key_paths.empty())
-    {
-        return true;
-    }
-    for (const std::wstring& fragment : key_paths)
-    {
-        if (win32ui::ContainsInsensitive(key_path, fragment))
-        {
-            return true;
-        }
-    }
-    return false;
+    return key_paths.empty() || std::ranges::any_of(key_paths, [&](const std::wstring& fragment) { return win32ui::ContainsInsensitive(key_path, fragment); });
 }
 
 std::wstring DisplayName(const Definition& definition)
@@ -393,16 +367,9 @@ uint64_t WidthMask(unsigned bit_width)
 bool Validate(Definition* definition, std::wstring* error)
 {
     const auto fail = [error](const wchar_t* message) {
-        if (error)
-        {
-            *error = message;
-        }
+        *error = message;
         return false;
     };
-    if (!definition)
-    {
-        return false;
-    }
     if (!ValidWidth(definition->bit_width))
     {
         return fail(util::Tr(L"The bit width must be 8, 16, 32, or 64."));
@@ -472,8 +439,7 @@ bool Validate(Definition* definition, std::wstring* error)
         {
             return fail(util::Tr(L"A field lists more than 256 states."));
         }
-        std::bitset<kMaxStates> seen;
-        std::unordered_set<uint64_t> large;
+        std::unordered_set<uint64_t> seen;
         for (const State& state : field.states)
         {
             if (state.name.empty() || state.name.size() > kMaxNameLength)
@@ -488,16 +454,7 @@ bool Validate(Definition* definition, std::wstring* error)
             {
                 return fail(util::Tr(L"A state value doesn't fit the bits of its field."));
             }
-            if (state.value < kMaxStates)
-            {
-                const size_t index = static_cast<size_t>(state.value);
-                if (seen.test(index))
-                {
-                    return fail(util::Tr(L"Two states of one field share the same value."));
-                }
-                seen.set(index);
-            }
-            else if (!large.insert(state.value).second)
+            if (!seen.insert(state.value).second)
             {
                 return fail(util::Tr(L"Two states of one field share the same value."));
             }
@@ -520,24 +477,14 @@ bool Validate(Definition* definition, std::wstring* error)
 
 bool Validate(DefinitionFile* file, std::wstring* error)
 {
-    if (!file)
-    {
-        return false;
-    }
     if (file->definitions.empty())
     {
-        if (error)
-        {
-            *error = util::Tr(L"The file contains no definitions.");
-        }
+        *error = util::Tr(L"The file contains no definitions.");
         return false;
     }
     if (file->name.size() > kMaxNameLength || file->comment.size() > kMaxCommentLength)
     {
-        if (error)
-        {
-            *error = util::Tr(L"A file name or comment is longer than the format allows.");
-        }
+        *error = util::Tr(L"A file name or comment is longer than the format allows.");
         return false;
     }
     for (Definition& definition : file->definitions)
@@ -552,10 +499,6 @@ bool Validate(DefinitionFile* file, std::wstring* error)
 
 bool Parse(const std::vector<BYTE>& utf8, DefinitionFile* file, std::wstring* error)
 {
-    if (!file)
-    {
-        return false;
-    }
     const BYTE* data = utf8.data();
     size_t size = utf8.size();
     if (size >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
@@ -566,10 +509,7 @@ bool Parse(const std::vector<BYTE>& utf8, DefinitionFile* file, std::wstring* er
     const std::wstring text = win32ui::Utf8ToWide(std::string_view(reinterpret_cast<const char*>(data), size)).value_or(std::wstring());
     if (size > 0 && text.empty())
     {
-        if (error)
-        {
-            *error = util::Tr(L"The definition file isn't valid UTF-8.");
-        }
+        *error = util::Tr(L"The definition file isn't valid UTF-8.");
         return false;
     }
     DefinitionFile parsed;
@@ -577,10 +517,7 @@ bool Parse(const std::vector<BYTE>& utf8, DefinitionFile* file, std::wstring* er
     win32ui::JsonReader reader(text, &message, kMaxDepth);
     if (!ReadFile(reader, &parsed))
     {
-        if (error)
-        {
-            *error = message.empty() ? util::Tr(L"The definition file isn't valid JSON.") : message;
-        }
+        *error = message.empty() ? util::Tr(L"The definition file isn't valid JSON.") : message;
         return false;
     }
     if (!Validate(&parsed, error))
@@ -596,10 +533,7 @@ bool Load(const std::wstring& path, DefinitionFile* file, std::wstring* error)
     std::vector<BYTE> bytes;
     if (win32ui::ReadFileBytes(path.c_str(), &bytes, kMaxFileBytes) != ERROR_SUCCESS || bytes.empty())
     {
-        if (error)
-        {
-            *error = util::Tr(L"The definition file couldn't be read.");
-        }
+        *error = util::Tr(L"The definition file couldn't be read.");
         return false;
     }
     if (!Parse(bytes, file, error))
@@ -719,18 +653,12 @@ bool Save(const std::wstring& path, const DefinitionFile& file, std::wstring* er
     const auto bytes = win32ui::WideToUtf8(Serialize(copy));
     if (bytes && bytes->size() > kMaxFileBytes)
     {
-        if (error)
-        {
-            *error = util::Tr(L"The file is larger than RegKit can load.");
-        }
+        *error = util::Tr(L"The file is larger than RegKit can load.");
         return false;
     }
     if (!bytes || win32ui::WriteFileAtomic(path.c_str(), *bytes) != ERROR_SUCCESS)
     {
-        if (error)
-        {
-            *error = util::Tr(L"The definition file couldn't be written.");
-        }
+        *error = util::Tr(L"The definition file couldn't be written.");
         return false;
     }
     return true;

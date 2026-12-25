@@ -29,14 +29,16 @@ struct BinaryGroupState
     void SelectMode(HWND dialog, int id);
 };
 
-struct BinaryRequest
+struct ValueRequest
 {
     std::wstring value_name;
     std::wstring key_path;
+    DWORD type = REG_BINARY;
     std::span<const BYTE> data;
     bool read_only = false;
+    REGSAM local_view = 0;
 };
 
-bool EditBinary(HWND owner, const BinaryRequest& request, std::vector<BYTE>* result);
+bool EditBinary(HWND owner, const ValueRequest& request, std::vector<BYTE>* result);
 
 } // namespace regkit::editors

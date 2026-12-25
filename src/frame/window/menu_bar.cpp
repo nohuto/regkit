@@ -208,10 +208,6 @@ std::wstring MainWindow::Impl::CommandTooltipText(int command_id)
         return util::Tr(L"Find");
     case cmd::kEditReplace:
         return util::Tr(L"Replace");
-    case cmd::kFileSave:
-        return util::Tr(L"Save");
-    case cmd::kFileExport:
-        return util::Tr(L"Export");
     case cmd::kEditUndo:
         return util::Tr(L"Undo");
     case cmd::kEditRedo:
@@ -674,9 +670,6 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         }
         return *state->cache;
     };
-    auto any_path = [](const std::vector<std::wstring>& paths, int limit) {
-        return std::any_of(paths.begin(), paths.begin() + std::min(static_cast<ptrdiff_t>(paths.size()), static_cast<ptrdiff_t>(limit)), [](const std::wstring& path) { return !path.empty(); });
-    };
     // several selected rows with a subkey among them have no single key
     const auto several_keys = [this]() {
         const HWND values = browse_.values().hwnd();
@@ -748,7 +741,7 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         return writable;
     case cmd::kFileSave:
         {
-            const int tab_index = tab_ ? TabCtrl_GetCurSel(tab_) : -1;
+            const int tab_index = TabCtrl_GetCurSel(tab_);
             const TabEntry* tab = tab_index >= 0 && static_cast<size_t>(tab_index) < tabs_.size() ? &tabs_[static_cast<size_t>(tab_index)] : nullptr;
             return writable && tab && (tab->kind == TabEntry::Kind::kRegFile ? tab->reg_file_dirty : tab->kind == TabEntry::Kind::kRegistry && tab->session && tab->session->offline_dirty);
         }
@@ -776,10 +769,10 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         return !sources_.defaults().empty();
     case cmd::kTraceEditRecent:
     case cmd::kTraceClearRecent:
-        return any_path(recent_trace_paths_.items(), cmd::kTraceRecentMax - cmd::kTraceRecentBase + 1);
+        return !recent_trace_paths_.items().empty();
     case cmd::kDefaultEditRecent:
     case cmd::kDefaultClearRecent:
-        return any_path(recent_default_paths_.items(), cmd::kDefaultRecentMax - cmd::kDefaultRecentBase + 1);
+        return !recent_default_paths_.items().empty();
     case cmd::kFileClearCacheAll:
         return cache().any;
     case cmd::kFileClearCacheTabs:
@@ -827,9 +820,6 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
 bool MainWindow::Impl::CommandChecked(int command) const
 {
     const RegistryMode mode = session_->mode;
-    auto label_active = [&](const wchar_t* label) {
-        return std::ranges::any_of(sources_.traces(), [label](const auto& trace) { return win32ui::EqualsInsensitive(trace.label, label); });
-    };
     auto path_active = [](const auto& sources, const std::wstring& path) {
         const auto full = win32ui::FullPath(path.c_str());
         return std::ranges::any_of(sources, [&](const auto& source) { return win32ui::EqualsInsensitive(source.source_path, full); });
@@ -943,11 +933,11 @@ bool MainWindow::Impl::CommandChecked(int command) const
     case cmd::kHelpAutoCheckUpdates:
         return settings_.auto_check_updates;
     case cmd::kTraceLoad23H2:
-        return label_active(L"23H2");
+        return path_active(sources_.traces(), frame::SourceLists::ResolveBundledTracePath(L"23H2"));
     case cmd::kTraceLoad24H2:
-        return label_active(L"24H2");
+        return path_active(sources_.traces(), frame::SourceLists::ResolveBundledTracePath(L"24H2"));
     case cmd::kTraceLoad25H2:
-        return label_active(L"25H2");
+        return path_active(sources_.traces(), frame::SourceLists::ResolveBundledTracePath(L"25H2"));
     case cmd::kDefaultResetEnable:
         return settings_.default_reset_enabled;
     default:
@@ -1023,8 +1013,7 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
         for (const std::wstring& path : recent_trace_paths_.items())
         {
             const std::wstring name = win32ui::FileName(path);
-            labels.push_back(path.empty() ? std::wstring() : name.empty() ? std::wstring(util::Tr(L"Trace"))
-                                                                          : win32ui::MenuName(name));
+            labels.push_back(name.empty() ? std::wstring(util::Tr(L"Trace")) : win32ui::MenuName(name));
         }
         win32ui::ReplaceMenuRange(menu, cmd::kTraceRecentBase, cmd::kTraceRecentMax, cmd::kTraceLoadCustom, labels);
     }
@@ -1039,8 +1028,7 @@ void MainWindow::Impl::FillMenuLists(HMENU menu)
             {
                 name = build + L" - " + name;
             }
-            labels.push_back(path.empty() ? std::wstring() : name.empty() ? std::wstring(util::Tr(L"Default"))
-                                                                          : win32ui::MenuName(name));
+            labels.push_back(name.empty() ? std::wstring(util::Tr(L"Default")) : win32ui::MenuName(name));
         }
         win32ui::ReplaceMenuRange(menu, cmd::kDefaultRecentBase, cmd::kDefaultRecentMax, cmd::kDefaultLoadCustom, labels);
     }

@@ -164,30 +164,8 @@ std::wstring EditorText(std::wstring text, bool multiline)
     return multiline ? win32ui::EditLineBreaks(result) : result;
 }
 
-bool ConfirmDelete(HWND owner, const std::wstring& title, const std::vector<std::wstring>& names, const std::wstring& override_message)
+bool ConfirmDelete(HWND owner, const std::wstring& title, const std::wstring& message, const std::vector<std::wstring>& names)
 {
-    if (names.empty())
-    {
-        return false;
-    }
-    const bool many = names.size() > 1;
-    std::wstring message = override_message;
-    if (message.empty())
-    {
-        if (title == util::Tr(L"Delete Key"))
-        {
-            message = many ? util::Tr(L"Delete these keys and all of their subkeys?") : util::Tr(L"Delete this key and all of its subkeys?");
-        }
-        else if (title == util::Tr(L"Delete Value") || title == util::Tr(L"Delete Values"))
-        {
-            message = many ? util::Tr(L"Delete these values?") : util::Tr(L"Delete this value?");
-        }
-        else
-        {
-            message = many ? util::Tr(L"Delete these items?") : util::Tr(L"Delete this item?");
-        }
-    }
-
     std::wstring detail;
     const auto default_name = util::Tr(L"(Default)");
     for (const std::wstring& name : names)
@@ -221,11 +199,6 @@ bool ConfirmConversionSkips(HWND owner, const std::vector<std::wstring>& skipped
 void ShowConversionSucceeded(HWND owner, const std::wstring& path)
 {
     ShowChoiceDialog(owner, kAppTitle, util::Tr(L"The file was converted."), util::Tr(L"OK"), L"", L"", IDI_INFORMATION, 520, {}, path);
-}
-
-bool ConfirmDelete(HWND owner, const std::wstring& title, const std::wstring& name, const std::wstring& override_message)
-{
-    return ConfirmDelete(owner, title, std::vector<std::wstring>{name}, override_message);
 }
 
 int PromptKeyChoice(HWND owner, const std::wstring& message, const std::wstring& key_path, const std::wstring& title, const std::wstring& yes_label, const std::wstring& no_label, const std::wstring& cancel_label, ChoiceButtonWidths widths)

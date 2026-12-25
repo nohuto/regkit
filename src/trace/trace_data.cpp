@@ -72,7 +72,7 @@ bool IncludesValue(const Selection& selection, const std::wstring& key_lower, co
 
 void NormalizeSelection(const Data& data, Selection* selection)
 {
-    if (!selection || selection->select_all)
+    if (selection->select_all)
     {
         return;
     }
@@ -157,7 +157,7 @@ void AddEntry(Data* data, const Entry& entry, std::unordered_set<std::wstring>* 
 
 void Merge(Data* data, const std::vector<Entry>& entries, std::unordered_set<std::wstring>* affected_keys)
 {
-    if (!data || entries.empty())
+    if (entries.empty())
     {
         return;
     }
@@ -170,10 +170,6 @@ void Merge(Data* data, const std::vector<Entry>& entries, std::unordered_set<std
 
 void Sort(Data* data)
 {
-    if (!data)
-    {
-        return;
-    }
     std::unique_lock<std::shared_mutex> lock(*data->mutex);
     registry_path::SortNames(&data->key_paths);
 }

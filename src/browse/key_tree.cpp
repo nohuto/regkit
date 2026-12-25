@@ -174,13 +174,6 @@ void RegistryTree::PopulateRoots(const std::vector<RegistryRootEntry>& roots)
         node->root = root_entry.root;
         node->view = root_entry.view;
         node->root_name = root_entry.path_name;
-        RegistryNode* stored = StoreNode(std::move(node));
-
-        int icon_index = kFolderIconIndex;
-        if (icon_resolver_)
-        {
-            icon_index = icon_resolver_(*stored);
-        }
 
         if (!regedit_layout_ && root_entry.group == RegistryRootGroup::kReal && real_group_item_ &&
             win32ui::EqualsInsensitive(root_entry.display_name, kRealGroupLabel))
@@ -188,23 +181,14 @@ void RegistryTree::PopulateRoots(const std::vector<RegistryRootEntry>& roots)
             TVITEMW item = {};
             item.mask = TVIF_PARAM | TVIF_CHILDREN;
             item.hItem = real_group_item_;
-            item.lParam = reinterpret_cast<LPARAM>(stored);
+            item.lParam = reinterpret_cast<LPARAM>(StoreNode(std::move(node)));
             item.cChildren = I_CHILDRENCALLBACK;
             TreeView_SetItem(hwnd_, &item);
             continue;
         }
 
-        TVINSERTSTRUCTW root_item = {};
         const HTREEITEM group = root_entry.group == RegistryRootGroup::kReal ? real_group_item_ : standard_group_item_;
-        root_item.hParent = group ? group : root_item_;
-        root_item.hInsertAfter = TVI_LAST;
-        root_item.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_CHILDREN;
-        root_item.item.pszText = const_cast<wchar_t*>(root_entry.display_name.c_str());
-        root_item.item.lParam = reinterpret_cast<LPARAM>(stored);
-        root_item.item.iImage = icon_index;
-        root_item.item.iSelectedImage = icon_index;
-        root_item.item.cChildren = I_CHILDRENCALLBACK;
-        TreeView_InsertItem(hwnd_, &root_item);
+        InsertNode(group ? group : root_item_, TVI_LAST, root_entry.display_name, std::move(node));
     }
 
     TreeView_Expand(hwnd_, root_item_, TVE_EXPAND);
@@ -235,7 +219,7 @@ void RegistryTree::LoadChildren(HTREEITEM item)
 
 void RegistryTree::OnItemExpanding(const NMTREEVIEWW* info)
 {
-    if (info && info->action == TVE_EXPAND)
+    if (info->action == TVE_EXPAND)
     {
         LoadChildren(info->itemNew.hItem);
     }
@@ -270,10 +254,6 @@ void RegistryTree::Resync(HTREEITEM item, bool load)
 
 RegistryNode* RegistryTree::OnSelectionChanged(const NMTREEVIEWW* info) const
 {
-    if (!info)
-    {
-        return nullptr;
-    }
     return NodeFromItem(info->itemNew.hItem);
 }
 
@@ -382,10 +362,6 @@ HTREEITEM RegistryTree::InsertChild(HTREEITEM parent, std::wstring_view name)
 
 bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
 {
-    if (!node)
-    {
-        return false;
-    }
     std::vector<std::wstring> children;
     const bool enumerated = RegistryStore::EnumKeyStreaming(
         *node,
@@ -507,10 +483,6 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
 
 void RegistryTree::OnGetDispInfo(NMTVDISPINFOW* info)
 {
-    if (!info)
-    {
-        return;
-    }
     auto* node = reinterpret_cast<RegistryNode*>(info->item.lParam);
     if (info->item.mask & TVIF_CHILDREN)
     {

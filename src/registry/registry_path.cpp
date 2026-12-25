@@ -502,12 +502,7 @@ std::wstring Format(std::wstring_view path, Style style, std::wstring_view tree_
             {
                 return {};
             }
-            std::wstring result = AbbreviatedRoot(root) + L":";
-            if (!rest.empty())
-            {
-                result += L"\\" + std::wstring(rest);
-            }
-            return result;
+            return Join(AbbreviatedRoot(root) + L":", rest);
         }
     case Style::kPowerShellProvider:
         return L"Registry::" + std::wstring(path);
@@ -526,7 +521,7 @@ std::wstring Format(std::wstring_view path, Style style, std::wstring_view tree_
             return result;
         }
     case Style::kFull:
-        return std::wstring(path);
+        break;
     }
     return std::wstring(path);
 }
@@ -540,10 +535,6 @@ bool HasPowerShellDrive(std::wstring_view path)
 
 bool ParseRoot(std::wstring_view input, RegistryNode* node)
 {
-    if (!node)
-    {
-        return false;
-    }
     const std::wstring normalized = Normalize(input);
     const size_t split = normalized.find(L'\\');
     const std::wstring root = normalized.substr(0, split);

@@ -3,23 +3,10 @@
 
 #pragma once
 
-#include <windows.h>
-
-#include <span>
-#include <string>
-#include <vector>
+#include "dialogs/binary_editor.h"
 
 namespace regkit::editors
 {
-
-struct CustomValueRequest
-{
-    std::wstring value_name;
-    std::wstring key_path;
-    DWORD type = REG_SZ;
-    std::vector<BYTE> data;
-    bool read_only = false;
-};
 
 struct CustomValueResult
 {
@@ -27,27 +14,8 @@ struct CustomValueResult
     std::vector<BYTE> data;
 };
 
-struct FlaggedValueRequest
-{
-    std::wstring value_name;
-    std::wstring key_path;
-    DWORD base_type = REG_SZ;
-    std::span<const BYTE> data;
-    bool read_only = false;
-    REGSAM local_view = 0;
-};
-
-struct BitsRequest
-{
-    std::wstring value_name;
-    std::wstring key_path;
-    DWORD base_type = REG_DWORD;
-    std::span<const BYTE> data;
-    bool read_only = false;
-};
-
-bool EditValueBits(HWND owner, const BitsRequest& request, std::vector<BYTE>* data);
-bool EditCustomValue(HWND owner, const CustomValueRequest& request, CustomValueResult* result);
-bool EditFlaggedValue(HWND owner, const FlaggedValueRequest& request, std::vector<BYTE>* result);
+bool EditValueBits(HWND owner, const ValueRequest& request, std::vector<BYTE>* data);
+bool EditCustomValue(HWND owner, const ValueRequest& request, CustomValueResult* result);
+bool EditFlaggedValue(HWND owner, const ValueRequest& request, std::vector<BYTE>* result);
 
 } // namespace regkit::editors

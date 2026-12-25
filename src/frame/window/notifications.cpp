@@ -8,7 +8,6 @@
 #include "frame/detail/draw_detail.h"
 #include "registry/key_algorithms.h"
 #include "registry/registry_path.h"
-#include "registry/value_format.h"
 #include "ui/feedback.h"
 #include "win32/translation.h"
 
@@ -93,7 +92,7 @@ LRESULT MainWindow::Impl::HandleNotification(LPARAM lparam)
     }
     if (header->code == TTN_SHOW)
     {
-        return HandleTooltipNotification(header);
+        return header->hwndFrom == value_tooltip_ && win32ui::PlaceTipNearCursor(value_tooltip_, win32ui::WindowDpi(hwnd_)) ? TRUE : 0;
     }
     if (header->hwndFrom == tab_)
     {
@@ -222,15 +221,6 @@ std::wstring MainWindow::Impl::ListCellFieldText(HWND list, int item, int subite
     return std::wstring();
 }
 
-LRESULT MainWindow::Impl::HandleTooltipNotification(NMHDR* header)
-{
-    if (header->code == TTN_SHOW && header->hwndFrom == value_tooltip_)
-    {
-        return win32ui::PlaceTipNearCursor(value_tooltip_, win32ui::WindowDpi(hwnd_)) ? TRUE : 0;
-    }
-    return 0;
-}
-
 bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
 {
     const int index = SearchIndexFromTab(TabCtrl_GetCurSel(tab_));
@@ -295,7 +285,7 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
 
 bool MainWindow::Impl::OpenSelectedSearchResult()
 {
-    if (!search_results_list_ || GetFocus() != search_results_list_ || IsCompareTabSelected())
+    if (GetFocus() != search_results_list_ || IsCompareTabSelected())
     {
         return false;
     }
@@ -366,10 +356,6 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
                 return TRUE;
             }
             auto* disp = reinterpret_cast<NMTVDISPINFOW*>(lparam);
-            if (!disp)
-            {
-                return TRUE;
-            }
             RegistryNode* node = browse_.tree().NodeFromItem(disp->item.hItem);
             if (!node || node->subkey.empty())
             {
@@ -392,7 +378,7 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
                 return FALSE;
             }
             auto* disp = reinterpret_cast<NMTVDISPINFOW*>(lparam);
-            if (!disp || !disp->item.pszText)
+            if (!disp->item.pszText)
             {
                 return FALSE;
             }
@@ -601,10 +587,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
     if (header->code == LVN_ODCACHEHINT)
     {
         auto* hint = reinterpret_cast<NMLVCACHEHINT*>(lparam);
-        if (hint)
-        {
-            QueueValuePreviews(hint->iFrom, hint->iTo);
-        }
+        QueueValuePreviews(hint->iFrom, hint->iTo);
         return 0;
     }
     if (header->code == LVN_GETDISPINFOW)
@@ -630,7 +613,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         if (disp->item.mask & LVIF_TEXT)
         {
             const int subitem = disp->item.iSubItem;
-            if (subitem == kValueColData && mutable_row && !mutable_row->data_ready && !value_preview_request_posted_)
+            if (subitem == kValueColData && !mutable_row->data_ready && !value_preview_request_posted_)
             {
                 value_preview_request_posted_ = true;
                 if (!PostMessageW(hwnd_, frame::message_id::kValuePreviewRequest, static_cast<WPARAM>(disp->item.iItem), 0))
@@ -662,10 +645,6 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
             return TRUE;
         }
         auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
-        if (!disp)
-        {
-            return TRUE;
-        }
         HWND edit = ListView_GetEditControl(header->hwndFrom);
         if (find)
         {
@@ -777,10 +756,7 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
     if (header->code == LVN_COLUMNCLICK)
     {
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
-        if (info)
-        {
-            SortValueList(info->iSubItem);
-        }
+        SortValueList(info->iSubItem);
         return 0;
     }
     if (header->code == NM_DBLCLK || header->code == LVN_ITEMACTIVATE)
@@ -860,10 +836,6 @@ size_t MainWindow::Impl::SearchRowCount(int tab_index) const
 
 LRESULT MainWindow::Impl::HandleSearchListCustomDraw(NMLVCUSTOMDRAW* draw)
 {
-    if (!draw || !search_results_list_)
-    {
-        return CDRF_DODEFAULT;
-    }
     const int item = static_cast<int>(draw->nmcd.dwItemSpec);
     switch (draw->nmcd.dwDrawStage)
     {
@@ -977,9 +949,9 @@ LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam
     {
         auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
         const auto& entries = change_history_.entries();
-        if (!disp || disp->item.iItem < 0 || static_cast<size_t>(disp->item.iItem) >= entries.size())
+        if (disp->item.iItem < 0 || static_cast<size_t>(disp->item.iItem) >= entries.size())
         {
-            if (disp && (disp->item.mask & LVIF_TEXT) && disp->item.pszText && disp->item.cchTextMax > 0)
+            if ((disp->item.mask & LVIF_TEXT) && disp->item.pszText && disp->item.cchTextMax > 0)
             {
                 disp->item.pszText[0] = L'\0';
             }
@@ -1027,10 +999,7 @@ LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam
     if (header->code == LVN_COLUMNCLICK)
     {
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
-        if (info)
-        {
-            SortHistoryList(info->iSubItem);
-        }
+        SortHistoryList(info->iSubItem);
         return 0;
     }
     return 0;
@@ -1045,10 +1014,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
     if (header->code == LVN_ODCACHEHINT)
     {
         auto* hint = reinterpret_cast<NMLVCACHEHINT*>(lparam);
-        if (hint)
-        {
-            QueueSearchPreviews(hint->iFrom, hint->iTo);
-        }
+        QueueSearchPreviews(hint->iFrom, hint->iTo);
         return 0;
     }
     if (header->code == LVN_GETDISPINFOW)
@@ -1163,43 +1129,14 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
                     set_text(result.value_name);
                 }
                 break;
-            case 2:
-                if (search::IsKeyRow(result))
-                {
-                    disp->item.pszText = const_cast<wchar_t*>(util::Tr(L"Key"));
-                }
-                else if (result.kind == search::ResultKind::kTraceValue)
-                {
-                    disp->item.pszText = const_cast<wchar_t*>(L"TRACE");
-                }
-                else if (buffer && capacity > 0)
-                {
-                    CopyCell(buffer, capacity, value_format::TypeName(result.type));
-                }
-                break;
             case 3:
                 set_text(result.data_text);
                 break;
-            case 4:
-                if (buffer && capacity > 0 && !search::IsKeyRow(result) &&
-                    result.kind != search::ResultKind::kTraceValue)
-                {
-                    swprintf_s(buffer, static_cast<size_t>(capacity), L"%lu", static_cast<unsigned long>(result.data_size));
-                }
-                break;
-            case 5:
+            default:
                 if (buffer && capacity > 0)
                 {
-                    CopyCell(buffer, capacity, FormatFileTime(result.modified));
+                    CopyCell(buffer, capacity, ListCellFieldText(search_results_list_, disp->item.iItem, subitem));
                 }
-                break;
-            case 6:
-                if (buffer && capacity > 0 && result.source < tab->sources.size())
-                {
-                    CopyCell(buffer, capacity, search::SourceText(result, tab->sources));
-                }
-                break;
-            default:
                 break;
             }
         }
@@ -1227,10 +1164,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
     if (header->code == LVN_COLUMNCLICK)
     {
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
-        if (info)
-        {
-            SortSearchResults(info->iSubItem);
-        }
+        SortSearchResults(info->iSubItem);
         return 0;
     }
     if (header->code == NM_DBLCLK || header->code == LVN_ITEMACTIVATE)
@@ -1240,7 +1174,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
             return 0;
         }
         auto* activate = reinterpret_cast<NMITEMACTIVATE*>(lparam);
-        if (activate && activate->iItem >= 0)
+        if (activate->iItem >= 0)
         {
             OpenSearchResultRow(activate->iItem, SearchResultOpensInNewTab());
         }

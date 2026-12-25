@@ -189,10 +189,6 @@ void MainWindow::Impl::NavigateUp()
 
 void MainWindow::Impl::ShowTreeContextMenu(HTREEITEM item, POINT screen_pt)
 {
-    if (!browse_.tree().hwnd())
-    {
-        return;
-    }
     if (item)
     {
         TreeView_SelectItem(browse_.tree().hwnd(), item);
@@ -323,10 +319,6 @@ int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTar
 
 void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
 {
-    if (!browse_.values().hwnd())
-    {
-        return;
-    }
     const ListRow* row = nullptr;
     if (index >= 0)
     {
@@ -461,10 +453,6 @@ void MainWindow::Impl::OpenHistoryEntry(HistoryEntry entry)
 
 void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
 {
-    if (!history_list_)
-    {
-        return;
-    }
     HMENU menu = CreatePopupMenu();
     if (!menu)
     {
@@ -522,10 +510,6 @@ void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
 
 void MainWindow::Impl::ShowSearchResultContextMenu(int index, POINT screen_pt)
 {
-    if (!search_results_list_)
-    {
-        return;
-    }
     if (index < 0)
     {
         if (HMENU menu = CreatePopupMenu())

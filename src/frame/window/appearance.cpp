@@ -51,7 +51,7 @@ void MainWindow::Impl::ShowThemePresetsDialog()
         }
         return true;
     };
-    hooks.confirm_delete = [](HWND owner, const std::wstring& name) { return ui::ConfirmDelete(owner, util::Tr(L"Delete Preset"), name); };
+    hooks.confirm_delete = [](HWND owner, const std::wstring& name) { return ui::ConfirmDelete(owner, util::Tr(L"Delete Preset"), util::Tr(L"Delete this item?"), {name}); };
     hooks.import_presets = [](HWND owner, std::vector<win32ui::ThemePreset>* presets) {
         std::wstring path;
         if (!ui::PromptOpenFile(owner, kThemeFilter, &path))

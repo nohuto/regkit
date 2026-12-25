@@ -18,10 +18,6 @@ namespace regkit::browse
 
 bool Pane::Create(const CreateRequest& request)
 {
-    if (!request.parent || !request.instance)
-    {
-        return false;
-    }
     address_ = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_MULTILINE, 0, 0, 0, 0, request.parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(request.address_id)), request.instance, nullptr);
     go_button_ =
         CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 0, 0, 0, 0, request.parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(request.go_id)), request.instance, nullptr);
@@ -34,12 +30,7 @@ bool Pane::Create(const CreateRequest& request)
         return false;
     }
 
-    if (request.address_proc &&
-        !SetWindowSubclass(address_, request.address_proc, request.address_subclass_id, request.callback_context))
-    {
-        return false;
-    }
-    if (request.filter_proc &&
+    if (!SetWindowSubclass(address_, request.address_proc, request.address_subclass_id, request.callback_context) ||
         !SetWindowSubclass(filter_, request.filter_proc, request.filter_subclass_id, request.callback_context))
     {
         return false;
@@ -78,8 +69,7 @@ RegistryTree* Pane::AddTree()
 {
     auto tree = std::make_unique<RegistryTree>();
     tree->Create(tree_request_.parent, tree_request_.instance, tree_request_.tree_id, true);
-    if (!tree->hwnd() || (tree_request_.tree_proc &&
-                          !SetWindowSubclass(tree->hwnd(), tree_request_.tree_proc, tree_request_.tree_subclass_id, tree_request_.callback_context)))
+    if (!tree->hwnd() || !SetWindowSubclass(tree->hwnd(), tree_request_.tree_proc, tree_request_.tree_subclass_id, tree_request_.callback_context))
     {
         if (tree->hwnd())
         {
@@ -238,10 +228,6 @@ void Pane::ResetNavigation()
 
 bool Pane::SelectValue(std::wstring_view name, bool link)
 {
-    if (!values_.hwnd())
-    {
-        return false;
-    }
     int match = -1;
     for (size_t index = 0; index < values_.RowCount(); ++index)
     {

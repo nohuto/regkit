@@ -144,12 +144,8 @@ void MainWindow::Impl::StartValueListWorker()
         std::vector<TraceMatch> trace_matches;
         for (const auto& trace : task->trace_data_list)
         {
-            if (!trace.data)
-            {
-                continue;
-            }
             std::shared_lock<std::shared_mutex> trace_lock(*trace.data->mutex);
-            if (!trace.selection || !trace::IncludesKey(*trace.selection, task->trace_path_lower))
+            if (!trace::IncludesKey(*trace.selection, task->trace_path_lower))
             {
                 continue;
             }
@@ -177,12 +173,8 @@ void MainWindow::Impl::StartValueListWorker()
             default_keys.reserve(task->default_data_list.size());
             for (const auto& defaults : task->default_data_list)
             {
-                if (!defaults.data)
-                {
-                    continue;
-                }
                 std::shared_lock<std::shared_mutex> defaults_lock(*defaults.data->mutex);
-                if (!defaults.selection || !trace::IncludesKey(*defaults.selection, task->default_path_lower))
+                if (!trace::IncludesKey(*defaults.selection, task->default_path_lower))
                 {
                     continue;
                 }
@@ -333,17 +325,7 @@ void MainWindow::Impl::StartValueListWorker()
             {
                 return util::Tr(L"No");
             }
-            std::wstring out = util::Tr(L"Yes") + std::wstring(L" (");
-            for (size_t i = 0; i < labels.size(); ++i)
-            {
-                if (i > 0)
-                {
-                    out.append(L", ");
-                }
-                out.append(labels[i]);
-            }
-            out.push_back(L')');
-            return out;
+            return util::Tr(L"Yes") + (L" (" + win32ui::JoinLines(labels, L", ")) + L")";
         };
         bool have_traces = !trace_matches.empty();
 
@@ -403,17 +385,9 @@ void MainWindow::Impl::StartValueListWorker()
         // a failed read does not establish that the default value is unset
         if (!has_default && payload->error == ERROR_SUCCESS)
         {
-            ListRow row;
-            row.name = util::Tr(L"(Default)");
-            row.type = L"REG_SZ";
+            ListRow row = MakeValueListRow({}, REG_SZ, nullptr, 0);
             row.data = util::Tr(L"(value not set)");
-            row.data_ready = true;
-            row.image_index = kValueIconIndex;
-            row.kind = rowkind::kValue;
-            row.extra = L"";
             row.default_data = resolve_default_data(row.extra);
-            row.size = L"0";
-            row.value_type = REG_SZ;
             row.missing = true;
             if (have_traces)
             {
@@ -562,10 +536,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
         {
             value_preview_request_posted_ = false;
             HWND list = browse_.values().hwnd();
-            if (!list)
-            {
-                return 0;
-            }
             const int top = ListView_GetTopIndex(list);
             const int page = ListView_GetCountPerPage(list);
             const int count = ListView_GetItemCount(list);
@@ -616,7 +586,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleValueWorkerMessage(UINT message, 
                 last = std::max(last, index);
             }
             browse_.values().RefreshFilter();
-            if (first >= 0 && browse_.values().hwnd())
+            if (first >= 0)
             {
                 ListView_RedrawItems(browse_.values().hwnd(), first, last);
             }
@@ -796,7 +766,7 @@ void MainWindow::Impl::ApplySearchPreviewPayload(LPARAM lparam)
         first = first < 0 ? index : std::min(first, index);
         last = std::max(last, index);
     }
-    if (first >= 0 && search_results_list_ && ShownSearchTab() == &tab)
+    if (first >= 0 && ShownSearchTab() == &tab)
     {
         ListView_RedrawItems(search_results_list_, first, last);
     }
@@ -1093,7 +1063,7 @@ void MainWindow::Impl::ApplySearchSortPayload(LPARAM lparam)
 
 void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const win32ui::SortKeys& earlier)
 {
-    if (!tab || (tab->generation == search_sort_generation_ && tab->sort_revision == search_sort_revision_))
+    if (tab->generation == search_sort_generation_ && tab->sort_revision == search_sort_revision_)
     {
         return;
     }

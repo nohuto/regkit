@@ -176,7 +176,7 @@ class RegistryStore
     static bool IsBrokenLink(const RegistryNode& node, std::wstring* target);
     static bool OpenOfflineHive(const std::wstring& path, HKEY* root, std::wstring* error);
     static bool SaveOfflineHive(HKEY root, const std::wstring& path, std::wstring* error);
-    static bool CloseOfflineHive(HKEY root, std::wstring* error);
+    static void CloseOfflineHive(HKEY root);
     static void AddOfflineRoot(HKEY root);
     static void RemoveOfflineRoot(HKEY root);
     static HKEY RegisterVirtualRoot(const std::shared_ptr<VirtualRegistryData>& data);

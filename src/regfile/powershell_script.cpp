@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <climits>
-#include <cwchar>
 #include <cwctype>
 #include <initializer_list>
 #include <iterator>
@@ -1490,9 +1489,7 @@ class Interpreter
 
 std::wstring Hex(unsigned long long value, int width)
 {
-    wchar_t text[24] = {};
-    swprintf_s(text, L"0x%0*llx", width, value);
-    return text;
+    return win32ui::ToLower(win32ui::FormatHex(value, width));
 }
 
 bool Literal(std::wstring_view text, std::wstring* output)

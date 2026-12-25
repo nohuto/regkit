@@ -309,7 +309,7 @@ bool LoadSettings(const std::wstring& path, Settings* settings, std::wstring* er
 {
     std::wstring content;
     std::wstring reason;
-    const bool loaded = settings && util::ReadStateFile(path, &content, &reason) && !content.empty() && ParseSettings(content, settings, &reason);
+    const bool loaded = util::ReadStateFile(path, &content, &reason) && !content.empty() && ParseSettings(content, settings, &reason);
     NoteStateRead(path, !reason.empty());
     if (loaded)
     {

@@ -220,7 +220,6 @@ class MainWindow::Impl
     std::optional<LRESULT> HandleAppearanceMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleBrowseMessage(UINT message, WPARAM wparam, LPARAM lparam);
     LRESULT HandleNotification(LPARAM lparam);
-    LRESULT HandleTooltipNotification(NMHDR* header);
     std::wstring ListCellFieldText(HWND list, int item, int subitem);
     LRESULT HandleTabNotification(NMHDR* header);
     LRESULT HandleTreeNotification(NMHDR* header, LPARAM lparam);
@@ -377,7 +376,6 @@ class MainWindow::Impl
     void PromptMissingValue(const std::wstring& value_name);
     bool SelectTreePath(const std::wstring& path, const std::wstring* raw_subkey = nullptr);
     std::wstring TreeNeighbourPath(HTREEITEM item);
-    bool SelectChildKey(const RegistryNode& parent, std::wstring_view name);
     void SelectValueAfterRefresh(std::wstring_view name);
     void RestoreValueSelection();
     void SelectValueWhenReady(std::wstring_view name);
@@ -450,7 +448,7 @@ class MainWindow::Impl
     void ReconcileSearchOperations(const ValueTarget& target, std::span<const changes::UndoOperation> steps, bool redo, std::span<const ReplacePayload::Change> replacements = {});
     void ReconcileSearchValues(const ValueTarget& target, std::span<SearchValueChange> changes, bool append = false);
     bool HandleDeleteCommand(const ValueTarget* target);
-    LONG DeleteValues(const ValueTarget& target, std::span<RegistryValue> entries, bool reset = false);
+    LONG DeleteValues(const ValueTarget& target, std::span<RegistryValue> entries);
     void RefreshValueTarget(const ValueTarget& target);
     bool EnsureWritable(const ValueTarget* target = nullptr);
     bool ShowsRegFile() const;
@@ -703,7 +701,7 @@ class MainWindow::Impl
     int history_sort_column_ = 0;
     bool history_sort_ascending_ = false;
     win32ui::SortKeys history_sort_earlier_;
-    int history_max_rows_ = 500;
+    static constexpr size_t kHistoryMaxRows = 500;
     changes::ChangeHistory change_history_;
     std::shared_ptr<RegistrySession> local_session_ = std::make_shared<RegistrySession>();
     std::shared_ptr<RegistrySession> session_ = local_session_;

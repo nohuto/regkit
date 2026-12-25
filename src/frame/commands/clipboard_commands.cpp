@@ -212,7 +212,7 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
     switch (command_id)
     {
     case cmd::kEditGoTo:
-        if (browse_.address() && IsWindowEnabled(browse_.address()))
+        if (IsWindowEnabled(browse_.address()))
         {
             if (!settings_.show_address_bar)
             {

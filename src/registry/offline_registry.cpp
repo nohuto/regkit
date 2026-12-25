@@ -378,21 +378,15 @@ LONG DeleteSubtree(const OfflineKey& parent, const std::wstring& name)
 template <typename Action>
 bool WithApi(std::wstring* error, Action&& action)
 {
-    if (error)
-    {
-        error->clear();
-    }
+    error->clear();
     OffregApi* api = Api();
     if (!api)
     {
-        if (error)
-        {
-            *error = OffregLoadFailure();
-        }
+        *error = OffregLoadFailure();
         return false;
     }
     const DWORD result = action(*api);
-    if (result != ERROR_SUCCESS && error)
+    if (result != ERROR_SUCCESS)
     {
         *error = win32ui::FormatWin32Error(result);
     }
@@ -418,15 +412,15 @@ bool RegistryStore::OpenOfflineHive(const std::wstring& path, HKEY* root, std::w
 
 bool RegistryStore::SaveOfflineHive(HKEY root, const std::wstring& path, std::wstring* error)
 {
-    return root && WithApi(error, [&](OffregApi& api) {
-               const RTL_OSVERSIONINFOW& version = win32ui::OsVersion();
-               return api.save_hive(reinterpret_cast<ORHKEY>(root), path.c_str(), version.dwMajorVersion ? version.dwMajorVersion : 10, version.dwMinorVersion);
-           });
+    return WithApi(error, [&](OffregApi& api) {
+        const RTL_OSVERSIONINFOW& version = win32ui::OsVersion();
+        return api.save_hive(reinterpret_cast<ORHKEY>(root), path.c_str(), version.dwMajorVersion ? version.dwMajorVersion : 10, version.dwMinorVersion);
+    });
 }
 
-bool RegistryStore::CloseOfflineHive(HKEY root, std::wstring* error)
+void RegistryStore::CloseOfflineHive(HKEY root)
 {
-    return !root || WithApi(error, [&](OffregApi& api) { return api.close_hive(reinterpret_cast<ORHKEY>(root)); });
+    Api()->close_hive(reinterpret_cast<ORHKEY>(root));
 }
 
 void RegistryStore::AddOfflineRoot(HKEY root)

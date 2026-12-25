@@ -205,10 +205,6 @@ std::wstring MainWindow::Impl::BuildRegFileContent(const TabEntry& entry)
 
 void MainWindow::Impl::ReleaseRegFileRoots(TabEntry* entry)
 {
-    if (!entry)
-    {
-        return;
-    }
     entry->session.reset();
     if (entry->tree && entry->tree != &browse_.tree())
     {
@@ -334,7 +330,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleRegFileWorkerMessage(UINT message
     }
     entry.reg_file_dirty = false;
     entry.reg_file_loaded = true;
-    if (tab_ && TabCtrl_GetCurSel(tab_) == tab_index)
+    if (TabCtrl_GetCurSel(tab_) == tab_index)
     {
         SyncRegFileTabSelection();
         ApplyViewVisibility();
@@ -371,7 +367,7 @@ const std::wstring& MainWindow::Impl::RegFileSessionKey(TabEntry& entry)
 
 bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_tab, std::wstring* opened_key)
 {
-    if (!tab_ || path.empty())
+    if (path.empty())
     {
         return false;
     }
@@ -381,10 +377,6 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
         return false;
     }
     std::wstring label = win32ui::FileName(path);
-    if (label.empty())
-    {
-        label = util::Tr(L"Registry File");
-    }
     auto tab = tabs_.end();
     if (!force_new_tab)
     {
@@ -407,13 +399,13 @@ bool MainWindow::Impl::OpenRegFileTab(const std::wstring& path, bool force_new_t
     entry.reg_file_path = path;
     entry.reg_file_label = label;
     const std::wstring session_key = RegFileSessionKey(entry);
-    if (!insert)
-    {
-        TabCtrl_SetItem(tab_, index, &item);
-    }
     if (insert)
     {
         UpdateTabWidth();
+    }
+    else
+    {
+        TabCtrl_SetItem(tab_, index, &item);
     }
     SelectTabIndex(index);
     if (!SyncRegFileTabSelection(true))

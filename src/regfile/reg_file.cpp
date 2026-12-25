@@ -440,16 +440,13 @@ bool VisitOperations(std::wstring_view content, const std::atomic_bool* cancel, 
     size_t number = 0;
     size_t entry = 0;
     auto fail = [&](std::wstring_view line) {
-        if (error)
+        line = win32ui::TrimView(line);
+        std::wstring detail = LineError(entry, line.substr(0, 80));
+        if (line.size() > 80)
         {
-            line = win32ui::TrimView(line);
-            std::wstring detail = LineError(entry, line.substr(0, 80));
-            if (line.size() > 80)
-            {
-                detail += L"...";
-            }
-            *error = util::TrDetail(L"The file contains an entry RegKit can't parse.", detail);
+            detail += L"...";
         }
+        *error = util::TrDetail(L"The file contains an entry RegKit can't parse.", detail);
         return false;
     };
 
@@ -631,10 +628,6 @@ std::wstring LineError(size_t line, std::wstring_view message)
 
 bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, const std::atomic_bool* cancel, std::wstring* error)
 {
-    if (!output)
-    {
-        return false;
-    }
     output->clear();
     size_t retained = 0;
     return VisitOperations(content, cancel, error, [&](Operation&& operation) {
@@ -646,10 +639,7 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
         if (bytes > kMaxRetained - retained)
         {
             output->clear();
-            if (error)
-            {
-                *error = util::Tr(L"Input is too large to decode.");
-            }
+            *error = util::Tr(L"Input is too large to decode.");
             return false;
         }
         retained += bytes;
@@ -660,10 +650,6 @@ bool ParseOperations(std::wstring_view content, std::vector<Operation>* output, 
 
 bool Parse(std::wstring_view content, Document* output, const std::atomic_bool* cancel, std::wstring* error)
 {
-    if (!output)
-    {
-        return false;
-    }
     output->keys.clear();
     output->key_order.clear();
     std::map<std::wstring, size_t> positions;
@@ -745,12 +731,9 @@ bool ReadText(const std::wstring& path, std::wstring* content, std::wstring* err
     {
         return true;
     }
-    if (error)
-    {
-        *error = code == ERROR_FILE_TOO_LARGE ? util::TrDetail(L"The file is larger than RegKit can load.", path)
-                 : code == ERROR_SUCCESS      ? util::TrDetail(L"The file has no registry changes.", path)
-                                              : util::TrDetail(L"Failed to read registry file.", win32ui::FileReadErrorText(code) + L"\r\n" + path);
-    }
+    *error = code == ERROR_FILE_TOO_LARGE ? util::TrDetail(L"The file is larger than RegKit can load.", path)
+             : code == ERROR_SUCCESS      ? util::TrDetail(L"The file has no registry changes.", path)
+                                          : util::TrDetail(L"Failed to read registry file.", win32ui::FileReadErrorText(code) + L"\r\n" + path);
     return false;
 }
 

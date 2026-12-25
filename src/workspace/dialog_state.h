@@ -16,7 +16,7 @@ namespace regkit::workspace
 using DialogState = std::map<std::wstring, std::wstring, std::less<>>;
 
 std::wstring DialogStatePath();
-DialogState LoadDialogState(std::wstring* error = nullptr);
+DialogState LoadDialogState(std::wstring* error);
 DWORD SaveDialogState(const DialogState& state);
 
 class DialogFields

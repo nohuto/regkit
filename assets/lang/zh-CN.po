@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:52+0100\n"
+"POT-Creation-Date: 2026-12-25 00:31+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1139,6 +1139,14 @@ msgstr "粘贴(&P)"
 msgid "The selection changed. Reopen the menu and choose again."
 msgstr "所选内容已更改。请重新打开菜单并再次选择。"
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr "找不到此项。"
+
+#: frame/commands/context_menus.cpp
+msgid "Failed to open history target."
+msgstr "无法打开历史记录的目标。"
+
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
 msgstr "打开条目(&O)"
@@ -1159,13 +1167,13 @@ msgstr "从历史记录中移除(&F)"
 msgid "Clear &History"
 msgstr "清除历史记录(&H)"
 
-#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
-msgstr "找不到此项。"
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open &Key"
+msgstr "打开项(&K)"
 
-#: frame/commands/context_menus.cpp
-msgid "Failed to open history target."
-msgstr "无法打开历史记录的目标。"
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open Key in New &Tab"
+msgstr "在新选项卡中打开项(&G)"
 
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
@@ -1182,14 +1190,6 @@ msgstr "打开第二个条目(&O)"
 #: frame/commands/context_menus.cpp
 msgid "Open &Second Entry in New Tab"
 msgstr "在新选项卡中打开第二个条目(&S)"
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open &Key"
-msgstr "打开项(&K)"
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open Key in New &Tab"
-msgstr "在新选项卡中打开项(&G)"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key Pat&h"
@@ -1473,9 +1473,13 @@ msgstr "继续编辑"
 msgid "Failed to update value."
 msgstr "无法更新值。"
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Value"
 msgstr "删除值"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this value?"
+msgstr "要删除此值吗?"
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
 msgid "The defaults changed. Reopen the menu and choose again."
@@ -1489,9 +1493,13 @@ msgstr "无法删除值。"
 msgid "Bulk deletion only supports registry values."
 msgstr "批量删除仅支持注册表值。"
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Values"
 msgstr "删除多个值"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete these values?"
+msgstr "要删除这些值吗?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to read all selected values."
@@ -1501,9 +1509,13 @@ msgstr "无法读取所有选中的值。"
 msgid "Some of the selected values couldn't be deleted."
 msgstr "无法删除部分选中的值。"
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Key"
 msgstr "删除项"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this key and all of its subkeys?"
+msgstr "要删除此项及其所有子项吗?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
@@ -1742,11 +1754,6 @@ msgstr "备份/还原模式"
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Keys: %d"
-msgstr "项: %d"
-
-#: frame/search/search_window.cpp
-#, c-format
 msgid "Values: %d"
 msgstr "值: %d"
 
@@ -1754,6 +1761,11 @@ msgstr "值: %d"
 #, c-format
 msgid "Selected: %d"
 msgstr "已选: %d"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Keys: %d"
+msgstr "项: %d"
 
 #: frame/search/search_window.cpp
 msgid "Select a starting key first."
@@ -1828,10 +1840,6 @@ msgstr "无法导出注册表文件。"
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
 msgstr "找不到注册表文件。"
-
-#: frame/sources/regfile_commands.cpp
-msgid "Registry File"
-msgstr "注册表文件"
 
 #: frame/sources/source_detail.h
 msgid "RegKit couldn't load the selection tree."
@@ -1963,7 +1971,7 @@ msgid "Object Address"
 msgstr "对象地址"
 
 #: frame/tools/key_handles_window.cpp frame/views/value_loading.cpp
-#: frame/window/notifications.cpp search/search.cpp
+#: search/search.cpp
 msgid "Key"
 msgstr "项"
 
@@ -2573,14 +2581,6 @@ msgid "No offline registry is loaded."
 msgstr "未加载脱机注册表。"
 
 #: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive path for saving."
-msgstr "无法解析用于保存的脱机配置单元路径。"
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to save offline hive."
-msgstr "无法保存脱机配置单元。"
-
-#: frame/views/registry_sessions.cpp
 msgid "The key was opened, but it doesn't contain this value:"
 msgstr "项已打开，但其中没有此值:"
 
@@ -2672,6 +2672,10 @@ msgstr "预设名称不能为空。"
 #: frame/window/appearance.cpp
 msgid "Delete Preset"
 msgstr "删除预设"
+
+#: frame/window/appearance.cpp
+msgid "Delete this item?"
+msgstr "要删除此项目吗?"
 
 #: frame/window/appearance.cpp
 msgid "Failed to import theme presets."
@@ -4205,10 +4209,6 @@ msgid "Unknown encoding."
 msgstr "未知编码。"
 
 #: registry/value_decoder.cpp
-msgid "No data."
-msgstr "无数据。"
-
-#: registry/value_decoder.cpp
 msgid "Unknown interpretation."
 msgstr "未知解释方式。"
 
@@ -4281,10 +4281,6 @@ msgid "Failed to read trace file."
 msgstr "无法读取 Trace 文件。"
 
 #: trace/trace_parser.cpp
-msgid "Trace file is empty or too large to load."
-msgstr "Trace 文件为空或过大，无法加载。"
-
-#: trace/trace_parser.cpp
 msgid "Trace file has no readable entries."
 msgstr "Trace 文件中没有可读取的条目。"
 
@@ -4353,30 +4349,6 @@ msgstr "其中包含的项和值已添加到注册表。"
 #: ui/feedback.cpp
 msgid "The registry file couldn't be imported. Some changes may already have been applied."
 msgstr "无法导入注册表文件。部分更改可能已应用。"
-
-#: ui/feedback.cpp
-msgid "Delete these keys and all of their subkeys?"
-msgstr "要删除这些项及其所有子项吗?"
-
-#: ui/feedback.cpp
-msgid "Delete this key and all of its subkeys?"
-msgstr "要删除此项及其所有子项吗?"
-
-#: ui/feedback.cpp
-msgid "Delete these values?"
-msgstr "要删除这些值吗?"
-
-#: ui/feedback.cpp
-msgid "Delete this value?"
-msgstr "要删除此值吗?"
-
-#: ui/feedback.cpp
-msgid "Delete these items?"
-msgstr "要删除这些项目吗?"
-
-#: ui/feedback.cpp
-msgid "Delete this item?"
-msgstr "要删除此项目吗?"
 
 #: ui/feedback.cpp
 msgid "The file already exists. Replace it?"
@@ -5324,6 +5296,27 @@ msgstr "结果数量上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "浏览项"
+
+#~ msgid "Registry File"
+#~ msgstr "注册表文件"
+
+#~ msgid "Failed to resolve offline hive path for saving."
+#~ msgstr "无法解析用于保存的脱机配置单元路径。"
+
+#~ msgid "Failed to save offline hive."
+#~ msgstr "无法保存脱机配置单元。"
+
+#~ msgid "No data."
+#~ msgstr "无数据。"
+
+#~ msgid "Trace file is empty or too large to load."
+#~ msgstr "Trace 文件为空或过大，无法加载。"
+
+#~ msgid "Delete these keys and all of their subkeys?"
+#~ msgstr "要删除这些项及其所有子项吗?"
+
+#~ msgid "Delete these items?"
+#~ msgstr "要删除这些项目吗?"
 
 #~ msgid "Edit Favorite..."
 #~ msgstr "编辑收藏项..."

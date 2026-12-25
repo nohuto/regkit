@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:52+0100\n"
+"POT-Creation-Date: 2026-12-25 00:31+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -1139,6 +1139,14 @@ msgstr "E&infügen"
 msgid "The selection changed. Reopen the menu and choose again."
 msgstr "Die Auswahl hat sich geändert. Öffnen Sie das Menü erneut und wählen Sie noch einmal aus."
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr "Der Schlüssel konnte nicht gefunden werden."
+
+#: frame/commands/context_menus.cpp
+msgid "Failed to open history target."
+msgstr "Das Ziel des Verlaufseintrags konnte nicht geöffnet werden."
+
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
 msgstr "&Eintrag öffnen"
@@ -1159,13 +1167,13 @@ msgstr "&Aus Verlauf entfernen"
 msgid "Clear &History"
 msgstr "&Verlauf löschen"
 
-#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
-msgstr "Der Schlüssel konnte nicht gefunden werden."
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open &Key"
+msgstr "Schlüssel &öffnen"
 
-#: frame/commands/context_menus.cpp
-msgid "Failed to open history target."
-msgstr "Das Ziel des Verlaufseintrags konnte nicht geöffnet werden."
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open Key in New &Tab"
+msgstr "Schlüssel in ne&uer Registerkarte öffnen"
 
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
@@ -1182,14 +1190,6 @@ msgstr "&Zweiten Eintrag öffnen"
 #: frame/commands/context_menus.cpp
 msgid "Open &Second Entry in New Tab"
 msgstr "Zweiten Eintrag in &neuer Registerkarte öffnen"
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open &Key"
-msgstr "Schlüssel &öffnen"
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open Key in New &Tab"
-msgstr "Schlüssel in ne&uer Registerkarte öffnen"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key Pat&h"
@@ -1473,9 +1473,13 @@ msgstr "Weiter bearbeiten"
 msgid "Failed to update value."
 msgstr "Der Wert konnte nicht aktualisiert werden."
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Value"
 msgstr "Wert löschen"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this value?"
+msgstr "Diesen Wert löschen?"
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
 msgid "The defaults changed. Reopen the menu and choose again."
@@ -1489,9 +1493,13 @@ msgstr "Der Wert konnte nicht gelöscht werden."
 msgid "Bulk deletion only supports registry values."
 msgstr "Es können nur Registrierungswerte gesammelt gelöscht werden."
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Values"
 msgstr "Werte löschen"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete these values?"
+msgstr "Diese Werte löschen?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to read all selected values."
@@ -1501,9 +1509,13 @@ msgstr "Nicht alle ausgewählten Werte konnten gelesen werden."
 msgid "Some of the selected values couldn't be deleted."
 msgstr "Einige der ausgewählten Werte konnten nicht gelöscht werden."
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Key"
 msgstr "Schlüssel löschen"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this key and all of its subkeys?"
+msgstr "Diesen Schlüssel mit allen Unterschlüsseln löschen?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
@@ -1742,11 +1754,6 @@ msgstr "Sicherungs-/Wiederherstellungsmodus"
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Keys: %d"
-msgstr "Schlüssel: %d"
-
-#: frame/search/search_window.cpp
-#, c-format
 msgid "Values: %d"
 msgstr "Werte: %d"
 
@@ -1754,6 +1761,11 @@ msgstr "Werte: %d"
 #, c-format
 msgid "Selected: %d"
 msgstr "Ausgewählt: %d"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Keys: %d"
+msgstr "Schlüssel: %d"
 
 #: frame/search/search_window.cpp
 msgid "Select a starting key first."
@@ -1828,10 +1840,6 @@ msgstr "Die Registrierungsdatei konnte nicht exportiert werden."
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
 msgstr "Die Registrierungsdatei wurde nicht gefunden."
-
-#: frame/sources/regfile_commands.cpp
-msgid "Registry File"
-msgstr "Registrierungsdatei"
 
 #: frame/sources/source_detail.h
 msgid "RegKit couldn't load the selection tree."
@@ -1963,7 +1971,7 @@ msgid "Object Address"
 msgstr "Objektadresse"
 
 #: frame/tools/key_handles_window.cpp frame/views/value_loading.cpp
-#: frame/window/notifications.cpp search/search.cpp
+#: search/search.cpp
 msgid "Key"
 msgstr "Schlüssel"
 
@@ -2573,14 +2581,6 @@ msgid "No offline registry is loaded."
 msgstr "Es ist keine Offline-Registrierung geladen."
 
 #: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive path for saving."
-msgstr "Der Pfad zur Offlinestruktur konnte zum Speichern nicht ermittelt werden."
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to save offline hive."
-msgstr "Die Offlinestruktur konnte nicht gespeichert werden."
-
-#: frame/views/registry_sessions.cpp
 msgid "The key was opened, but it doesn't contain this value:"
 msgstr "Der Schlüssel wurde geöffnet, enthält aber diesen Wert nicht:"
 
@@ -2672,6 +2672,10 @@ msgstr "Der Name der Voreinstellung darf nicht leer sein."
 #: frame/window/appearance.cpp
 msgid "Delete Preset"
 msgstr "Voreinstellung löschen"
+
+#: frame/window/appearance.cpp
+msgid "Delete this item?"
+msgstr "Dieses Element löschen?"
 
 #: frame/window/appearance.cpp
 msgid "Failed to import theme presets."
@@ -4205,10 +4209,6 @@ msgid "Unknown encoding."
 msgstr "Unbekannte Codierung."
 
 #: registry/value_decoder.cpp
-msgid "No data."
-msgstr "Keine Daten."
-
-#: registry/value_decoder.cpp
 msgid "Unknown interpretation."
 msgstr "Unbekannte Interpretation."
 
@@ -4281,10 +4281,6 @@ msgid "Failed to read trace file."
 msgstr "Die Trace-Datei konnte nicht gelesen werden."
 
 #: trace/trace_parser.cpp
-msgid "Trace file is empty or too large to load."
-msgstr "Die Trace-Datei ist leer oder zu groß zum Laden."
-
-#: trace/trace_parser.cpp
 msgid "Trace file has no readable entries."
 msgstr "Die Trace-Datei enthält keine lesbaren Einträge."
 
@@ -4353,30 +4349,6 @@ msgstr "Die enthaltenen Schlüssel und Werte wurden der Registrierung hinzugefü
 #: ui/feedback.cpp
 msgid "The registry file couldn't be imported. Some changes may already have been applied."
 msgstr "Die Registrierungsdatei konnte nicht importiert werden. Einige Änderungen wurden möglicherweise bereits angewendet."
-
-#: ui/feedback.cpp
-msgid "Delete these keys and all of their subkeys?"
-msgstr "Diese Schlüssel mit allen Unterschlüsseln löschen?"
-
-#: ui/feedback.cpp
-msgid "Delete this key and all of its subkeys?"
-msgstr "Diesen Schlüssel mit allen Unterschlüsseln löschen?"
-
-#: ui/feedback.cpp
-msgid "Delete these values?"
-msgstr "Diese Werte löschen?"
-
-#: ui/feedback.cpp
-msgid "Delete this value?"
-msgstr "Diesen Wert löschen?"
-
-#: ui/feedback.cpp
-msgid "Delete these items?"
-msgstr "Diese Elemente löschen?"
-
-#: ui/feedback.cpp
-msgid "Delete this item?"
-msgstr "Dieses Element löschen?"
 
 #: ui/feedback.cpp
 msgid "The file already exists. Replace it?"
@@ -5324,6 +5296,27 @@ msgstr "Ergebnisse begrenzen auf"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Schlüssel auswählen"
+
+#~ msgid "Registry File"
+#~ msgstr "Registrierungsdatei"
+
+#~ msgid "Failed to resolve offline hive path for saving."
+#~ msgstr "Der Pfad zur Offlinestruktur konnte zum Speichern nicht ermittelt werden."
+
+#~ msgid "Failed to save offline hive."
+#~ msgstr "Die Offlinestruktur konnte nicht gespeichert werden."
+
+#~ msgid "No data."
+#~ msgstr "Keine Daten."
+
+#~ msgid "Trace file is empty or too large to load."
+#~ msgstr "Die Trace-Datei ist leer oder zu groß zum Laden."
+
+#~ msgid "Delete these keys and all of their subkeys?"
+#~ msgstr "Diese Schlüssel mit allen Unterschlüsseln löschen?"
+
+#~ msgid "Delete these items?"
+#~ msgstr "Diese Elemente löschen?"
 
 #~ msgid "Edit Favorite..."
 #~ msgstr "Favorit bearbeiten..."

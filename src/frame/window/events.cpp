@@ -120,10 +120,7 @@ void MainWindow::Impl::BeginJumpUiBatch()
     }
     jump_ui_batch_active_ = true;
     browse_.tree().SuspendRedraw();
-    if (browse_.values().hwnd())
-    {
-        SendMessageW(browse_.values().hwnd(), WM_SETREDRAW, FALSE, 0);
-    }
+    SendMessageW(browse_.values().hwnd(), WM_SETREDRAW, FALSE, 0);
 }
 
 void MainWindow::Impl::EndJumpUiBatch()
@@ -134,11 +131,8 @@ void MainWindow::Impl::EndJumpUiBatch()
     }
     jump_ui_batch_active_ = false;
     browse_.tree().ResumeRedraw();
-    if (browse_.values().hwnd())
-    {
-        SendMessageW(browse_.values().hwnd(), WM_SETREDRAW, TRUE, 0);
-        InvalidateRect(browse_.values().hwnd(), nullptr, TRUE);
-    }
+    SendMessageW(browse_.values().hwnd(), WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(browse_.values().hwnd(), nullptr, TRUE);
 }
 
 void MainWindow::Impl::ApplyTreeSelectionEffects(RegistryNode* node, const wchar_t* filter)
@@ -328,10 +322,7 @@ LRESULT CALLBACK MainWindow::Impl::AddressEditProc(HWND hwnd, UINT message, WPAR
     }
     if (message == WM_KEYDOWN && wparam == VK_RETURN)
     {
-        if (self && self->hwnd_)
-        {
-            self->NavigateToAddress();
-        }
+        self->NavigateToAddress();
         return 0;
     }
     return DefSubclassProc(hwnd, message, wparam, lparam);
@@ -342,18 +333,12 @@ LRESULT CALLBACK MainWindow::Impl::FilterEditProc(HWND hwnd, UINT message, WPARA
     auto* self = reinterpret_cast<MainWindow::Impl*>(ref_data);
     if (message == WM_KEYDOWN && (wparam == VK_RETURN || wparam == VK_DOWN))
     {
-        if (self)
-        {
-            self->FocusFirstValue();
-        }
+        self->FocusFirstValue();
         return 0;
     }
     if (message == WM_KEYDOWN && wparam == VK_ESCAPE)
     {
-        if (self)
-        {
-            self->ClearValueFilter(GetWindowTextLengthW(hwnd) == 0);
-        }
+        self->ClearValueFilter(GetWindowTextLengthW(hwnd) == 0);
         return 0;
     }
     if (message == WM_CHAR && wparam == VK_ESCAPE)
@@ -366,7 +351,7 @@ LRESULT CALLBACK MainWindow::Impl::FilterEditProc(HWND hwnd, UINT message, WPARA
 LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR ref_data)
 {
     auto* self = reinterpret_cast<MainWindow::Impl*>(ref_data);
-    if (self && InSendMessage() && !self->IsSearchTabSelected() &&
+    if (InSendMessage() && !self->IsSearchTabSelected() &&
         (message == WM_CHAR || message == WM_KEYDOWN || message == WM_SETFOCUS || message == LVM_GETITEMCOUNT ||
          message == LVM_FINDITEMW || message == LVM_GETITEMTEXTW || message == LVM_GETITEMW))
     {
@@ -383,7 +368,7 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
         }
     }
 
-    if (self && hwnd == self->search_results_list_ && message == WM_KEYDOWN && wparam == VK_RETURN)
+    if (hwnd == self->search_results_list_ && message == WM_KEYDOWN && wparam == VK_RETURN)
     {
         int row = ListView_GetNextItem(hwnd, -1, LVNI_FOCUSED | LVNI_SELECTED);
         if (row < 0)
@@ -397,15 +382,15 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
             return 0;
         }
     }
-    if (message == WM_KEYDOWN && wparam == VK_RETURN && self && hwnd == self->browse_.values().hwnd())
+    if (message == WM_KEYDOWN && wparam == VK_RETURN && hwnd == self->browse_.values().hwnd())
     {
         self->value_activate_from_key_ = true;
     }
-    if (message == WM_SETFOCUS && self)
+    if (message == WM_SETFOCUS)
     {
         self->last_focus_ = hwnd;
     }
-    if (self && hwnd == self->search_results_list_ && self->value_rename_ && (message == WM_SIZE || message == WM_SETFONT))
+    if (hwnd == self->search_results_list_ && self->value_rename_ && (message == WM_SIZE || message == WM_SETFONT))
     {
         const LRESULT result = DefSubclassProc(hwnd, message, wparam, lparam);
         if (HWND edit = ListView_GetEditControl(hwnd))
@@ -430,10 +415,7 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
     }
     if (message == WM_THEMECHANGED)
     {
-        if (self)
-        {
-            InvalidateRect(hwnd, nullptr, TRUE);
-        }
+        InvalidateRect(hwnd, nullptr, TRUE);
     }
     return DefSubclassProc(hwnd, message, wparam, lparam);
 }
@@ -441,7 +423,7 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
 LRESULT CALLBACK MainWindow::Impl::TreeViewProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR ref_data)
 {
     auto* self = reinterpret_cast<MainWindow::Impl*>(ref_data);
-    if (message == TVM_SELECTITEM && wparam == TVGN_CARET && self && hwnd == self->regedit_compat_tree_.hwnd())
+    if (message == TVM_SELECTITEM && wparam == TVGN_CARET && hwnd == self->regedit_compat_tree_.hwnd())
     {
         const HTREEITEM item = reinterpret_cast<HTREEITEM>(lparam);
         const bool unchanged = TreeView_GetSelection(hwnd) == item;
@@ -456,7 +438,7 @@ LRESULT CALLBACK MainWindow::Impl::TreeViewProc(HWND hwnd, UINT message, WPARAM 
         }
         return result;
     }
-    if (self && hwnd == self->browse_.tree().hwnd())
+    if (hwnd == self->browse_.tree().hwnd())
     {
         if ((message == WM_PAINT || message == WM_ERASEBKGND) && self->tree_painted_ && self->browse_.tree().IsRedrawSuspended())
         {
@@ -468,7 +450,7 @@ LRESULT CALLBACK MainWindow::Impl::TreeViewProc(HWND hwnd, UINT message, WPARAM 
             self->tree_painted_ = message == WM_PAINT;
         }
     }
-    if (message == WM_SETFOCUS && self)
+    if (message == WM_SETFOCUS)
     {
         self->last_focus_ = hwnd;
     }

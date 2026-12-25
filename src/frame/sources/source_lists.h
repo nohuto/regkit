@@ -123,11 +123,10 @@ class SourceLists
     }
 
     void RefreshBundledDefaultsCache();
-    Refresh LoadBundledTrace(HWND hwnd, const std::wstring& label);
+    static std::wstring ResolveBundledTracePath(std::wstring_view label);
     Refresh AddTraceFromFile(HWND hwnd, const std::wstring& label, const std::wstring& path);
     Refresh AddDefaultFromFile(HWND hwnd, const std::wstring& label, const std::wstring& path);
     Refresh RemoveTraceByPath(HWND hwnd, const std::wstring& path);
-    Refresh RemoveTraceByLabel(HWND hwnd, const std::wstring& label);
     Refresh RemoveDefaultByPath(HWND hwnd, const std::wstring& path);
     Refresh ClearTrace(HWND hwnd);
     Refresh ClearDefaults(HWND hwnd);
@@ -180,7 +179,6 @@ class SourceLists
 
     static bool StartTraceParseThread(HWND hwnd, TraceParseSession* session);
     static bool StartDefaultParseThread(HWND hwnd, DefaultParseSession* session);
-    static std::wstring ResolveBundledTracePath(std::wstring_view label);
     static std::wstring ResolveBundledDefaultPath(const std::wstring& label, const std::vector<BundledDefault>& catalog);
     static std::wstring ActiveTracesPath();
     static std::wstring ActiveDefaultsPath();

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:52+0100\n"
+"POT-Creation-Date: 2026-12-25 00:31+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1133,6 +1133,14 @@ msgstr ""
 msgid "The selection changed. Reopen the menu and choose again."
 msgstr ""
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr ""
+
+#: frame/commands/context_menus.cpp
+msgid "Failed to open history target."
+msgstr ""
+
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
 msgstr ""
@@ -1153,12 +1161,12 @@ msgstr ""
 msgid "Clear &History"
 msgstr ""
 
-#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open &Key"
 msgstr ""
 
-#: frame/commands/context_menus.cpp
-msgid "Failed to open history target."
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open Key in New &Tab"
 msgstr ""
 
 #: frame/commands/context_menus.cpp
@@ -1175,14 +1183,6 @@ msgstr ""
 
 #: frame/commands/context_menus.cpp
 msgid "Open &Second Entry in New Tab"
-msgstr ""
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open &Key"
-msgstr ""
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open Key in New &Tab"
 msgstr ""
 
 #: frame/commands/context_menus.cpp
@@ -1467,8 +1467,12 @@ msgstr ""
 msgid "Failed to update value."
 msgstr ""
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Value"
+msgstr ""
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this value?"
 msgstr ""
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
@@ -1483,8 +1487,12 @@ msgstr ""
 msgid "Bulk deletion only supports registry values."
 msgstr ""
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Values"
+msgstr ""
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete these values?"
 msgstr ""
 
 #: frame/commands/mutation_commands.cpp
@@ -1495,8 +1503,12 @@ msgstr ""
 msgid "Some of the selected values couldn't be deleted."
 msgstr ""
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Key"
+msgstr ""
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this key and all of its subkeys?"
 msgstr ""
 
 #: frame/commands/mutation_commands.cpp
@@ -1736,17 +1748,17 @@ msgstr ""
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Keys: %d"
-msgstr ""
-
-#: frame/search/search_window.cpp
-#, c-format
 msgid "Values: %d"
 msgstr ""
 
 #: frame/search/search_window.cpp
 #, c-format
 msgid "Selected: %d"
+msgstr ""
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Keys: %d"
 msgstr ""
 
 #: frame/search/search_window.cpp
@@ -1821,10 +1833,6 @@ msgstr ""
 
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
-msgstr ""
-
-#: frame/sources/regfile_commands.cpp
-msgid "Registry File"
 msgstr ""
 
 #: frame/sources/source_detail.h
@@ -1954,7 +1962,7 @@ msgid "Object Address"
 msgstr ""
 
 #: frame/tools/key_handles_window.cpp frame/views/value_loading.cpp
-#: frame/window/notifications.cpp search/search.cpp
+#: search/search.cpp
 msgid "Key"
 msgstr ""
 
@@ -2554,14 +2562,6 @@ msgid "No offline registry is loaded."
 msgstr ""
 
 #: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive path for saving."
-msgstr ""
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to save offline hive."
-msgstr ""
-
-#: frame/views/registry_sessions.cpp
 msgid "The key was opened, but it doesn't contain this value:"
 msgstr ""
 
@@ -2648,6 +2648,10 @@ msgstr ""
 
 #: frame/window/appearance.cpp
 msgid "Delete Preset"
+msgstr ""
+
+#: frame/window/appearance.cpp
+msgid "Delete this item?"
 msgstr ""
 
 #: frame/window/appearance.cpp
@@ -4179,10 +4183,6 @@ msgid "Unknown encoding."
 msgstr ""
 
 #: registry/value_decoder.cpp
-msgid "No data."
-msgstr ""
-
-#: registry/value_decoder.cpp
 msgid "Unknown interpretation."
 msgstr ""
 
@@ -4255,10 +4255,6 @@ msgid "Failed to read trace file."
 msgstr ""
 
 #: trace/trace_parser.cpp
-msgid "Trace file is empty or too large to load."
-msgstr ""
-
-#: trace/trace_parser.cpp
 msgid "Trace file has no readable entries."
 msgstr ""
 
@@ -4321,30 +4317,6 @@ msgstr ""
 
 #: ui/feedback.cpp
 msgid "The registry file couldn't be imported. Some changes may already have been applied."
-msgstr ""
-
-#: ui/feedback.cpp
-msgid "Delete these keys and all of their subkeys?"
-msgstr ""
-
-#: ui/feedback.cpp
-msgid "Delete this key and all of its subkeys?"
-msgstr ""
-
-#: ui/feedback.cpp
-msgid "Delete these values?"
-msgstr ""
-
-#: ui/feedback.cpp
-msgid "Delete this value?"
-msgstr ""
-
-#: ui/feedback.cpp
-msgid "Delete these items?"
-msgstr ""
-
-#: ui/feedback.cpp
-msgid "Delete this item?"
 msgstr ""
 
 #: ui/feedback.cpp

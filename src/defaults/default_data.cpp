@@ -13,7 +13,7 @@ namespace regkit::defaults
 
 void Merge(Data* data, std::span<Entry> entries, AliasPath alias, std::unordered_set<std::wstring>* affected_keys)
 {
-    if (!data || entries.empty())
+    if (entries.empty())
     {
         return;
     }

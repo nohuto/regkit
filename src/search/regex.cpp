@@ -132,10 +132,7 @@ struct SessionState
 
 PatternRef Compile(const std::wstring& pattern, const Options& options, Error* error)
 {
-    if (error)
-    {
-        *error = Error();
-    }
+    *error = Error();
     if (pattern.empty())
     {
         return nullptr;
@@ -167,12 +164,9 @@ PatternRef Compile(const std::wstring& pattern, const Options& options, Error* e
     pcre2_compile_context_free_16(compile_context);
     if (!compiled)
     {
-        if (error)
-        {
-            error->code = code;
-            error->offset = offset;
-            error->message = ErrorMessage(code);
-        }
+        error->code = code;
+        error->offset = offset;
+        error->message = ErrorMessage(code);
         return nullptr;
     }
     std::vector<size_t> retry_units(pattern.size() + 1);
@@ -260,7 +254,7 @@ Found Session::Find(std::wstring_view subject) const
 
 Status Session::Replace(std::wstring_view subject, const std::wstring& replacement, std::wstring* out) const
 {
-    if (!valid() || !out)
+    if (!valid())
     {
         return Status::kFailed;
     }

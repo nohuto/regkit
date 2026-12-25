@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-21 09:52+0100\n"
+"POT-Creation-Date: 2026-12-25 00:31+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
@@ -1142,6 +1142,14 @@ msgstr "Вс&тавить"
 msgid "The selection changed. Reopen the menu and choose again."
 msgstr "Выбор изменился. Снова откройте меню и повторите выбор."
 
+#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
+msgid "The key couldn't be found."
+msgstr "Раздел не найден"
+
+#: frame/commands/context_menus.cpp
+msgid "Failed to open history target."
+msgstr "Не удалось открыть целевой объект журнала"
+
 #: frame/commands/context_menus.cpp
 msgid "&Open Entry"
 msgstr "Открыть &запись"
@@ -1162,13 +1170,13 @@ msgstr "&Удалить из журнала"
 msgid "Clear &History"
 msgstr "&Очистить журнал"
 
-#: frame/commands/context_menus.cpp frame/commands/tools_commands.cpp
-msgid "The key couldn't be found."
-msgstr "Раздел не найден"
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open &Key"
+msgstr "Открыть р&аздел"
 
-#: frame/commands/context_menus.cpp
-msgid "Failed to open history target."
-msgstr "Не удалось открыть целевой объект журнала"
+#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
+msgid "Open Key in New &Tab"
+msgstr "Открыть раздел &в новой вкладке"
 
 #: frame/commands/context_menus.cpp
 msgid "Open &First Entry"
@@ -1185,14 +1193,6 @@ msgstr "&Показать вторую запись"
 #: frame/commands/context_menus.cpp
 msgid "Open &Second Entry in New Tab"
 msgstr "Показать &вторую запись в новой вкладке"
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open &Key"
-msgstr "Открыть р&аздел"
-
-#: frame/commands/context_menus.cpp frame/tools/key_handles_window.cpp
-msgid "Open Key in New &Tab"
-msgstr "Открыть раздел &в новой вкладке"
 
 #: frame/commands/context_menus.cpp
 msgid "Copy Key Pat&h"
@@ -1477,9 +1477,13 @@ msgstr "Продолжить правку"
 msgid "Failed to update value."
 msgstr "Не удалось обновить параметр"
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Value"
 msgstr "Удаление параметра"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this value?"
+msgstr "Удалить этот параметр?"
 
 #: frame/commands/mutation_commands.cpp frame/sources/default_commands.cpp
 msgid "The defaults changed. Reopen the menu and choose again."
@@ -1493,9 +1497,13 @@ msgstr "Не удалось удалить параметр"
 msgid "Bulk deletion only supports registry values."
 msgstr "Массовое удаление поддерживается только для параметров реестра"
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Values"
 msgstr "Удаление параметров"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete these values?"
+msgstr "Удалить эти параметры?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Failed to read all selected values."
@@ -1505,9 +1513,13 @@ msgstr "Не удалось считать все выбранные парам�
 msgid "Some of the selected values couldn't be deleted."
 msgstr "Были удалены не все выбранные параметры"
 
-#: frame/commands/mutation_commands.cpp ui/feedback.cpp
+#: frame/commands/mutation_commands.cpp
 msgid "Delete Key"
 msgstr "Удаление раздела"
+
+#: frame/commands/mutation_commands.cpp
+msgid "Delete this key and all of its subkeys?"
+msgstr "Удалить этот раздел и все его подразделы?"
 
 #: frame/commands/mutation_commands.cpp
 msgid "Part of this key couldn't be read, so this delete can't be undone. Delete anyway?"
@@ -1747,11 +1759,6 @@ msgstr "Резервное копирования/восстановления"
 
 #: frame/search/search_window.cpp
 #, c-format
-msgid "Keys: %d"
-msgstr "Разделов: %d"
-
-#: frame/search/search_window.cpp
-#, c-format
 msgid "Values: %d"
 msgstr "Параметров: %d"
 
@@ -1759,6 +1766,11 @@ msgstr "Параметров: %d"
 #, c-format
 msgid "Selected: %d"
 msgstr "Выбрано: %d"
+
+#: frame/search/search_window.cpp
+#, c-format
+msgid "Keys: %d"
+msgstr "Разделов: %d"
 
 #: frame/search/search_window.cpp
 msgid "Select a starting key first."
@@ -1833,10 +1845,6 @@ msgstr "Не удалось экспортировать файл реестра
 #: frame/sources/regfile_commands.cpp launch/program.cpp
 msgid "Registry file not found."
 msgstr "Файл реестра не найден"
-
-#: frame/sources/regfile_commands.cpp
-msgid "Registry File"
-msgstr "Файл реестра"
 
 #: frame/sources/source_detail.h
 msgid "RegKit couldn't load the selection tree."
@@ -1968,7 +1976,7 @@ msgid "Object Address"
 msgstr "Адрес объекта"
 
 #: frame/tools/key_handles_window.cpp frame/views/value_loading.cpp
-#: frame/window/notifications.cpp search/search.cpp
+#: search/search.cpp
 msgid "Key"
 msgstr "Раздел"
 
@@ -2578,14 +2586,6 @@ msgid "No offline registry is loaded."
 msgstr "Автономный реестр не загружен"
 
 #: frame/views/registry_sessions.cpp
-msgid "Failed to resolve offline hive path for saving."
-msgstr "Не удалось определить маршрут к автономному кусту для сохранения"
-
-#: frame/views/registry_sessions.cpp
-msgid "Failed to save offline hive."
-msgstr "Не удалось сохранить автономный куст"
-
-#: frame/views/registry_sessions.cpp
 msgid "The key was opened, but it doesn't contain this value:"
 msgstr "Раздел открыт, но в нем нет этого параметра:"
 
@@ -2677,6 +2677,10 @@ msgstr "Требуется указать название настройки т
 #: frame/window/appearance.cpp
 msgid "Delete Preset"
 msgstr "Удаление настройки темы"
+
+#: frame/window/appearance.cpp
+msgid "Delete this item?"
+msgstr "Удалить эту запись?"
 
 #: frame/window/appearance.cpp
 msgid "Failed to import theme presets."
@@ -4211,10 +4215,6 @@ msgid "Unknown encoding."
 msgstr "Нераспознанное кодирование"
 
 #: registry/value_decoder.cpp
-msgid "No data."
-msgstr "Нет данных"
-
-#: registry/value_decoder.cpp
 msgid "Unknown interpretation."
 msgstr "Нераспознанная интерпретация"
 
@@ -4287,10 +4287,6 @@ msgid "Failed to read trace file."
 msgstr "Не удалось прочитать файл Trace"
 
 #: trace/trace_parser.cpp
-msgid "Trace file is empty or too large to load."
-msgstr "Файл Trace пуст или слишком велик для загрузки"
-
-#: trace/trace_parser.cpp
 msgid "Trace file has no readable entries."
 msgstr "В файле Trace нет записей, которые можно прочитать"
 
@@ -4359,30 +4355,6 @@ msgstr "Содержащиеся в файле разделы и парамет�
 #: ui/feedback.cpp
 msgid "The registry file couldn't be imported. Some changes may already have been applied."
 msgstr "Не удалось импортировать файл реестра. Некоторые изменения, возможно, уже применены."
-
-#: ui/feedback.cpp
-msgid "Delete these keys and all of their subkeys?"
-msgstr "Удалить эти разделы и все их подразделы?"
-
-#: ui/feedback.cpp
-msgid "Delete this key and all of its subkeys?"
-msgstr "Удалить этот раздел и все его подразделы?"
-
-#: ui/feedback.cpp
-msgid "Delete these values?"
-msgstr "Удалить эти параметры?"
-
-#: ui/feedback.cpp
-msgid "Delete this value?"
-msgstr "Удалить этот параметр?"
-
-#: ui/feedback.cpp
-msgid "Delete these items?"
-msgstr "Удалить эти записи?"
-
-#: ui/feedback.cpp
-msgid "Delete this item?"
-msgstr "Удалить эту запись?"
 
 #: ui/feedback.cpp
 msgid "The file already exists. Replace it?"
@@ -5330,6 +5302,27 @@ msgstr "Ограничить результат до:"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Обзор разделов"
+
+#~ msgid "Registry File"
+#~ msgstr "Файл реестра"
+
+#~ msgid "Failed to resolve offline hive path for saving."
+#~ msgstr "Не удалось определить маршрут к автономному кусту для сохранения"
+
+#~ msgid "Failed to save offline hive."
+#~ msgstr "Не удалось сохранить автономный куст"
+
+#~ msgid "No data."
+#~ msgstr "Нет данных"
+
+#~ msgid "Trace file is empty or too large to load."
+#~ msgstr "Файл Trace пуст или слишком велик для загрузки"
+
+#~ msgid "Delete these keys and all of their subkeys?"
+#~ msgstr "Удалить эти разделы и все их подразделы?"
+
+#~ msgid "Delete these items?"
+#~ msgstr "Удалить эти записи?"
 
 #~ msgid "Edit Favorite..."
 #~ msgstr "Правка записи избранного..."

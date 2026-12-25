@@ -157,7 +157,7 @@ Match Matcher::Find(std::wstring_view text) const
 
 regex::Status Matcher::Replace(std::wstring_view text, const std::wstring& replacement, std::wstring* out) const
 {
-    if (!out || !valid_ || match_all_)
+    if (!valid_ || match_all_)
     {
         return regex::Status::kFailed;
     }
@@ -199,18 +199,7 @@ regex::Status Matcher::Replace(std::wstring_view text, const std::wstring& repla
 
 bool IsExcludedPath(const std::wstring& path, const std::vector<std::wstring>& excludes)
 {
-    if (excludes.empty())
-    {
-        return false;
-    }
-    for (const auto& exclude : excludes)
-    {
-        if (!exclude.empty() && registry_path::HasComponentPrefix(path, exclude))
-        {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::any_of(excludes, [&](const std::wstring& exclude) { return !exclude.empty() && registry_path::HasComponentPrefix(path, exclude); });
 }
 
 bool IsKeyRow(const Result& result) noexcept
@@ -304,7 +293,7 @@ int CompareResult(const Result& left, const Result& right, int column)
 
 void SortResults(std::vector<Result>* results, int column, bool ascending, const win32ui::SortKeys& earlier, const std::vector<Source>& sources)
 {
-    if (!results || results->size() < 2)
+    if (results->size() < 2)
     {
         return;
     }

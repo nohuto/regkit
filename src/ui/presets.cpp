@@ -45,22 +45,19 @@ bool ThemePresetStore::ImportFromFile(const std::wstring& path, std::vector<win3
     {
         return true;
     }
-    if (error)
+    switch (result.error)
     {
-        switch (result.error)
-        {
-        case win32ui::ThemePresetError::kNone:
-            *error = util::Tr(L"No theme presets were found in the file.");
-            break;
-        case win32ui::ThemePresetError::kReadFailed:
-        case win32ui::ThemePresetError::kTooLarge:
-        case win32ui::ThemePresetError::kBadEncoding:
-            *error = util::TrDetail(L"Failed to open the theme preset file.", ProblemText(result));
-            break;
-        default:
-            *error = ProblemText(result);
-            break;
-        }
+    case win32ui::ThemePresetError::kNone:
+        *error = util::Tr(L"No theme presets were found in the file.");
+        break;
+    case win32ui::ThemePresetError::kReadFailed:
+    case win32ui::ThemePresetError::kTooLarge:
+    case win32ui::ThemePresetError::kBadEncoding:
+        *error = util::TrDetail(L"Failed to open the theme preset file.", ProblemText(result));
+        break;
+    default:
+        *error = ProblemText(result);
+        break;
     }
     return false;
 }
@@ -72,10 +69,7 @@ bool ThemePresetStore::ExportToFile(const std::wstring& path, const std::vector<
     {
         return true;
     }
-    if (error)
-    {
-        *error = util::TrDetail(L"Failed to write the theme preset file.", win32ui::ThemePresetErrorText(result));
-    }
+    *error = util::TrDetail(L"Failed to write the theme preset file.", win32ui::ThemePresetErrorText(result));
     return false;
 }
 

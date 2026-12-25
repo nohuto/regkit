@@ -24,18 +24,6 @@
 #include <utility>
 #include <vector>
 
-#ifndef NMTVITEMCHANGE
-typedef struct tagNMTVITEMCHANGE
-{
-    NMHDR hdr;
-    UINT uChanged;
-    HTREEITEM hItem;
-    UINT uStateNew;
-    UINT uStateOld;
-    LPARAM lParam;
-} NMTVITEMCHANGE;
-#endif
-
 namespace regkit
 {
 
@@ -115,7 +103,7 @@ HTREEITEM InsertNode(TraceDialogState* state, HTREEITEM parent, wchar_t* label, 
 
 void UpdateStatus(TraceDialogState* state)
 {
-    if (!state || !state->status)
+    if (!state->status)
     {
         return;
     }
@@ -200,7 +188,7 @@ bool EnsureValueNodes(TraceDialogState* state, HTREEITEM key_item, TraceNodeData
 
 bool AddEntry(TraceDialogState* state, const KeyValueDialogEntry& entry)
 {
-    if (!state->tree || entry.key_path.empty())
+    if (entry.key_path.empty())
     {
         return false;
     }
@@ -351,10 +339,6 @@ void ProcessPendingEntries(HWND hwnd, TraceDialogState* state)
 
 void AcceptSelection(HWND hwnd, TraceDialogState* state, bool select_all)
 {
-    if (!state || !state->out)
-    {
-        return;
-    }
     bool recursive = IsDlgButtonChecked(hwnd, IDC_TRACE_RECURSIVE) == BST_CHECKED;
     if (select_all)
     {
@@ -426,7 +410,7 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
     case WM_NOTIFY:
         {
             auto* header = reinterpret_cast<NMHDR*>(lparam);
-            if (header && header->code == TVN_ITEMEXPANDINGW)
+            if (header->code == TVN_ITEMEXPANDINGW)
             {
                 auto* info = reinterpret_cast<NMTREEVIEWW*>(lparam);
                 if (info->action == TVE_EXPAND)
@@ -453,10 +437,10 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
                     }
                 }
             }
-            if (header && header->code == TVN_ITEMCHANGEDW)
+            if (header->code == TVN_ITEMCHANGEDW)
             {
                 auto* change = reinterpret_cast<NMTVITEMCHANGE*>(lparam);
-                if (change && (change->uChanged & TVIF_STATE) &&
+                if ((change->uChanged & TVIF_STATE) &&
                     ((change->uStateNew ^ change->uStateOld) & TVIS_STATEIMAGEMASK))
                 {
                     if (!state->updating_checks)
@@ -510,10 +494,6 @@ INT_PTR ShowTraceDialog(HWND owner, std::wstring title, trace::Selection* select
     state.title = std::move(title);
     state.on_ready = on_ready;
     state.on_ready_context = context;
-    if (!selection)
-    {
-        return IDCANCEL;
-    }
     return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_TRACE_SELECT), TraceDialogProc, reinterpret_cast<LPARAM>(&state));
 }
 

@@ -145,7 +145,7 @@ inline bool GetValueEntry(const RegistryNode& node, const std::wstring& name, Re
     {
         *absent = true;
     }
-    if (!out || !name.empty())
+    if (!name.empty())
     {
         return false;
     }

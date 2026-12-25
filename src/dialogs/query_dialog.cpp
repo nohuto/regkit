@@ -33,7 +33,6 @@
 #include <windowsx.h>
 
 #include <algorithm>
-#include <iterator>
 #include <optional>
 #include <span>
 #include <utility>
@@ -125,10 +124,6 @@ DWORD SaveSearchHistory(const std::wstring& path, std::wstring_view query)
 
 void UpdateScopeComboText(SearchDialogState* state)
 {
-    if (!state || !Item(state, IDC_FIND_SCOPE_ROOTS))
-    {
-        return;
-    }
     size_t total = state->root_selected.size();
     size_t selected = 0;
     std::wstring first;
@@ -166,10 +161,6 @@ void UpdateScopeComboText(SearchDialogState* state)
 
 void ShowRootSelectionMenu(HWND owner, SearchDialogState* state)
 {
-    if (!owner || !state || !Item(state, IDC_FIND_SCOPE_ROOTS))
-    {
-        return;
-    }
     RECT rect = {};
     GetWindowRect(Item(state, IDC_FIND_SCOPE_ROOTS), &rect);
     win32ui::UniqueNative<HMENU, DestroyMenu> menu(CreatePopupMenu());
@@ -204,10 +195,6 @@ bool ParseUint64(const std::wstring& text, uint64_t* out)
 
 bool GetDateTimeValue(HWND control, FILETIME* out)
 {
-    if (!control || !out)
-    {
-        return false;
-    }
     SYSTEMTIME local = {};
     DWORD result = static_cast<DWORD>(SendMessageW(control, DTM_GETSYSTEMTIME, 0, reinterpret_cast<LPARAM>(&local)));
     return result == GDT_VALID && win32ui::LocalToFileTime(local, out);
@@ -215,10 +202,6 @@ bool GetDateTimeValue(HWND control, FILETIME* out)
 
 void SetDateTimeValue(HWND control, const FILETIME& value)
 {
-    if (!control)
-    {
-        return;
-    }
     SYSTEMTIME local = {};
     if (!win32ui::FileTimeToLocal(value, &local))
     {
@@ -340,11 +323,6 @@ void SetChecked(HWND button, bool checked)
 
 void UpdateDialogEnableState(SearchDialogState* state)
 {
-    if (!state)
-    {
-        return;
-    }
-
     bool scope_top = IsChecked(Item(state, IDC_FIND_SCOPE_TOP));
     bool scope_key = IsChecked(Item(state, IDC_FIND_SCOPE_KEY));
     bool standard_roots = IsChecked(Item(state, IDC_FIND_ROOT_KEYS));
@@ -405,23 +383,10 @@ void LoadInitialState(SearchDialogState* state)
     auto roots = RegistryStore::DefaultRoots(state->sources.extra_hives);
     state->root_names.clear();
     state->root_selected.clear();
-    state->root_names.reserve(roots.size());
-    std::ranges::transform(roots, std::back_inserter(state->root_names), &RegistryRootEntry::path_name);
-    state->root_selected.assign(state->root_names.size(), true);
-    if (!initial.root_paths.empty())
+    for (const auto& root : roots)
     {
-        state->root_selected.assign(state->root_names.size(), false);
-        for (size_t i = 0; i < state->root_names.size(); ++i)
-        {
-            for (const auto& path : initial.root_paths)
-            {
-                if (win32ui::EqualsInsensitive(state->root_names[i], path))
-                {
-                    state->root_selected[i] = true;
-                    break;
-                }
-            }
-        }
+        state->root_names.push_back(root.path_name);
+        state->root_selected.push_back(initial.root_paths.empty() || std::ranges::any_of(initial.root_paths, [&](const auto& path) { return win32ui::EqualsInsensitive(root.path_name, path); }));
     }
     UpdateScopeComboText(state);
 
@@ -550,27 +515,16 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
         ui::ShowWarning(hwnd, util::Tr(L"Enter a valid maximum data size."));
         return false;
     }
-    FILETIME modified_from = {};
-    FILETIME modified_to = {};
-    bool has_modified_from = GetDateTimeValue(Item(state, IDC_FIND_MODIFIED_FROM), &modified_from);
-    bool has_modified_to = GetDateTimeValue(Item(state, IDC_FIND_MODIFIED_TO), &modified_to);
-    if (has_modified_from)
-    {
-        result.criteria.use_modified_from = true;
-        result.criteria.modified_from = modified_from;
-    }
-    if (has_modified_to)
-    {
-        result.criteria.use_modified_to = true;
-        result.criteria.modified_to = modified_to;
-    }
+    result.criteria.use_modified_from = GetDateTimeValue(Item(state, IDC_FIND_MODIFIED_FROM), &result.criteria.modified_from);
+    result.criteria.use_modified_to = GetDateTimeValue(Item(state, IDC_FIND_MODIFIED_TO), &result.criteria.modified_to);
     if (data && result.criteria.use_min_size && result.criteria.use_max_size &&
         result.criteria.min_size > result.criteria.max_size)
     {
         ui::ShowWarning(hwnd, util::Tr(L"Minimum data size can't exceed maximum data size."));
         return false;
     }
-    if (has_modified_from && has_modified_to && CompareFileTime(&modified_from, &modified_to) > 0)
+    if (result.criteria.use_modified_from && result.criteria.use_modified_to &&
+        CompareFileTime(&result.criteria.modified_from, &result.criteria.modified_to) > 0)
     {
         ui::ShowWarning(hwnd, util::Tr(L"Modified date range is invalid."));
         return false;
@@ -686,7 +640,6 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM)
                      L"\\X.\n"
                      L"Matching is unicode aware and ignores case unless 'Match case' is set.")
         ));
-        SetDlgItemTextW(hwnd, IDC_FIND_LIMIT_EDIT, L"1000");
         LoadInitialState(state);
         SetWindowLongPtrW(hwnd, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
         UpdateDialogEnableState(state);
@@ -714,26 +667,7 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM)
             }
             if (HIWORD(wparam) == BN_CLICKED)
             {
-                switch (LOWORD(wparam))
-                {
-                case IDC_FIND_SCOPE_TOP:
-                case IDC_FIND_SCOPE_KEY:
-                case IDC_FIND_DATA:
-                case IDC_FIND_MIN_SIZE:
-                case IDC_FIND_MAX_SIZE:
-                case IDC_FIND_ROOT_KEYS:
-                case IDC_FIND_REGISTRY:
-                case IDC_FIND_TRACE:
-                case IDC_FIND_OFFLINE:
-                case IDC_FIND_REG_FILES:
-                case IDC_FIND_REMOTE:
-                case IDC_FIND_EXCLUDE:
-                case IDC_FIND_LIMIT:
-                    UpdateDialogEnableState(state);
-                    break;
-                default:
-                    break;
-                }
+                UpdateDialogEnableState(state);
             }
             switch (LOWORD(wparam))
             {
@@ -812,7 +746,7 @@ bool ShowSearchDialog(HWND owner, SearchDialogResult* result, const SearchSource
     SearchDialogState state;
     state.out = result;
     state.sources = available;
-    return result && win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_FIND), SearchDialogProc, reinterpret_cast<LPARAM>(&state)) == IDOK;
+    return win32ui::RunProcDialog(owner, MAKEINTRESOURCEW(IDD_FIND), SearchDialogProc, reinterpret_cast<LPARAM>(&state)) == IDOK;
 }
 
 void SearchDialogFields(workspace::DialogFields& fields, SearchDialogResult* result)

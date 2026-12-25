@@ -181,13 +181,7 @@ bool StartParse(HWND hwnd, Session* session, const wchar_t* name, UINT message, 
 
 void frame::SourceLists::RefreshBundledDefaultsCache()
 {
-    std::wstring module_dir = win32ui::ModuleDirectory();
-    if (module_dir.empty())
-    {
-        return;
-    }
-    std::wstring assets = win32ui::JoinPath(module_dir, L"assets");
-    std::wstring defaults_dir = win32ui::JoinPath(assets, L"defaults");
+    std::wstring defaults_dir = win32ui::JoinPath(win32ui::ModuleDirectory(), L"assets\\defaults");
     std::error_code error;
     const auto options = std::filesystem::directory_options::skip_permission_denied;
     const std::filesystem::directory_iterator end;
@@ -854,10 +848,6 @@ void frame::SourceLists::SaveTraceSettings(HWND hwnd) const
     std::wstring content = pending_trace_settings_;
     for (const auto& trace : active_traces_)
     {
-        if (!trace.data || !trace.selection)
-        {
-            continue;
-        }
         content.append(L"[trace]\n");
         if (!trace.source_path.empty())
         {
@@ -973,34 +963,6 @@ void frame::SourceLists::SaveActiveDefaults(HWND hwnd) const
 frame::SourceLists::Refresh frame::SourceLists::RemoveTraceByPath(HWND hwnd, const std::wstring& path)
 {
     if (!RemoveSource(path, trace_parse_sessions_, active_traces_))
-    {
-        return Refresh::kNone;
-    }
-    SaveActiveTraces(hwnd);
-    SaveTraceSettings(hwnd);
-    return Refresh::kTreeValuesAndSettings;
-}
-
-frame::SourceLists::Refresh frame::SourceLists::RemoveTraceByLabel(HWND hwnd, const std::wstring& label)
-{
-    if (label.empty())
-    {
-        return Refresh::kNone;
-    }
-    for (auto it = trace_parse_sessions_.begin(); it != trace_parse_sessions_.end();)
-    {
-        if (it->second && win32ui::EqualsInsensitive(it->second->label, label))
-        {
-            it->second->work.CancelAndJoin();
-            it = trace_parse_sessions_.erase(it);
-            continue;
-        }
-        ++it;
-    }
-    const size_t removed = std::erase_if(active_traces_, [&](const ActiveTrace& trace) {
-        return win32ui::EqualsInsensitive(trace.label, label);
-    });
-    if (removed == 0)
     {
         return Refresh::kNone;
     }

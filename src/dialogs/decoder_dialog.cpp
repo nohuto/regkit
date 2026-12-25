@@ -440,9 +440,6 @@ void ConfigureIdentity(HWND dialog, const DecodeRequest& request)
 {
     const std::wstring name = request.value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(request.value_name);
     SetDlgItemTextW(dialog, IDC_VALUE_NAME, name.c_str());
-    SendDlgItemMessageW(dialog, IDC_VALUE_NAME, EM_SETREADONLY, TRUE, 0);
-    const HWND name_control = GetDlgItem(dialog, IDC_VALUE_NAME);
-    SetWindowLongPtrW(name_control, GWL_STYLE, GetWindowLongPtrW(name_control, GWL_STYLE) & ~WS_TABSTOP);
     std::wstring summary = value_format::TypeName(request.type);
     summary.append(L", ").append(value_format::ByteCount(request.data.size()));
     SetDlgItemTextW(dialog, IDC_VALUE_BYTES, summary.c_str());
@@ -475,7 +472,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     if (message == WM_INITDIALOG)
     {
         ConfigureIdentity(dialog, *state->request);
-        SendDlgItemMessageW(dialog, IDC_EDIT, EM_SETREADONLY, TRUE, 0);
         state->transforms = value_decoder::AvailableTransforms(state->request->type, state->request->data);
         FillCombo(dialog, IDC_DECODE_ENCODING, state->transforms, 0);
         win32ui::FitDialogText(dialog);
