@@ -206,7 +206,7 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
 
         if (!ctrl && !alt)
         {
-            if (msg.wParam == VK_TAB && !focus_edit)
+            if (msg.wParam == VK_TAB && (!focus_edit || focus == browse_.filter()))
             {
                 HWND tree = browse_.tree().hwnd();
                 HWND values = browse_.values().hwnd();

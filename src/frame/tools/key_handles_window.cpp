@@ -237,14 +237,12 @@ void UpdateStatus(const State* state)
 
 void Layout(HWND dialog, const State* state)
 {
-    SendMessageW(state->status, WM_SIZE, 0, 0);
+    const int bar_height = win32ui::PlaceStatusBar(state->status);
     RECT client = {};
-    RECT bar = {};
     RECT list = {};
     GetClientRect(dialog, &client);
-    win32ui::ChildRect(dialog, state->status, &bar);
     win32ui::ChildRect(dialog, state->list, &list);
-    SetWindowPos(state->list, nullptr, -1, list.top, client.right + 2, bar.top - list.top + 1, SWP_NOZORDER | SWP_NOACTIVATE);
+    SetWindowPos(state->list, nullptr, -1, list.top, client.right + 2, client.bottom - bar_height - list.top + 1, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 bool Matches(const Row& row, const std::wstring& filter)
@@ -427,7 +425,7 @@ void CloseHandles(HWND dialog, State* state)
     if (error != ERROR_SUCCESS)
     {
         const wchar_t* headline = uncertain ? util::TrNoop(L"Some handles might not have been closed.") : util::TrNoop(L"Not all handles were closed.");
-        ui::ShowError(dialog, util::TrError(headline, error));
+        win32ui::ShowError(dialog, util::Tr(headline), error);
     }
     if (IsWindow(dialog))
     {

@@ -11,14 +11,17 @@
 #include "win32/registry_native.h"
 #include "win32/restart.h"
 #include "win32/shell_integration.h"
+#include "win32/shell_paths.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/autocomplete.h>
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_launch.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/system/shell_open.h>
 #include <win32ui/theme/palette.h>
+#include <win32ui/theme/preset_editor.h>
 
 namespace regkit
 {
@@ -28,7 +31,7 @@ bool MainWindow::Impl::HandleWorkspaceAppearanceCommand(int command_id)
 {
     if (const auto* link = frame::ResearchLinkForCommand(command_id))
     {
-        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, link->url));
+        win32ui::ShellOpen(hwnd_, link->url);
         return true;
     }
     if (command_id >= cmd::kTabClose && command_id <= cmd::kTabSelectMax)
@@ -62,7 +65,7 @@ bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
     case cmd::kWindowNew:
         if (const DWORD error = win32ui::LaunchProcess(hwnd_, win32ui::ModulePath().c_str(), L""); error != ERROR_SUCCESS)
         {
-            ui::ShowError(hwnd_, util::TrError(L"A new RegKit window couldn't be opened.", error));
+            win32ui::ShowError(hwnd_, util::Tr(L"A new RegKit window couldn't be opened."), error);
         }
         return true;
     case cmd::kWindowClose:
@@ -76,18 +79,18 @@ bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
     case cmd::kOptionsThemeSystem:
     case cmd::kOptionsThemeLight:
     case cmd::kOptionsThemeDark:
-        theme_mode_ = command_id == cmd::kOptionsThemeSystem  ? win32ui::ThemeMode::kSystem
-                      : command_id == cmd::kOptionsThemeLight ? win32ui::ThemeMode::kLight
-                                                              : win32ui::ThemeMode::kDark;
-        win32ui::SetThemeMode(theme_mode_);
-        ApplySystemTheme();
+    case cmd::kOptionsThemeCustom:
+        ApplyThemeMode(command_id == cmd::kOptionsThemeSystem ? win32ui::ThemeMode::kSystem : command_id == cmd::kOptionsThemeLight ? win32ui::ThemeMode::kLight
+                                                                                          : command_id == cmd::kOptionsThemeDark    ? win32ui::ThemeMode::kDark
+                                                                                                                                    : win32ui::ThemeMode::kCustom);
         SaveSettings();
         return true;
-    case cmd::kOptionsThemeCustom:
-        ApplyThemePresetByName(settings_.theme_preset, true);
-        return true;
     case cmd::kOptionsThemePresets:
-        ShowThemePresetsDialog();
+        win32ui::ShowThemePresetEditor(hwnd_, util::ThemePresetPath(), settings_.theme_preset, [this](const std::wstring& name) {
+            settings_.theme_preset = name;
+            ApplyThemeMode(win32ui::ThemeMode::kCustom);
+            SaveSettings();
+        });
         return true;
     case cmd::kOptionsIconSetPhosphor:
     case cmd::kOptionsIconSetClassic:
@@ -96,6 +99,7 @@ bool MainWindow::Impl::HandleWindowAppearanceCommand(int command_id)
                              : command_id == cmd::kOptionsIconSetClassic ? kIconSetClassic
                                                                          : kIconSetCustom;
         ReloadThemeIcons();
+        win32ui::RefreshToolbar(toolbar_);
         SaveSettings();
         return true;
     default:
@@ -253,10 +257,10 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
         ui::ShowAbout(hwnd_);
         return true;
     case cmd::kHelpContents:
-        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, kHelpUrl));
+        win32ui::ShellOpen(hwnd_, kHelpUrl);
         return true;
     case cmd::kHelpDiscord:
-        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, kDiscordUrl));
+        win32ui::ShellOpen(hwnd_, kDiscordUrl);
         return true;
     case cmd::kHelpCheckUpdates:
         updates_.Check(false);

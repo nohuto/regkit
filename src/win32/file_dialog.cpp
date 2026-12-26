@@ -6,8 +6,6 @@
 #include "win32/translation.h"
 
 #include <win32ui/dialog/file_dialog.h>
-#include <win32ui/system/error_text.h>
-#include <win32ui/system/strings.h>
 
 #include <span>
 
@@ -21,7 +19,7 @@ OpenAfter g_open_after = OpenAfter::kNone;
 
 }
 
-DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after, SaveOptions options)
+bool ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring_view suggested_name, std::wstring* path, OpenAfter* open_after, SaveOptions options)
 {
     static const win32ui::FileDialogChoice kChoices[] = {
         {static_cast<DWORD>(OpenAfter::kNone), util::TrNoop(L"Don't open")},
@@ -39,28 +37,15 @@ DWORD ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, s
         spec.choices = std::span(kChoices).first(options.offer_regkit ? 3 : 2);
         spec.choice = &choice;
     }
-    const DWORD error = win32ui::ChooseFileToSave(owner, spec, path);
-    if (error == ERROR_SUCCESS && open_after)
+    if (!win32ui::ChooseFileToSave(owner, spec, path))
+    {
+        return false;
+    }
+    if (open_after)
     {
         g_open_after = *open_after = static_cast<OpenAfter>(choice);
     }
-    return error;
-}
-
-std::wstring FormatDialogError(DWORD error)
-{
-    std::wstring detail = win32ui::FormatWin32Error(error);
-    // conversion leaves hresults outside the win32 facility intact
-    if ((error & 0x80000000u) == 0)
-    {
-        return detail;
-    }
-    const std::wstring code = win32ui::FormatHex(error, 8);
-    if (!detail.ends_with(code))
-    {
-        detail += L" (" + code + L")";
-    }
-    return util::TrDetail(L"The file dialog failed.", detail);
+    return true;
 }
 
 } // namespace regkit::win32

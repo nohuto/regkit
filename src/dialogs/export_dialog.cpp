@@ -106,8 +106,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
     {
         std::wstring path = win32ui::DialogItemText(dialog, IDC_EXPORT_PATH);
         const std::span<const COMDLG_FILTERSPEC> filter = HiveSelected(dialog) ? std::span<const COMDLG_FILTERSPEC>(ui::kHiveFileFilter) : std::span(regfile::kFormatFilters).subspan(static_cast<size_t>(TextFormat(dialog)), 1);
-        const DWORD chosen = win32ui::ChooseFileToSave(dialog, {.filters = filter, .initial_name = path, .overwrite_prompt = false}, &path);
-        if (ui::ReportUnlessCancelled(dialog, chosen))
+        if (win32ui::ChooseFileToSave(dialog, {.filters = filter, .initial_name = path, .overwrite_prompt = false}, &path))
         {
             SetDlgItemTextW(dialog, IDC_EXPORT_PATH, path.c_str());
         }
@@ -152,7 +151,7 @@ bool PublishExport(HWND owner, const ExportRequest& request, HKEY key, const std
 {
     const std::wstring target = request.overwrite && !key ? request.path : win32ui::ExtendedPath(request.path.c_str());
     const std::wstring staged = request.overwrite ? target : win32ui::JoinPath(win32ui::ParentDirectory(target), win32ui::RandomFileSuffix(L".part"));
-    *error = key ? static_cast<DWORD>(SaveKeyToHive(key, L"", 0, staged)) : regfile::SaveRendered(staged, request.format, text);
+    *error = key ? static_cast<DWORD>(SaveKeyToHive(key, L"", 0, staged, request.overwrite)) : regfile::SaveRendered(staged, request.format, text);
     if (*error != ERROR_SUCCESS || request.overwrite)
     {
         return *error == ERROR_SUCCESS;

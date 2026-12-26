@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 20:34+0100\n"
+"POT-Creation-Date: 2026-12-26 23:08+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
@@ -507,6 +507,10 @@ msgstr "&Сбросить все биты"
 msgid "Describe Bit..."
 msgstr "Описать бит..."
 
+#: dialogs/bitfield_editor.cpp frame/views/browse_view.cpp search/search.cpp
+msgid "Comment"
+msgstr "Комментарий"
+
 #: dialogs/bitfield_editor.cpp
 msgid "State"
 msgstr "Состояние"
@@ -574,6 +578,10 @@ msgstr "Показано байт"
 #: dialogs/decoder_dialog.cpp
 msgid "Color"
 msgstr "Цвет"
+
+#: dialogs/decoder_dialog.cpp frame/views/browse_view.cpp
+msgid "Result"
+msgstr "Результат"
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "Property"
@@ -654,6 +662,10 @@ msgstr "Несколько разделов"
 #: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
 msgid "RegKit couldn't read this file and didn't use it."
 msgstr "Программе RegKit не удалось прочитать этот файл, поэтому он не использовался"
+
+#: dialogs/query_dialog.cpp
+msgid "Modified until"
+msgstr "Изменения до"
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a search term."
@@ -1919,8 +1931,7 @@ msgstr "Закрытие дескриптора"
 msgid "Close Handles"
 msgstr "Закрытие дескрипторов"
 
-#: frame/tools/key_handles_window.cpp frame/tools/update_checker.cpp
-#: frame/window/lifetime.cpp
+#: frame/tools/key_handles_window.cpp frame/window/lifetime.cpp
 msgid "Close"
 msgstr "Закрыть"
 
@@ -2317,90 +2328,6 @@ msgstr "Файлы кустов недоступны для удалённых �
 msgid "No hive file was found for this key."
 msgstr "Для этого раздела не найден файл куста реестра"
 
-#: frame/tools/update_checker.cpp
-msgid "The release location isn't a trusted RegKit download address."
-msgstr "Адрес страницы версий программы RegKit не является доверенным адресом загрузки"
-
-#: frame/tools/update_checker.cpp
-msgid "The download is larger than RegKit accepts."
-msgstr "Размер загружаемого файла превышает допустимый для RegKit предел"
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded file doesn't match the release checksum."
-msgstr "Загруженная версия программы не соответствует контрольной сумме файла"
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded setup changed after RegKit verified it and wasn't started."
-msgstr "Запуск установщика отменён так как он был изменён уже после проверки программой RegKit"
-
-#: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr "Для этого версии программы не опубликована контрольная сумма файла"
-
-#: frame/tools/update_checker.cpp
-msgid "The response didn't contain a release."
-msgstr "В полученном ответе сервера отсутствуют данные о версии программы"
-
-#: frame/tools/update_checker.cpp
-msgid "Failed to reach the update server."
-msgstr "Не удалось подключиться к серверу обновлений"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be downloaded."
-msgstr "Не удалось загрузить обновление"
-
-#: frame/tools/update_checker.cpp
-msgid "Downloading"
-msgstr "Загрузка"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr "Не удалось установить обновление"
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "Код завершения"
-
-#: frame/tools/update_checker.cpp
-msgid "RegKit is up to date."
-msgstr "Установлена последняя версия программы RegKit"
-
-#: frame/tools/update_checker.cpp
-msgid "installed"
-msgstr "установлено"
-
-#: frame/tools/update_checker.cpp
-msgid "No download was found for this build. Open the release page?"
-msgstr "Для этой сборки не найден файл для загрузки. Открыть страницу версии?"
-
-#: frame/tools/update_checker.cpp
-msgid "Download and install it now? RegKit restarts once the update is installed."
-msgstr "Выполнить загрузку и установку? Программа RegKit будет перезапущена после установки обновления"
-
-#: frame/tools/update_checker.cpp
-msgid "Download the new portable version?"
-msgstr "Загрузить новую портативную версию?"
-
-#: frame/tools/update_checker.cpp
-msgid "Update"
-msgstr "Обновить"
-
-#: frame/tools/update_checker.cpp
-msgid "Download Portable"
-msgstr "Загрузить портативную версию"
-
-#: frame/tools/update_checker.cpp
-msgid "Open Release"
-msgstr "Открыть страницу версии"
-
-#: frame/tools/update_checker.cpp
-msgid "Update Available"
-msgstr "Обновление программы"
-
-#: frame/tools/update_checker.cpp
-msgid "The setup couldn't be started."
-msgstr "Не удалось запустить установщик"
-
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
 msgstr "Тип"
@@ -2430,10 +2357,6 @@ msgstr "Дата изменения"
 msgid "Details"
 msgstr "Подробности"
 
-#: frame/views/browse_view.cpp search/search.cpp
-msgid "Comment"
-msgstr "Комментарий"
-
 #: frame/views/browse_view.cpp
 msgid "Time"
 msgstr "Время"
@@ -2457,10 +2380,6 @@ msgstr "Первая запись"
 #: frame/views/browse_view.cpp
 msgid "Second Entry"
 msgstr "Вторая запись"
-
-#: frame/views/browse_view.cpp
-msgid "Result"
-msgstr "Результат"
 
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: ambiguous key name."
@@ -3344,10 +3263,6 @@ msgstr "Не удалось переименовать параметр"
 #: frame/window/paint.cpp
 msgid "Failed to write the theme preset file."
 msgstr "Не удалось записать файл настроек темы"
-
-#: frame/window/paint.cpp
-msgid "The theme preset file contains an entry RegKit can't parse."
-msgstr "Файл насторек темы содержит запись, которую програма RegKit не может разобрать"
 
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
@@ -4279,10 +4194,6 @@ msgid "Information"
 msgstr "Информация"
 
 #: ui/feedback.cpp
-msgid "The file couldn't be shown in Explorer."
-msgstr "Не удалось показать файл в проводнике"
-
-#: ui/feedback.cpp
 msgid "About RegKit"
 msgstr "О программе RegKit"
 
@@ -4358,10 +4269,6 @@ msgstr "Файлы кустов (*.*)"
 msgid "Open after saving:"
 msgstr "Открыть после сохранения:"
 
-#: win32/file_dialog.cpp
-msgid "The file dialog failed."
-msgstr "Ошибка диалога работы с файлами"
-
 #: workspace/favorites.cpp
 msgid "Unsupported favorite"
 msgstr "Неподдерживаемая запись избранного"
@@ -4387,7 +4294,7 @@ msgstr "Очистить все"
 msgid "OK"
 msgstr "ОК"
 
-#: win32ui/dialog/dialog_window.cpp
+#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
 msgid "The dialog couldn't be opened."
 msgstr "Не удалось открыть диалог"
 
@@ -4406,6 +4313,10 @@ msgstr "У SYSTEM нет папки Desktop, поэтому Windows сообща
 #: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
 msgstr "Не удалось изменить выбор"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The file dialog failed."
+msgstr "Ошибка диалога работы с файлами"
 
 #: win32ui/dialog/message_dialog.cpp
 msgid "The text couldn't be copied to the clipboard."
@@ -4520,6 +4431,10 @@ msgstr "Файл слишком большой"
 msgid "The file isn't valid text."
 msgstr "Файл не содержит допустимого текста"
 
+#: win32ui/system/shell_open.cpp
+msgid "The file couldn't be shown in Explorer."
+msgstr "Не удалось показать файл в проводнике"
+
 #: win32ui/system/strings.cpp
 msgid "Invalid Base64 character."
 msgstr "Недопустимый символ строки Base64"
@@ -4559,6 +4474,90 @@ msgstr "Недопустимая последовательность проце
 #: win32ui/system/strings.cpp
 msgid "Percent encoded text must be ASCII."
 msgstr "Текст с процентным кодированием URI должен быть в кодировке ASCII"
+
+#: win32ui/system/update_checker.cpp
+msgid "The release location isn't a trusted download address."
+msgstr "Адрес страницы версий не является доверенным адресом загрузки"
+
+#: win32ui/system/update_checker.cpp
+msgid "The download is too large."
+msgstr "Размер загружаемого файла слишком велик"
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded file doesn't match the release checksum."
+msgstr "Загруженная версия программы не соответствует контрольной сумме файла"
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded setup changed after it was verified and wasn't started."
+msgstr "Запуск установщика отменён так как он был изменён уже после проверки"
+
+#: win32ui/system/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr "Для этого версии программы не опубликована контрольная сумма файла"
+
+#: win32ui/system/update_checker.cpp
+msgid "The response didn't contain a release."
+msgstr "В полученном ответе сервера отсутствуют данные о версии программы"
+
+#: win32ui/system/update_checker.cpp
+msgid "Downloading"
+msgstr "Загрузка"
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr "Не удалось установить обновление"
+
+#: win32ui/system/update_checker.cpp
+msgid "Exit code"
+msgstr "Код завершения"
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be downloaded."
+msgstr "Не удалось загрузить обновление"
+
+#: win32ui/system/update_checker.cpp
+msgid "Failed to reach the update server."
+msgstr "Не удалось подключиться к серверу обновлений"
+
+#: win32ui/system/update_checker.cpp
+msgid "This is the latest version."
+msgstr "Установлена последняя версия"
+
+#: win32ui/system/update_checker.cpp
+msgid "Update Available"
+msgstr "Обновление программы"
+
+#: win32ui/system/update_checker.cpp
+msgid "installed"
+msgstr "установлено"
+
+#: win32ui/system/update_checker.cpp
+msgid "No download was found for this build. Open the release page?"
+msgstr "Для этой сборки не найден файл для загрузки. Открыть страницу версии?"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download and install it now? The app restarts once the update is installed."
+msgstr "Выполнить загрузку и установку? Программа будет перезапущена после установки обновления"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download the new portable version?"
+msgstr "Загрузить новую портативную версию?"
+
+#: win32ui/system/update_checker.cpp
+msgid "Update"
+msgstr "Обновить"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download Portable"
+msgstr "Загрузить портативную версию"
+
+#: win32ui/system/update_checker.cpp
+msgid "Open Release"
+msgstr "Открыть страницу версии"
+
+#: win32ui/system/update_checker.cpp
+msgid "The setup couldn't be started."
+msgstr "Не удалось запустить установщик"
 
 #: win32ui/tab_strip/tab_strip.cpp
 msgid "Close Tab"
@@ -4649,10 +4648,6 @@ msgid "No save location is available for theme presets."
 msgstr "Нет доступного места для сохранения настроек темы."
 
 #: win32ui/theme/preset_editor.cpp
-msgid "The file dialog could not be shown."
-msgstr "Не удалось показать диалог выбора файла."
-
-#: win32ui/theme/preset_editor.cpp
 msgid "No theme presets were found in the file."
 msgstr "В файле не найдены настройки темы"
 
@@ -4731,6 +4726,10 @@ msgstr "Дескрипторы раздела"
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorites"
 msgstr "Редактирование избранного"
+
+#: ../resources/editor_dialogs.rc
+msgid "Favorites"
+msgstr "Избранное"
 
 #: ../resources/editor_dialogs.rc
 msgid "Add Current Key..."
@@ -5017,6 +5016,10 @@ msgid "Byte offset:"
 msgstr "Смещение в байтах:"
 
 #: ../resources/editor_dialogs.rc
+msgid "Fields"
+msgstr "Поля"
+
+#: ../resources/editor_dialogs.rc
 msgid "Add Field..."
 msgstr "Добавить поле..."
 
@@ -5295,6 +5298,18 @@ msgstr "Ограничить результат до:"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Обзор разделов"
+
+#~ msgid "The download is larger than RegKit accepts."
+#~ msgstr "Размер загружаемого файла превышает допустимый для RegKit предел"
+
+#~ msgid "RegKit is up to date."
+#~ msgstr "Установлена последняя версия программы RegKit"
+
+#~ msgid "The theme preset file contains an entry RegKit can't parse."
+#~ msgstr "Файл насторек темы содержит запись, которую програма RegKit не может разобрать"
+
+#~ msgid "The file dialog could not be shown."
+#~ msgstr "Не удалось показать диалог выбора файла."
 
 #~ msgid "RegKit Theme Presets (*.rktheme)"
 #~ msgstr "Темы RegKit (*.rktheme)"

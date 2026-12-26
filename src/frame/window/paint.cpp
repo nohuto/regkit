@@ -70,54 +70,21 @@ std::wstring ResolveIconDir(std::wstring_view icon_set, bool use_light)
 
 void MainWindow::Impl::ApplySystemTheme()
 {
-    // the layout uses the toolbar size
+    // the refresh loads the toolbar icons from the folder this picks
     ReloadThemeIcons();
     win32ui::RefreshMainWindow(hwnd_);
 }
 
-void MainWindow::Impl::LoadThemePresets()
+void MainWindow::Impl::ApplyThemeMode(win32ui::ThemeMode mode)
 {
-    using enum win32ui::ThemePresetError;
+    theme_mode_ = mode;
     const std::wstring path = util::ThemePresetPath();
-    const win32ui::ThemePresetResult result = win32ui::LoadThemePresetFile(path, &theme_presets_, &settings_.theme_preset);
-    const std::wstring text = win32ui::ThemePresetErrorText(result);
-    switch (result.error)
-    {
-    case kNone:
-        break;
-    case kWriteFailed:
-        ReportFileError(path, L"", util::TrDetail(L"Failed to write the theme preset file.", text).c_str());
-        break;
-    case kBadLine:
-    case kMissingName:
-    case kDuplicateName:
-        ReportFileError(path, util::TrDetail(L"The theme preset file contains an entry RegKit can't parse.", text));
-        break;
-    default:
-        ReportFileError(path, text);
-    }
-}
-
-bool MainWindow::Impl::ApplyThemePresetByName(const std::wstring& name, bool persist)
-{
-    if (theme_presets_.empty())
-    {
-        LoadThemePresets();
-    }
-    const win32ui::ThemePreset* it = win32ui::FindThemePreset(theme_presets_, name);
-    if (!it)
-    {
-        return false;
-    }
-    theme_mode_ = win32ui::ThemeMode::kCustom;
-    settings_.theme_preset = it->name;
-    win32ui::SetThemeMode(theme_mode_, &it->colors);
+    const win32ui::ThemePresetResult result = win32ui::SetThemeMode(mode, path, &settings_.theme_preset);
     ApplySystemTheme();
-    if (persist)
+    if (result.error != win32ui::ThemePresetError::kNone)
     {
-        SaveSettings();
+        ReportFileError(path, win32ui::ThemePresetErrorText(result), result.error == win32ui::ThemePresetError::kWriteFailed ? util::Tr(L"Failed to write the theme preset file.") : nullptr);
     }
-    return true;
 }
 
 void MainWindow::Impl::ApplyAlwaysOnTop()
@@ -168,8 +135,6 @@ void MainWindow::Impl::ReloadThemeIcons()
     const win32ui::RedrawScope results_redraw(search_results_list_, RDW_INVALIDATE | RDW_ERASE);
     const win32ui::RedrawScope go_redraw(browse_.go_button(), RDW_INVALIDATE | RDW_ERASE);
 
-    win32ui::RefreshToolbar(toolbar_);
-
     const UINT dpi = win32ui::DpiForWindow(hwnd_);
     const int size = win32ui::Scale(win32ui::kIconDip, dpi);
     bool complete = true;
@@ -211,13 +176,6 @@ void MainWindow::Impl::ReloadThemeIcons()
     list_images_ = std::move(images);
 
     address_go_icon_.reset(win32ui::LoadIconResource(IDI_ICON_FORWARD + (use_light ? IDI_ICON_LIGHT_OFFSET : 0), dpi));
-    for (HWND list : {browse_.values().hwnd(), history_list_, search_results_list_})
-    {
-        if (list)
-        {
-            win32ui::RefreshListView(list);
-        }
-    }
 }
 
 LRESULT CALLBACK MainWindow::Impl::CloseButtonProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR ref_data)

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 20:34+0100\n"
+"POT-Creation-Date: 2026-12-26 23:08+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -504,6 +504,10 @@ msgstr ""
 msgid "Describe Bit..."
 msgstr ""
 
+#: dialogs/bitfield_editor.cpp frame/views/browse_view.cpp search/search.cpp
+msgid "Comment"
+msgstr ""
+
 #: dialogs/bitfield_editor.cpp
 msgid "State"
 msgstr ""
@@ -570,6 +574,10 @@ msgstr ""
 
 #: dialogs/decoder_dialog.cpp
 msgid "Color"
+msgstr ""
+
+#: dialogs/decoder_dialog.cpp frame/views/browse_view.cpp
+msgid "Result"
 msgstr ""
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
@@ -650,6 +658,10 @@ msgstr ""
 
 #: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
 msgid "RegKit couldn't read this file and didn't use it."
+msgstr ""
+
+#: dialogs/query_dialog.cpp
+msgid "Modified until"
 msgstr ""
 
 #: dialogs/query_dialog.cpp
@@ -1905,8 +1917,7 @@ msgstr ""
 msgid "Close Handles"
 msgstr ""
 
-#: frame/tools/key_handles_window.cpp frame/tools/update_checker.cpp
-#: frame/window/lifetime.cpp
+#: frame/tools/key_handles_window.cpp frame/window/lifetime.cpp
 msgid "Close"
 msgstr ""
 
@@ -2295,90 +2306,6 @@ msgstr ""
 msgid "No hive file was found for this key."
 msgstr ""
 
-#: frame/tools/update_checker.cpp
-msgid "The release location isn't a trusted RegKit download address."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "The download is larger than RegKit accepts."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded file doesn't match the release checksum."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded setup changed after RegKit verified it and wasn't started."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "The response didn't contain a release."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "Failed to reach the update server."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be downloaded."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "Downloading"
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "RegKit is up to date."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "installed"
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "No download was found for this build. Open the release page?"
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "Download and install it now? RegKit restarts once the update is installed."
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "Download the new portable version?"
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "Update"
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "Download Portable"
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "Open Release"
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "Update Available"
-msgstr ""
-
-#: frame/tools/update_checker.cpp
-msgid "The setup couldn't be started."
-msgstr ""
-
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
 msgstr ""
@@ -2408,10 +2335,6 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
-#: frame/views/browse_view.cpp search/search.cpp
-msgid "Comment"
-msgstr ""
-
 #: frame/views/browse_view.cpp
 msgid "Time"
 msgstr ""
@@ -2434,10 +2357,6 @@ msgstr ""
 
 #: frame/views/browse_view.cpp
 msgid "Second Entry"
-msgstr ""
-
-#: frame/views/browse_view.cpp
-msgid "Result"
 msgstr ""
 
 #: frame/views/history_workspace.cpp
@@ -3311,10 +3230,6 @@ msgstr ""
 
 #: frame/window/paint.cpp
 msgid "Failed to write the theme preset file."
-msgstr ""
-
-#: frame/window/paint.cpp
-msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr ""
 
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
@@ -4247,10 +4162,6 @@ msgid "Information"
 msgstr ""
 
 #: ui/feedback.cpp
-msgid "The file couldn't be shown in Explorer."
-msgstr ""
-
-#: ui/feedback.cpp
 msgid "About RegKit"
 msgstr ""
 
@@ -4318,10 +4229,6 @@ msgstr ""
 msgid "Open after saving:"
 msgstr ""
 
-#: win32/file_dialog.cpp
-msgid "The file dialog failed."
-msgstr ""
-
 #: workspace/favorites.cpp
 msgid "Unsupported favorite"
 msgstr ""
@@ -4347,7 +4254,7 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: win32ui/dialog/dialog_window.cpp
+#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
 msgid "The dialog couldn't be opened."
 msgstr ""
 
@@ -4365,6 +4272,10 @@ msgstr ""
 
 #: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
+msgstr ""
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The file dialog failed."
 msgstr ""
 
 #: win32ui/dialog/message_dialog.cpp
@@ -4480,6 +4391,10 @@ msgstr ""
 msgid "The file isn't valid text."
 msgstr ""
 
+#: win32ui/system/shell_open.cpp
+msgid "The file couldn't be shown in Explorer."
+msgstr ""
+
 #: win32ui/system/strings.cpp
 msgid "Invalid Base64 character."
 msgstr ""
@@ -4518,6 +4433,90 @@ msgstr ""
 
 #: win32ui/system/strings.cpp
 msgid "Percent encoded text must be ASCII."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "The release location isn't a trusted download address."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "The download is too large."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded file doesn't match the release checksum."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded setup changed after it was verified and wasn't started."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "The response didn't contain a release."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "Downloading"
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "Exit code"
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be downloaded."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "Failed to reach the update server."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "This is the latest version."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "Update Available"
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "installed"
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "No download was found for this build. Open the release page?"
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "Download and install it now? The app restarts once the update is installed."
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "Download the new portable version?"
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "Update"
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "Download Portable"
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "Open Release"
+msgstr ""
+
+#: win32ui/system/update_checker.cpp
+msgid "The setup couldn't be started."
 msgstr ""
 
 #: win32ui/tab_strip/tab_strip.cpp
@@ -4609,10 +4608,6 @@ msgid "No save location is available for theme presets."
 msgstr ""
 
 #: win32ui/theme/preset_editor.cpp
-msgid "The file dialog could not be shown."
-msgstr ""
-
-#: win32ui/theme/preset_editor.cpp
 msgid "No theme presets were found in the file."
 msgstr ""
 
@@ -4690,6 +4685,10 @@ msgstr ""
 
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorites"
+msgstr ""
+
+#: ../resources/editor_dialogs.rc
+msgid "Favorites"
 msgstr ""
 
 #: ../resources/editor_dialogs.rc
@@ -4974,6 +4973,10 @@ msgstr ""
 
 #: ../resources/editor_dialogs.rc
 msgid "Byte offset:"
+msgstr ""
+
+#: ../resources/editor_dialogs.rc
+msgid "Fields"
 msgstr ""
 
 #: ../resources/editor_dialogs.rc

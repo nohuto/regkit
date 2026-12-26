@@ -284,16 +284,10 @@ LONG Writer::WriteRegistryTree(HANDLE file, HKEY root, const std::wstring& subke
     *write_failed = false;
     output_.insert(0, 1, L'\uFEFF');
     auto flush = [&]() -> LONG {
-        const DWORD bytes = static_cast<DWORD>(output_.size() * sizeof(wchar_t));
-        DWORD written = 0;
-        if (!WriteFile(file, output_.data(), bytes, &written, nullptr))
-        {
-            *write_failed = true;
-            return static_cast<LONG>(GetLastError());
-        }
+        const DWORD error = win32ui::WriteAll(file, {reinterpret_cast<const char*>(output_.data()), output_.size() * sizeof(wchar_t)});
         output_.clear();
-        *write_failed = written != bytes;
-        return *write_failed ? ERROR_WRITE_FAULT : ERROR_SUCCESS;
+        *write_failed = error != ERROR_SUCCESS;
+        return static_cast<LONG>(error);
     };
     const LONG status = VisitRegistryTree(root, subkey, display_path, view, true, skipped, false, [&](const std::wstring& display, const registry_backend::KeyContents& contents) -> LONG {
         AppendKey(display);

@@ -3,15 +3,12 @@
 
 #include "ui/feedback.h"
 
-#include "win32/file_dialog.h"
 #include "win32/translation.h"
 
-#include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/message_dialog.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_token.h>
-#include <win32ui/system/shell_open.h>
 #include <win32ui/system/strings.h>
 
 #include <unordered_set>
@@ -45,24 +42,24 @@ int ShowChoiceDialog(HWND owner, const std::wstring& title, const std::wstring& 
     return static_cast<int>(win32ui::ShowMessage(owner, spec));
 }
 
-void ShowErrorDialog(HWND owner, const std::wstring& title, const std::wstring& message)
+void ShowNotice(HWND owner, const wchar_t* title, const std::wstring& message)
 {
-    std::wstring text;
-    std::wstring detail;
-    win32ui::SplitMessageText(message, &text, &detail);
-    ShowChoiceDialog(owner, title, text, L"", L"", L"", nullptr, detail.empty() ? 320 : 520, {}, detail);
+    win32ui::MessageSpec spec;
+    spec.title = title;
+    win32ui::SplitMessageText(message, &spec.message, &spec.details);
+    win32ui::ShowMessage(owner, spec);
 }
 
 } // namespace
 
 void ShowError(HWND owner, const std::wstring& message)
 {
-    ShowErrorDialog(owner, util::Tr(L"Error"), message);
+    ShowNotice(owner, util::Tr(L"Error"), message);
 }
 
 void ShowStartError(HWND owner)
 {
-    ShowError(owner, util::TrError(L"The background task couldn't be started.", ERROR_NOT_ENOUGH_MEMORY));
+    win32ui::ShowError(owner, util::Tr(L"The background task couldn't be started."), ERROR_NOT_ENOUGH_MEMORY);
 }
 
 void ReportSaveFailure(HWND owner, const std::wstring& path, DWORD error)
@@ -78,21 +75,12 @@ void ReportSaveFailure(HWND owner, const std::wstring& path, DWORD error)
 
 void ShowWarning(HWND owner, const std::wstring& message)
 {
-    ShowErrorDialog(owner, util::Tr(L"Warning"), message);
+    ShowNotice(owner, util::Tr(L"Warning"), message);
 }
 
 void ShowInfo(HWND owner, const std::wstring& message)
 {
-    ShowErrorDialog(owner, util::Tr(L"Information"), message);
-}
-
-void RevealFile(HWND owner, const std::wstring& path)
-{
-    // shell under another account fails only after a long wait
-    if (!win32ui::ShellUserMatchesProcess() || win32ui::RevealInExplorer(path.c_str()) != ERROR_SUCCESS)
-    {
-        ShowError(owner, util::TrDetail(L"The file couldn't be shown in Explorer.", path));
-    }
+    ShowNotice(owner, util::Tr(L"Information"), message);
 }
 
 void ShowAbout(HWND owner)
@@ -106,7 +94,7 @@ void ShowAbout(HWND owner)
         util::TrLabel(L"Website", L"<a href=\"https://www.noverse.dev/\">https://www.noverse.dev/</a>"),
         util::TrLabel(L"Email", L"<a href=\"mailto:contact@noverse.dev\">contact@noverse.dev</a>")
     };
-    ReportUnlessCancelled(owner, win32ui::ShowAbout(owner, spec));
+    win32ui::ShowAbout(owner, spec);
 }
 
 bool ConfirmRegFileMerge(HWND owner, const std::wstring& path)
@@ -222,25 +210,6 @@ bool ConfirmPrivilegedRestart(HWND owner, const std::wstring& title)
                util::Tr(L"Cancel"),
                {110, 70, 70}
            ) == IDYES;
-}
-
-bool PromptOpenFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path)
-{
-    return ReportUnlessCancelled(owner, win32ui::ChooseFileToOpen(owner, {.filters = filters}, path));
-}
-
-bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after)
-{
-    return ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, filters, {}, path, open_after));
-}
-
-bool ReportUnlessCancelled(HWND owner, DWORD error)
-{
-    if (error != ERROR_SUCCESS && error != ERROR_CANCELLED)
-    {
-        ShowError(owner, win32::FormatDialogError(error));
-    }
-    return error == ERROR_SUCCESS;
 }
 
 } // namespace regkit::ui

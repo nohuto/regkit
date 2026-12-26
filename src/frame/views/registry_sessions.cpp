@@ -15,6 +15,7 @@
 #include "win32/translation.h"
 
 #include <win32ui/dialog/file_dialog.h>
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/file_io.h>
@@ -35,29 +36,16 @@ namespace
 
 bool SaveHiveAtomically(HKEY root, const std::wstring& path, std::wstring* error)
 {
-    std::wstring temp;
-    DWORD probe = ERROR_FILE_EXISTS;
-    for (int attempt = 0; attempt < 16 && probe == ERROR_FILE_EXISTS; ++attempt)
+    bool saved = false;
+    const DWORD status = win32ui::WriteThroughFile(path.c_str(), true, [&](const std::wstring& staged) -> DWORD {
+        saved = RegistryStore::SaveOfflineHive(root, staged, error);
+        return saved ? ERROR_SUCCESS : ERROR_WRITE_FAULT;
+    });
+    if (saved && status != ERROR_SUCCESS)
     {
-        temp = path + win32ui::RandomFileSuffix(L".part");
-        probe = GetFileAttributesW(temp.c_str()) == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_FILE_EXISTS;
+        *error = win32ui::FormatWin32Error(status);
     }
-    if (probe != ERROR_FILE_NOT_FOUND)
-    {
-        *error = win32ui::FormatWin32Error(probe);
-        return false;
-    }
-    if (RegistryStore::SaveOfflineHive(root, temp, error))
-    {
-        const DWORD moved = win32ui::MoveFileTo(temp.c_str(), path.c_str(), true);
-        if (moved == ERROR_SUCCESS)
-        {
-            return true;
-        }
-        *error = win32ui::FormatWin32Error(moved);
-    }
-    DeleteFileW(temp.c_str());
-    return false;
+    return status == ERROR_SUCCESS;
 }
 
 } // namespace
@@ -644,7 +632,7 @@ bool MainWindow::Impl::SwitchToRemoteRegistry()
     if (picked != ERROR_SUCCESS)
     {
         machine = session_->remote_machine;
-        if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Connect to Remote Registry"), .label = util::Tr(L"Computer name (e.g. \\\\MACHINE):")}, &machine) != 0)
+        if (!win32ui::PromptText(hwnd_, {.title = util::Tr(L"Connect to Remote Registry"), .label = util::Tr(L"Computer name (e.g. \\\\MACHINE):")}, &machine))
         {
             return false;
         }
@@ -721,7 +709,7 @@ bool MainWindow::Impl::ConnectRemoteRegistry(const std::wstring& name, bool open
     }
     if (hku_result != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrError(L"Connected to HKEY_LOCAL_MACHINE, but HKEY_USERS was unavailable.", hku_result));
+        win32ui::ShowError(hwnd_, util::Tr(L"Connected to HKEY_LOCAL_MACHINE, but HKEY_USERS was unavailable."), hku_result);
         return open_new_tab || IsSelectedRegistryTab(index, tree);
     }
     return true;
@@ -746,7 +734,7 @@ bool MainWindow::Impl::OfferRemoteServiceStart(const std::wstring& machine, Regi
     SetCursor(previous);
     if (started != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrError(L"The Remote Registry service couldn't be started.", started));
+        win32ui::ShowError(hwnd_, util::Tr(L"The Remote Registry service couldn't be started."), started);
         return false;
     }
     session->remote_service_start_type = service.start_type;
@@ -785,7 +773,7 @@ void MainWindow::Impl::OfferRemoteServiceRestore(RegistrySession& session, bool 
     const LONG stopped = util::StopRemoteRegistryService(session.remote_machine, start_type);
     if (stopped != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrError(L"The Remote Registry service couldn't be stopped.", stopped));
+        win32ui::ShowError(hwnd_, util::Tr(L"The Remote Registry service couldn't be stopped."), stopped);
     }
 }
 
@@ -794,20 +782,7 @@ bool MainWindow::Impl::SwitchToOfflineRegistry()
     const int choice =
         ui::PromptChoice(hwnd_, util::Tr(L"Load the offline registry from a single hive file, or from a folder of hives?"), util::Tr(L"Offline Registry"), util::Tr(L"Hive File"), util::Tr(L"Folder"), util::Tr(L"Cancel"), {90, 70, 70}, 470);
     std::wstring hive_path;
-    DWORD error = ERROR_SUCCESS;
-    if (choice == IDYES)
-    {
-        error = win32ui::ChooseFileToOpen(hwnd_, {.filters = kOfflineHiveFilter}, &hive_path);
-    }
-    else if (choice == IDNO)
-    {
-        error = win32ui::ChooseFolder(hwnd_, &hive_path);
-    }
-    else
-    {
-        return false;
-    }
-    if (!ui::ReportUnlessCancelled(hwnd_, error))
+    if (!(choice == IDYES ? win32ui::ChooseFileToOpen(hwnd_, {.filters = kOfflineHiveFilter}, &hive_path) : choice == IDNO && win32ui::ChooseFolder(hwnd_, &hive_path)))
     {
         return false;
     }
@@ -908,7 +883,7 @@ bool MainWindow::Impl::SaveOfflineRegistry(RegistrySession& session, bool choose
     const bool single = session.roots.size() == 1;
     std::vector<std::wstring> paths = session.offline_root_paths;
     if (single && choose_path &&
-        !ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, ui::kHiveFileFilter, paths.front(), &paths.front())))
+        !win32::ChooseFileToSave(hwnd_, ui::kHiveFileFilter, paths.front(), &paths.front()))
     {
         return false;
     }
@@ -1009,7 +984,7 @@ void MainWindow::Impl::PromptMissingPath(const std::wstring& path)
     const LONG status = ResolvePathToNode(path, &node) ? CreateRegistryPath(node) : ERROR_INVALID_PARAMETER;
     if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrError(L"Failed to create registry key.", status));
+        win32ui::ShowError(hwnd_, util::Tr(L"Failed to create registry key."), status);
         return;
     }
     RefreshTreeItem(FindTreeItem(nearest));

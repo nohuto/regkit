@@ -44,7 +44,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
     if (id == IDC_LOAD_HIVE_BROWSE && HIWORD(wparam) == BN_CLICKED)
     {
         std::wstring path = win32ui::DialogItemText(dialog, IDC_LOAD_HIVE_PATH);
-        if (ui::ReportUnlessCancelled(dialog, win32ui::ChooseFileToOpen(dialog, {.filters = ui::kHiveFileFilter}, &path)))
+        if (win32ui::ChooseFileToOpen(dialog, {.filters = ui::kHiveFileFilter}, &path))
         {
             SetDlgItemTextW(dialog, IDC_LOAD_HIVE_PATH, path.c_str());
             if (win32ui::DialogItemText(dialog, IDC_LOAD_HIVE_NAME).empty())

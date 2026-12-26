@@ -8,19 +8,10 @@
 #include <windows.h>
 #include <shtypes.h>
 
-#include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
-namespace regkit
-{
-namespace win32
-{
-enum class OpenAfter;
-}
-
-namespace ui
+namespace regkit::ui
 {
 
 void ShowError(HWND owner, const std::wstring& message);
@@ -29,7 +20,6 @@ void ShowStartError(HWND owner);
 void ReportSaveFailure(HWND owner, const std::wstring& path, DWORD error);
 void ShowWarning(HWND owner, const std::wstring& message);
 void ShowInfo(HWND owner, const std::wstring& message);
-void RevealFile(HWND owner, const std::wstring& path);
 void ShowAbout(HWND owner);
 bool ConfirmRegFileMerge(HWND owner, const std::wstring& path);
 void ShowRegFileMergeSucceeded(HWND owner, const std::wstring& path);
@@ -50,9 +40,6 @@ struct ChoiceButtonWidths
 int PromptKeyChoice(HWND owner, const std::wstring& message, const std::wstring& key_path, const std::wstring& title, const std::wstring& yes_label, const std::wstring& no_label, const std::wstring& cancel_label, ChoiceButtonWidths widths = {});
 int PromptChoice(HWND owner, const std::wstring& message, const std::wstring& title, const std::wstring& yes_label, const std::wstring& no_label, const std::wstring& cancel_label, ChoiceButtonWidths widths = {}, int width = 420);
 bool ConfirmPrivilegedRestart(HWND owner, const std::wstring& title);
-bool ReportUnlessCancelled(HWND owner, DWORD error);
-bool PromptOpenFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path);
-bool PromptSaveFile(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, std::wstring* path, win32::OpenAfter* open_after);
 
 inline constexpr COMDLG_FILTERSPEC kRegFileFilter[] = {{util::TrNoop(L"Registry Files (*.reg)"), L"*.reg"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
 inline constexpr COMDLG_FILTERSPEC kHiveFileFilter[] = {{util::TrNoop(L"Hive Files (*.*)"), L"*.*"}};
@@ -62,5 +49,4 @@ inline constexpr COMDLG_FILTERSPEC kImportFileFilter[] = {
     {util::TrNoop(L"All Files (*.*)"), L"*.*"},
 };
 
-} // namespace ui
-} // namespace regkit
+} // namespace regkit::ui

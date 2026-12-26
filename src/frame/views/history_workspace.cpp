@@ -21,6 +21,7 @@
 #include "workspace/tab_state.h"
 
 #include <win32ui/dialog/autocomplete.h>
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/file_io.h>
@@ -376,7 +377,7 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
                             : RegistryStore::DeleteValue(*node, entry.value_name);
     if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrError(L"Failed to revert history entry.", status));
+        win32ui::ShowError(hwnd_, util::Tr(L"Failed to revert history entry."), status);
         return false;
     }
 
@@ -1513,7 +1514,7 @@ std::wstring MainWindow::Impl::TreeStatePath()
 
 void MainWindow::Impl::StartTreeStateWorker()
 {
-    if (!workspace_owner_ || !settings_.save_tree_state || tree_state_saver_.running())
+    if (!workspace_owner_ || !settings_.save_tree_state)
     {
         return;
     }

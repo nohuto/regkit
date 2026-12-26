@@ -13,11 +13,6 @@
 #include <cstdint>
 #include <vector>
 
-namespace regkit::search
-{
-struct Result;
-}
-
 namespace regkit::window_detail
 {
 
@@ -97,13 +92,9 @@ struct ValueListPayload : win32ui::PostedPayload
     LONG error = ERROR_SUCCESS;
 };
 
-constexpr int kCellTextPadding = 6;
-constexpr int kLabelTextInset = 2;
 constexpr int kPanelHeaderHeight = 22;
 constexpr int kPanelCloseSize = 16;
 constexpr int kPanelCloseInset = 2;
 constexpr int kPanelBorderOverlap = 1;
-
-int SearchMatchSubItem(const search::Result& result);
 
 } // namespace regkit::window_detail

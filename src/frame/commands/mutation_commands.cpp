@@ -15,6 +15,7 @@
 #include "win32/process_rights.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
@@ -94,7 +95,7 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id, const ValueTarget* 
             const LONG status = registry_backend::live::CreateRegistryLink(node, link.name, native, {});
             if (status != ERROR_SUCCESS)
             {
-                ui::ShowError(hwnd_, util::TrError(L"Failed to create the symbolic link.", status));
+                win32ui::ShowError(hwnd_, util::Tr(L"Failed to create the symbolic link."), status);
                 return true;
             }
             AppendHistoryEntry(L"Create symbolic link " + link.name, L"", native);
@@ -178,7 +179,7 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
             const LONG status = CreateRegistryPath(target);
             if (status != ERROR_SUCCESS)
             {
-                ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
+                win32ui::ShowError(hwnd_, util::Tr(L"Failed to create the key."), status);
                 return true;
             }
             UpdateSimulatedChain(TreeView_GetSelection(browse_.tree().hwnd()));
@@ -208,7 +209,7 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
             const LONG status = RegistryStore::CreateKey(*browse_.current_node(), name, {.is_volatile = command_id == cmd::kNewVolatileKey}, &made_volatile);
             if (status != ERROR_SUCCESS)
             {
-                ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
+                win32ui::ShowError(hwnd_, util::Tr(L"Failed to create the key."), status);
             }
             else
             {
@@ -297,7 +298,7 @@ void MainWindow::Impl::CreateValue(const ValueTarget& target, RegistryValue valu
         const LONG status = CreateRegistryPath(node);
         if (status != ERROR_SUCCESS)
         {
-            ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
+            win32ui::ShowError(hwnd_, util::Tr(L"Failed to create the key."), status);
             return;
         }
         UpdateSimulatedChain(TreeView_GetSelection(browse_.tree().hwnd()));
@@ -309,7 +310,7 @@ void MainWindow::Impl::CreateValue(const ValueTarget& target, RegistryValue valu
     }
     if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, paste ? util::TrError(L"Failed to paste value.", status) : util::TrError(L"Failed to set value.", status));
+        win32ui::ShowError(hwnd_, paste ? util::Tr(L"Failed to paste value.") : util::Tr(L"Failed to set value."), status);
         return;
     }
     const DWORD size = static_cast<DWORD>(value.data.size());
@@ -440,7 +441,7 @@ bool MainWindow::Impl::HandleModifyCommand(int command_id, const ValueTarget* ta
                 const LONG status = CreateRegistryPath(node);
                 if (status != ERROR_SUCCESS)
                 {
-                    ui::ShowError(hwnd_, util::TrError(L"Failed to create the key.", status));
+                    win32ui::ShowError(hwnd_, util::Tr(L"Failed to create the key."), status);
                     return true;
                 }
                 UpdateSimulatedChain(TreeView_GetSelection(browse_.tree().hwnd()));
@@ -480,7 +481,7 @@ void MainWindow::Impl::CommitValueEdit(const ValueTarget& target, RegistryValue 
     const LONG status = RegistryStore::SetValue(target.node, draft.name, draft.type, draft.data);
     if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, trace ? util::TrError(L"Failed to set value.", status) : util::TrError(L"Failed to update value.", status));
+        win32ui::ShowError(hwnd_, trace ? util::Tr(L"Failed to set value.") : util::Tr(L"Failed to update value."), status);
         return;
     }
     const std::wstring old_text = previous ? value_format::Data(previous->type, previous->data.data(), static_cast<DWORD>(previous->data.size())) : L"";
@@ -685,7 +686,7 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id, const ValueTarg
         const LONG status = DeleteValues(target, {&entry, 1});
         if (status != ERROR_SUCCESS)
         {
-            ui::ShowError(hwnd_, util::TrError(L"Failed to delete value.", status));
+            win32ui::ShowError(hwnd_, util::Tr(L"Failed to delete value."), status);
         }
         return true;
     }
@@ -765,7 +766,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
         const LONG first_error = DeleteValues(*target, entries);
         if (first_error != ERROR_SUCCESS)
         {
-            ui::ShowError(hwnd_, util::TrError(L"Some of the selected values couldn't be deleted.", first_error));
+            win32ui::ShowError(hwnd_, util::Tr(L"Some of the selected values couldn't be deleted."), first_error);
         }
         return true;
     }
@@ -813,7 +814,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
             }
             RefreshTreeSelection();
             UpdateValueListForNode(browse_.current_node());
-            ui::ShowError(hwnd_, util::TrError(L"Failed to delete key.", status));
+            win32ui::ShowError(hwnd_, util::Tr(L"Failed to delete key."), status);
             return true;
         }
         AppendHistoryEntry(L"Delete key " + name, name, L"");
@@ -872,7 +873,7 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
     const LONG status = DeleteValues(*target, {&entry, 1});
     if (status != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrError(L"Failed to delete value.", status));
+        win32ui::ShowError(hwnd_, util::Tr(L"Failed to delete value."), status);
     }
     return true;
 }

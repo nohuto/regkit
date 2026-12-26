@@ -14,6 +14,8 @@
 
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
+#include <win32ui/dialog/file_dialog.h>
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/menu/popup_menu.h>
@@ -123,14 +125,8 @@ int PromptLabel(HWND owner, const std::vector<Favorite>& rows, Favorite* favorit
         leaf = FavoriteName(*favorite);
         favorite->label = leaf;
     }
-    const DWORD result = win32ui::PromptText(owner, {.title = util::Tr(L"Add to Favorites"), .label = util::Tr(L"Label")}, &favorite->label);
-    if (result == ERROR_CANCELLED)
+    if (!win32ui::PromptText(owner, {.title = util::Tr(L"Add to Favorites"), .label = util::Tr(L"Label")}, &favorite->label))
     {
-        return -1;
-    }
-    if (result != ERROR_SUCCESS)
-    {
-        ui::ShowError(owner, util::TrError(L"Failed to save favorites.", result));
         return -1;
     }
     if (leaf.find(L'\t') != leaf.npos && favorite->label == leaf)
@@ -176,7 +172,7 @@ INT_PTR CALLBACK FavoriteProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
             auto& target = state->rows[state->selected];
             if (!target.SameTarget(row) && std::ranges::any_of(state->rows, [&](const Favorite& other) { return other.SameTarget(row); }))
             {
-                ui::ShowError(dialog, util::TrError(L"Failed to save favorites.", ERROR_ALREADY_EXISTS));
+                win32ui::ShowError(dialog, util::Tr(L"Failed to save favorites."), ERROR_ALREADY_EXISTS);
                 return TRUE;
             }
             target = std::move(row);
@@ -533,7 +529,7 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
             if (command_id == cmd::kFavoritesImport)
             {
                 std::wstring path;
-                if (!ui::PromptOpenFile(hwnd_, kFavoritesFilter, &path))
+                if (!win32ui::ChooseFileToOpen(hwnd_, {.filters = kFavoritesFilter}, &path))
                 {
                     return true;
                 }
@@ -563,7 +559,7 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
         {
             std::wstring path;
             win32::OpenAfter open_after = win32::OpenAfter::kNone;
-            if (!ui::PromptSaveFile(hwnd_, kFavoritesFilter, &path, &open_after))
+            if (!win32::ChooseFileToSave(hwnd_, kFavoritesFilter, {}, &path, &open_after))
             {
                 return true;
             }

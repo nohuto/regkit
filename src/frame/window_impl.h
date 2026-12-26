@@ -9,7 +9,6 @@
 #include "changes/value_comments.h"
 #include "frame/main_window.h"
 #include "frame/sources/source_lists.h"
-#include "frame/tools/update_checker.h"
 #include "registry/registry_store.h"
 #include "registry/registry_value.h"
 #include "search/compare.h"
@@ -29,11 +28,11 @@
 #include <win32ui/status_bar/status_bar.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/system/recent_list.h>
+#include <win32ui/system/update_checker.h>
 #include <win32ui/system/worker.h>
 #include <win32ui/tab_strip/tab_strip.h>
 #include <win32ui/text/language_pack.h>
 #include <win32ui/theme/palette.h>
-#include <win32ui/theme/theme_presets.h>
 #include <win32ui/toolbar/toolbar.h>
 
 #include <windows.h>
@@ -224,7 +223,7 @@ class MainWindow::Impl
     LRESULT HandleValueNotification(NMHDR* header, LPARAM lparam);
     LRESULT HandleHistoryNotification(NMHDR* header, LPARAM lparam);
     LRESULT HandleSearchNotification(NMHDR* header, LPARAM lparam);
-    LRESULT HandleSearchListCustomDraw(NMLVCUSTOMDRAW* draw);
+    int ListRowMatch(HWND list, int row, int* start, int* length);
     search::Result* SearchResultAt(int item);
     std::wstring SearchRowKeyPath(int tab_index, int item) const;
     size_t SearchRowCount(int tab_index) const;
@@ -236,9 +235,7 @@ class MainWindow::Impl
     void OnDestroy();
     void DiscardWorkerMessages();
     void ApplySystemTheme();
-    void LoadThemePresets();
-    bool ApplyThemePresetByName(const std::wstring& name, bool persist);
-    void ShowThemePresetsDialog();
+    void ApplyThemeMode(win32ui::ThemeMode mode);
     void ApplyAlwaysOnTop();
     void LayoutControls(int width, int height);
     void LayoutContent(bool dragging);
@@ -741,7 +738,6 @@ class MainWindow::Impl
     bool history_unreadable_ = false;
     std::vector<std::wstring> file_errors_;
     bool file_errors_posted_ = false;
-    std::vector<win32ui::ThemePreset> theme_presets_;
     LPARAM pending_value_list_kind_ = 0;
     std::wstring pending_value_list_name_;
     // a rejected rename reopens label editing with this text, a tree retry needs this key still selected
@@ -772,7 +768,6 @@ class MainWindow::Impl
     bool jump_ui_batch_active_ = false;
     bool tree_redraw_pending_ = false;
     bool drop_tree_state_ = false;
-    bool status_update_pending_ = false;
     bool tree_painted_ = false;
     std::shared_ptr<const std::unordered_map<std::wstring, std::wstring>> hive_list_;
     bool deferred_startup_complete_ = false;
@@ -1007,7 +1002,7 @@ class MainWindow::Impl
     win32ui::RecentList recent_trace_paths_{10};
     win32ui::RecentList recent_default_paths_{10};
     win32ui::LatestTask<ValueListTask> value_loader_;
-    frame::UpdateChecker updates_;
+    win32ui::UpdateChecker updates_;
     frame::SourceLists sources_;
     std::unordered_map<std::wstring, std::unique_ptr<RegFileParseSession>> reg_file_parse_sessions_;
     uint64_t reg_file_session_serial_ = 0;

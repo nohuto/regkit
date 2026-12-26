@@ -15,6 +15,7 @@
 #include "win32/process_rights.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/font_picker.h>
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/gdi/fonts.h>
@@ -220,7 +221,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
             const RegistrySession* session = session_.get();
             const RegistryTree* tree = &browse_.tree();
             std::wstring path;
-            if (!ui::PromptOpenFile(hwnd_, ui::kImportFileFilter, &path) || !EnsureSameTarget(session, tree, nullptr))
+            if (!win32ui::ChooseFileToOpen(hwnd_, {.filters = ui::kImportFileFilter}, &path) || !EnsureSameTarget(session, tree, nullptr))
             {
                 return true;
             }
@@ -252,7 +253,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
     case cmd::kFileOpenRegFile:
         {
             std::wstring path;
-            if (!ui::PromptOpenFile(hwnd_, ui::kRegFileFilter, &path))
+            if (!win32ui::ChooseFileToOpen(hwnd_, {.filters = ui::kRegFileFilter}, &path))
             {
                 return true;
             }
@@ -300,7 +301,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
                 }
                 std::wstring path;
                 win32::OpenAfter open_after = win32::OpenAfter::kNone;
-                if (!ui::ReportUnlessCancelled(hwnd_, win32::ChooseFileToSave(hwnd_, regfile::kConvertFilter, {}, &path, &open_after, {.offer_regkit = true, .overwrite_prompt = false})))
+                if (!win32::ChooseFileToSave(hwnd_, regfile::kConvertFilter, {}, &path, &open_after, {.offer_regkit = true, .overwrite_prompt = false}))
                 {
                     return true;
                 }
@@ -396,7 +397,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
         {
             std::wstring path;
             static constexpr COMDLG_FILTERSPEC kCommentFilter[] = {{util::TrNoop(L"RegKit Comment Files (*.jsonc)"), L"*.jsonc;*.json"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
-            if (!ui::PromptOpenFile(hwnd_, kCommentFilter, &path))
+            if (!win32ui::ChooseFileToOpen(hwnd_, {.filters = kCommentFilter}, &path))
             {
                 return true;
             }
@@ -418,7 +419,7 @@ bool MainWindow::Impl::HandleFileCommand(int command_id, const ValueTarget* targ
             std::wstring path;
             win32::OpenAfter open_after = win32::OpenAfter::kNone;
             static constexpr COMDLG_FILTERSPEC kCommentFilter[] = {{util::TrNoop(L"RegKit Comment Files (*.jsonc)"), L"*.jsonc"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
-            if (!ui::PromptSaveFile(hwnd_, kCommentFilter, &path, &open_after))
+            if (!win32::ChooseFileToSave(hwnd_, kCommentFilter, {}, &path, &open_after))
             {
                 return true;
             }
@@ -700,7 +701,7 @@ bool MainWindow::Impl::HandleViewCommand(int command_id)
         {
             const LOGFONTW default_font = win32ui::MessageFontLogFont(0);
             win32ui::FontChoice result;
-            if (ui::ReportUnlessCancelled(hwnd_, win32ui::ChooseUiFont(hwnd_, settings_.use_custom_font ? custom_font_ : default_font, default_font, &result)))
+            if (win32ui::ChooseUiFont(hwnd_, settings_.use_custom_font ? custom_font_ : default_font, default_font, &result))
             {
                 settings_.use_custom_font = !result.use_default;
                 custom_font_ = result.font;
@@ -763,7 +764,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             active.reserve(saved.size());
             std::ranges::transform(saved, std::back_inserter(active), &frame::SourceLists::ActiveDefault::source_path);
             std::wstring content = win32ui::JoinLines(active);
-            if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Defaults"), .label = util::Tr(L"One default path per line."), .multiline = true}, &content) == 0)
+            if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Defaults"), .label = util::Tr(L"One default path per line."), .multiline = true}, &content))
             {
                 if (!std::ranges::equal(active, sources_.SavedDefaults(), {}, {}, &frame::SourceLists::ActiveDefault::source_path))
                 {
@@ -780,7 +781,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             active.reserve(sources_.traces().size());
             std::ranges::transform(sources_.traces(), std::back_inserter(active), &frame::SourceLists::ActiveTrace::source_path);
             std::wstring content = win32ui::JoinLines(active);
-            if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Traces"), .label = util::Tr(L"One trace path per line."), .multiline = true}, &content) == 0)
+            if (win32ui::PromptText(hwnd_, {.title = util::Tr(L"Edit Active Traces"), .label = util::Tr(L"One trace path per line."), .multiline = true}, &content))
             {
                 if (!std::ranges::equal(active, sources_.traces(), {}, {}, &frame::SourceLists::ActiveTrace::source_path))
                 {
@@ -792,7 +793,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             return true;
         }
     case cmd::kTraceGuide:
-        ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, L"https://noverse.dev/docs/regkit/guides/wpr-wpa/"));
+        win32ui::ShellOpen(hwnd_, L"https://noverse.dev/docs/regkit/guides/wpr-wpa/");
         return true;
     case cmd::kDefaultEditRecent:
     case cmd::kTraceEditRecent:
@@ -802,7 +803,7 @@ bool MainWindow::Impl::HandleTraceDefaultCommand(int command_id)
             std::wstring content = win32ui::JoinLines(recent.items());
             const auto title = trace ? util::Tr(L"Edit Recent Traces") : util::Tr(L"Edit Recent Defaults");
             const auto label = trace ? util::Tr(L"One trace path per line.") : util::Tr(L"One default path per line.");
-            if (win32ui::PromptText(hwnd_, {.title = title, .label = label, .multiline = true}, &content) == 0)
+            if (win32ui::PromptText(hwnd_, {.title = title, .label = label, .multiline = true}, &content))
             {
                 recent.Assign(win32ui::SplitLines(content));
                 SaveSettings();

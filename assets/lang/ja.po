@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 20:34+0100\n"
+"POT-Creation-Date: 2026-12-26 23:08+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -504,6 +504,10 @@ msgstr "すべてのビットを無効にする(&L)"
 msgid "Describe Bit..."
 msgstr "ビットの説明..."
 
+#: dialogs/bitfield_editor.cpp frame/views/browse_view.cpp search/search.cpp
+msgid "Comment"
+msgstr "コメント"
+
 #: dialogs/bitfield_editor.cpp
 msgid "State"
 msgstr "状態"
@@ -571,6 +575,10 @@ msgstr "表示バイト数"
 #: dialogs/decoder_dialog.cpp
 msgid "Color"
 msgstr "色"
+
+#: dialogs/decoder_dialog.cpp frame/views/browse_view.cpp
+msgid "Result"
+msgstr "結果"
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "Property"
@@ -651,6 +659,10 @@ msgstr "複数のキー"
 #: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
 msgid "RegKit couldn't read this file and didn't use it."
 msgstr "RegKit はこのファイルを読み取れなかったため、使用しませんでした。"
+
+#: dialogs/query_dialog.cpp
+msgid "Modified until"
+msgstr "更新期間の終了"
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a search term."
@@ -1914,8 +1926,7 @@ msgstr "ハンドルを閉じる"
 msgid "Close Handles"
 msgstr "複数のハンドルを閉じる"
 
-#: frame/tools/key_handles_window.cpp frame/tools/update_checker.cpp
-#: frame/window/lifetime.cpp
+#: frame/tools/key_handles_window.cpp frame/window/lifetime.cpp
 msgid "Close"
 msgstr "閉じる"
 
@@ -2312,90 +2323,6 @@ msgstr "リモート レジストリではハイブ ファイルを使用でき�
 msgid "No hive file was found for this key."
 msgstr "このキーのハイブ ファイルが見つかりませんでした。"
 
-#: frame/tools/update_checker.cpp
-msgid "The release location isn't a trusted RegKit download address."
-msgstr "リリースの場所は信頼できる RegKit のダウンロード アドレスではありません。"
-
-#: frame/tools/update_checker.cpp
-msgid "The download is larger than RegKit accepts."
-msgstr "ダウンロードのサイズが RegKit の上限を超えています。"
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded file doesn't match the release checksum."
-msgstr "ダウンロードしたファイルがリリースのチェックサムと一致しません。"
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded setup changed after RegKit verified it and wasn't started."
-msgstr "ダウンロードしたセットアップ ファイルが RegKit の検証後に変更されたため、起動しませんでした。"
-
-#: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr "このダウンロードのチェックサムがリリースで公開されていません。"
-
-#: frame/tools/update_checker.cpp
-msgid "The response didn't contain a release."
-msgstr "応答にリリースが含まれていませんでした。"
-
-#: frame/tools/update_checker.cpp
-msgid "Failed to reach the update server."
-msgstr "更新サーバーに接続できませんでした。"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be downloaded."
-msgstr "更新をダウンロードできませんでした。"
-
-#: frame/tools/update_checker.cpp
-msgid "Downloading"
-msgstr "ダウンロード中"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr "更新をインストールできませんでした。"
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "終了コード"
-
-#: frame/tools/update_checker.cpp
-msgid "RegKit is up to date."
-msgstr "RegKit は最新の状態です。"
-
-#: frame/tools/update_checker.cpp
-msgid "installed"
-msgstr "インストール済み"
-
-#: frame/tools/update_checker.cpp
-msgid "No download was found for this build. Open the release page?"
-msgstr "このビルドのダウンロードが見つかりませんでした。リリース ページを開きますか?"
-
-#: frame/tools/update_checker.cpp
-msgid "Download and install it now? RegKit restarts once the update is installed."
-msgstr "今すぐダウンロードしてインストールしますか? 更新のインストール後に RegKit が再起動します。"
-
-#: frame/tools/update_checker.cpp
-msgid "Download the new portable version?"
-msgstr "新しいポータブル版をダウンロードしますか?"
-
-#: frame/tools/update_checker.cpp
-msgid "Update"
-msgstr "更新"
-
-#: frame/tools/update_checker.cpp
-msgid "Download Portable"
-msgstr "ポータブル版をダウンロード"
-
-#: frame/tools/update_checker.cpp
-msgid "Open Release"
-msgstr "リリース ページを開く"
-
-#: frame/tools/update_checker.cpp
-msgid "Update Available"
-msgstr "更新があります"
-
-#: frame/tools/update_checker.cpp
-msgid "The setup couldn't be started."
-msgstr "セットアップを起動できませんでした。"
-
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
 msgstr "種類"
@@ -2425,10 +2352,6 @@ msgstr "更新日時"
 msgid "Details"
 msgstr "詳細"
 
-#: frame/views/browse_view.cpp search/search.cpp
-msgid "Comment"
-msgstr "コメント"
-
 #: frame/views/browse_view.cpp
 msgid "Time"
 msgstr "時刻"
@@ -2452,10 +2375,6 @@ msgstr "最初の項目"
 #: frame/views/browse_view.cpp
 msgid "Second Entry"
 msgstr "2 番目の項目"
-
-#: frame/views/browse_view.cpp
-msgid "Result"
-msgstr "結果"
 
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: ambiguous key name."
@@ -3338,10 +3257,6 @@ msgstr "値の名前を変更できませんでした。"
 #: frame/window/paint.cpp
 msgid "Failed to write the theme preset file."
 msgstr "テーマ プリセット ファイルに書き込めませんでした。"
-
-#: frame/window/paint.cpp
-msgid "The theme preset file contains an entry RegKit can't parse."
-msgstr "テーマ プリセット ファイルに RegKit で解析できない項目があります。"
 
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
@@ -4273,10 +4188,6 @@ msgid "Information"
 msgstr "情報"
 
 #: ui/feedback.cpp
-msgid "The file couldn't be shown in Explorer."
-msgstr "エクスプローラーでファイルを表示できませんでした。"
-
-#: ui/feedback.cpp
 msgid "About RegKit"
 msgstr "RegKit について"
 
@@ -4352,10 +4263,6 @@ msgstr "ハイブ ファイル (*.*)"
 msgid "Open after saving:"
 msgstr "保存後に開く:"
 
-#: win32/file_dialog.cpp
-msgid "The file dialog failed."
-msgstr "ファイル ダイアログでエラーが発生しました。"
-
 #: workspace/favorites.cpp
 msgid "Unsupported favorite"
 msgstr "サポートされていないお気に入り"
@@ -4381,7 +4288,7 @@ msgstr "すべてクリア"
 msgid "OK"
 msgstr "OK"
 
-#: win32ui/dialog/dialog_window.cpp
+#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
 msgid "The dialog couldn't be opened."
 msgstr "ダイアログを開けませんでした。"
 
@@ -4400,6 +4307,10 @@ msgstr "SYSTEM には Desktop フォルダーがないため、Windows のファ
 #: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
 msgstr "選択内容を変更できませんでした。"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The file dialog failed."
+msgstr "ファイル ダイアログでエラーが発生しました。"
 
 #: win32ui/dialog/message_dialog.cpp
 msgid "The text couldn't be copied to the clipboard."
@@ -4514,6 +4425,10 @@ msgstr "ファイルが大きすぎます。"
 msgid "The file isn't valid text."
 msgstr "ファイルが有効なテキストではありません。"
 
+#: win32ui/system/shell_open.cpp
+msgid "The file couldn't be shown in Explorer."
+msgstr "エクスプローラーでファイルを表示できませんでした。"
+
 #: win32ui/system/strings.cpp
 msgid "Invalid Base64 character."
 msgstr "無効な Base64 文字です。"
@@ -4553,6 +4468,90 @@ msgstr "パーセント エスケープが無効です。"
 #: win32ui/system/strings.cpp
 msgid "Percent encoded text must be ASCII."
 msgstr "パーセント エンコードされたテキストは ASCII である必要があります。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The release location isn't a trusted download address."
+msgstr "リリースの場所は信頼できるダウンロード アドレスではありません。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The download is too large."
+msgstr "ダウンロードのサイズが大きすぎます。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded file doesn't match the release checksum."
+msgstr "ダウンロードしたファイルがリリースのチェックサムと一致しません。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded setup changed after it was verified and wasn't started."
+msgstr "ダウンロードしたセットアップ ファイルが検証後に変更されたため、起動しませんでした。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr "このダウンロードのチェックサムがリリースで公開されていません。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The response didn't contain a release."
+msgstr "応答にリリースが含まれていませんでした。"
+
+#: win32ui/system/update_checker.cpp
+msgid "Downloading"
+msgstr "ダウンロード中"
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr "更新をインストールできませんでした。"
+
+#: win32ui/system/update_checker.cpp
+msgid "Exit code"
+msgstr "終了コード"
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be downloaded."
+msgstr "更新をダウンロードできませんでした。"
+
+#: win32ui/system/update_checker.cpp
+msgid "Failed to reach the update server."
+msgstr "更新サーバーに接続できませんでした。"
+
+#: win32ui/system/update_checker.cpp
+msgid "This is the latest version."
+msgstr "これは最新バージョンです。"
+
+#: win32ui/system/update_checker.cpp
+msgid "Update Available"
+msgstr "更新があります"
+
+#: win32ui/system/update_checker.cpp
+msgid "installed"
+msgstr "インストール済み"
+
+#: win32ui/system/update_checker.cpp
+msgid "No download was found for this build. Open the release page?"
+msgstr "このビルドのダウンロードが見つかりませんでした。リリース ページを開きますか?"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download and install it now? The app restarts once the update is installed."
+msgstr "今すぐダウンロードしてインストールしますか? 更新のインストール後にアプリが再起動します。"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download the new portable version?"
+msgstr "新しいポータブル版をダウンロードしますか?"
+
+#: win32ui/system/update_checker.cpp
+msgid "Update"
+msgstr "更新"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download Portable"
+msgstr "ポータブル版をダウンロード"
+
+#: win32ui/system/update_checker.cpp
+msgid "Open Release"
+msgstr "リリース ページを開く"
+
+#: win32ui/system/update_checker.cpp
+msgid "The setup couldn't be started."
+msgstr "セットアップを起動できませんでした。"
 
 #: win32ui/tab_strip/tab_strip.cpp
 msgid "Close Tab"
@@ -4643,10 +4642,6 @@ msgid "No save location is available for theme presets."
 msgstr "テーマ プリセットの保存場所がありません。"
 
 #: win32ui/theme/preset_editor.cpp
-msgid "The file dialog could not be shown."
-msgstr "ファイル ダイアログを表示できませんでした。"
-
-#: win32ui/theme/preset_editor.cpp
 msgid "No theme presets were found in the file."
 msgstr "ファイルにテーマ プリセットが見つかりませんでした。"
 
@@ -4725,6 +4720,10 @@ msgstr "キー ハンドル"
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorites"
 msgstr "お気に入りの編集"
+
+#: ../resources/editor_dialogs.rc
+msgid "Favorites"
+msgstr "お気に入り"
 
 #: ../resources/editor_dialogs.rc
 msgid "Add Current Key..."
@@ -5011,6 +5010,10 @@ msgid "Byte offset:"
 msgstr "バイト オフセット:"
 
 #: ../resources/editor_dialogs.rc
+msgid "Fields"
+msgstr "フィールド"
+
+#: ../resources/editor_dialogs.rc
 msgid "Add Field..."
 msgstr "フィールドの追加..."
 
@@ -5289,6 +5292,18 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
+
+#~ msgid "The download is larger than RegKit accepts."
+#~ msgstr "ダウンロードのサイズが RegKit の上限を超えています。"
+
+#~ msgid "RegKit is up to date."
+#~ msgstr "RegKit は最新の状態です。"
+
+#~ msgid "The theme preset file contains an entry RegKit can't parse."
+#~ msgstr "テーマ プリセット ファイルに RegKit で解析できない項目があります。"
+
+#~ msgid "The file dialog could not be shown."
+#~ msgstr "ファイル ダイアログを表示できませんでした。"
 
 #~ msgid "RegKit Theme Presets (*.rktheme)"
 #~ msgstr "RegKit テーマ プリセット (*.rktheme)"

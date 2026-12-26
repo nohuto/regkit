@@ -151,7 +151,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         LayoutControls(LOWORD(lparam), HIWORD(lparam));
         return 0;
     case frame::message_id::kDpiChanged:
-        // the layout uses the toolbar size
         ReloadThemeIcons();
         return std::nullopt;
     case WM_ACTIVATE:
@@ -416,7 +415,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLoadWorkerMessage(UINT message, W
         return 0;
     case frame::message_id::kUpdateCheckReady:
         {
-            updates_.Apply(win32ui::TakePayload<frame::UpdateCheckPayload>(lparam).get());
+            updates_.Apply(lparam);
             // a second close request could repeat a vetoed prompt
             if (updates_.SetupPending() && close_.action == CloseAction::kNone && IsWindowEnabled(hwnd_))
             {
@@ -480,7 +479,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         FlushTreeRedraw();
         return 0;
     case frame::message_id::kStatusUpdate:
-        status_update_pending_ = false;
         if (!value_rename_ && !ListView_GetEditControl(search_results_list_))
         {
             if (!compare_columns_active_ && search_columns_.items.size() > 1 && !search_columns_.items[1].visible && ListView_GetColumnWidth(search_results_list_, 1))

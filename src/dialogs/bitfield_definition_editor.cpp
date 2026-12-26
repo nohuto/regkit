@@ -425,10 +425,7 @@ bool BitsRowMenu(void*, HWND list, int, POINT screen)
     }
     if (chosen == kBitsMenuCheckAll || chosen == kBitsMenuUncheckAll)
     {
-        for (int item = ListView_GetItemCount(list) - 1; item >= 0; --item)
-        {
-            ListView_SetCheckState(list, item, chosen == kBitsMenuCheckAll);
-        }
+        ListView_SetCheckState(list, -1, chosen == kBitsMenuCheckAll);
     }
     else if (chosen == kBitsMenuCopyMask && has_bit)
     {
@@ -694,7 +691,7 @@ bool SaveToFile(HWND owner, const DefinitionFile& file)
     const std::wstring suggested = file.definitions.size() == 1
                                        ? bitfield::SuggestedFileName(file.definitions.front().value_name)
                                        : bitfield::SuggestedFileName(file.name);
-    if (!ui::ReportUnlessCancelled(owner, win32::ChooseFileToSave(owner, bitfield::FileFilter(), suggested, &path)))
+    if (!win32::ChooseFileToSave(owner, bitfield::FileFilter(), suggested, &path))
     {
         return false;
     }
@@ -747,7 +744,7 @@ void LoadIntoEditor(HWND dialog, Editor* state)
         return;
     }
     std::wstring path;
-    if (!ui::ReportUnlessCancelled(dialog, win32ui::ChooseFileToOpen(dialog, {.filters = bitfield::FileFilter()}, &path)))
+    if (!win32ui::ChooseFileToOpen(dialog, {.filters = bitfield::FileFilter()}, &path))
     {
         return;
     }

@@ -6,6 +6,7 @@
 #include "win32/process_rights.h"
 #include "win32/shell_paths.h"
 
+#include <win32ui/system/paths.h>
 #include <win32ui/system/process_launch.h>
 #include <win32ui/system/strings.h>
 
@@ -146,6 +147,23 @@ std::wstring RestartArguments(const wchar_t* target_arg, const RestartOptions& r
         win32ui::AppendArgument(&arguments, arg);
     }
     return arguments;
+}
+
+std::wstring SetupArguments()
+{
+    std::wstring data = util::GetAppDataFolder();
+    const std::wstring sid = util::GetShellUserSidString();
+    if (data.empty() || sid.empty())
+    {
+        return {};
+    }
+    data = win32ui::FullPath(data.c_str());
+    if (data.ends_with(L'\\'))
+    {
+        data += L'.';
+    }
+    const RestartParent parent = ThisProcess();
+    return L"/RELAUNCH=1 /DATA=\"" + data + L"\" /USERSID=" + sid + L" /FROMPID=" + std::to_wstring(parent.pid) + L" /FROMTIME=" + std::to_wstring(parent.created);
 }
 
 } // namespace regkit::win32

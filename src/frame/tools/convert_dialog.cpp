@@ -122,31 +122,28 @@ void PopulateKeys(HWND dialog, State* state)
     {
         return;
     }
-    if (!state->suggestions.running())
-    {
-        state->suggestions.Start(L"ConvertKeys", [dialog](std::unique_ptr<Suggestions> result, const std::atomic_bool& cancel) {
-            std::vector<regfile::Operation> operations;
-            std::wstring error;
-            std::wstring content;
-            if (!regfile::ReadText(result->path, &content, &error, &cancel))
+    state->suggestions.Start(L"ConvertKeys", [dialog](std::unique_ptr<Suggestions> result, const std::atomic_bool& cancel) {
+        std::vector<regfile::Operation> operations;
+        std::wstring error;
+        std::wstring content;
+        if (!regfile::ReadText(result->path, &content, &error, &cancel))
+        {
+            return;
+        }
+        if (!regfile::ParseText(content, result->format, &operations, &error, &cancel) || operations.empty())
+        {
+            return;
+        }
+        for (regfile::Operation& operation : operations)
+        {
+            if (cancel.load())
             {
                 return;
             }
-            if (!regfile::ParseText(content, result->format, &operations, &error, &cancel) || operations.empty())
-            {
-                return;
-            }
-            for (regfile::Operation& operation : operations)
-            {
-                if (cancel.load())
-                {
-                    return;
-                }
-                result->keys.insert(std::move(operation.path));
-            }
-            win32ui::PostPayload(dialog, kKeysReady, result->generation, result, cancel);
-        });
-    }
+            result->keys.insert(std::move(operation.path));
+        }
+        win32ui::PostPayload(dialog, kKeysReady, result->generation, result, cancel);
+    });
     auto request = std::make_unique<Suggestions>();
     request->generation = state->generation;
     request->format = SourceFormat(source);
@@ -347,7 +344,7 @@ bool Convert(HWND dialog, State* state)
     }
     if (settings.open_in_editor)
     {
-        ui::ReportUnlessCancelled(dialog, win32ui::ShellOpen(GetWindow(dialog, GW_OWNER), settings.output_path.c_str(), L".txt"));
+        win32ui::ShellOpen(GetWindow(dialog, GW_OWNER), settings.output_path.c_str(), L".txt");
     }
     else
     {
@@ -360,9 +357,8 @@ void Browse(HWND dialog, State* state, bool input)
 {
     std::wstring path = win32ui::DialogItemText(dialog, input ? IDC_CONVERT_INPUT : IDC_CONVERT_OUTPUT);
     const auto output_filter = std::span(regfile::kFormatFilters).subspan(static_cast<size_t>(FormatAt(dialog)), 1);
-    const DWORD error = input ? win32ui::ChooseFileToOpen(dialog, {.filters = regfile::kConvertFilter}, &path)
-                              : win32::ChooseFileToSave(dialog, output_filter, path, &path);
-    if (!ui::ReportUnlessCancelled(dialog, error))
+    if (!(input ? win32ui::ChooseFileToOpen(dialog, {.filters = regfile::kConvertFilter}, &path)
+                : win32::ChooseFileToSave(dialog, output_filter, path, &path)))
     {
         return;
     }

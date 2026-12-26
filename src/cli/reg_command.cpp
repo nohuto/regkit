@@ -823,39 +823,23 @@ int CmdCopy(const std::vector<std::wstring>& args)
     return CommandResult(CopyTree(from, to, options));
 }
 
-LONG WriteOutput(const std::wstring& path, bool overwrite, const auto& write)
-{
-    const std::wstring target = win32ui::ExtendedPath(path.c_str());
-    const std::wstring staged = win32ui::JoinPath(win32ui::ParentDirectory(target), win32ui::RandomFileSuffix(L".part"));
-    win32ui::UniqueFile file(CreateFileW(staged.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-    if (!file)
-    {
-        return static_cast<LONG>(GetLastError());
-    }
-    LONG status = write(staged, std::move(file));
-    if (status == ERROR_SUCCESS)
-    {
-        status = static_cast<LONG>(win32ui::MoveFileTo(staged.c_str(), target.c_str(), overwrite));
-    }
-    if (status != ERROR_SUCCESS)
-    {
-        DeleteFileW(staged.c_str());
-    }
-    return status;
-}
-
 int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view, bool overwrite)
 {
     std::vector<std::wstring> skipped;
     LONG status = ERROR_SUCCESS;
     bool write_failed = false;
-    const LONG written = WriteOutput(path, overwrite, [&](const std::wstring&, win32ui::UniqueFile file) {
+    const DWORD written = win32ui::WriteThroughFile(path.c_str(), overwrite, [&](const std::wstring& staged) -> DWORD {
+        const win32ui::UniqueFile file(CreateFileW(staged.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+        if (!file)
+        {
+            return GetLastError();
+        }
         status = regfile::Writer().WriteRegistryTree(file.get(), key.root, key.subkey, key.display, view, &skipped, &write_failed);
         if (status == ERROR_SUCCESS && !FlushFileBuffers(file.get()))
         {
-            return static_cast<LONG>(GetLastError());
+            return GetLastError();
         }
-        return status;
+        return static_cast<DWORD>(status);
     });
     for (const std::wstring& entry : skipped)
     {
@@ -868,7 +852,7 @@ int ExportKeyToFile(const KeyRef& key, const std::wstring& path, REGSAM view, bo
     }
     if (written != ERROR_SUCCESS)
     {
-        PrintError(util::TrError(L"The output file couldn't be written.", static_cast<DWORD>(written)) + L"\n" + path);
+        PrintError(util::TrError(L"The output file couldn't be written.", written) + L"\n" + path);
         return kFailed;
     }
     return skipped.empty() ? kOk : kFailed;
@@ -912,11 +896,7 @@ int CmdExportOrSave(const std::vector<std::wstring>& args)
         const int result = ExportKeyToFile(key, positional[1], options.view, options.force);
         return result == kOk ? CommandResult() : result;
     }
-    const LONG status = WriteOutput(positional[1], options.force, [&](const std::wstring& output, win32ui::UniqueFile file) {
-        file.reset();
-        return SaveKeyToHive(key.root, key.subkey, options.view, output);
-    });
-    return CommandResult(status);
+    return CommandResult(SaveKeyToHive(key.root, key.subkey, options.view, positional[1], options.force));
 }
 
 int CmdImport(const std::vector<std::wstring>& args)
@@ -1310,10 +1290,7 @@ int CmdConvert(const std::vector<std::wstring>& args)
     {
         PrintError(L"Skipped " + entry);
     }
-    const LONG status = WriteOutput(positional[1], options.force, [&](const std::wstring& output, win32ui::UniqueFile file) {
-        file.reset();
-        return static_cast<LONG>(regfile::SaveRendered(output, format, text));
-    });
+    const DWORD status = win32ui::WriteThroughFile(positional[1].c_str(), options.force, [&](const std::wstring& staged) { return regfile::SaveRendered(staged, format, text); });
     if (status != ERROR_SUCCESS)
     {
         PrintError(L"Failed to write " + positional[1]);

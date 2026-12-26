@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 20:34+0100\n"
+"POT-Creation-Date: 2026-12-26 23:08+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -504,6 +504,10 @@ msgstr "모든 비트 끄기(&L)"
 msgid "Describe Bit..."
 msgstr "비트 설명..."
 
+#: dialogs/bitfield_editor.cpp frame/views/browse_view.cpp search/search.cpp
+msgid "Comment"
+msgstr "메모"
+
 #: dialogs/bitfield_editor.cpp
 msgid "State"
 msgstr "상태"
@@ -571,6 +575,10 @@ msgstr "표시된 바이트"
 #: dialogs/decoder_dialog.cpp
 msgid "Color"
 msgstr "색"
+
+#: dialogs/decoder_dialog.cpp frame/views/browse_view.cpp
+msgid "Result"
+msgstr "결과"
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "Property"
@@ -651,6 +659,10 @@ msgstr "여러 키"
 #: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
 msgid "RegKit couldn't read this file and didn't use it."
 msgstr "RegKit에서 이 파일을 읽지 못해 사용하지 않았습니다."
+
+#: dialogs/query_dialog.cpp
+msgid "Modified until"
+msgstr "수정 기간 끝"
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a search term."
@@ -1914,8 +1926,7 @@ msgstr "핸들 닫기"
 msgid "Close Handles"
 msgstr "핸들 닫기"
 
-#: frame/tools/key_handles_window.cpp frame/tools/update_checker.cpp
-#: frame/window/lifetime.cpp
+#: frame/tools/key_handles_window.cpp frame/window/lifetime.cpp
 msgid "Close"
 msgstr "닫기"
 
@@ -2312,90 +2323,6 @@ msgstr "원격 레지스트리에서는 하이브 파일을 사용할 수 없습
 msgid "No hive file was found for this key."
 msgstr "이 키의 하이브 파일을 찾지 못했습니다."
 
-#: frame/tools/update_checker.cpp
-msgid "The release location isn't a trusted RegKit download address."
-msgstr "릴리스 위치가 신뢰할 수 있는 RegKit 다운로드 주소가 아닙니다."
-
-#: frame/tools/update_checker.cpp
-msgid "The download is larger than RegKit accepts."
-msgstr "다운로드 크기가 RegKit의 허용 범위를 초과합니다."
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded file doesn't match the release checksum."
-msgstr "다운로드한 파일이 릴리스 체크섬과 일치하지 않습니다."
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded setup changed after RegKit verified it and wasn't started."
-msgstr "다운로드한 설치 프로그램이 RegKit의 확인 이후 변경되어 실행되지 않았습니다."
-
-#: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr "릴리스에 이 다운로드의 체크섬이 게시되지 않았습니다."
-
-#: frame/tools/update_checker.cpp
-msgid "The response didn't contain a release."
-msgstr "응답에 릴리스가 없습니다."
-
-#: frame/tools/update_checker.cpp
-msgid "Failed to reach the update server."
-msgstr "업데이트 서버에 연결하지 못했습니다."
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be downloaded."
-msgstr "업데이트를 다운로드하지 못했습니다."
-
-#: frame/tools/update_checker.cpp
-msgid "Downloading"
-msgstr "다운로드 중"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr "업데이트를 설치하지 못했습니다."
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "종료 코드"
-
-#: frame/tools/update_checker.cpp
-msgid "RegKit is up to date."
-msgstr "RegKit이 최신 상태입니다."
-
-#: frame/tools/update_checker.cpp
-msgid "installed"
-msgstr "설치됨"
-
-#: frame/tools/update_checker.cpp
-msgid "No download was found for this build. Open the release page?"
-msgstr "이 빌드의 다운로드를 찾지 못했습니다. 릴리스 페이지를 여시겠습니까?"
-
-#: frame/tools/update_checker.cpp
-msgid "Download and install it now? RegKit restarts once the update is installed."
-msgstr "지금 다운로드하여 설치하시겠습니까? 업데이트가 설치되면 RegKit이 다시 시작됩니다."
-
-#: frame/tools/update_checker.cpp
-msgid "Download the new portable version?"
-msgstr "새 포터블 버전을 다운로드하시겠습니까?"
-
-#: frame/tools/update_checker.cpp
-msgid "Update"
-msgstr "업데이트"
-
-#: frame/tools/update_checker.cpp
-msgid "Download Portable"
-msgstr "포터블 버전 다운로드"
-
-#: frame/tools/update_checker.cpp
-msgid "Open Release"
-msgstr "릴리스 페이지 열기"
-
-#: frame/tools/update_checker.cpp
-msgid "Update Available"
-msgstr "업데이트 사용 가능"
-
-#: frame/tools/update_checker.cpp
-msgid "The setup couldn't be started."
-msgstr "설치 프로그램을 시작하지 못했습니다."
-
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
 msgstr "형식"
@@ -2425,10 +2352,6 @@ msgstr "수정한 날짜"
 msgid "Details"
 msgstr "세부 정보"
 
-#: frame/views/browse_view.cpp search/search.cpp
-msgid "Comment"
-msgstr "메모"
-
 #: frame/views/browse_view.cpp
 msgid "Time"
 msgstr "시간"
@@ -2452,10 +2375,6 @@ msgstr "첫 번째 항목"
 #: frame/views/browse_view.cpp
 msgid "Second Entry"
 msgstr "두 번째 항목"
-
-#: frame/views/browse_view.cpp
-msgid "Result"
-msgstr "결과"
 
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: ambiguous key name."
@@ -3338,10 +3257,6 @@ msgstr "값 이름을 바꾸지 못했습니다."
 #: frame/window/paint.cpp
 msgid "Failed to write the theme preset file."
 msgstr "테마 프리셋 파일을 쓰지 못했습니다."
-
-#: frame/window/paint.cpp
-msgid "The theme preset file contains an entry RegKit can't parse."
-msgstr "테마 프리셋 파일에 RegKit이 구문 분석할 수 없는 항목이 있습니다."
 
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
@@ -4273,10 +4188,6 @@ msgid "Information"
 msgstr "정보"
 
 #: ui/feedback.cpp
-msgid "The file couldn't be shown in Explorer."
-msgstr "파일 탐색기에서 파일을 표시하지 못했습니다."
-
-#: ui/feedback.cpp
 msgid "About RegKit"
 msgstr "RegKit 정보"
 
@@ -4352,10 +4263,6 @@ msgstr "하이브 파일 (*.*)"
 msgid "Open after saving:"
 msgstr "저장 후 열기:"
 
-#: win32/file_dialog.cpp
-msgid "The file dialog failed."
-msgstr "파일 대화 상자가 실패했습니다."
-
 #: workspace/favorites.cpp
 msgid "Unsupported favorite"
 msgstr "지원되지 않는 즐겨찾기"
@@ -4381,7 +4288,7 @@ msgstr "모두 지우기"
 msgid "OK"
 msgstr "확인"
 
-#: win32ui/dialog/dialog_window.cpp
+#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
 msgid "The dialog couldn't be opened."
 msgstr "대화 상자를 열지 못했습니다."
 
@@ -4400,6 +4307,10 @@ msgstr "SYSTEM에 바탕 화면 폴더가 없어 Windows가 파일 대화 상자
 #: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
 msgstr "선택 항목을 변경하지 못했습니다."
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The file dialog failed."
+msgstr "파일 대화 상자가 실패했습니다."
 
 #: win32ui/dialog/message_dialog.cpp
 msgid "The text couldn't be copied to the clipboard."
@@ -4514,6 +4425,10 @@ msgstr "파일이 너무 큽니다."
 msgid "The file isn't valid text."
 msgstr "파일이 올바른 텍스트가 아닙니다."
 
+#: win32ui/system/shell_open.cpp
+msgid "The file couldn't be shown in Explorer."
+msgstr "파일 탐색기에서 파일을 표시하지 못했습니다."
+
 #: win32ui/system/strings.cpp
 msgid "Invalid Base64 character."
 msgstr "Base64 문자가 잘못되었습니다."
@@ -4553,6 +4468,90 @@ msgstr "퍼센트 이스케이프가 잘못되었습니다."
 #: win32ui/system/strings.cpp
 msgid "Percent encoded text must be ASCII."
 msgstr "퍼센트로 인코딩된 텍스트는 ASCII여야 합니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "The release location isn't a trusted download address."
+msgstr "릴리스 위치가 신뢰할 수 있는 다운로드 주소가 아닙니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "The download is too large."
+msgstr "다운로드 크기가 너무 큽니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded file doesn't match the release checksum."
+msgstr "다운로드한 파일이 릴리스 체크섬과 일치하지 않습니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded setup changed after it was verified and wasn't started."
+msgstr "다운로드한 설치 프로그램이 확인 이후 변경되어 실행되지 않았습니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr "릴리스에 이 다운로드의 체크섬이 게시되지 않았습니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "The response didn't contain a release."
+msgstr "응답에 릴리스가 없습니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "Downloading"
+msgstr "다운로드 중"
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr "업데이트를 설치하지 못했습니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "Exit code"
+msgstr "종료 코드"
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be downloaded."
+msgstr "업데이트를 다운로드하지 못했습니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "Failed to reach the update server."
+msgstr "업데이트 서버에 연결하지 못했습니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "This is the latest version."
+msgstr "현재 최신 버전입니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "Update Available"
+msgstr "업데이트 사용 가능"
+
+#: win32ui/system/update_checker.cpp
+msgid "installed"
+msgstr "설치됨"
+
+#: win32ui/system/update_checker.cpp
+msgid "No download was found for this build. Open the release page?"
+msgstr "이 빌드의 다운로드를 찾지 못했습니다. 릴리스 페이지를 여시겠습니까?"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download and install it now? The app restarts once the update is installed."
+msgstr "지금 다운로드하여 설치하시겠습니까? 업데이트가 설치되면 앱이 다시 시작됩니다."
+
+#: win32ui/system/update_checker.cpp
+msgid "Download the new portable version?"
+msgstr "새 포터블 버전을 다운로드하시겠습니까?"
+
+#: win32ui/system/update_checker.cpp
+msgid "Update"
+msgstr "업데이트"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download Portable"
+msgstr "포터블 버전 다운로드"
+
+#: win32ui/system/update_checker.cpp
+msgid "Open Release"
+msgstr "릴리스 페이지 열기"
+
+#: win32ui/system/update_checker.cpp
+msgid "The setup couldn't be started."
+msgstr "설치 프로그램을 시작하지 못했습니다."
 
 #: win32ui/tab_strip/tab_strip.cpp
 msgid "Close Tab"
@@ -4643,10 +4642,6 @@ msgid "No save location is available for theme presets."
 msgstr "테마 프리셋을 저장할 위치가 없습니다."
 
 #: win32ui/theme/preset_editor.cpp
-msgid "The file dialog could not be shown."
-msgstr "파일 대화 상자를 표시하지 못했습니다."
-
-#: win32ui/theme/preset_editor.cpp
 msgid "No theme presets were found in the file."
 msgstr "파일에서 테마 프리셋을 찾지 못했습니다."
 
@@ -4725,6 +4720,10 @@ msgstr "키 핸들"
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorites"
 msgstr "즐겨찾기 편집"
+
+#: ../resources/editor_dialogs.rc
+msgid "Favorites"
+msgstr "즐겨찾기"
 
 #: ../resources/editor_dialogs.rc
 msgid "Add Current Key..."
@@ -5011,6 +5010,10 @@ msgid "Byte offset:"
 msgstr "바이트 오프셋:"
 
 #: ../resources/editor_dialogs.rc
+msgid "Fields"
+msgstr "필드"
+
+#: ../resources/editor_dialogs.rc
 msgid "Add Field..."
 msgstr "필드 추가..."
 
@@ -5289,6 +5292,18 @@ msgstr "결과 수 제한"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "키 찾아보기"
+
+#~ msgid "The download is larger than RegKit accepts."
+#~ msgstr "다운로드 크기가 RegKit의 허용 범위를 초과합니다."
+
+#~ msgid "RegKit is up to date."
+#~ msgstr "RegKit이 최신 상태입니다."
+
+#~ msgid "The theme preset file contains an entry RegKit can't parse."
+#~ msgstr "테마 프리셋 파일에 RegKit이 구문 분석할 수 없는 항목이 있습니다."
+
+#~ msgid "The file dialog could not be shown."
+#~ msgstr "파일 대화 상자를 표시하지 못했습니다."
 
 #~ msgid "RegKit Theme Presets (*.rktheme)"
 #~ msgstr "RegKit 테마 프리셋 (*.rktheme)"

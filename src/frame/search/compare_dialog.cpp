@@ -17,6 +17,7 @@
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/file_dialog.h>
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/system/hash.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/window.h>
@@ -233,10 +234,18 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
                 const CompareSourceType browse_type = CompareSourceAt(dlg, left);
                 std::wstring path;
                 static constexpr COMDLG_FILTERSPEC kHives[] = {{util::TrNoop(L"Registry Hive Files"), L"*.*"}};
-                const bool picked = browse_type == CompareSourceType::kNetwork
-                                        ? ui::ReportUnlessCancelled(dlg, win32ui::ChooseComputer(dlg, &path))
-                                        : ui::PromptOpenFile(dlg, browse_type == CompareSourceType::kOfflineHive ? std::span<const COMDLG_FILTERSPEC>(kHives) : ui::kRegFileFilter, &path);
-                if (!picked)
+                if (browse_type == CompareSourceType::kNetwork)
+                {
+                    if (const DWORD error = win32ui::ChooseComputer(dlg, &path); error != ERROR_SUCCESS)
+                    {
+                        if (error != ERROR_CANCELLED)
+                        {
+                            win32ui::ShowError(dlg, util::Tr(L"The dialog couldn't be opened."), error);
+                        }
+                        return TRUE;
+                    }
+                }
+                else if (!win32ui::ChooseFileToOpen(dlg, {.filters = browse_type == CompareSourceType::kOfflineHive ? std::span<const COMDLG_FILTERSPEC>(kHives) : ui::kRegFileFilter}, &path))
                 {
                     return TRUE;
                 }

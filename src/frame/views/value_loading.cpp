@@ -79,10 +79,6 @@ std::wstring ValuePreview(const RegistryValue& value)
 
 void MainWindow::Impl::StartValueListWorker()
 {
-    if (value_loader_.running())
-    {
-        return;
-    }
     auto build = [&generation = value_list_generation_](ValueListTask* task, const std::atomic_bool& stopping) {
         const auto cancelled = [&] { return stopping.load() || task->generation != generation.load(); };
         auto& payload = task->payload;
@@ -457,10 +453,6 @@ void MainWindow::Impl::StartValueListWorker()
 
 void MainWindow::Impl::StartValuePreviewWorker()
 {
-    if (value_preview_loader_.running())
-    {
-        return;
-    }
     value_preview_loader_.Start(L"ValuePreviewThread", [&generation = value_list_generation_](std::unique_ptr<ValuePreviewTask> task, const std::atomic_bool& stopping) {
         if (task->generation != generation.load())
         {
@@ -677,10 +669,6 @@ struct MainWindow::Impl::SearchSortPayload : win32ui::PostedPayload
 
 void MainWindow::Impl::StartSearchPreviewWorker()
 {
-    if (search_preview_loader_.running())
-    {
-        return;
-    }
     search_preview_loader_.Start(L"SearchPreviewThread", [](std::unique_ptr<SearchPreviewTask> task, const std::atomic_bool& stopping) {
         auto payload = std::make_unique<SearchPreviewPayload>();
         payload->generation = task->generation;
@@ -990,10 +978,6 @@ void MainWindow::Impl::QueueSearchPreviews(int first, int last)
 
 void MainWindow::Impl::StartSearchSortWorker()
 {
-    if (search_sort_loader_.running())
-    {
-        return;
-    }
     search_sort_loader_.Start(L"SearchSortThread", [](std::unique_ptr<SearchSortTask> task, const std::atomic_bool& stopping) {
         auto payload = std::make_unique<SearchSortPayload>();
         payload->sessions.resize(task->hold.sessions.size());
@@ -1096,10 +1080,6 @@ void MainWindow::Impl::QueueSearchSort(SearchTab* tab, const win32ui::SortKeys& 
 
 void MainWindow::Impl::StartSearchTabLoadWorker()
 {
-    if (search_tab_loader_.running())
-    {
-        return;
-    }
     search_tab_loader_.Start(L"SearchTabLoadThread", [](std::unique_ptr<SearchTabLoadTask> task, const std::atomic_bool& superseded) {
         std::unique_ptr<SearchTabLoadPayload> payload = std::move(task->payload);
         const uint64_t generation = payload->generation;

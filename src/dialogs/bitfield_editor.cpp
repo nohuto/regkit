@@ -12,6 +12,7 @@
 #include "win32/file_dialog.h"
 #include "win32/translation.h"
 
+#include <win32ui/accessible_name.h>
 #include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
@@ -366,7 +367,7 @@ bool AcceptDefinition(HWND dialog, const Editor& editor, const Definition& defin
 void LoadFromFile(HWND dialog, Editor* editor)
 {
     std::wstring path;
-    if (!ui::ReportUnlessCancelled(dialog, win32ui::ChooseFileToOpen(dialog, {.filters = bitfield::FileFilter()}, &path)))
+    if (!win32ui::ChooseFileToOpen(dialog, {.filters = bitfield::FileFilter()}, &path))
     {
         return;
     }
@@ -416,13 +417,7 @@ void SaveCurrent(HWND dialog, Editor* editor)
 {
     const Definition& definition = editor->definition();
     std::wstring path;
-    const DWORD chosen = win32::ChooseFileToSave(
-        dialog,
-        bitfield::FileFilter(),
-        bitfield::SuggestedFileName(definition.value_name.empty() ? editor->value_name : definition.value_name),
-        &path
-    );
-    if (!ui::ReportUnlessCancelled(dialog, chosen))
+    if (!win32::ChooseFileToSave(dialog, bitfield::FileFilter(), bitfield::SuggestedFileName(definition.value_name.empty() ? editor->value_name : definition.value_name), &path))
     {
         return;
     }
@@ -708,6 +703,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     auto* editor = reinterpret_cast<Editor*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
+        win32ui::SetAccessibleName(GetDlgItem(dialog, IDC_BITFIELD_COMMENT), util::Tr(L"Comment"));
         SetDlgItemTextW(dialog, IDC_VALUE_NAME, editor->value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(editor->value_name).c_str());
         if (editor->read_only)
         {

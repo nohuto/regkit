@@ -221,7 +221,7 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
     return imported;
 }
 
-LONG SaveKeyToHive(HKEY root, const std::wstring& subkey, REGSAM view, const std::wstring& path)
+LONG SaveKeyToHive(HKEY root, const std::wstring& subkey, REGSAM view, const std::wstring& path, bool overwrite)
 {
     const win32ui::PrivilegeScope privileges({SE_BACKUP_NAME});
     if (!privileges.held())
@@ -229,43 +229,13 @@ LONG SaveKeyToHive(HKEY root, const std::wstring& subkey, REGSAM view, const std
         return ERROR_PRIVILEGE_NOT_HELD;
     }
     win32ui::UniqueHKey handle;
-    LONG status = util::OpenRegistryPath(root, subkey, KEY_READ | view, false, &handle);
-    if (status != ERROR_SUCCESS)
+    if (const LONG status = util::OpenRegistryPath(root, subkey, KEY_READ | view, false, &handle); status != ERROR_SUCCESS)
     {
         return status;
     }
-    std::wstring staged = path;
-    const bool existed = GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
-    for (int attempt = 0; attempt < 16; ++attempt)
-    {
-        if (existed)
-        {
-            staged = path + win32ui::RandomFileSuffix(L".part");
-        }
-        status = RegSaveKeyExW(handle.get(), staged.c_str(), nullptr, REG_LATEST_FORMAT);
-        if (!existed || status != ERROR_ALREADY_EXISTS)
-        {
-            break;
-        }
-    }
-    handle.reset();
-    if (status != ERROR_SUCCESS)
-    {
-        if (status != ERROR_ALREADY_EXISTS)
-        {
-            DeleteFileW(staged.c_str());
-        }
-        return status;
-    }
-    if (existed)
-    {
-        status = static_cast<LONG>(win32ui::MoveFileTo(staged.c_str(), path.c_str(), true));
-        if (status != ERROR_SUCCESS)
-        {
-            DeleteFileW(staged.c_str());
-        }
-    }
-    return status;
+    return static_cast<LONG>(win32ui::WriteThroughFile(path.c_str(), overwrite, [&](const std::wstring& staged) {
+        return static_cast<DWORD>(RegSaveKeyExW(handle.get(), staged.c_str(), nullptr, REG_LATEST_FORMAT));
+    }));
 }
 
 LONG RestoreKeyFromHive(HKEY root, const std::wstring& subkey, REGSAM view, const std::wstring& path)

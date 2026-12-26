@@ -280,10 +280,7 @@ bool ExportRegFileSelection(HWND owner, const RegistryNode& base, const std::vec
     const std::wstring first_name =
         !value_names.empty() ? (value_names.front().empty() ? L"Default" : value_names.front()) : subkey_names.front();
     editors::ExportRequest options;
-    if (!ui::ReportUnlessCancelled(
-            owner,
-            win32::ChooseFileToSave(owner, regfile::kConvertFilter, ExportFileName(first_name, L".reg"), &options.path, open_after, {.offer_regkit = true, .overwrite_prompt = false})
-        ))
+    if (!win32::ChooseFileToSave(owner, regfile::kConvertFilter, ExportFileName(first_name, L".reg"), &options.path, open_after, {.offer_regkit = true, .overwrite_prompt = false}))
     {
         return false;
     }

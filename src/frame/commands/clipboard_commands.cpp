@@ -354,7 +354,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
                 UpdateValueListForNode(browse_.current_node());
                 if (status != ERROR_SUCCESS)
                 {
-                    ui::ShowError(hwnd_, changed ? util::TrError(L"Failed to paste key. The partial key couldn't be removed.", status) : util::TrError(L"Failed to paste key.", status));
+                    win32ui::ShowError(hwnd_, changed ? util::Tr(L"Failed to paste key. The partial key couldn't be removed.") : util::Tr(L"Failed to paste key."), status);
                 }
                 return true;
             }
@@ -451,7 +451,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
             UpdateToolbarStates();
             if (left_both_names && temporary.empty())
             {
-                ui::ShowError(hwnd_, util::TrError(L"The value was copied to the new name but the old name couldn't be removed. Both names now exist.", error));
+                win32ui::ShowError(hwnd_, util::Tr(L"The value was copied to the new name but the old name couldn't be removed. Both names now exist."), error);
             }
             else if (result != ReplayResult::kSuccess && result != ReplayResult::kCancelled)
             {

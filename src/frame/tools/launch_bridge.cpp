@@ -17,12 +17,14 @@
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_window.h>
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/table_dialog.h>
 #include <win32ui/system/date_time.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_launch.h>
 #include <win32ui/system/process_token.h>
+#include <win32ui/system/shell_open.h>
 #include <win32ui/system/strings.h>
 
 #include <utility>
@@ -285,7 +287,7 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
     spec.tables = tables;
     spec.action = settings_.read_only || RegistryStore::IsVirtualRoot(node.root) ? nullptr : OpenKeyPermissions;
     const auto session = session_;
-    ui::ReportUnlessCancelled(hwnd_, win32ui::ShowTables(hwnd_, spec));
+    win32ui::ShowTables(hwnd_, spec);
     if (context.security_changed)
     {
         MarkSessionDirty(*session);
@@ -298,7 +300,7 @@ bool MainWindow::Impl::ShowResourceList(const RegistryValue& value)
     auto decoded = resource_list::Decode(value_format::NormalizeType(value.type), value.data.data(), value.data.size(), win32ui::EndsWithInsensitive(value.name, L".Translated"));
     const std::vector<win32ui::TextTable> tables = decoded ? std::move(*decoded) : std::vector<win32ui::TextTable>{{util::Tr(L"Error"), {util::Tr(L"Error")}, {{util::Tr(L"The resource data is malformed.")}}}};
     bool edit_binary = false;
-    ui::ReportUnlessCancelled(hwnd_, win32ui::ShowTables(hwnd_, {.title = util::Tr(L"Edit Value"), .identifier = identifier, .tables = tables, .action_label = util::Tr(L"Edit Binary..."), .action = EditResourceBinary, .context = &edit_binary}));
+    win32ui::ShowTables(hwnd_, {.title = util::Tr(L"Edit Value"), .identifier = identifier, .tables = tables, .action_label = util::Tr(L"Edit Binary..."), .action = EditResourceBinary, .context = &edit_binary});
     return edit_binary;
 }
 
@@ -403,7 +405,7 @@ bool MainWindow::Impl::LaunchRestart()
         const bool launched = LaunchTarget(hwnd_, *target, win32::RestartArguments(target->arg), &failure, &restore_error);
         if (restore_error != ERROR_SUCCESS)
         {
-            ui::ShowError(hwnd_, util::TrError(L"RegKit couldn't restore its own security context and must close now.", restore_error));
+            win32ui::ShowError(hwnd_, util::Tr(L"RegKit couldn't restore its own security context and must close now."), restore_error);
             ExitProcess(launched ? 0u : 1u);
         }
         if (!failure.empty())
@@ -415,7 +417,7 @@ bool MainWindow::Impl::LaunchRestart()
     const DWORD error = win32ui::LaunchProcess(hwnd_, win32ui::ModulePath().c_str(), win32::RestartArguments(nullptr, !close_.manifest.empty()).c_str());
     if (error != ERROR_SUCCESS)
     {
-        ui::ShowError(hwnd_, util::TrError(L"RegKit couldn't be restarted.", error));
+        win32ui::ShowError(hwnd_, util::Tr(L"RegKit couldn't be restarted."), error);
     }
     return error == ERROR_SUCCESS;
 }
@@ -553,7 +555,7 @@ void MainWindow::Impl::OpenHiveFileDir()
         ui::ShowError(hwnd_, util::Tr(L"No hive file was found for this key."));
         return;
     }
-    ui::RevealFile(hwnd_, hive_path);
+    win32ui::RevealInExplorer(hwnd_, hive_path);
 }
 
 } // namespace regkit

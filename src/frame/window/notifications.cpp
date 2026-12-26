@@ -11,10 +11,10 @@
 #include "ui/feedback.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/tooltip.h>
 #include <win32ui/main_window.h>
 #include <win32ui/system/strings.h>
-#include <win32ui/theme/palette.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
@@ -490,11 +490,11 @@ bool MainWindow::Impl::CommitValueRename(const ValueTarget& target, const wchar_
         }
         if (both_names_left && temporary.empty())
         {
-            ui::ShowError(hwnd_, util::TrError(L"The value was copied to the new name but the old name couldn't be removed. Both names now exist.", status));
+            win32ui::ShowError(hwnd_, util::Tr(L"The value was copied to the new name but the old name couldn't be removed. Both names now exist."), status);
         }
         else
         {
-            ui::ShowError(hwnd_, util::TrError(L"Failed to rename value.", status));
+            win32ui::ShowError(hwnd_, util::Tr(L"Failed to rename value."), status);
         }
         return false;
     }
@@ -654,18 +654,6 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         UpdateValueListForNode(browse_.current_node());
         return TRUE;
     }
-    if (header->code == LVN_ITEMCHANGED || header->code == LVN_ODSTATECHANGED)
-    {
-        const auto changed = [](const auto* info) { return (info->uOldState ^ info->uNewState) & LVIS_SELECTED; };
-        const bool selected = header->code == LVN_ITEMCHANGED ? changed(reinterpret_cast<NMLISTVIEW*>(lparam)) != 0
-                                                              : changed(reinterpret_cast<NMLVODSTATECHANGE*>(lparam)) != 0;
-        if ((header->hwndFrom == search_results_list_ || !updating_value_list_) && selected && !status_update_pending_ &&
-            PostMessageW(hwnd_, frame::message_id::kStatusUpdate, 0, 0))
-        {
-            status_update_pending_ = true;
-        }
-        return 0;
-    }
     if (header->code == LVN_COLUMNCLICK)
     {
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
@@ -747,93 +735,25 @@ size_t MainWindow::Impl::SearchRowCount(int tab_index) const
     return tab.is_compare ? tab.compare_rows.size() : tab.results.size();
 }
 
-LRESULT MainWindow::Impl::HandleSearchListCustomDraw(NMLVCUSTOMDRAW* draw)
+int MainWindow::Impl::ListRowMatch(HWND list, int row, int* start, int* length)
 {
-    const int item = static_cast<int>(draw->nmcd.dwItemSpec);
-    switch (draw->nmcd.dwDrawStage)
+    const search::Result* result = list == search_results_list_ ? SearchResultAt(row) : nullptr;
+    if (!result || result->match_length == 0)
     {
-    case CDDS_PREPAINT:
-        return CDRF_NOTIFYITEMDRAW;
-    case CDDS_ITEMPREPAINT:
-        {
-            const search::Result* result = SearchResultAt(item);
-            const auto& colors = win32ui::CurrentThemeColors();
-            return result && result->match_length > 0 && (colors.focus != colors.selection || !(draw->nmcd.uItemState & CDIS_SELECTED)) ? CDRF_NOTIFYSUBITEMDRAW : CDRF_DODEFAULT;
-        }
-    case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
-        {
-            search::Result* result = SearchResultAt(item);
-            if (!result || SearchMatchSubItem(*result) != draw->iSubItem)
-            {
-                return CDRF_DODEFAULT;
-            }
-            return CDRF_NOTIFYPOSTPAINT;
-        }
-    case CDDS_ITEMPOSTPAINT | CDDS_SUBITEM:
-        {
-            const search::Result* result = SearchResultAt(item);
-            const int subitem = draw->iSubItem;
-            if (!result || SearchMatchSubItem(*result) != subitem)
-            {
-                return CDRF_DODEFAULT;
-            }
-            const UINT dpi = win32ui::WindowDpi(search_results_list_);
-            const int padding = win32ui::Scale(kCellTextPadding, dpi);
-            RECT cell = {};
-            if (draw->iSubItem == 0)
-            {
-                RECT row = {};
-                if (!ListView_GetItemRect(search_results_list_, item, &cell, LVIR_LABEL) ||
-                    !ListView_GetItemRect(search_results_list_, item, &row, LVIR_BOUNDS))
-                {
-                    return CDRF_DODEFAULT;
-                }
-                cell.right = row.left + ListView_GetColumnWidth(search_results_list_, 0);
-                cell.left += win32ui::Scale(kLabelTextInset, dpi);
-            }
-            else
-            {
-                cell.top = draw->iSubItem;
-                cell.left = LVIR_BOUNDS;
-                if (!SendMessageW(search_results_list_, LVM_GETSUBITEMRECT, item, reinterpret_cast<LPARAM>(&cell)))
-                {
-                    return CDRF_DODEFAULT;
-                }
-                cell.left += padding;
-            }
-            cell.right -= padding;
-            if (cell.left >= cell.right)
-            {
-                return CDRF_DODEFAULT;
-            }
-            std::wstring_view cell_text;
-            std::wstring name_text;
-            switch (subitem)
-            {
-            case 0:
-                cell_text = result->key_path;
-                break;
-            case 1:
-                name_text = registry_path::DisplayName(search::DisplayName(*result));
-                cell_text = name_text;
-                break;
-            case 3:
-                cell_text = result->data_text;
-                break;
-            default:
-                return CDRF_DODEFAULT;
-            }
-            HFONT font = reinterpret_cast<HFONT>(SendMessageW(search_results_list_, WM_GETFONT, 0, 0));
-            HFONT old_font = font ? reinterpret_cast<HFONT>(SelectObject(draw->nmcd.hdc, font)) : nullptr;
-            win32ui::DrawCellTextMatch(draw->nmcd.hdc, cell, cell_text, static_cast<int>(result->match_start), static_cast<int>(result->match_length), win32ui::CurrentThemeColors().focus);
-            if (old_font)
-            {
-                SelectObject(draw->nmcd.hdc, old_font);
-            }
-            return CDRF_DODEFAULT;
-        }
+        return -1;
+    }
+    *start = static_cast<int>(result->match_start);
+    *length = static_cast<int>(result->match_length);
+    switch (result->match_field)
+    {
+    case search::MatchField::kPath:
+        return 0;
+    case search::MatchField::kName:
+        return 1;
+    case search::MatchField::kData:
+        return 3;
     default:
-        return CDRF_DODEFAULT;
+        return -1;
     }
 }
 
@@ -860,7 +780,7 @@ LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam
 
 LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
 {
-    if (header->code == LVN_BEGINLABELEDITW || header->code == LVN_ENDLABELEDITW || header->code == LVN_ITEMCHANGED || header->code == LVN_ODSTATECHANGED)
+    if (header->code == LVN_BEGINLABELEDITW || header->code == LVN_ENDLABELEDITW)
     {
         return HandleValueNotification(header, lparam);
     }
@@ -932,7 +852,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
         SortSearchResults(info->iSubItem);
         return 0;
     }
-    if (header->code == NM_DBLCLK || header->code == LVN_ITEMACTIVATE)
+    if (header->code == LVN_ITEMACTIVATE)
     {
         if (IsCompareTabSelected())
         {
@@ -944,10 +864,6 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
             OpenSearchResultRow(activate->iItem, SearchResultOpensInNewTab());
         }
         return 0;
-    }
-    if (header->code == NM_CUSTOMDRAW)
-    {
-        return HandleSearchListCustomDraw(reinterpret_cast<NMLVCUSTOMDRAW*>(lparam));
     }
     return 0;
 }

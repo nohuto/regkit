@@ -13,6 +13,7 @@
 #include "ui/feedback.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/file_dialog.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 
@@ -69,7 +70,7 @@ frame::SourceLists::Refresh frame::SourceLists::AddDefaultFromFile(HWND hwnd, co
 bool MainWindow::Impl::LoadDefaultFromPrompt()
 {
     std::wstring path;
-    if (!ui::PromptOpenFile(hwnd_, ui::kRegFileFilter, &path))
+    if (!win32ui::ChooseFileToOpen(hwnd_, {.filters = ui::kRegFileFilter}, &path))
     {
         return false;
     }

@@ -224,18 +224,9 @@ void ApplyStartupTheme(const workspace::Settings& settings)
 {
     win32ui::ThemeMode mode = win32ui::ThemeMode::kSystem;
     win32ui::ParseThemeMode(settings.theme_mode, &mode);
-    std::vector<win32ui::ThemePreset> presets;
-    if (mode == win32ui::ThemeMode::kCustom)
-    {
-        // the main window writes a missing file and reports a bad one
-        win32ui::ReadThemePresets(util::ThemePresetPath(), &presets);
-        if (presets.empty())
-        {
-            presets = win32ui::BuiltInThemePresets();
-        }
-    }
-    const win32ui::ThemePreset* preset = win32ui::FindThemePreset(presets, settings.theme_preset);
-    win32ui::SetThemeMode(mode, preset ? &preset->colors : nullptr);
+    std::wstring preset = settings.theme_preset;
+    // the main window writes a missing file and reports a bad one
+    win32ui::SetThemeMode(mode, util::ThemePresetPath(), &preset, false);
 }
 
 void ShowStartupError(const std::wstring& message)

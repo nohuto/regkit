@@ -11,6 +11,7 @@
 #include "ui/feedback.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/file_dialog.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 
@@ -195,7 +196,7 @@ bool MainWindow::Impl::LoadTraceFromPrompt()
 {
     std::wstring path;
     static constexpr COMDLG_FILTERSPEC kTraceFilter[] = {{util::TrNoop(L"Trace Files (*.txt)"), L"*.txt"}, {util::TrNoop(L"All Files (*.*)"), L"*.*"}};
-    if (!ui::PromptOpenFile(hwnd_, kTraceFilter, &path))
+    if (!win32ui::ChooseFileToOpen(hwnd_, {.filters = kTraceFilter}, &path))
     {
         return false;
     }

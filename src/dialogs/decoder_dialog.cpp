@@ -11,6 +11,7 @@
 #include "ui/feedback.h"
 #include "win32/translation.h"
 
+#include <win32ui/accessible_name.h>
 #include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_layout.h>
@@ -440,6 +441,7 @@ void ConfigureIdentity(HWND dialog, const DecodeRequest& request)
 {
     const std::wstring name = request.value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(request.value_name);
     SetDlgItemTextW(dialog, IDC_VALUE_NAME, name.c_str());
+    win32ui::SetAccessibleName(GetDlgItem(dialog, IDC_EDIT), util::Tr(L"Result"));
     std::wstring summary = value_format::TypeName(request.type);
     summary.append(L", ").append(value_format::ByteCount(request.data.size()));
     SetDlgItemTextW(dialog, IDC_VALUE_BYTES, summary.c_str());
@@ -510,10 +512,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     if (message == kDpiChanged && state->icon_index >= 0 && SendDlgItemMessageW(dialog, IDC_DECODE_FORMAT, CB_GETCURSEL, 0, 0) == state->icon_index)
     {
         RunDecoder(dialog, state);
-    }
-    if ((state->cached || state->color) && (message == WM_THEMECHANGED || message == WM_SYSCOLORCHANGE || message == WM_SETTINGCHANGE))
-    {
-        InvalidateRect(GetDlgItem(dialog, IDC_DECODE_PREVIEW), nullptr, FALSE);
     }
     if (message == WM_DESTROY)
     {

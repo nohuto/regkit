@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 20:34+0100\n"
+"POT-Creation-Date: 2026-12-26 23:08+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -504,6 +504,10 @@ msgstr "将所有位设为 0(&L)"
 msgid "Describe Bit..."
 msgstr "描述位..."
 
+#: dialogs/bitfield_editor.cpp frame/views/browse_view.cpp search/search.cpp
+msgid "Comment"
+msgstr "注释"
+
 #: dialogs/bitfield_editor.cpp
 msgid "State"
 msgstr "状态"
@@ -571,6 +575,10 @@ msgstr "显示的字节数"
 #: dialogs/decoder_dialog.cpp
 msgid "Color"
 msgstr "颜色"
+
+#: dialogs/decoder_dialog.cpp frame/views/browse_view.cpp
+msgid "Result"
+msgstr "结果"
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "Property"
@@ -651,6 +659,10 @@ msgstr "多个项"
 #: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
 msgid "RegKit couldn't read this file and didn't use it."
 msgstr "RegKit 无法读取此文件，因此未使用它。"
+
+#: dialogs/query_dialog.cpp
+msgid "Modified until"
+msgstr "修改时间截止"
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a search term."
@@ -1914,8 +1926,7 @@ msgstr "关闭句柄"
 msgid "Close Handles"
 msgstr "关闭多个句柄"
 
-#: frame/tools/key_handles_window.cpp frame/tools/update_checker.cpp
-#: frame/window/lifetime.cpp
+#: frame/tools/key_handles_window.cpp frame/window/lifetime.cpp
 msgid "Close"
 msgstr "关闭"
 
@@ -2312,90 +2323,6 @@ msgstr "远程注册表没有可用的配置单元文件。"
 msgid "No hive file was found for this key."
 msgstr "未找到此项的配置单元文件。"
 
-#: frame/tools/update_checker.cpp
-msgid "The release location isn't a trusted RegKit download address."
-msgstr "此版本的下载位置不是受信任的 RegKit 下载地址。"
-
-#: frame/tools/update_checker.cpp
-msgid "The download is larger than RegKit accepts."
-msgstr "下载文件超出 RegKit 接受的大小。"
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded file doesn't match the release checksum."
-msgstr "下载文件与此版本的校验和不匹配。"
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded setup changed after RegKit verified it and wasn't started."
-msgstr "下载的安装程序在 RegKit 验证后发生了变化，因此未启动。"
-
-#: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr "此版本未提供该下载文件的校验和。"
-
-#: frame/tools/update_checker.cpp
-msgid "The response didn't contain a release."
-msgstr "响应中没有版本信息。"
-
-#: frame/tools/update_checker.cpp
-msgid "Failed to reach the update server."
-msgstr "无法连接更新服务器。"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be downloaded."
-msgstr "无法下载更新。"
-
-#: frame/tools/update_checker.cpp
-msgid "Downloading"
-msgstr "正在下载"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr "无法安装更新。"
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "退出代码"
-
-#: frame/tools/update_checker.cpp
-msgid "RegKit is up to date."
-msgstr "RegKit 已是最新版本。"
-
-#: frame/tools/update_checker.cpp
-msgid "installed"
-msgstr "已安装"
-
-#: frame/tools/update_checker.cpp
-msgid "No download was found for this build. Open the release page?"
-msgstr "未找到适用于此构建的下载。要打开版本发布页面吗?"
-
-#: frame/tools/update_checker.cpp
-msgid "Download and install it now? RegKit restarts once the update is installed."
-msgstr "要立即下载并安装吗? 更新安装完成后 RegKit 将重新启动。"
-
-#: frame/tools/update_checker.cpp
-msgid "Download the new portable version?"
-msgstr "要下载新的便携版吗?"
-
-#: frame/tools/update_checker.cpp
-msgid "Update"
-msgstr "更新"
-
-#: frame/tools/update_checker.cpp
-msgid "Download Portable"
-msgstr "下载便携版"
-
-#: frame/tools/update_checker.cpp
-msgid "Open Release"
-msgstr "打开版本发布页面"
-
-#: frame/tools/update_checker.cpp
-msgid "Update Available"
-msgstr "有可用更新"
-
-#: frame/tools/update_checker.cpp
-msgid "The setup couldn't be started."
-msgstr "无法启动安装程序。"
-
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
 msgstr "类型"
@@ -2425,10 +2352,6 @@ msgstr "修改日期"
 msgid "Details"
 msgstr "详细信息"
 
-#: frame/views/browse_view.cpp search/search.cpp
-msgid "Comment"
-msgstr "注释"
-
 #: frame/views/browse_view.cpp
 msgid "Time"
 msgstr "时间"
@@ -2452,10 +2375,6 @@ msgstr "第一个条目"
 #: frame/views/browse_view.cpp
 msgid "Second Entry"
 msgstr "第二个条目"
-
-#: frame/views/browse_view.cpp
-msgid "Result"
-msgstr "结果"
 
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: ambiguous key name."
@@ -3338,10 +3257,6 @@ msgstr "无法重命名值。"
 #: frame/window/paint.cpp
 msgid "Failed to write the theme preset file."
 msgstr "无法写入主题预设文件。"
-
-#: frame/window/paint.cpp
-msgid "The theme preset file contains an entry RegKit can't parse."
-msgstr "主题预设文件中有 RegKit 无法解析的条目。"
 
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
@@ -4273,10 +4188,6 @@ msgid "Information"
 msgstr "信息"
 
 #: ui/feedback.cpp
-msgid "The file couldn't be shown in Explorer."
-msgstr "无法在文件资源管理器中显示该文件。"
-
-#: ui/feedback.cpp
 msgid "About RegKit"
 msgstr "关于 RegKit"
 
@@ -4352,10 +4263,6 @@ msgstr "配置单元文件 (*.*)"
 msgid "Open after saving:"
 msgstr "保存后打开:"
 
-#: win32/file_dialog.cpp
-msgid "The file dialog failed."
-msgstr "文件对话框失败。"
-
 #: workspace/favorites.cpp
 msgid "Unsupported favorite"
 msgstr "不受支持的收藏项"
@@ -4381,7 +4288,7 @@ msgstr "全部清除"
 msgid "OK"
 msgstr "确定"
 
-#: win32ui/dialog/dialog_window.cpp
+#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
 msgid "The dialog couldn't be opened."
 msgstr "无法打开对话框。"
 
@@ -4400,6 +4307,10 @@ msgstr "SYSTEM 没有 Desktop 文件夹，因此 Windows 会在文件对话框�
 #: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
 msgstr "无法更改所选内容。"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The file dialog failed."
+msgstr "文件对话框失败。"
 
 #: win32ui/dialog/message_dialog.cpp
 msgid "The text couldn't be copied to the clipboard."
@@ -4514,6 +4425,10 @@ msgstr "文件过大。"
 msgid "The file isn't valid text."
 msgstr "文件不是有效的文本。"
 
+#: win32ui/system/shell_open.cpp
+msgid "The file couldn't be shown in Explorer."
+msgstr "无法在文件资源管理器中显示该文件。"
+
 #: win32ui/system/strings.cpp
 msgid "Invalid Base64 character."
 msgstr "Base64 字符无效。"
@@ -4553,6 +4468,90 @@ msgstr "百分号转义无效。"
 #: win32ui/system/strings.cpp
 msgid "Percent encoded text must be ASCII."
 msgstr "百分号编码文本必须是 ASCII。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The release location isn't a trusted download address."
+msgstr "此版本的下载位置不是受信任的下载地址。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The download is too large."
+msgstr "下载文件过大。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded file doesn't match the release checksum."
+msgstr "下载文件与此版本的校验和不匹配。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded setup changed after it was verified and wasn't started."
+msgstr "下载的安装程序在验证后发生了变化，因此未启动。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr "此版本未提供该下载文件的校验和。"
+
+#: win32ui/system/update_checker.cpp
+msgid "The response didn't contain a release."
+msgstr "响应中没有版本信息。"
+
+#: win32ui/system/update_checker.cpp
+msgid "Downloading"
+msgstr "正在下载"
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr "无法安装更新。"
+
+#: win32ui/system/update_checker.cpp
+msgid "Exit code"
+msgstr "退出代码"
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be downloaded."
+msgstr "无法下载更新。"
+
+#: win32ui/system/update_checker.cpp
+msgid "Failed to reach the update server."
+msgstr "无法连接更新服务器。"
+
+#: win32ui/system/update_checker.cpp
+msgid "This is the latest version."
+msgstr "当前已是最新版本。"
+
+#: win32ui/system/update_checker.cpp
+msgid "Update Available"
+msgstr "有可用更新"
+
+#: win32ui/system/update_checker.cpp
+msgid "installed"
+msgstr "已安装"
+
+#: win32ui/system/update_checker.cpp
+msgid "No download was found for this build. Open the release page?"
+msgstr "未找到适用于此构建的下载。要打开版本发布页面吗?"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download and install it now? The app restarts once the update is installed."
+msgstr "要立即下载并安装吗? 更新安装完成后应用将重新启动。"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download the new portable version?"
+msgstr "要下载新的便携版吗?"
+
+#: win32ui/system/update_checker.cpp
+msgid "Update"
+msgstr "更新"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download Portable"
+msgstr "下载便携版"
+
+#: win32ui/system/update_checker.cpp
+msgid "Open Release"
+msgstr "打开版本发布页面"
+
+#: win32ui/system/update_checker.cpp
+msgid "The setup couldn't be started."
+msgstr "无法启动安装程序。"
 
 #: win32ui/tab_strip/tab_strip.cpp
 msgid "Close Tab"
@@ -4643,10 +4642,6 @@ msgid "No save location is available for theme presets."
 msgstr "没有可用于保存主题预设的位置。"
 
 #: win32ui/theme/preset_editor.cpp
-msgid "The file dialog could not be shown."
-msgstr "无法显示文件对话框。"
-
-#: win32ui/theme/preset_editor.cpp
 msgid "No theme presets were found in the file."
 msgstr "文件中未找到主题预设。"
 
@@ -4725,6 +4720,10 @@ msgstr "项句柄"
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorites"
 msgstr "编辑收藏夹"
+
+#: ../resources/editor_dialogs.rc
+msgid "Favorites"
+msgstr "收藏夹"
 
 #: ../resources/editor_dialogs.rc
 msgid "Add Current Key..."
@@ -5011,6 +5010,10 @@ msgid "Byte offset:"
 msgstr "字节偏移量:"
 
 #: ../resources/editor_dialogs.rc
+msgid "Fields"
+msgstr "字段"
+
+#: ../resources/editor_dialogs.rc
 msgid "Add Field..."
 msgstr "添加字段..."
 
@@ -5289,6 +5292,18 @@ msgstr "结果数量上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "浏览项"
+
+#~ msgid "The download is larger than RegKit accepts."
+#~ msgstr "下载文件超出 RegKit 接受的大小。"
+
+#~ msgid "RegKit is up to date."
+#~ msgstr "RegKit 已是最新版本。"
+
+#~ msgid "The theme preset file contains an entry RegKit can't parse."
+#~ msgstr "主题预设文件中有 RegKit 无法解析的条目。"
+
+#~ msgid "The file dialog could not be shown."
+#~ msgstr "无法显示文件对话框。"
 
 #~ msgid "RegKit Theme Presets (*.rktheme)"
 #~ msgstr "RegKit 主题预设 (*.rktheme)"

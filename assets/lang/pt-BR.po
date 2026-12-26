@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 20:34+0100\n"
+"POT-Creation-Date: 2026-12-26 23:08+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -504,6 +504,10 @@ msgstr "Desabilitar &todos os bits"
 msgid "Describe Bit..."
 msgstr "Descrever bit..."
 
+#: dialogs/bitfield_editor.cpp frame/views/browse_view.cpp search/search.cpp
+msgid "Comment"
+msgstr "Comentário"
+
 #: dialogs/bitfield_editor.cpp
 msgid "State"
 msgstr "Estado"
@@ -571,6 +575,10 @@ msgstr "Bytes exibidos"
 #: dialogs/decoder_dialog.cpp
 msgid "Color"
 msgstr "Cor"
+
+#: dialogs/decoder_dialog.cpp frame/views/browse_view.cpp
+msgid "Result"
+msgstr "Resultado"
 
 #: dialogs/decoder_dialog.cpp frame/tools/launch_bridge.cpp
 msgid "Property"
@@ -651,6 +659,10 @@ msgstr "Várias chaves"
 #: dialogs/query_dialog.cpp frame/views/history_workspace.cpp
 msgid "RegKit couldn't read this file and didn't use it."
 msgstr "O RegKit não conseguiu ler este arquivo e não o usou."
+
+#: dialogs/query_dialog.cpp
+msgid "Modified until"
+msgstr "Modificado até"
 
 #: dialogs/query_dialog.cpp
 msgid "Enter a search term."
@@ -1914,8 +1926,7 @@ msgstr "Fechar identificador"
 msgid "Close Handles"
 msgstr "Fechar identificadores"
 
-#: frame/tools/key_handles_window.cpp frame/tools/update_checker.cpp
-#: frame/window/lifetime.cpp
+#: frame/tools/key_handles_window.cpp frame/window/lifetime.cpp
 msgid "Close"
 msgstr "Fechar"
 
@@ -2312,90 +2323,6 @@ msgstr "Arquivos de hive não estão disponíveis para Registros remotos."
 msgid "No hive file was found for this key."
 msgstr "Nenhum arquivo de hive foi encontrado para esta chave."
 
-#: frame/tools/update_checker.cpp
-msgid "The release location isn't a trusted RegKit download address."
-msgstr "O local da versão não é um endereço de download confiável do RegKit."
-
-#: frame/tools/update_checker.cpp
-msgid "The download is larger than RegKit accepts."
-msgstr "O download excede o tamanho aceito pelo RegKit."
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded file doesn't match the release checksum."
-msgstr "O arquivo baixado não corresponde à soma de verificação da versão."
-
-#: frame/tools/update_checker.cpp
-msgid "The downloaded setup changed after RegKit verified it and wasn't started."
-msgstr "O instalador baixado foi alterado após a verificação pelo RegKit e não foi iniciado."
-
-#: frame/tools/update_checker.cpp
-msgid "The release didn't publish a checksum for this download."
-msgstr "A versão não publicou uma soma de verificação para este download."
-
-#: frame/tools/update_checker.cpp
-msgid "The response didn't contain a release."
-msgstr "A resposta não continha uma versão."
-
-#: frame/tools/update_checker.cpp
-msgid "Failed to reach the update server."
-msgstr "Falha ao acessar o servidor de atualizações."
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be downloaded."
-msgstr "Não foi possível baixar a atualização."
-
-#: frame/tools/update_checker.cpp
-msgid "Downloading"
-msgstr "Baixando"
-
-#: frame/tools/update_checker.cpp
-msgid "The update couldn't be installed."
-msgstr "Não foi possível instalar a atualização."
-
-#: frame/tools/update_checker.cpp
-msgid "Exit code"
-msgstr "Código de saída"
-
-#: frame/tools/update_checker.cpp
-msgid "RegKit is up to date."
-msgstr "O RegKit está atualizado."
-
-#: frame/tools/update_checker.cpp
-msgid "installed"
-msgstr "instalado"
-
-#: frame/tools/update_checker.cpp
-msgid "No download was found for this build. Open the release page?"
-msgstr "Nenhum download foi encontrado para esta compilação. Abrir a página da versão?"
-
-#: frame/tools/update_checker.cpp
-msgid "Download and install it now? RegKit restarts once the update is installed."
-msgstr "Baixar e instalar agora? O RegKit reinicia quando a atualização é instalada."
-
-#: frame/tools/update_checker.cpp
-msgid "Download the new portable version?"
-msgstr "Baixar a nova versão portátil?"
-
-#: frame/tools/update_checker.cpp
-msgid "Update"
-msgstr "Atualizar"
-
-#: frame/tools/update_checker.cpp
-msgid "Download Portable"
-msgstr "Baixar versão portátil"
-
-#: frame/tools/update_checker.cpp
-msgid "Open Release"
-msgstr "Abrir página da versão"
-
-#: frame/tools/update_checker.cpp
-msgid "Update Available"
-msgstr "Atualização disponível"
-
-#: frame/tools/update_checker.cpp
-msgid "The setup couldn't be started."
-msgstr "Não foi possível iniciar o instalador."
-
 #: frame/views/browse_view.cpp registry/resource_list.cpp
 msgid "Type"
 msgstr "Tipo"
@@ -2425,10 +2352,6 @@ msgstr "Modificado em"
 msgid "Details"
 msgstr "Detalhes"
 
-#: frame/views/browse_view.cpp search/search.cpp
-msgid "Comment"
-msgstr "Comentário"
-
 #: frame/views/browse_view.cpp
 msgid "Time"
 msgstr "Hora"
@@ -2452,10 +2375,6 @@ msgstr "Primeira entrada"
 #: frame/views/browse_view.cpp
 msgid "Second Entry"
 msgstr "Segunda entrada"
-
-#: frame/views/browse_view.cpp
-msgid "Result"
-msgstr "Resultado"
 
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: ambiguous key name."
@@ -3338,10 +3257,6 @@ msgstr "Falha ao renomear o valor."
 #: frame/window/paint.cpp
 msgid "Failed to write the theme preset file."
 msgstr "Falha ao gravar o arquivo de predefinições de tema."
-
-#: frame/window/paint.cpp
-msgid "The theme preset file contains an entry RegKit can't parse."
-msgstr "O arquivo de predefinições de tema contém uma entrada que o RegKit não pode analisar."
 
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
@@ -4273,10 +4188,6 @@ msgid "Information"
 msgstr "Informações"
 
 #: ui/feedback.cpp
-msgid "The file couldn't be shown in Explorer."
-msgstr "Não foi possível mostrar o arquivo no Explorador de Arquivos."
-
-#: ui/feedback.cpp
 msgid "About RegKit"
 msgstr "Sobre o RegKit"
 
@@ -4352,10 +4263,6 @@ msgstr "Arquivos de hive (*.*)"
 msgid "Open after saving:"
 msgstr "Abrir após salvar:"
 
-#: win32/file_dialog.cpp
-msgid "The file dialog failed."
-msgstr "Falha na caixa de diálogo de arquivo."
-
 #: workspace/favorites.cpp
 msgid "Unsupported favorite"
 msgstr "Favorito não suportado"
@@ -4381,7 +4288,7 @@ msgstr "Limpar tudo"
 msgid "OK"
 msgstr "OK"
 
-#: win32ui/dialog/dialog_window.cpp
+#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
 msgid "The dialog couldn't be opened."
 msgstr "Não foi possível abrir a caixa de diálogo."
 
@@ -4400,6 +4307,10 @@ msgstr "SYSTEM não tem uma pasta Desktop, portanto o Windows informa \"O local 
 #: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
 msgstr "Não foi possível alterar a seleção."
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "The file dialog failed."
+msgstr "Falha na caixa de diálogo de arquivo."
 
 #: win32ui/dialog/message_dialog.cpp
 msgid "The text couldn't be copied to the clipboard."
@@ -4514,6 +4425,10 @@ msgstr "O arquivo é muito grande."
 msgid "The file isn't valid text."
 msgstr "O arquivo não contém texto válido."
 
+#: win32ui/system/shell_open.cpp
+msgid "The file couldn't be shown in Explorer."
+msgstr "Não foi possível mostrar o arquivo no Explorador de Arquivos."
+
 #: win32ui/system/strings.cpp
 msgid "Invalid Base64 character."
 msgstr "Caractere Base64 inválido."
@@ -4553,6 +4468,90 @@ msgstr "Escape com porcentagem inválido."
 #: win32ui/system/strings.cpp
 msgid "Percent encoded text must be ASCII."
 msgstr "O texto com codificação percentual deve ser ASCII."
+
+#: win32ui/system/update_checker.cpp
+msgid "The release location isn't a trusted download address."
+msgstr "O local da versão não é um endereço de download confiável."
+
+#: win32ui/system/update_checker.cpp
+msgid "The download is too large."
+msgstr "O download é grande demais."
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded file doesn't match the release checksum."
+msgstr "O arquivo baixado não corresponde à soma de verificação da versão."
+
+#: win32ui/system/update_checker.cpp
+msgid "The downloaded setup changed after it was verified and wasn't started."
+msgstr "O instalador baixado foi alterado após a verificação e não foi iniciado."
+
+#: win32ui/system/update_checker.cpp
+msgid "The release didn't publish a checksum for this download."
+msgstr "A versão não publicou uma soma de verificação para este download."
+
+#: win32ui/system/update_checker.cpp
+msgid "The response didn't contain a release."
+msgstr "A resposta não continha uma versão."
+
+#: win32ui/system/update_checker.cpp
+msgid "Downloading"
+msgstr "Baixando"
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be installed."
+msgstr "Não foi possível instalar a atualização."
+
+#: win32ui/system/update_checker.cpp
+msgid "Exit code"
+msgstr "Código de saída"
+
+#: win32ui/system/update_checker.cpp
+msgid "The update couldn't be downloaded."
+msgstr "Não foi possível baixar a atualização."
+
+#: win32ui/system/update_checker.cpp
+msgid "Failed to reach the update server."
+msgstr "Falha ao acessar o servidor de atualizações."
+
+#: win32ui/system/update_checker.cpp
+msgid "This is the latest version."
+msgstr "Esta é a versão mais recente."
+
+#: win32ui/system/update_checker.cpp
+msgid "Update Available"
+msgstr "Atualização disponível"
+
+#: win32ui/system/update_checker.cpp
+msgid "installed"
+msgstr "instalado"
+
+#: win32ui/system/update_checker.cpp
+msgid "No download was found for this build. Open the release page?"
+msgstr "Nenhum download foi encontrado para esta compilação. Abrir a página da versão?"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download and install it now? The app restarts once the update is installed."
+msgstr "Baixar e instalar agora? O aplicativo reinicia quando a atualização é instalada."
+
+#: win32ui/system/update_checker.cpp
+msgid "Download the new portable version?"
+msgstr "Baixar a nova versão portátil?"
+
+#: win32ui/system/update_checker.cpp
+msgid "Update"
+msgstr "Atualizar"
+
+#: win32ui/system/update_checker.cpp
+msgid "Download Portable"
+msgstr "Baixar versão portátil"
+
+#: win32ui/system/update_checker.cpp
+msgid "Open Release"
+msgstr "Abrir página da versão"
+
+#: win32ui/system/update_checker.cpp
+msgid "The setup couldn't be started."
+msgstr "Não foi possível iniciar o instalador."
 
 #: win32ui/tab_strip/tab_strip.cpp
 msgid "Close Tab"
@@ -4643,10 +4642,6 @@ msgid "No save location is available for theme presets."
 msgstr "Nenhum local de salvamento está disponível para as predefinições de tema."
 
 #: win32ui/theme/preset_editor.cpp
-msgid "The file dialog could not be shown."
-msgstr "Não foi possível mostrar a caixa de diálogo de arquivos."
-
-#: win32ui/theme/preset_editor.cpp
 msgid "No theme presets were found in the file."
 msgstr "Nenhuma predefinição de tema foi encontrada no arquivo."
 
@@ -4725,6 +4720,10 @@ msgstr "Identificadores de chave"
 #: ../resources/editor_dialogs.rc
 msgid "Edit Favorites"
 msgstr "Editar favoritos"
+
+#: ../resources/editor_dialogs.rc
+msgid "Favorites"
+msgstr "Favoritos"
 
 #: ../resources/editor_dialogs.rc
 msgid "Add Current Key..."
@@ -5011,6 +5010,10 @@ msgid "Byte offset:"
 msgstr "Deslocamento em bytes:"
 
 #: ../resources/editor_dialogs.rc
+msgid "Fields"
+msgstr "Campos"
+
+#: ../resources/editor_dialogs.rc
 msgid "Add Field..."
 msgstr "Adicionar campo..."
 
@@ -5289,6 +5292,18 @@ msgstr "Limitar resultados a"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Procurar chave"
+
+#~ msgid "The download is larger than RegKit accepts."
+#~ msgstr "O download excede o tamanho aceito pelo RegKit."
+
+#~ msgid "RegKit is up to date."
+#~ msgstr "O RegKit está atualizado."
+
+#~ msgid "The theme preset file contains an entry RegKit can't parse."
+#~ msgstr "O arquivo de predefinições de tema contém uma entrada que o RegKit não pode analisar."
+
+#~ msgid "The file dialog could not be shown."
+#~ msgstr "Não foi possível mostrar a caixa de diálogo de arquivos."
 
 #~ msgid "RegKit Theme Presets (*.rktheme)"
 #~ msgstr "Predefinições de tema do RegKit (*.rktheme)"

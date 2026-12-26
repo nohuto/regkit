@@ -47,5 +47,7 @@ bool HasCommandLineArg(const std::vector<std::wstring>& args, std::wstring_view 
 
 std::wstring RestartArguments(const wchar_t* target_arg, bool restore_session = true);
 std::wstring RestartArguments(const wchar_t* target_arg, const RestartOptions& restart);
+// installer/regkit.iss reads them and restarts regkit, empty without the data folder or the user
+std::wstring SetupArguments();
 
 } // namespace regkit::win32

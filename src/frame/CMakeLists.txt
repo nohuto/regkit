@@ -8,7 +8,6 @@ regkit_add_library(regkit_frame
     commands/undo.cpp
     commands/workspace_commands.cpp
     detail/control_detail.cpp
-    detail/draw_detail.cpp
     detail/file_detail.cpp
     main_window.cpp
     search/compare_command.cpp
@@ -22,7 +21,6 @@ regkit_add_library(regkit_frame
     tools/key_handles_window.cpp
     tools/launch_bridge.cpp
     tools/research_links.cpp
-    tools/update_checker.cpp
     views/address_complete.cpp
     views/browse_view.cpp
     views/column_menus.cpp
@@ -32,7 +30,6 @@ regkit_add_library(regkit_frame
     views/tab_lists.cpp
     views/tree_restore.cpp
     views/value_loading.cpp
-    window/appearance.cpp
     window/events.cpp
     window/layout.cpp
     window/lifetime.cpp

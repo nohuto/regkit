@@ -66,7 +66,7 @@ bool ShowDataTypes(HWND owner, std::vector<DWORD>* types)
         checked.push_back(items.size());
     }
     labels.emplace_back(util::Tr(L"Any type (including unlisted types)"));
-    if (!ui::ReportUnlessCancelled(owner, win32ui::PickChecks(owner, {.title = util::Tr(L"Data Types"), .labels = labels, .accept = RequireOneType}, &checked)))
+    if (!win32ui::PickChecks(owner, {.title = util::Tr(L"Data Types"), .labels = labels, .accept = RequireOneType}, &checked))
     {
         return false;
     }

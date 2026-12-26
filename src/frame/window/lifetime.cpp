@@ -12,19 +12,19 @@
 #include "ui/autocomplete.h"
 #include "ui/feedback.h"
 #include "win32/file_text.h"
+#include "win32/restart.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/edit.h>
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/tooltip.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/main_window.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system_api.h>
-#include <win32ui/theme/palette.h>
-#include <win32ui/theme/theme.h>
 
 #include <algorithm>
 #include <unordered_set>
@@ -36,16 +36,20 @@ using namespace window_detail;
 
 bool MainWindow::Impl::OnCreate()
 {
-    updates_.Attach(hwnd_, [this](const std::wstring& text) { SetStatusMessage(text); });
+    updates_.Attach(hwnd_, {
+                               .app = L"RegKit",
+                               .repository = L"nohuto/regkit",
+                               .version = REGKIT_VERSION_TEXT,
+                               .uninstall_key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\4678f42c-c6a2-4df9-bc2a-dddbd2613045_is1",
+                               .message = frame::message_id::kUpdateCheckReady,
+                               .status = [this](const std::wstring& text) { SetStatusMessage(text); },
+                               .setup_arguments = win32::SetupArguments,
+                           });
     custom_font_ = win32ui::MessageFontLogFont(0);
     LoadSettings();
     ApplySavedWindowPlacement();
     win32ui::SetCustomFont(settings_.use_custom_font ? &custom_font_ : nullptr);
-    if (theme_mode_ != win32ui::ThemeMode::kCustom || !ApplyThemePresetByName(settings_.theme_preset, false))
-    {
-        win32ui::SetThemeMode(theme_mode_);
-        ApplySystemTheme();
-    }
+    ApplyThemeMode(theme_mode_);
     BuildMenus();
     if (shortcuts_.Create(frame::kShortcutBindings) != ERROR_SUCCESS)
     {
@@ -235,8 +239,6 @@ void MainWindow::Impl::ConfigureTree(RegistryTree& tree)
         [this](const RegistryNode& node, const std::unordered_set<std::wstring>& existing_lower, std::vector<std::wstring>* out) { AppendTraceChildren(node, existing_lower, out); }
     );
     tree.SetExpandAllCommand(hwnd_, cmd::kTreeExpandAll);
-    win32ui::AttachThemedBorder(tree.hwnd());
-    win32ui::ApplyThemeToWindow(tree.hwnd());
     if (tree_images_)
     {
         tree.SetImageList(tree_images_.get());
@@ -515,7 +517,7 @@ void MainWindow::Impl::OnClose(const RestartTarget* target)
         }
         else if (const DWORD error = workspace::SaveSettings(path, defaults); error != ERROR_SUCCESS)
         {
-            ui::ShowError(hwnd_, util::TrError(L"The settings file couldn't be reset.", error));
+            win32ui::ShowError(hwnd_, util::Tr(L"The settings file couldn't be reset."), error);
         }
         else
         {

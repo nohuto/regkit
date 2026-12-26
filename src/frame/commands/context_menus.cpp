@@ -311,7 +311,7 @@ int MainWindow::Impl::TrackValueMenu(HMENU menu, POINT screen_pt, const ValueTar
     {
         if (target && (target->tab_id || EnsureSameTarget(*target)))
         {
-            ui::ReportUnlessCancelled(hwnd_, win32ui::ShellOpen(hwnd_, links[command - cmd::kOpenLinkBase].c_str()));
+            win32ui::ShellOpen(hwnd_, links[command - cmd::kOpenLinkBase].c_str());
         }
         return 0;
     }

@@ -399,17 +399,7 @@ void MainWindow::Impl::LayoutControls(int width, int height)
     const int filter_max_width = win32ui::Scale(260, dpi);
     const int filter_gap = win32ui::Scale(6, dpi);
     const int tab_min_width = win32ui::Scale(win32ui::kTabMinWidthDip, dpi);
-    int status_height = 0;
-    if (status_bar_ && settings_.show_status_bar)
-    {
-        RECT sb_rect = {};
-        GetWindowRect(status_bar_, &sb_rect);
-        status_height = sb_rect.bottom - sb_rect.top;
-        if (status_height <= 0)
-        {
-            status_height = win32ui::Scale(20, dpi);
-        }
-    }
+    const int status_height = status_bar_ && settings_.show_status_bar ? win32ui::PlaceStatusBar(status_bar_) : 0;
     int y = gap;
 
     const bool dragging_splitter = dragged_splitter_ != nullptr;
@@ -489,14 +479,7 @@ void MainWindow::Impl::LayoutControls(int width, int height)
         y += rows_height + gap;
     }
 
-    const int status_top = height - status_height;
-    if (settings_.show_status_bar && status_bar_)
-    {
-        place(status_bar_, 0, status_top, width, status_height);
-        SendMessageW(status_bar_, WM_SIZE, 0, 0);
-    }
-
-    content_rect_ = {0, y, width, status_top};
+    content_rect_ = {0, y, width, height - status_height};
     LayoutContent(dragging_splitter);
 
     UpdateStatus();
