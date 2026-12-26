@@ -185,9 +185,6 @@ INT_PTR CALLBACK FavoriteProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
             win32ui::EndDialogWindow(dialog, IDOK);
             return TRUE;
         }
-    case IDCANCEL:
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
-        return TRUE;
     default:
         return FALSE;
     }
@@ -242,13 +239,7 @@ bool FavoriteRowMenu(void*, HWND list, int, POINT screen)
     AppendMenuW(menu, flags(IDC_FAVORITE_DOWN), IDC_FAVORITE_DOWN, util::Tr(L"Move Do&wn"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, flags(IDC_FAVORITE_GO), IDC_FAVORITE_GO, util::Tr(L"&Go to Key"));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    win32ui::AppendListRowCommands(menu, list);
-    const int chosen = win32ui::TrackContextMenu(menu, screen, dialog);
-    if (!win32ui::RunListRowCommand(list, static_cast<UINT>(chosen)) && chosen != 0)
-    {
-        SendMessageW(dialog, WM_COMMAND, chosen, 0);
-    }
+    win32ui::TrackListMenu(menu, list, screen);
     return true;
 }
 
@@ -282,6 +273,7 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
                                                   {IDOK, kBottomRight},
                                                   {IDCANCEL, kBottomRight},
                                               });
+        win32ui::SetListCommands(GetDlgItem(dialog, IDC_FAVORITES), IDC_FAVORITE_EDIT, IDC_FAVORITE_REMOVE);
         EnableWindow(GetDlgItem(dialog, IDC_FAVORITE_ADD), CommandEnabled(state, IDC_FAVORITE_ADD));
         ShowRows(dialog, state, {0});
         return TRUE;
@@ -312,17 +304,6 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
                 }
                 return TRUE;
             }
-        case LVN_ITEMACTIVATE:
-            return SendMessageW(dialog, WM_COMMAND, IDC_FAVORITE_EDIT, 0);
-        case LVN_KEYDOWN:
-            {
-                const auto key = reinterpret_cast<NMLVKEYDOWN*>(lparam)->wVKey;
-                if (key == VK_DELETE || key == VK_F2)
-                {
-                    return SendMessageW(dialog, WM_COMMAND, key == VK_DELETE ? IDC_FAVORITE_REMOVE : IDC_FAVORITE_EDIT, 0);
-                }
-                break;
-            }
         }
         return FALSE;
     }
@@ -331,7 +312,7 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
         return FALSE;
     }
     ReadSelection(dialog, state);
-    const int id = LOWORD(wparam) == IDOK && GetFocus() == GetDlgItem(dialog, IDC_FAVORITES) && !state->selection.empty() ? IDC_FAVORITE_EDIT : LOWORD(wparam);
+    const int id = LOWORD(wparam);
     if (!CommandEnabled(state, id))
     {
         return TRUE;
@@ -339,9 +320,6 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
     std::vector<int> selection = state->selection;
     switch (id)
     {
-    case IDCANCEL:
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
-        return TRUE;
     case IDOK:
     case IDC_FAVORITE_GO:
         {

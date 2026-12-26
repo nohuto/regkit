@@ -89,11 +89,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
         win32ui::EndDialogWindow(dialog, IDOK);
         return TRUE;
     }
-    if (id == IDCANCEL)
-    {
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
-        return TRUE;
-    }
     return FALSE;
 }
 
@@ -166,9 +161,6 @@ INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARA
                 }
                 return TRUE;
             }
-        case IDCANCEL:
-            win32ui::EndDialogWindow(dlg, IDCANCEL);
-            return TRUE;
         default:
             break;
         }

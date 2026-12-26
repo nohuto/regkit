@@ -9,6 +9,7 @@
 #include "win32/file_dialog.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/edit.h>
@@ -74,9 +75,6 @@ struct FieldEditor
     Field field;
     const Definition* parent = nullptr;
     int editing = -1;
-    int sort_column = 0;
-    bool sort_ascending = true;
-    win32ui::SortKeys sort_earlier;
 };
 
 struct StateEditor
@@ -99,9 +97,6 @@ struct Editor
     bool loading = false;
     bool filtering = false;
     bool updating_combo = false;
-    int field_sort_column = 0;
-    bool field_sort_ascending = true;
-    win32ui::SortKeys field_sort_earlier;
 
     Definition& definition()
     {
@@ -212,7 +207,6 @@ struct RowCommand
 
 bool ShowEditListMenu(HWND list, POINT screen, std::initializer_list<RowCommand> commands)
 {
-    const HWND dialog = GetParent(list);
     HMENU menu = CreatePopupMenu();
     if (!menu)
     {
@@ -220,16 +214,10 @@ bool ShowEditListMenu(HWND list, POINT screen, std::initializer_list<RowCommand>
     }
     for (const auto& [id, label, shortcut] : commands)
     {
-        const UINT flags = IsWindowEnabled(GetDlgItem(dialog, id)) ? MF_STRING : MF_GRAYED;
+        const UINT flags = IsWindowEnabled(GetDlgItem(GetParent(list), id)) ? MF_STRING : MF_GRAYED;
         win32ui::AppendMenuItem(menu, flags, id, label, shortcut);
     }
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    win32ui::AppendListRowCommands(menu, list);
-    const int chosen = win32ui::TrackContextMenu(menu, screen, dialog);
-    if (!win32ui::RunListRowCommand(list, static_cast<UINT>(chosen)) && chosen != 0)
-    {
-        SendMessageW(dialog, WM_COMMAND, MAKEWPARAM(chosen, BN_CLICKED), 0);
-    }
+    win32ui::TrackListMenu(menu, list, screen);
     return true;
 }
 
@@ -241,42 +229,6 @@ bool FieldRowMenu(void*, HWND list, int, POINT screen)
 bool StateRowMenu(void*, HWND list, int, POINT screen)
 {
     return ShowEditListMenu(list, screen, {{IDC_FIELD_STATE_ADD, util::Tr(L"Add &State...")}, {IDC_FIELD_STATE_EDIT, util::Tr(L"&Edit State..."), L"Enter"}, {IDC_FIELD_STATE_REMOVE, util::Tr(L"&Remove State"), L"Del"}});
-}
-
-void EnableRowButtons(HWND dialog, HWND list, int edit_id, int remove_id)
-{
-    const UINT count = ListView_GetSelectedCount(list);
-    for (const int id : {edit_id, remove_id})
-    {
-        const bool enabled = id == edit_id ? count == 1 : count > 0;
-        const HWND button = GetDlgItem(dialog, id);
-        if (!enabled && GetFocus() == button)
-        {
-            SendMessageW(dialog, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(list), TRUE);
-        }
-        EnableWindow(button, enabled);
-    }
-}
-
-INT_PTR HandleRowNotify(HWND dialog, NMHDR* header, int edit_id, int remove_id)
-{
-    if (header->code == LVN_ITEMCHANGED)
-    {
-        EnableRowButtons(dialog, header->hwndFrom, edit_id, remove_id);
-    }
-    else if (header->code == LVN_ITEMACTIVATE)
-    {
-        return SendMessageW(dialog, WM_COMMAND, edit_id, 0);
-    }
-    else if (header->code == LVN_KEYDOWN && GetFocus() == header->hwndFrom)
-    {
-        const WORD key = reinterpret_cast<NMLVKEYDOWN*>(header)->wVKey;
-        if (key == VK_F2 || key == VK_DELETE)
-        {
-            return SendMessageW(dialog, WM_COMMAND, key == VK_DELETE ? remove_id : edit_id, 0);
-        }
-    }
-    return FALSE;
 }
 
 void RemoveSelectedRows(HWND list, auto& items, const auto& refresh)
@@ -334,7 +286,7 @@ void FillStates(HWND dialog, const std::vector<State>& states, std::optional<uin
     {
         win32ui::SelectOnlyListRow(list, static_cast<int>(found - states.begin()));
     }
-    EnableRowButtons(dialog, list, IDC_FIELD_STATE_EDIT, IDC_FIELD_STATE_REMOVE);
+    win32ui::SetListCommands(list, IDC_FIELD_STATE_EDIT, IDC_FIELD_STATE_REMOVE);
 }
 
 INT_PTR CALLBACK StateDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
@@ -362,11 +314,6 @@ INT_PTR CALLBACK StateDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
     if (message != WM_COMMAND || !state)
     {
         return FALSE;
-    }
-    if (LOWORD(wparam) == IDCANCEL)
-    {
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
-        return TRUE;
     }
     if (LOWORD(wparam) != IDOK)
     {
@@ -487,12 +434,12 @@ bool BitsRowMenu(void*, HWND list, int, POINT screen)
     }
     else if (chosen == kBitsMenuCopyMask && has_bit)
     {
-        ui::CopyText(dialog, win32ui::FormatHex(1ull << bit, static_cast<int>(state->parent->bit_width / 4)));
+        win32ui::CopyTextOrShowError(dialog, win32ui::FormatHex(1ull << bit, static_cast<int>(state->parent->bit_width / 4)));
     }
     return true;
 }
 
-INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<FieldEditor*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
@@ -533,7 +480,7 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
                 std::find(state->field.bits.begin(), state->field.bits.end(), bit) != state->field.bits.end();
             ListView_SetCheckState(list, item.iItem, checked);
         }
-        win32ui::SortListViewItems(list, state->sort_column, false, &state->sort_column, &state->sort_ascending, &state->sort_earlier, CompareFieldBits, state);
+        win32ui::SetListSort(list, CompareFieldBits, state, 0);
         if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_FIELD_STATES), &states_hooks, 0, {{util::Tr(L"Value"), 60}, {util::Tr(L"Name"), 120}, {util::Tr(L"Meaning"), 200}}))
         {
             win32ui::EndDialogWindow(dialog, -1);
@@ -550,20 +497,6 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
                                               });
         return TRUE;
     }
-    if (message == WM_NOTIFY && state)
-    {
-        auto* header = reinterpret_cast<NMHDR*>(lparam);
-        if (header->idFrom == IDC_FIELD_BITS && header->code == LVN_COLUMNCLICK)
-        {
-            auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
-            win32ui::SortListViewItems(GetDlgItem(dialog, IDC_FIELD_BITS), info->iSubItem, true, &state->sort_column, &state->sort_ascending, &state->sort_earlier, CompareFieldBits, state);
-            return TRUE;
-        }
-        if (header->idFrom == IDC_FIELD_STATES)
-        {
-            return HandleRowNotify(dialog, header, IDC_FIELD_STATE_EDIT, IDC_FIELD_STATE_REMOVE);
-        }
-    }
     if (message != WM_COMMAND || !state)
     {
         return FALSE;
@@ -572,12 +505,6 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
     {
     case IDOK:
         {
-            const HWND states = GetDlgItem(dialog, IDC_FIELD_STATES);
-            if (lparam && GetFocus() == states && ListView_GetSelectedCount(states) > 0)
-            {
-                EditState(dialog, state, false);
-                return TRUE;
-            }
             Field result;
             result.name = DefinitionText(win32ui::DialogItemText(dialog, IDC_FIELD_NAME));
             result.meaning = DefinitionText(win32ui::DialogItemText(dialog, IDC_FIELD_MEANING), &state->field.meaning);
@@ -624,9 +551,6 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
     case IDC_FIELD_STATE_REMOVE:
         RemoveSelectedRows(GetDlgItem(dialog, IDC_FIELD_STATES), state->field.states, [&] { FillStates(dialog, state->field.states, std::nullopt); });
         return TRUE;
-    case IDCANCEL:
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
-        return TRUE;
     default:
         return FALSE;
     }
@@ -643,8 +567,8 @@ void RefreshFieldList(HWND dialog, Editor* state)
         rows.push_back({field.name, BitsText(field), win32ui::SingleLineText(StatesText(field)), win32ui::SingleLineText(field.meaning)});
     }
     win32ui::SetListRows(list, rows);
-    win32ui::SortListViewItems(list, state->field_sort_column, false, &state->field_sort_column, &state->field_sort_ascending, &state->field_sort_earlier, CompareDefinitionFields, state);
-    EnableRowButtons(dialog, list, IDC_DEF_EDIT, IDC_DEF_REMOVE);
+    win32ui::ResortList(list);
+    win32ui::SetListCommands(list, IDC_DEF_EDIT, IDC_DEF_REMOVE);
 }
 
 unsigned SelectedWidth(HWND dialog)
@@ -989,7 +913,7 @@ void SelectDefinition(HWND dialog, Editor* state)
     ShowDefinition(dialog, state);
 }
 
-INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
+INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<Editor*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
@@ -1006,6 +930,7 @@ INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, 
             win32ui::EndDialogWindow(dialog, -1);
             return TRUE;
         }
+        win32ui::SetListSort(GetDlgItem(dialog, IDC_DEF_LIST), CompareDefinitionFields, state, 0);
         RefreshDefinitionCombo(dialog, state);
         ShowDefinition(dialog, state);
         win32ui::AllowLineBreaks(GetDlgItem(dialog, IDC_DEF_KEY_PATHS));
@@ -1029,25 +954,11 @@ INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, 
         state->dirty = false;
         return TRUE;
     }
-    if (message == WM_NOTIFY && state)
-    {
-        auto* header = reinterpret_cast<NMHDR*>(lparam);
-        if (header->idFrom == IDC_DEF_LIST && header->code == LVN_COLUMNCLICK)
-        {
-            auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
-            win32ui::SortListViewItems(GetDlgItem(dialog, IDC_DEF_LIST), info->iSubItem, true, &state->field_sort_column, &state->field_sort_ascending, &state->field_sort_earlier, CompareDefinitionFields, state);
-            return TRUE;
-        }
-        if (header->idFrom == IDC_DEF_LIST)
-        {
-            return HandleRowNotify(dialog, header, IDC_DEF_EDIT, IDC_DEF_REMOVE);
-        }
-    }
     if (message != WM_COMMAND || !state)
     {
         return FALSE;
     }
-    const int id = LOWORD(wparam) == IDOK && lparam && GetFocus() == GetDlgItem(dialog, IDC_DEF_LIST) && ListView_GetSelectedCount(GetFocus()) > 0 ? IDC_DEF_EDIT : LOWORD(wparam);
+    const int id = LOWORD(wparam);
     const int code = HIWORD(wparam);
     if (id == IDC_DEF_SELECT)
     {

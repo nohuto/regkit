@@ -318,11 +318,6 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
                 win32ui::EndDialogWindow(dlg, IDOK);
                 return TRUE;
             }
-            if (id == IDCANCEL)
-            {
-                win32ui::EndDialogWindow(dlg, IDCANCEL);
-                return TRUE;
-            }
             break;
         }
     default:

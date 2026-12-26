@@ -899,10 +899,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         auto wake = [&]() {
             if (!run->posted.exchange(true))
             {
-                while (!PostMessageW(hwnd, frame::message_id::kSearchResults, static_cast<WPARAM>(generation), 0) && !cancel.load())
-                {
-                    Sleep(50);
-                }
+                win32ui::PostWhenRoom(hwnd, frame::message_id::kSearchResults, static_cast<WPARAM>(generation), 0, cancel);
             }
         };
 
@@ -1151,10 +1148,7 @@ void MainWindow::Impl::StartSearch(const SearchDialogResult& options)
         }
         if (regex_status != search::regex::Status::kNoMatch)
         {
-            while (!PostMessageW(hwnd, frame::message_id::kSearchFailed, static_cast<WPARAM>(generation), static_cast<LPARAM>(regex_status)) && !cancel.load())
-            {
-                Sleep(50);
-            }
+            win32ui::PostWhenRoom(hwnd, frame::message_id::kSearchFailed, static_cast<WPARAM>(generation), static_cast<LPARAM>(regex_status), cancel);
             return;
         }
 
@@ -1660,10 +1654,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options, const
         {
             payload->cancelled = cancel.load();
         }
-        while (IsWindow(hwnd) && !win32ui::PostPayload(hwnd, frame::message_id::kReplaceReady, static_cast<WPARAM>(generation), payload) && !cancel.load())
-        {
-            Sleep(50);
-        }
+        win32ui::PostPayload(hwnd, frame::message_id::kReplaceReady, static_cast<WPARAM>(generation), payload, cancel);
         replace_result = std::move(payload);
     });
     if (!started)

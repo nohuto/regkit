@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-25 00:31+0100\n"
+"POT-Creation-Date: 2026-12-25 23:43+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -395,7 +395,6 @@ msgid "Bit Definitions"
 msgstr "位定义"
 
 #: dialogs/bitfield_definition_editor.cpp frame/views/tab_lists.cpp
-#: frame/window/menu_bar.cpp
 msgid "Save"
 msgstr "保存"
 
@@ -409,7 +408,7 @@ msgstr "放弃"
 #: frame/commands/workspace_commands.cpp frame/tools/key_handles_window.cpp
 #: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
-#: frame/window/lifetime.cpp frame/window/message_routes.cpp ui/feedback.cpp
+#: frame/window/message_routes.cpp ui/feedback.cpp
 msgid "Cancel"
 msgstr "取消"
 
@@ -742,7 +741,6 @@ msgid "Permissions (this key only)"
 msgstr "权限 (仅此项)"
 
 #: dialogs/security_dialog.cpp frame/commands/mutation_commands.cpp
-#: frame/window/lifetime.cpp
 msgid "Create"
 msgstr "创建"
 
@@ -852,7 +850,6 @@ msgid "A registry link cannot be verified in a hive export."
 msgstr "导出配置单元时无法验证注册表链接。"
 
 #: dialogs/transfer_dialogs.cpp frame/sources/regfile_commands.cpp
-#: frame/window/menu_bar.cpp
 msgid "Export"
 msgstr "导出"
 
@@ -1267,7 +1264,7 @@ msgstr "收藏夹文件 (*.txt)"
 
 #: frame/commands/favorites_commands.cpp frame/commands/file_view_commands.cpp
 #: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+#: regfile/script_convert.h ui/feedback.h
 msgid "All Files (*.*)"
 msgstr "所有文件 (*.*)"
 
@@ -1644,22 +1641,6 @@ msgstr "注册表比较"
 msgid "The tab couldn't be opened."
 msgstr "无法打开选项卡。"
 
-#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
-msgid "Reg File"
-msgstr "Reg 文件"
-
-#: frame/search/compare_dialog.cpp search/search.cpp
-msgid "Network Registry"
-msgstr "网络注册表"
-
-#: frame/search/compare_dialog.cpp
-msgid "Offline Hive"
-msgstr "脱机配置单元"
-
-#: frame/search/compare_dialog.cpp
-msgid "Registry"
-msgstr "注册表"
-
 #: frame/search/compare_dialog.cpp
 msgid "Computer:"
 msgstr "计算机:"
@@ -1671,6 +1652,22 @@ msgstr "文件:"
 #: frame/search/compare_dialog.cpp
 msgid "No registry keys were found in the .reg file."
 msgstr ".reg 文件中未找到注册表项。"
+
+#: frame/search/compare_dialog.cpp
+msgid "Registry"
+msgstr "注册表"
+
+#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
+msgid "Reg File"
+msgstr "Reg 文件"
+
+#: frame/search/compare_dialog.cpp
+msgid "Offline Hive"
+msgstr "脱机配置单元"
+
+#: frame/search/compare_dialog.cpp search/search.cpp
+msgid "Network Registry"
+msgstr "网络注册表"
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Registry key is required."
@@ -2657,49 +2654,9 @@ msgstr "易失性项"
 msgid "(value not set)"
 msgstr "(数值未设置)"
 
-#: frame/window/appearance.cpp
-msgid "RegKit Theme Presets (*.rktheme)"
-msgstr "RegKit 主题预设 (*.rktheme)"
-
-#: frame/window/appearance.cpp
-msgid "Preset name:"
-msgstr "预设名称:"
-
-#: frame/window/appearance.cpp
-msgid "Preset name can't be empty."
-msgstr "预设名称不能为空。"
-
-#: frame/window/appearance.cpp
-msgid "Delete Preset"
-msgstr "删除预设"
-
-#: frame/window/appearance.cpp
-msgid "Delete this item?"
-msgstr "要删除此项目吗?"
-
-#: frame/window/appearance.cpp
-msgid "Failed to import theme presets."
-msgstr "无法导入主题预设。"
-
-#: frame/window/appearance.cpp
-msgid "Failed to export theme presets."
-msgstr "无法导出主题预设。"
-
-#: frame/window/events.cpp registry/key_access.cpp
-msgid "Administrator"
-msgstr "管理员"
-
 #: frame/window/events.cpp
 msgid "Paste and &Go"
 msgstr "粘贴并转到(&G)"
-
-#: frame/window/lifetime.cpp
-msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
-msgstr "SYSTEM 没有 Desktop 文件夹，因此 Windows 会在文件对话框中报告\"位置不可用\"。要创建此文件夹以避免此错误吗?"
-
-#: frame/window/lifetime.cpp
-msgid "Create Folder"
-msgstr "创建文件夹"
 
 #: frame/window/lifetime.cpp
 msgid "Toolbar"
@@ -3379,6 +3336,10 @@ msgstr "重命名值"
 msgid "Failed to rename value."
 msgstr "无法重命名值。"
 
+#: frame/window/paint.cpp
+msgid "Failed to write the theme preset file."
+msgstr "无法写入主题预设文件。"
+
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
 msgstr "缺少参数"
@@ -3719,6 +3680,10 @@ msgstr "注册表脚本 (*.reg;*.bat;*.cmd;*.ps1)"
 #: registry/key_access.cpp
 msgid "Current user"
 msgstr "当前用户"
+
+#: registry/key_access.cpp
+msgid "Administrator"
+msgstr "管理员"
 
 #: registry/key_access.cpp
 msgid "Full control"
@@ -4297,10 +4262,6 @@ msgid "The background task couldn't be started."
 msgstr "无法启动后台任务。"
 
 #: ui/feedback.cpp
-msgid "The text couldn't be copied to the clipboard."
-msgstr "无法将文本复制到剪贴板。"
-
-#: ui/feedback.cpp
 msgid "Warning"
 msgstr "警告"
 
@@ -4388,18 +4349,6 @@ msgstr "配置单元文件 (*.*)"
 msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr "主题预设文件中有 RegKit 无法解析的条目。"
 
-#: ui/presets.cpp
-msgid "No theme presets were found in the file."
-msgstr "文件中未找到主题预设。"
-
-#: ui/presets.cpp
-msgid "Failed to open the theme preset file."
-msgstr "无法打开主题预设文件。"
-
-#: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr "无法写入主题预设文件。"
-
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
 msgstr "保存后打开:"
@@ -4433,8 +4382,20 @@ msgid "Cu&t"
 msgstr "剪切(&T)"
 
 #: win32ui/dialog/file_dialog.cpp
+msgid "Create Folder"
+msgstr "创建文件夹"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
+msgstr "SYSTEM 没有 Desktop 文件夹，因此 Windows 会在文件对话框中报告\"位置不可用\"。要创建此文件夹以避免此错误吗?"
+
+#: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
 msgstr "无法更改所选内容。"
+
+#: win32ui/dialog/message_dialog.cpp
+msgid "The text couldn't be copied to the clipboard."
+msgstr "无法将文本复制到剪贴板。"
 
 #: win32ui/dialog/text_prompt.cpp
 msgid "Browse..."
@@ -4646,12 +4607,40 @@ msgid " Copy"
 msgstr " 副本"
 
 #: win32ui/theme/preset_editor.cpp
+msgid "Preset name:"
+msgstr "预设名称:"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Preset name can't be empty."
+msgstr "预设名称不能为空。"
+
+#: win32ui/theme/preset_editor.cpp
 msgid "New Preset"
 msgstr "新建预设"
 
 #: win32ui/theme/preset_editor.cpp
 msgid "Rename Preset"
 msgstr "重命名预设"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Delete Preset"
+msgstr "删除预设"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Delete this item?"
+msgstr "要删除此项目吗?"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "The file dialog could not be shown."
+msgstr "无法显示文件对话框。"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "No theme presets were found in the file."
+msgstr "文件中未找到主题预设。"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Failed to open the theme preset file."
+msgstr "无法打开主题预设文件。"
 
 #: win32ui/theme/theme_presets.cpp
 msgid "The file could not be read."
@@ -5292,6 +5281,15 @@ msgstr "结果数量上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "浏览项"
+
+#~ msgid "RegKit Theme Presets (*.rktheme)"
+#~ msgstr "RegKit 主题预设 (*.rktheme)"
+
+#~ msgid "Failed to import theme presets."
+#~ msgstr "无法导入主题预设。"
+
+#~ msgid "Failed to export theme presets."
+#~ msgstr "无法导出主题预设。"
 
 #~ msgid "Registry File"
 #~ msgstr "注册表文件"

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-25 00:31+0100\n"
+"POT-Creation-Date: 2026-12-25 23:43+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -395,7 +395,6 @@ msgid "Bit Definitions"
 msgstr "Bitdefinitionen"
 
 #: dialogs/bitfield_definition_editor.cpp frame/views/tab_lists.cpp
-#: frame/window/menu_bar.cpp
 msgid "Save"
 msgstr "Speichern"
 
@@ -409,7 +408,7 @@ msgstr "Verwerfen"
 #: frame/commands/workspace_commands.cpp frame/tools/key_handles_window.cpp
 #: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
-#: frame/window/lifetime.cpp frame/window/message_routes.cpp ui/feedback.cpp
+#: frame/window/message_routes.cpp ui/feedback.cpp
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -742,7 +741,6 @@ msgid "Permissions (this key only)"
 msgstr "Berechtigungen (nur dieser Schlüssel)"
 
 #: dialogs/security_dialog.cpp frame/commands/mutation_commands.cpp
-#: frame/window/lifetime.cpp
 msgid "Create"
 msgstr "Erstellen"
 
@@ -852,7 +850,6 @@ msgid "A registry link cannot be verified in a hive export."
 msgstr "Beim Export einer Struktur kann die Registrierungsverknüpfung nicht überprüft werden."
 
 #: dialogs/transfer_dialogs.cpp frame/sources/regfile_commands.cpp
-#: frame/window/menu_bar.cpp
 msgid "Export"
 msgstr "Exportieren"
 
@@ -1267,7 +1264,7 @@ msgstr "Favoritendateien (*.txt)"
 
 #: frame/commands/favorites_commands.cpp frame/commands/file_view_commands.cpp
 #: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+#: regfile/script_convert.h ui/feedback.h
 msgid "All Files (*.*)"
 msgstr "Alle Dateien (*.*)"
 
@@ -1644,22 +1641,6 @@ msgstr "Registrierungsvergleich"
 msgid "The tab couldn't be opened."
 msgstr "Die Registerkarte konnte nicht geöffnet werden."
 
-#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
-msgid "Reg File"
-msgstr ".reg-Datei"
-
-#: frame/search/compare_dialog.cpp search/search.cpp
-msgid "Network Registry"
-msgstr "Remoteregistrierung"
-
-#: frame/search/compare_dialog.cpp
-msgid "Offline Hive"
-msgstr "Offlinestruktur"
-
-#: frame/search/compare_dialog.cpp
-msgid "Registry"
-msgstr "Registrierung"
-
 #: frame/search/compare_dialog.cpp
 msgid "Computer:"
 msgstr "Computer:"
@@ -1671,6 +1652,22 @@ msgstr "Datei:"
 #: frame/search/compare_dialog.cpp
 msgid "No registry keys were found in the .reg file."
 msgstr "Die .reg-Datei enthält keine Registrierungsschlüssel."
+
+#: frame/search/compare_dialog.cpp
+msgid "Registry"
+msgstr "Registrierung"
+
+#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
+msgid "Reg File"
+msgstr ".reg-Datei"
+
+#: frame/search/compare_dialog.cpp
+msgid "Offline Hive"
+msgstr "Offlinestruktur"
+
+#: frame/search/compare_dialog.cpp search/search.cpp
+msgid "Network Registry"
+msgstr "Remoteregistrierung"
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Registry key is required."
@@ -2657,49 +2654,9 @@ msgstr "Flüchtiger Schlüssel"
 msgid "(value not set)"
 msgstr "(Wert nicht festgelegt)"
 
-#: frame/window/appearance.cpp
-msgid "RegKit Theme Presets (*.rktheme)"
-msgstr "RegKit-Designvoreinstellungen (*.rktheme)"
-
-#: frame/window/appearance.cpp
-msgid "Preset name:"
-msgstr "Name der Voreinstellung:"
-
-#: frame/window/appearance.cpp
-msgid "Preset name can't be empty."
-msgstr "Der Name der Voreinstellung darf nicht leer sein."
-
-#: frame/window/appearance.cpp
-msgid "Delete Preset"
-msgstr "Voreinstellung löschen"
-
-#: frame/window/appearance.cpp
-msgid "Delete this item?"
-msgstr "Dieses Element löschen?"
-
-#: frame/window/appearance.cpp
-msgid "Failed to import theme presets."
-msgstr "Die Designvoreinstellungen konnten nicht importiert werden."
-
-#: frame/window/appearance.cpp
-msgid "Failed to export theme presets."
-msgstr "Die Designvoreinstellungen konnten nicht exportiert werden."
-
-#: frame/window/events.cpp registry/key_access.cpp
-msgid "Administrator"
-msgstr "Administrator"
-
 #: frame/window/events.cpp
 msgid "Paste and &Go"
 msgstr "&Einfügen und aufrufen"
-
-#: frame/window/lifetime.cpp
-msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
-msgstr "SYSTEM hat keinen Desktopordner, daher meldet Windows in Dateidialogen \"Der Pfad ist nicht verfügbar\". Diesen Ordner erstellen, um den Fehler zu vermeiden?"
-
-#: frame/window/lifetime.cpp
-msgid "Create Folder"
-msgstr "Ordner erstellen"
 
 #: frame/window/lifetime.cpp
 msgid "Toolbar"
@@ -3379,6 +3336,10 @@ msgstr "Wert umbenennen"
 msgid "Failed to rename value."
 msgstr "Der Wert konnte nicht umbenannt werden."
 
+#: frame/window/paint.cpp
+msgid "Failed to write the theme preset file."
+msgstr "Die Datei mit Designvoreinstellungen konnte nicht geschrieben werden."
+
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
 msgstr "Fehlendes Argument"
@@ -3719,6 +3680,10 @@ msgstr "Registrierungsskripte (*.reg;*.bat;*.cmd;*.ps1)"
 #: registry/key_access.cpp
 msgid "Current user"
 msgstr "Aktueller Benutzer"
+
+#: registry/key_access.cpp
+msgid "Administrator"
+msgstr "Administrator"
 
 #: registry/key_access.cpp
 msgid "Full control"
@@ -4297,10 +4262,6 @@ msgid "The background task couldn't be started."
 msgstr "Die Hintergrundaufgabe konnte nicht gestartet werden."
 
 #: ui/feedback.cpp
-msgid "The text couldn't be copied to the clipboard."
-msgstr "Der Text konnte nicht in die Zwischenablage kopiert werden."
-
-#: ui/feedback.cpp
 msgid "Warning"
 msgstr "Warnung"
 
@@ -4388,18 +4349,6 @@ msgstr "Strukturdateien (*.*)"
 msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr "Die Datei mit Designvoreinstellungen enthält einen Eintrag, den RegKit nicht verarbeiten kann."
 
-#: ui/presets.cpp
-msgid "No theme presets were found in the file."
-msgstr "Die Datei enthält keine Designvoreinstellungen."
-
-#: ui/presets.cpp
-msgid "Failed to open the theme preset file."
-msgstr "Die Datei mit Designvoreinstellungen konnte nicht geöffnet werden."
-
-#: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr "Die Datei mit Designvoreinstellungen konnte nicht geschrieben werden."
-
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
 msgstr "Nach dem Speichern öffnen:"
@@ -4433,8 +4382,20 @@ msgid "Cu&t"
 msgstr "&Ausschneiden"
 
 #: win32ui/dialog/file_dialog.cpp
+msgid "Create Folder"
+msgstr "Ordner erstellen"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
+msgstr "SYSTEM hat keinen Desktopordner, daher meldet Windows in Dateidialogen \"Der Pfad ist nicht verfügbar\". Diesen Ordner erstellen, um den Fehler zu vermeiden?"
+
+#: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
 msgstr "Die Auswahl konnte nicht geändert werden."
+
+#: win32ui/dialog/message_dialog.cpp
+msgid "The text couldn't be copied to the clipboard."
+msgstr "Der Text konnte nicht in die Zwischenablage kopiert werden."
 
 #: win32ui/dialog/text_prompt.cpp
 msgid "Browse..."
@@ -4646,12 +4607,40 @@ msgid " Copy"
 msgstr " Kopie"
 
 #: win32ui/theme/preset_editor.cpp
+msgid "Preset name:"
+msgstr "Name der Voreinstellung:"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Preset name can't be empty."
+msgstr "Der Name der Voreinstellung darf nicht leer sein."
+
+#: win32ui/theme/preset_editor.cpp
 msgid "New Preset"
 msgstr "Neue Voreinstellung"
 
 #: win32ui/theme/preset_editor.cpp
 msgid "Rename Preset"
 msgstr "Voreinstellung umbenennen"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Delete Preset"
+msgstr "Voreinstellung löschen"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Delete this item?"
+msgstr "Dieses Element löschen?"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "The file dialog could not be shown."
+msgstr "Der Dateidialog konnte nicht angezeigt werden."
+
+#: win32ui/theme/preset_editor.cpp
+msgid "No theme presets were found in the file."
+msgstr "Die Datei enthält keine Designvoreinstellungen."
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Failed to open the theme preset file."
+msgstr "Die Datei mit Designvoreinstellungen konnte nicht geöffnet werden."
 
 #: win32ui/theme/theme_presets.cpp
 msgid "The file could not be read."
@@ -5292,6 +5281,15 @@ msgstr "Ergebnisse begrenzen auf"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Schlüssel auswählen"
+
+#~ msgid "RegKit Theme Presets (*.rktheme)"
+#~ msgstr "RegKit-Designvoreinstellungen (*.rktheme)"
+
+#~ msgid "Failed to import theme presets."
+#~ msgstr "Die Designvoreinstellungen konnten nicht importiert werden."
+
+#~ msgid "Failed to export theme presets."
+#~ msgstr "Die Designvoreinstellungen konnten nicht exportiert werden."
 
 #~ msgid "Registry File"
 #~ msgstr "Registrierungsdatei"

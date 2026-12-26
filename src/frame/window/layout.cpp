@@ -10,10 +10,10 @@
 #include "win32/translation.h"
 
 #include <win32ui/dialog/dialog_metrics.h>
-#include <win32ui/dialog/edit.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/system/strings.h>
+#include <win32ui/tab_strip/tab_strip.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
@@ -27,7 +27,7 @@ int MainWindow::Impl::TextRowHeight(int nominal) const
 {
     constexpr int kPadding = 6;
     const UINT dpi = win32ui::DpiForWindow(hwnd_);
-    return std::max(win32ui::Scale(nominal, dpi), static_cast<int>(win32ui::FontMetrics(ui_font_).tmHeight) + win32ui::Scale(kPadding, dpi));
+    return std::max(win32ui::Scale(nominal, dpi), static_cast<int>(win32ui::FontMetrics(nullptr, hwnd_).tmHeight) + win32ui::Scale(kPadding, dpi));
 }
 
 int MainWindow::Impl::MinimumHistoryHeight(UINT dpi) const
@@ -393,7 +393,7 @@ void MainWindow::Impl::LayoutControls(int width, int height)
     const int gap = win32ui::Scale(kMainVerticalGap, dpi);
     const int address_height = TextRowHeight(win32ui::metrics::kControlHeight);
     const int address_btn_width = std::max(win32ui::Scale(18, dpi), address_height);
-    const int tabs_height = std::max(win32ui::Scale(20, dpi), tab_height_);
+    const int tabs_height = std::max(win32ui::Scale(20, dpi), win32ui::TabStripRowHeight(tab_));
     const int filter_height = address_height;
     const int filter_min_width = win32ui::Scale(160, dpi);
     const int filter_max_width = win32ui::Scale(260, dpi);
@@ -437,7 +437,6 @@ void MainWindow::Impl::LayoutControls(int width, int height)
         const int address_width = std::max(width - padding * 2 - address_btn_width - win32ui::Scale(2, dpi), win32ui::Scale(120, dpi));
         place(browse_.address(), padding, y, address_width, address_height);
         place(browse_.go_button(), padding + address_width, y, address_btn_width, address_height);
-        win32ui::SetEditPadding(browse_.address());
         y += address_height + gap;
     }
 
@@ -474,7 +473,6 @@ void MainWindow::Impl::LayoutControls(int width, int height)
         const int edit_width = std::max(filter_min_width / 2, filter_width - address_btn_width);
         place(browse_.filter(), filter_x, filter_y, edit_width, filter_height);
         place(filter_clear_btn_, filter_x + edit_width, filter_y, address_btn_width, filter_height);
-        win32ui::SetEditPadding(browse_.filter());
         ShowWindow(browse_.filter(), SW_SHOW);
         ShowWindow(filter_clear_btn_, SW_SHOW);
     }

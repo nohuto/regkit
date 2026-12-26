@@ -18,6 +18,7 @@
 #include <win32ui/dialog/font_picker.h>
 #include <win32ui/dialog/text_prompt.h>
 #include <win32ui/gdi/fonts.h>
+#include <win32ui/main_window.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/shell_open.h>
 #include <win32ui/system/strings.h>
@@ -703,7 +704,8 @@ bool MainWindow::Impl::HandleViewCommand(int command_id)
             {
                 settings_.use_custom_font = !result.use_default;
                 custom_font_ = result.font;
-                UpdateUIFont();
+                win32ui::SetCustomFont(settings_.use_custom_font ? &custom_font_ : nullptr);
+                win32ui::RefreshMainWindow(hwnd_);
                 SaveSettings();
             }
             return true;

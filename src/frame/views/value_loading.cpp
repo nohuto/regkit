@@ -451,11 +451,7 @@ void MainWindow::Impl::StartValueListWorker()
         }
         payload->generation = task->generation;
         // a full queue can refuse the completion
-        while (!stopping.load() && task->generation == generation.load() &&
-               !win32ui::PostPayload(task->hwnd, frame::message_id::kValueListReady, static_cast<WPARAM>(task->generation), payload))
-        {
-            Sleep(50);
-        }
+        win32ui::PostPayload(task->hwnd, frame::message_id::kValueListReady, static_cast<WPARAM>(task->generation), payload, stopping);
     });
 }
 
@@ -1031,10 +1027,7 @@ void MainWindow::Impl::StartSearchSortWorker()
         payload->generation = task->generation;
         payload->sort_revision = task->sort_revision;
         payload->rows = std::move(task->rows);
-        while (!win32ui::PostPayload(task->hwnd, frame::message_id::kSearchSortReady, static_cast<WPARAM>(task->generation), payload) && !stopping.load())
-        {
-            Sleep(50);
-        }
+        win32ui::PostPayload(task->hwnd, frame::message_id::kSearchSortReady, static_cast<WPARAM>(task->generation), payload, stopping);
     });
 }
 
@@ -1139,9 +1132,10 @@ void MainWindow::Impl::StartSearchTabLoadWorker()
             payload->error.clear();
             payload->error_code = ERROR_NOT_ENOUGH_MEMORY;
         }
-        while (!win32ui::PostPayload(task->hwnd, frame::message_id::kSearchTabLoadReady, static_cast<WPARAM>(generation), payload) && !superseded.load())
+        // a load that ends after the next one was asked for still fills its tab
+        if (!win32ui::PostPayload(task->hwnd, frame::message_id::kSearchTabLoadReady, static_cast<WPARAM>(generation), payload))
         {
-            Sleep(50);
+            win32ui::PostPayload(task->hwnd, frame::message_id::kSearchTabLoadReady, static_cast<WPARAM>(generation), payload, superseded);
         }
     });
 }

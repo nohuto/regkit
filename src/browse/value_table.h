@@ -51,7 +51,7 @@ struct ListRow
 class ValueList
 {
   public:
-    void Create(HWND parent, HINSTANCE instance, int control_id);
+    void Create(HWND parent, int control_id);
     HWND hwnd() const;
     void SetRows(std::vector<ListRow> rows);
     bool MergeRows(std::vector<ListRow> rows);

@@ -16,6 +16,7 @@
 #include "win32/shell_paths.h"
 #include "win32/translation.h"
 
+#include <win32ui/main_window.h>
 #include <win32ui/menu/popup_menu.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_token.h>
@@ -556,15 +557,13 @@ void MainWindow::Impl::BuildMenus()
     HMENU trace = win32ui::MenuContains(menu, trace_menu) ? trace_menu : nullptr;
     HMENU defaults = win32ui::MenuContains(menu, default_menu) ? default_menu : nullptr;
 
-    menu_bar_.Attach(hwnd_, menu);
-    if (GetMenu(hwnd_) != menu)
+    if (!win32ui::SetMainMenu(hwnd_, menu))
     {
         return;
     }
     favorites_menu_ = favorites;
     trace_menu_ = trace;
     default_menu_ = defaults;
-    menu_bar_.ApplyTheme();
 }
 
 void MainWindow::Impl::ApplySimpleMode(HMENU menu) const

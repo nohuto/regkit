@@ -153,9 +153,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
             win32ui::EndDialogWindow(dialog, IDOK);
             return TRUE;
         }
-    case IDCANCEL:
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
-        return TRUE;
     case IDC_COMMENT_VALUE:
     case IDC_COMMENT_RULE:
     case IDC_COMMENT_TYPE:

@@ -138,11 +138,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
         win32ui::EndDialogWindow(dialog, IDOK);
         return TRUE;
     }
-    if (id == IDCANCEL)
-    {
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
-        return TRUE;
-    }
     return FALSE;
 }
 

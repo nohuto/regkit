@@ -75,14 +75,6 @@ void ReportSaveFailure(HWND owner, const std::wstring& path, DWORD error)
     ShowError(owner, util::TrDetail(L"RegKit couldn't save this file.", path.empty() ? win32ui::FormatWin32Error(error) : path + L"\n" + win32ui::FormatWin32Error(error)));
 }
 
-void CopyText(HWND owner, std::wstring_view text)
-{
-    if (!win32ui::CopyTextToClipboard(owner, text))
-    {
-        ShowError(owner, util::TrError(L"The text couldn't be copied to the clipboard.", GetLastError()));
-    }
-}
-
 void ShowWarning(HWND owner, const std::wstring& message)
 {
     ShowErrorDialog(owner, util::Tr(L"Warning"), message);

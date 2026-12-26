@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-25 00:31+0100\n"
+"POT-Creation-Date: 2026-12-25 23:43+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -395,7 +395,6 @@ msgid "Bit Definitions"
 msgstr "ビット定義"
 
 #: dialogs/bitfield_definition_editor.cpp frame/views/tab_lists.cpp
-#: frame/window/menu_bar.cpp
 msgid "Save"
 msgstr "保存"
 
@@ -409,7 +408,7 @@ msgstr "変更の破棄"
 #: frame/commands/workspace_commands.cpp frame/tools/key_handles_window.cpp
 #: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
-#: frame/window/lifetime.cpp frame/window/message_routes.cpp ui/feedback.cpp
+#: frame/window/message_routes.cpp ui/feedback.cpp
 msgid "Cancel"
 msgstr "キャンセル"
 
@@ -742,7 +741,6 @@ msgid "Permissions (this key only)"
 msgstr "アクセス許可 (このキーのみ)"
 
 #: dialogs/security_dialog.cpp frame/commands/mutation_commands.cpp
-#: frame/window/lifetime.cpp
 msgid "Create"
 msgstr "作成"
 
@@ -852,7 +850,6 @@ msgid "A registry link cannot be verified in a hive export."
 msgstr "ハイブのエクスポート時にレジストリ リンクを検証することはできません。"
 
 #: dialogs/transfer_dialogs.cpp frame/sources/regfile_commands.cpp
-#: frame/window/menu_bar.cpp
 msgid "Export"
 msgstr "エクスポート"
 
@@ -1267,7 +1264,7 @@ msgstr "お気に入りファイル (*.txt)"
 
 #: frame/commands/favorites_commands.cpp frame/commands/file_view_commands.cpp
 #: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+#: regfile/script_convert.h ui/feedback.h
 msgid "All Files (*.*)"
 msgstr "すべてのファイル (*.*)"
 
@@ -1644,22 +1641,6 @@ msgstr "レジストリの比較"
 msgid "The tab couldn't be opened."
 msgstr "タブを開けませんでした。"
 
-#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
-msgid "Reg File"
-msgstr ".reg ファイル"
-
-#: frame/search/compare_dialog.cpp search/search.cpp
-msgid "Network Registry"
-msgstr "ネットワーク レジストリ"
-
-#: frame/search/compare_dialog.cpp
-msgid "Offline Hive"
-msgstr "オフライン ハイブ"
-
-#: frame/search/compare_dialog.cpp
-msgid "Registry"
-msgstr "レジストリ"
-
 #: frame/search/compare_dialog.cpp
 msgid "Computer:"
 msgstr "コンピューター:"
@@ -1671,6 +1652,22 @@ msgstr "ファイル:"
 #: frame/search/compare_dialog.cpp
 msgid "No registry keys were found in the .reg file."
 msgstr ".reg ファイルにレジストリ キーが見つかりませんでした。"
+
+#: frame/search/compare_dialog.cpp
+msgid "Registry"
+msgstr "レジストリ"
+
+#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
+msgid "Reg File"
+msgstr ".reg ファイル"
+
+#: frame/search/compare_dialog.cpp
+msgid "Offline Hive"
+msgstr "オフライン ハイブ"
+
+#: frame/search/compare_dialog.cpp search/search.cpp
+msgid "Network Registry"
+msgstr "ネットワーク レジストリ"
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Registry key is required."
@@ -2657,49 +2654,9 @@ msgstr "揮発性キー"
 msgid "(value not set)"
 msgstr "(値の設定なし)"
 
-#: frame/window/appearance.cpp
-msgid "RegKit Theme Presets (*.rktheme)"
-msgstr "RegKit テーマ プリセット (*.rktheme)"
-
-#: frame/window/appearance.cpp
-msgid "Preset name:"
-msgstr "プリセット名:"
-
-#: frame/window/appearance.cpp
-msgid "Preset name can't be empty."
-msgstr "プリセット名は空にできません。"
-
-#: frame/window/appearance.cpp
-msgid "Delete Preset"
-msgstr "プリセットの削除"
-
-#: frame/window/appearance.cpp
-msgid "Delete this item?"
-msgstr "この項目を削除しますか?"
-
-#: frame/window/appearance.cpp
-msgid "Failed to import theme presets."
-msgstr "テーマ プリセットをインポートできませんでした。"
-
-#: frame/window/appearance.cpp
-msgid "Failed to export theme presets."
-msgstr "テーマ プリセットをエクスポートできませんでした。"
-
-#: frame/window/events.cpp registry/key_access.cpp
-msgid "Administrator"
-msgstr "管理者"
-
 #: frame/window/events.cpp
 msgid "Paste and &Go"
 msgstr "貼り付けて移動(&G)"
-
-#: frame/window/lifetime.cpp
-msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
-msgstr "SYSTEM には Desktop フォルダーがないため、Windows のファイル ダイアログに \"場所が利用できません\" と表示されます。このフォルダーを作成してエラーを防ぎますか?"
-
-#: frame/window/lifetime.cpp
-msgid "Create Folder"
-msgstr "フォルダーの作成"
 
 #: frame/window/lifetime.cpp
 msgid "Toolbar"
@@ -3379,6 +3336,10 @@ msgstr "値の名前の変更"
 msgid "Failed to rename value."
 msgstr "値の名前を変更できませんでした。"
 
+#: frame/window/paint.cpp
+msgid "Failed to write the theme preset file."
+msgstr "テーマ プリセット ファイルに書き込めませんでした。"
+
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
 msgstr "引数がありません"
@@ -3719,6 +3680,10 @@ msgstr "レジストリ スクリプト (*.reg;*.bat;*.cmd;*.ps1)"
 #: registry/key_access.cpp
 msgid "Current user"
 msgstr "現在のユーザー"
+
+#: registry/key_access.cpp
+msgid "Administrator"
+msgstr "管理者"
 
 #: registry/key_access.cpp
 msgid "Full control"
@@ -4297,10 +4262,6 @@ msgid "The background task couldn't be started."
 msgstr "バックグラウンド タスクを開始できませんでした。"
 
 #: ui/feedback.cpp
-msgid "The text couldn't be copied to the clipboard."
-msgstr "テキストをクリップボードにコピーできませんでした。"
-
-#: ui/feedback.cpp
 msgid "Warning"
 msgstr "警告"
 
@@ -4388,18 +4349,6 @@ msgstr "ハイブ ファイル (*.*)"
 msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr "テーマ プリセット ファイルに RegKit で解析できない項目があります。"
 
-#: ui/presets.cpp
-msgid "No theme presets were found in the file."
-msgstr "ファイルにテーマ プリセットが見つかりませんでした。"
-
-#: ui/presets.cpp
-msgid "Failed to open the theme preset file."
-msgstr "テーマ プリセット ファイルを開けませんでした。"
-
-#: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr "テーマ プリセット ファイルに書き込めませんでした。"
-
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
 msgstr "保存後に開く:"
@@ -4433,8 +4382,20 @@ msgid "Cu&t"
 msgstr "切り取り(&T)"
 
 #: win32ui/dialog/file_dialog.cpp
+msgid "Create Folder"
+msgstr "フォルダーの作成"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
+msgstr "SYSTEM には Desktop フォルダーがないため、Windows のファイル ダイアログに \"場所が利用できません\" と表示されます。このフォルダーを作成してエラーを防ぎますか?"
+
+#: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
 msgstr "選択内容を変更できませんでした。"
+
+#: win32ui/dialog/message_dialog.cpp
+msgid "The text couldn't be copied to the clipboard."
+msgstr "テキストをクリップボードにコピーできませんでした。"
 
 #: win32ui/dialog/text_prompt.cpp
 msgid "Browse..."
@@ -4646,12 +4607,40 @@ msgid " Copy"
 msgstr " コピー"
 
 #: win32ui/theme/preset_editor.cpp
+msgid "Preset name:"
+msgstr "プリセット名:"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Preset name can't be empty."
+msgstr "プリセット名は空にできません。"
+
+#: win32ui/theme/preset_editor.cpp
 msgid "New Preset"
 msgstr "新しいプリセット"
 
 #: win32ui/theme/preset_editor.cpp
 msgid "Rename Preset"
 msgstr "プリセット名の変更"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Delete Preset"
+msgstr "プリセットの削除"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Delete this item?"
+msgstr "この項目を削除しますか?"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "The file dialog could not be shown."
+msgstr "ファイル ダイアログを表示できませんでした。"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "No theme presets were found in the file."
+msgstr "ファイルにテーマ プリセットが見つかりませんでした。"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Failed to open the theme preset file."
+msgstr "テーマ プリセット ファイルを開けませんでした。"
 
 #: win32ui/theme/theme_presets.cpp
 msgid "The file could not be read."
@@ -5292,6 +5281,15 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
+
+#~ msgid "RegKit Theme Presets (*.rktheme)"
+#~ msgstr "RegKit テーマ プリセット (*.rktheme)"
+
+#~ msgid "Failed to import theme presets."
+#~ msgstr "テーマ プリセットをインポートできませんでした。"
+
+#~ msgid "Failed to export theme presets."
+#~ msgstr "テーマ プリセットをエクスポートできませんでした。"
 
 #~ msgid "Registry File"
 #~ msgstr "レジストリ ファイル"

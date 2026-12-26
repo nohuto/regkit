@@ -9,13 +9,12 @@
 #include "win32/translation.h"
 
 #include <win32ui/focus.h>
-#include <win32ui/gdi/buffered_paint.h>
+#include <win32ui/main_window.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/process_token.h>
 #include <win32ui/system/single_instance.h>
 #include <win32ui/system/worker.h>
 #include <win32ui/theme/palette.h>
-#include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
@@ -109,7 +108,7 @@ LRESULT MainWindow::Impl::HandleMessage(UINT message, WPARAM wparam, LPARAM lpar
         ShutdownBlockReasonDestroy(hwnd_);
         shutdown_blocked_ = false;
     }
-    return result ? *result : DefWindowProcW(hwnd_, message, wparam, lparam);
+    return result ? *result : win32ui::DefMainWindowProc(hwnd_, message, wparam, lparam);
 }
 
 std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WPARAM wparam, LPARAM lparam)
@@ -120,23 +119,13 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         return OnCreate() ? 0 : -1;
     case WM_DESTROY:
         OnDestroy();
-        PostQuitMessage(0);
-        return 0;
+        return std::nullopt;
     case WM_NCDESTROY:
-        // child controls use the font and image lists until destruction
-        ui_font_ = nullptr;
-        owned_font_.reset();
+        // child controls use the image lists until destruction
         tree_images_.reset();
         list_images_.reset();
         address_go_icon_.reset();
         return std::nullopt;
-    case WM_NCPAINT:
-    case WM_NCACTIVATE:
-        {
-            LRESULT result = DefWindowProcW(hwnd_, message, wparam, lparam);
-            menu_bar_.PaintSeparator();
-            return result;
-        }
     case WM_GETMINMAXINFO:
         {
             auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
@@ -162,11 +151,9 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         LayoutControls(LOWORD(lparam), HIWORD(lparam));
         return 0;
     case frame::message_id::kDpiChanged:
-        win32ui::ApplySuggestedRect(hwnd_, reinterpret_cast<const RECT*>(lparam));
-        // font changes lay out the frame using the toolbar size
+        // the layout uses the toolbar size
         ReloadThemeIcons();
-        UpdateUIFont();
-        return 0;
+        return std::nullopt;
     case WM_ACTIVATE:
         if (const HWND last = win32ui::ActivationFocus(hwnd_, wparam, &last_focus_))
         {
@@ -594,9 +581,8 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
             IsWindowEnabled(last_focus_))
         {
             FocusPane(last_focus_);
-            return 0;
         }
-        break;
+        return 0;
     case frame::message_id::kFocusAddressBar:
         FocusAddressBarForExternalJump(false);
         return 0;
@@ -658,23 +644,15 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
 {
     switch (message)
     {
-    case WM_ERASEBKGND:
-    case WM_PAINT:
-    case WM_PRINTCLIENT:
-        return win32ui::HandleFillPaint(hwnd_, message, wparam, win32ui::ThemeBrush(win32ui::ThemeFill::kBackground));
     case WM_SETTINGCHANGE:
     case WM_SYSCOLORCHANGE:
     case WM_THEMECHANGED:
-        // applying the theme can send another theme change
-        if (!applying_theme_ && win32ui::ThemeMessage(message, lparam))
+        if (win32ui::ThemeMessage(message, lparam))
         {
             ApplySystemTheme();
+            return 0;
         }
-        if (message == WM_SETTINGCHANGE && wparam == SPI_SETNONCLIENTMETRICS)
-        {
-            UpdateUIFont();
-        }
-        return 0;
+        return std::nullopt;
     case WM_CTLCOLORSTATIC:
         {
             HDC hdc = reinterpret_cast<HDC>(wparam);
@@ -697,17 +675,9 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
             UpdateMenuState(reinterpret_cast<HMENU>(wparam));
         }
         return 0;
-    case WM_CTLCOLOREDIT:
-        {
-            return reinterpret_cast<LRESULT>(win32ui::ThemeControlColor(message, reinterpret_cast<HDC>(wparam), reinterpret_cast<HWND>(lparam)));
-        }
     case WM_DRAWITEM:
         {
             auto* draw = reinterpret_cast<DRAWITEMSTRUCT*>(lparam);
-            if (menu_bar_.Draw(draw))
-            {
-                return TRUE;
-            }
             if (draw && draw->CtlType == ODT_BUTTON)
             {
                 DrawPanelButton(draw);
@@ -722,11 +692,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
 
                 wchar_t text[128] = {};
                 GetWindowTextW(draw->hwndItem, text, static_cast<int>(_countof(text)));
-                HFONT old_font = nullptr;
-                if (ui_font_)
-                {
-                    old_font = reinterpret_cast<HFONT>(SelectObject(hdc, ui_font_));
-                }
+                const HGDIOBJ old_font = SelectObject(hdc, reinterpret_cast<HFONT>(SendMessageW(draw->hwndItem, WM_GETFONT, 0, 0)));
                 SetBkMode(hdc, TRANSPARENT);
                 SetTextColor(hdc, win32ui::CurrentThemeColors().text);
                 const UINT dpi = win32ui::DpiForWindow(hwnd_);
@@ -735,19 +701,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
                 text_rect.left += padding;
                 text_rect.right -= padding + win32ui::Scale(kPanelCloseInset + kPanelCloseSize, dpi);
                 DrawTextW(hdc, text, -1, &text_rect, format);
-                if (old_font)
-                {
-                    SelectObject(hdc, old_font);
-                }
-                return TRUE;
-            }
-            break;
-        }
-    case WM_MEASUREITEM:
-        {
-            auto* measure = reinterpret_cast<MEASUREITEMSTRUCT*>(lparam);
-            if (menu_bar_.Measure(measure))
-            {
+                SelectObject(hdc, old_font);
                 return TRUE;
             }
             break;

@@ -11,8 +11,9 @@
 
 #include <win32ui/dialog/edit.h>
 #include <win32ui/focus.h>
+#include <win32ui/main_window.h>
 #include <win32ui/system/process_token.h>
-#include <win32ui/theme/palette.h>
+#include <win32ui/system/single_instance.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
@@ -41,28 +42,20 @@ const std::wstring& MainWindow::InstanceName()
 bool MainWindow::Impl::Create(HINSTANCE instance)
 {
     instance_ = instance;
-    win32ui::RegisterWindowClass(instance, kMainWindowClassName, MainWindow::Impl::WndProc, IDI_APPICON);
+    win32ui::RegisterWindowClass(instance, kMainWindowClassName, win32ui::ObjectWindowProc<MainWindow::Impl, &MainWindow::Impl::hwnd_, &MainWindow::Impl::HandleMessage>, IDI_APPICON);
 
     std::wstring title = L"RegKit V";
     title.append(REGKIT_VERSION_TEXT);
-    if (win32ui::IsProcessTrustedInstaller())
+    if (const std::wstring rights = win32ui::ProcessRightsName(); !rights.empty())
     {
-        title.append(L" - [TrustedInstaller]");
-    }
-    else if (win32ui::IsProcessSystem())
-    {
-        title.append(L" - [SYSTEM]");
-    }
-    else if (win32ui::IsProcessElevated())
-    {
-        title.append(L" - [").append(util::Tr(L"Administrator")).append(L"]");
+        title.append(L" - [").append(rights).append(L"]");
     }
     hwnd_ = CreateWindowExW(0, kMainWindowClassName, title.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, nullptr, nullptr, instance, this);
     if (hwnd_)
     {
         if (!InstanceName().empty())
         {
-            SetPropW(hwnd_, InstanceName().c_str(), reinterpret_cast<HANDLE>(static_cast<INT_PTR>(1)));
+            win32ui::AcceptInstanceText(hwnd_, InstanceName().c_str());
         }
         DragAcceptFiles(hwnd_, TRUE);
     }
@@ -184,15 +177,7 @@ void MainWindow::Impl::FocusPane(HWND pane)
 
 bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
 {
-    if (IsWindow(key_handles_window_) && IsDialogMessageW(key_handles_window_, const_cast<MSG*>(&msg)))
-    {
-        return true;
-    }
-    if (GetAncestor(msg.hwnd, GA_ROOT) != hwnd_)
-    {
-        return false;
-    }
-    if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)
+    if ((msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && GetAncestor(msg.hwnd, GA_ROOT) == hwnd_)
     {
         const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
         const bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
@@ -264,28 +249,6 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
         }
     }
     return win32ui::TranslateShortcuts(hwnd_, shortcuts_, const_cast<MSG*>(&msg), win32ui::TextInputOwnsKey);
-}
-
-LRESULT CALLBACK MainWindow::Impl::WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
-{
-    if (message == WM_NCCREATE)
-    {
-        auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
-        auto* self = static_cast<MainWindow::Impl*>(create->lpCreateParams);
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
-        self->hwnd_ = hwnd;
-    }
-
-    auto* self = reinterpret_cast<MainWindow::Impl*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-    if (!self)
-    {
-        return DefWindowProcW(hwnd, message, wparam, lparam);
-    }
-    if (message == WM_DESTROY && !InstanceName().empty())
-    {
-        RemovePropW(hwnd, InstanceName().c_str());
-    }
-    return self->HandleMessage(message, wparam, lparam);
 }
 
 LRESULT CALLBACK MainWindow::Impl::AddressEditProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR ref_data)
@@ -398,17 +361,6 @@ LRESULT CALLBACK MainWindow::Impl::ListViewProc(HWND hwnd, UINT message, WPARAM 
             SetWindowPos(edit, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
         }
         return result;
-    }
-    if (message == WM_PRINTCLIENT)
-    {
-        HDC hdc = reinterpret_cast<HDC>(wparam);
-        RECT rect = {};
-        GetClientRect(hwnd, &rect);
-        FillRect(hdc, &rect, win32ui::ThemeBrush(win32ui::ThemeFill::kPanel));
-    }
-    if (message == WM_THEMECHANGED)
-    {
-        InvalidateRect(hwnd, nullptr, TRUE);
     }
     return DefSubclassProc(hwnd, message, wparam, lparam);
 }

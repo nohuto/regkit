@@ -11,23 +11,19 @@
 #include "ui/presets.h"
 #include "win32/shell_paths.h"
 
-#include <win32ui/dialog/autocomplete.h>
-#include <win32ui/dialog/edit.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/gdi/gdi_cache.h>
 #include <win32ui/gdi/icon_loader.h>
 #include <win32ui/list_view/list_view.h>
+#include <win32ui/main_window.h>
 #include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/tab_strip/tab_strip.h>
 #include <win32ui/theme/palette.h>
-#include <win32ui/theme/theme.h>
 #include <win32ui/theme/theme_presets.h>
 #include <win32ui/toolbar/toolbar.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
-
-#include <uxtheme.h>
 
 #include <algorithm>
 #include <initializer_list>
@@ -71,38 +67,11 @@ std::wstring ResolveIconDir(std::wstring_view icon_set, bool use_light)
 
 } // namespace
 
-void MainWindow::Impl::ApplyThemeToChildren()
-{
-    menu_bar_.ApplyTheme();
-    win32ui::ReapplyTheme(hwnd_);
-
-    if (browse_.address())
-    {
-        win32ui::SetEditPadding(browse_.address());
-    }
-    if (browse_.filter())
-    {
-        win32ui::SetEditPadding(browse_.filter());
-    }
-    if (tree_header_)
-    {
-        SetWindowTheme(tree_header_, L"", L"");
-    }
-    win32ui::ApplyAutoCompleteTheme();
-    DrawMenuBar(hwnd_);
-}
-
 void MainWindow::Impl::ApplySystemTheme()
 {
-    if (applying_theme_)
-    {
-        return;
-    }
-    applying_theme_ = true;
-    ApplyThemeToChildren();
+    // the layout uses the toolbar size
     ReloadThemeIcons();
-    InvalidateRect(hwnd_, nullptr, TRUE);
-    applying_theme_ = false;
+    win32ui::RefreshMainWindow(hwnd_);
 }
 
 void MainWindow::Impl::LoadThemePresets()
@@ -125,10 +94,10 @@ void MainWindow::Impl::LoadThemePresets()
 
 bool MainWindow::Impl::SaveThemePresets(const std::vector<win32ui::ThemePreset>& presets)
 {
-    std::wstring error;
-    if (!ui::ThemePresetStore::ExportToFile(ui::ThemePresetStore::Path(), presets, &error))
+    const std::wstring path = ui::ThemePresetStore::Path();
+    if (const win32ui::ThemePresetResult result = win32ui::WriteThemePresets(path, presets); result.error != win32ui::ThemePresetError::kNone)
     {
-        ReportFileError(ui::ThemePresetStore::Path(), L"", error.c_str());
+        ReportFileError(path, L"", util::TrDetail(L"Failed to write the theme preset file.", win32ui::ThemePresetErrorText(result)).c_str());
         return false;
     }
     return true;
@@ -170,48 +139,6 @@ bool MainWindow::Impl::UpdateThemePresets(const std::vector<win32ui::ThemePreset
 void MainWindow::Impl::ApplyAlwaysOnTop()
 {
     SetWindowPos(hwnd_, settings_.always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-}
-
-void MainWindow::Impl::UpdateUIFont()
-{
-    win32ui::SetCustomFont(settings_.use_custom_font ? &custom_font_ : nullptr);
-    const LOGFONTW lf = win32ui::UIFontLogFont(win32ui::DpiForWindow(hwnd_));
-    win32ui::UniqueFont previous = std::move(owned_font_);
-    owned_font_.reset(CreateFontIndirectW(&lf));
-    ui_font_ = owned_font_ ? owned_font_.get() : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-    ApplyUIFontToControls();
-}
-
-void MainWindow::Impl::ApplyUIFontToControls()
-{
-    ApplyFont(toolbar_, ui_font_);
-    ApplyFont(browse_.address(), ui_font_);
-    ApplyFont(browse_.go_button(), ui_font_);
-    ApplyFont(browse_.filter(), ui_font_);
-    ApplyFont(tab_, ui_font_);
-    ApplyFont(tree_header_, ui_font_);
-    ApplyFont(tree_close_btn_, ui_font_);
-    for (const auto& tree : browse_.trees())
-    {
-        ApplyFont(tree->hwnd(), ui_font_);
-    }
-    ApplyFont(browse_.values().hwnd(), ui_font_);
-    ApplyFont(history_close_btn_, ui_font_);
-    ApplyFont(history_label_, ui_font_);
-    ApplyFont(history_list_, ui_font_);
-    ApplyFont(status_bar_, ui_font_);
-    ApplyFont(search_results_list_, ui_font_);
-    if (tab_)
-    {
-        win32ui::RefreshTabStrip(tab_);
-        tab_height_ = win32ui::TabStripRowHeight(tab_);
-    }
-    win32ui::RefreshStatusBar(status_bar_);
-    menu_bar_.ApplyTheme();
-    InvalidateRect(hwnd_, nullptr, TRUE);
-    RECT rect = {};
-    GetClientRect(hwnd_, &rect);
-    LayoutControls(rect.right, rect.bottom);
 }
 
 HICON MainWindow::Impl::ToolbarIconFor(int command, UINT dpi) const

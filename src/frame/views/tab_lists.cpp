@@ -1100,7 +1100,6 @@ void MainWindow::Impl::UpdateTabWidth()
         return;
     }
     win32ui::RefreshTabStrip(tab_);
-    tab_height_ = win32ui::TabStripRowHeight(tab_);
     RECT rect = {};
     GetClientRect(hwnd_, &rect);
     if (rect.right > 0 && rect.bottom > 0)

@@ -400,9 +400,6 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
         case IDOK:
             AcceptSelection(hwnd, state, LOWORD(wparam) == IDC_TRACE_SELECT_ALL);
             return TRUE;
-        case IDCANCEL:
-            win32ui::EndDialogWindow(hwnd, IDCANCEL);
-            return TRUE;
         default:
             break;
         }

@@ -47,7 +47,6 @@ struct TraceValueDialogState
     int qword_base = 16;
     BinaryGroupState binary{IDC_REG_BINARY_EDIT, IDC_REG_BINARY_PREVIEW, IDC_REG_BINARY_FORMAT_BYTE, IDC_REG_BINARY_FORMAT_QWORD, IDC_REG_BINARY_TEXT_ANSI, IDC_REG_BINARY_TEXT_UNICODE};
     BinaryGroupState none{IDC_REG_NONE_EDIT, IDC_REG_NONE_PREVIEW, IDC_REG_NONE_FORMAT_BYTE, IDC_REG_NONE_FORMAT_QWORD, IDC_REG_NONE_TEXT_ANSI, IDC_REG_NONE_TEXT_UNICODE};
-    win32ui::UniqueFont mono_font;
 };
 
 struct ExtendedValueDialogState
@@ -556,7 +555,7 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
                                                    {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                });
-            win32ui::SetMonoFont(dlg, {IDC_REG_BINARY_EDIT, IDC_REG_BINARY_PREVIEW, IDC_REG_NONE_EDIT, IDC_REG_NONE_PREVIEW}, nullptr, &state->mono_font);
+            win32ui::SetMonoFont(dlg, {IDC_REG_BINARY_EDIT, IDC_REG_BINARY_PREVIEW, IDC_REG_NONE_EDIT, IDC_REG_NONE_PREVIEW});
             return TRUE;
         }
     case WM_TIMER:
@@ -564,15 +563,6 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
         {
             (wparam == IDC_REG_BINARY_EDIT ? state->binary : state->none).UpdatePreview(dlg);
             return TRUE;
-        }
-        return FALSE;
-    case WM_SETFONT:
-        if (state)
-        {
-            if (state->mono_font)
-            {
-                win32ui::SetMonoFont(dlg, {IDC_REG_BINARY_EDIT, IDC_REG_BINARY_PREVIEW, IDC_REG_NONE_EDIT, IDC_REG_NONE_PREVIEW}, reinterpret_cast<HFONT>(wparam), &state->mono_font);
-            }
         }
         return FALSE;
     case WM_COMMAND:
@@ -682,11 +672,6 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
                 win32ui::EndDialogWindow(dlg, IDOK);
                 return TRUE;
             }
-            if (id == IDCANCEL)
-            {
-                win32ui::EndDialogWindow(dlg, IDCANCEL);
-                return TRUE;
-            }
             break;
         }
     default:
@@ -792,11 +777,6 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
                     }
                 }
                 win32ui::EndDialogWindow(dlg, IDOK);
-                return TRUE;
-            }
-            if (id == IDCANCEL)
-            {
-                win32ui::EndDialogWindow(dlg, IDCANCEL);
                 return TRUE;
             }
             break;

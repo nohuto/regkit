@@ -38,39 +38,4 @@ win32ui::ThemePresetLoad ThemePresetStore::Load(std::vector<win32ui::ThemePreset
     return load;
 }
 
-bool ThemePresetStore::ImportFromFile(const std::wstring& path, std::vector<win32ui::ThemePreset>* presets, std::wstring* error)
-{
-    const win32ui::ThemePresetResult result = win32ui::ReadThemePresets(path, presets);
-    if (result.error == win32ui::ThemePresetError::kNone && !presets->empty())
-    {
-        return true;
-    }
-    switch (result.error)
-    {
-    case win32ui::ThemePresetError::kNone:
-        *error = util::Tr(L"No theme presets were found in the file.");
-        break;
-    case win32ui::ThemePresetError::kReadFailed:
-    case win32ui::ThemePresetError::kTooLarge:
-    case win32ui::ThemePresetError::kBadEncoding:
-        *error = util::TrDetail(L"Failed to open the theme preset file.", ProblemText(result));
-        break;
-    default:
-        *error = ProblemText(result);
-        break;
-    }
-    return false;
-}
-
-bool ThemePresetStore::ExportToFile(const std::wstring& path, const std::vector<win32ui::ThemePreset>& presets, std::wstring* error)
-{
-    const win32ui::ThemePresetResult result = win32ui::WriteThemePresets(path, presets);
-    if (result.error == win32ui::ThemePresetError::kNone)
-    {
-        return true;
-    }
-    *error = util::TrDetail(L"Failed to write the theme preset file.", win32ui::ThemePresetErrorText(result));
-    return false;
-}
-
 } // namespace regkit::ui

@@ -37,8 +37,7 @@ END
 #include "icons.rc"
 #include "editor_dialogs.rc"
 #include "search_dialogs.rc"
-#include <win32ui/dialog/message_dialog.rc>
-#include <win32ui/theme/preset_editor.rc>
+#include <win32ui/win32ui.rc>
 
 IDD_KEY_HANDLES DIALOGEX 0, 0, 560, 306
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX

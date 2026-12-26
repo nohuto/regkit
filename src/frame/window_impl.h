@@ -23,7 +23,6 @@
 #include <win32ui/handle_owner.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/list_view/sort.h>
-#include <win32ui/menu/menu_bar.h>
 #include <win32ui/menu/popup_menu.h>
 #include <win32ui/menu/shortcuts.h>
 #include <win32ui/splitter/splitter.h>
@@ -202,7 +201,6 @@ class MainWindow::Impl
         bool cancelled = false;
     };
 
-    static LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
     static LRESULT CALLBACK AddressEditProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR subclass_id, DWORD_PTR ref_data);
     static LRESULT CALLBACK FilterEditProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR subclass_id, DWORD_PTR ref_data);
     static LRESULT CALLBACK ListViewProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR subclass_id, DWORD_PTR ref_data);
@@ -237,7 +235,6 @@ class MainWindow::Impl
     bool HasUnsavedChanges() const;
     void OnDestroy();
     void DiscardWorkerMessages();
-    void ApplyThemeToChildren();
     void ApplySystemTheme();
     void LoadThemePresets();
     bool SaveThemePresets(const std::vector<win32ui::ThemePreset>& presets);
@@ -245,8 +242,6 @@ class MainWindow::Impl
     bool ApplyThemePresetByName(const std::wstring& name, bool persist);
     void ShowThemePresetsDialog();
     void ApplyAlwaysOnTop();
-    void UpdateUIFont();
-    void ApplyUIFontToControls();
     void LayoutControls(int width, int height);
     void LayoutContent(bool dragging);
     int TextRowHeight(int nominal) const;
@@ -664,13 +659,10 @@ class MainWindow::Impl
 
     HINSTANCE instance_ = nullptr;
     HWND hwnd_ = nullptr;
-    HFONT ui_font_ = nullptr;
-    win32ui::UniqueFont owned_font_;
     LOGFONTW custom_font_ = {};
     workspace::Settings settings_;
     win32ui::UniqueHandle workspace_owner_;
     win32ui::ShortcutTable shortcuts_;
-    win32ui::MenuBar menu_bar_;
     // library retains a pointer to these hooks
     win32ui::ToolbarHooks toolbar_hooks_;
     HWND toolbar_ = nullptr;
@@ -708,7 +700,6 @@ class MainWindow::Impl
     int current_key_count_ = 0;
     int current_value_count_ = 0;
     LONG value_list_error_ = ERROR_SUCCESS;
-    int tab_height_ = 22;
     RECT content_rect_ = {};
     win32ui::SplitterHooks splitter_hooks_;
     HWND tree_splitter_ = nullptr;
@@ -736,7 +727,6 @@ class MainWindow::Impl
     UINT_PTR auto_refresh_timer_ = 0;
     bool auto_refresh_pending_ = false;
     std::atomic<uint64_t> value_list_generation_{0};
-    bool applying_theme_ = false;
 
     struct CloseState
     {

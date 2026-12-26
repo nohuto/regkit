@@ -204,10 +204,7 @@ void DeleteSetup(std::wstring& path) noexcept
 // losing a completion can leave the window disabled
 void Deliver(HWND owner, uint64_t generation, std::unique_ptr<UpdateCheckPayload>& payload, const std::atomic_bool& cancel)
 {
-    while (!cancel.load() && !win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload))
-    {
-        Sleep(200);
-    }
+    win32ui::PostPayload(owner, frame::message_id::kUpdateCheckReady, static_cast<WPARAM>(generation), payload, cancel);
 }
 
 win32ui::UniqueFile OpenVerifiedSetup(const std::wstring& path, size_t remaining, const win32ui::Sha256Digest& expected, win32ui::Sha256Hash& hash, const std::atomic_bool& cancel)

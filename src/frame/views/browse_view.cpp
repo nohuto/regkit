@@ -75,8 +75,6 @@ void ApplyListColumns(HWND list, const ui::ColumnSet& set, const std::function<b
     {
         columns[i].available = !unavailable || !unavailable(i);
     }
-    const win32ui::RedrawScope list_redraw(list, RDW_INVALIDATE | RDW_NOERASE | RDW_ALLCHILDREN);
-    const win32ui::RedrawScope header_redraw(ListView_GetHeader(list), 0);
     win32ui::SetListColumns(list, columns);
 }
 

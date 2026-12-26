@@ -34,10 +34,7 @@ bool StartSourceWorker(win32ui::Session& work, const wchar_t* name, HWND hwnd, U
                 }
                 return;
             }
-            while (!cancel.load() && IsWindow(hwnd) && !win32ui::PostPayload(hwnd, message, static_cast<WPARAM>(id), payload))
-            {
-                Sleep(50);
-            }
+            win32ui::PostPayload(hwnd, message, static_cast<WPARAM>(id), payload, cancel);
         };
         (*task)(cancel, publish);
     });

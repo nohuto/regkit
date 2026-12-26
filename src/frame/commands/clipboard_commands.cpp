@@ -15,6 +15,7 @@
 #include "win32/registry_view.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/list_view/list_view.h>
 
 #include <algorithm>
@@ -65,7 +66,7 @@ void MainWindow::Impl::CopyListSelection(HWND list)
     const std::wstring text = win32ui::SelectedRowsText(list);
     if (!text.empty())
     {
-        ui::CopyText(hwnd_, text);
+        win32ui::CopyTextOrShowError(hwnd_, text);
     }
 }
 
@@ -76,7 +77,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
     case cmd::kEditCopyKey:
         if (browse_.current_node())
         {
-            ui::CopyText(hwnd_, registry_path::DisplayName(LeafName(SelectedKeyNode())));
+            win32ui::CopyTextOrShowError(hwnd_, registry_path::DisplayName(LeafName(SelectedKeyNode())));
         }
         return true;
     case cmd::kEditCopyValueName:
@@ -86,7 +87,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
                 return true;
             }
             const auto& name = target->values.front().name;
-            ui::CopyText(hwnd_, name.empty() ? L"(Default)" : registry_path::DisplayName(name));
+            win32ui::CopyTextOrShowError(hwnd_, name.empty() ? L"(Default)" : registry_path::DisplayName(name));
             return true;
         }
     case cmd::kEditCopyValueData:
@@ -104,7 +105,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
             }
             std::wstring data =
                 value_format::DisplayData(entry.type, entry.data.data(), static_cast<DWORD>(entry.data.size()));
-            ui::CopyText(hwnd_, data);
+            win32ui::CopyTextOrShowError(hwnd_, data);
             return true;
         }
     case cmd::kEditCopyKeyPath:
@@ -160,7 +161,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
                     clipboard_.source_parent = parent;
                     clipboard_.name = LeafName(node);
                 }
-                ui::CopyText(hwnd_, registry_path::Build(node));
+                win32ui::CopyTextOrShowError(hwnd_, registry_path::Build(node));
                 return true;
             }
             if (focus == browse_.values().hwnd() || focus == search_results_list_ || focus == history_list_)
@@ -199,7 +200,7 @@ bool MainWindow::Impl::HandleClipboardCommand(int command_id, const ValueTarget*
                 return true;
             }
             const bool key_row = row && row->kind == rowkind::kKey;
-            ui::CopyText(hwnd_, row && row->kind == rowkind::kValue ? row->name : registry_path::Build(key_row ? ChildNode(*browse_.current_node(), row->extra) : *browse_.current_node()));
+            win32ui::CopyTextOrShowError(hwnd_, row && row->kind == rowkind::kValue ? row->name : registry_path::Build(key_row ? ChildNode(*browse_.current_node(), row->extra) : *browse_.current_node()));
             return true;
         }
     default:
@@ -561,7 +562,7 @@ void MainWindow::Impl::CopyKeyPathAs(int command_id, const RegistryNode& node, c
     }
     if (!text.empty())
     {
-        ui::CopyText(hwnd_, text);
+        win32ui::CopyTextOrShowError(hwnd_, text);
     }
 }
 

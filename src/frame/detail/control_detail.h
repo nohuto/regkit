@@ -46,8 +46,6 @@ const std::wstring& ValueRowFieldText(const ListRow& row, int subitem);
 
 void SortValueRows(std::vector<ListRow>* rows, int column, bool ascending, const win32ui::SortKeys& earlier);
 
-void ApplyFont(HWND hwnd, HFONT font);
-
 HTREEITEM FindChildByText(HWND tree, HTREEITEM parent, const std::wstring& text);
 
 } // namespace regkit::window_detail

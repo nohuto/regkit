@@ -724,9 +724,6 @@ INT_PTR CALLBACK SearchDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM)
                     win32ui::EndDialogWindow(hwnd, IDOK);
                     return TRUE;
                 }
-            case IDCANCEL:
-                win32ui::EndDialogWindow(hwnd, IDCANCEL);
-                return TRUE;
             default:
                 break;
             }

@@ -17,17 +17,14 @@
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/edit.h>
-#include <win32ui/dialog/file_dialog.h>
 #include <win32ui/dialog/tooltip.h>
 #include <win32ui/gdi/fonts.h>
 #include <win32ui/list_view/list_view.h>
+#include <win32ui/main_window.h>
 #include <win32ui/system/paths.h>
-#include <win32ui/system/process_token.h>
 #include <win32ui/system_api.h>
 #include <win32ui/theme/palette.h>
 #include <win32ui/theme/theme.h>
-
-#include <dwmapi.h>
 
 #include <algorithm>
 #include <unordered_set>
@@ -39,34 +36,16 @@ using namespace window_detail;
 
 bool MainWindow::Impl::OnCreate()
 {
-    if (win32ui::IsProcessPrivileged() && win32ui::IsUacEnabled())
-    {
-        // vista only has the process wide filter
-        static const auto filter_window = win32ui::ImportProc<BOOL(WINAPI*)(HWND, UINT, DWORD, void*)>(L"user32.dll", "ChangeWindowMessageFilterEx");
-        if (filter_window)
-        {
-            constexpr DWORD kAllow = 1;
-            filter_window(hwnd_, WM_COPYDATA, kAllow, nullptr);
-        }
-        else
-        {
-            ChangeWindowMessageFilter(WM_COPYDATA, MSGFLT_ADD);
-        }
-    }
     updates_.Attach(hwnd_, [this](const std::wstring& text) { SetStatusMessage(text); });
-    win32ui::SetMissingDesktopPrompt([](HWND owner, const wchar_t* path) {
-        return ui::PromptKeyChoice(owner, util::Tr(L"SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"), path, util::Tr(L"Create Folder"), util::Tr(L"Create"), L"", util::Tr(L"Cancel")) == IDYES;
-    });
-    ui_font_ = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
     custom_font_ = win32ui::MessageFontLogFont(0);
     LoadSettings();
     ApplySavedWindowPlacement();
+    win32ui::SetCustomFont(settings_.use_custom_font ? &custom_font_ : nullptr);
     if (theme_mode_ != win32ui::ThemeMode::kCustom || !ApplyThemePresetByName(settings_.theme_preset, false))
     {
         win32ui::SetThemeMode(theme_mode_);
         ApplySystemTheme();
     }
-    UpdateUIFont();
     BuildMenus();
     if (shortcuts_.Create(frame::kShortcutBindings) != ERROR_SUCCESS)
     {
@@ -140,10 +119,9 @@ bool MainWindow::Impl::OnCreate()
     {
         return false;
     }
-    ApplyFont(tab_, ui_font_);
 
-    tree_header_ = CreateWindowExW(0, L"STATIC", util::Tr(L"Key Tree"), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | SS_LEFT | SS_OWNERDRAW, 0, 0, 0, 0, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kTreeHeaderId)), instance_, nullptr);
-    tree_close_btn_ = CreateWindowExW(0, L"BUTTON", util::Tr(L"Close"), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | BS_OWNERDRAW, 0, 0, 0, 0, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kTreeHeaderCloseId)), instance_, nullptr);
+    tree_header_ = win32ui::CreateControl(hwnd_, WC_STATICW, util::Tr(L"Key Tree"), WS_CLIPSIBLINGS | SS_OWNERDRAW, kTreeHeaderId);
+    tree_close_btn_ = win32ui::CreateControl(hwnd_, WC_BUTTONW, util::Tr(L"Close"), WS_CLIPSIBLINGS | BS_OWNERDRAW, kTreeHeaderCloseId);
     filter_clear_btn_ =
         CreateWindowExW(0, L"BUTTON", util::Tr(L"Clear Filter"), WS_CHILD | WS_CLIPSIBLINGS | BS_OWNERDRAW, 0, 0, 0, 0, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kFilterClearId)), instance_, nullptr);
     SetWindowPos(tree_close_btn_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -165,22 +143,8 @@ bool MainWindow::Impl::OnCreate()
     );
     LoadTabs();
 
-    history_label_ = CreateWindowExW(
-        0,
-        L"STATIC",
-        util::Tr(L"History"),
-        WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | SS_LEFT | SS_OWNERDRAW,
-        0,
-        0,
-        0,
-        0,
-        hwnd_,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kHistoryLabelId)),
-        instance_,
-        nullptr
-    );
-    history_close_btn_ =
-        CreateWindowExW(0, L"BUTTON", util::Tr(L"Close"), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | BS_OWNERDRAW, 0, 0, 0, 0, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kHistoryHeaderCloseId)), instance_, nullptr);
+    history_label_ = win32ui::CreateControl(hwnd_, WC_STATICW, util::Tr(L"History"), WS_CLIPSIBLINGS | SS_OWNERDRAW, kHistoryLabelId);
+    history_close_btn_ = win32ui::CreateControl(hwnd_, WC_BUTTONW, util::Tr(L"Close"), WS_CLIPSIBLINGS | BS_OWNERDRAW, kHistoryHeaderCloseId);
     SetWindowPos(history_close_btn_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     for (HWND button : {tree_close_btn_, filter_clear_btn_, history_close_btn_})
     {
@@ -197,20 +161,7 @@ bool MainWindow::Impl::OnCreate()
     status_hooks_.message_ended = [](void* context) { static_cast<MainWindow::Impl*>(context)->UpdateStatus(); };
     status_hooks_.context = this;
     status_bar_ = win32ui::CreateStatusBar(hwnd_, kStatusBarId, util::Tr(L"Status Bar"), &status_hooks_);
-    history_list_ = CreateWindowExW(
-        0,
-        WC_LISTVIEWW,
-        L"",
-        WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA,
-        0,
-        0,
-        0,
-        0,
-        hwnd_,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kHistoryListId)),
-        instance_,
-        nullptr
-    );
+    history_list_ = win32ui::CreateControl(hwnd_, WC_LISTVIEWW, L"", WS_CLIPSIBLINGS | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA, kHistoryListId);
 
     if (!AttachMainList(history_list_))
     {
@@ -232,13 +183,13 @@ bool MainWindow::Impl::OnCreate()
     win32ui::AttachThemedBorder(browse_.go_button());
     UpdateGoButtonState();
     win32ui::AttachThemedBorder(browse_.filter());
-
-    ApplyUIFontToControls();
+    win32ui::SetEditPadding(browse_.address());
+    win32ui::SetEditPadding(browse_.filter());
 
     CreateValueColumns();
     CreateHistoryColumns();
     CreateSearchColumns();
-    ApplyThemeToChildren();
+    win32ui::RefreshMainWindow(hwnd_);
     win32ui::SetAllListGridLines(settings_.show_value_grid);
     win32ui::SetListGridChanged([](void* context, bool shown) { static_cast<MainWindow::Impl*>(context)->SetValueGridEnabled(shown); }, this);
     UpdateToolbarStates();
@@ -290,10 +241,7 @@ void MainWindow::Impl::ConfigureTree(RegistryTree& tree)
     {
         tree.SetImageList(tree_images_.get());
     }
-    if (ui_font_)
-    {
-        ApplyFont(tree.hwnd(), ui_font_);
-    }
+    SendMessageW(tree.hwnd(), WM_SETFONT, static_cast<WPARAM>(SendMessageW(hwnd_, WM_GETFONT, 0, 0)), FALSE);
 }
 
 void MainWindow::Impl::RunDeferredStartup(int show_cmd)
@@ -307,13 +255,7 @@ void MainWindow::Impl::RunDeferredStartup(int show_cmd)
     win32ui::AttachAutoComplete(browse_.address(), appearance::SuggestKeys);
     ReloadThemeIcons();
     FlushTreeRedraw();
-    // avoid flashing white panes on first paint
-    BOOL cloak = TRUE;
-    DwmSetWindowAttribute(hwnd_, DWMWA_CLOAK, &cloak, sizeof(cloak));
-    ShowWindow(hwnd_, show_cmd);
-    RedrawWindow(hwnd_, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
-    cloak = FALSE;
-    DwmSetWindowAttribute(hwnd_, DWMWA_CLOAK, &cloak, sizeof(cloak));
+    win32ui::ShowMainWindow(hwnd_, show_cmd);
     PostFileErrors();
 
     UpdateSearchResultsView();
@@ -649,6 +591,10 @@ void MainWindow::Impl::FinishHandover()
 
 void MainWindow::Impl::OnDestroy()
 {
+    if (!InstanceName().empty())
+    {
+        RemovePropW(hwnd_, InstanceName().c_str());
+    }
     if (IsWindow(key_handles_window_))
     {
         DestroyWindow(key_handles_window_);
@@ -734,19 +680,13 @@ void MainWindow::Impl::OnDestroy()
 
 void MainWindow::Impl::DiscardWorkerMessages()
 {
-    MSG message = {};
     for (const UINT id : {frame::message_id::kLoadTraces, frame::message_id::kLoadDefaults})
     {
-        while (PeekMessageW(&message, hwnd_, id, id, PM_REMOVE))
-        {
-        }
+        win32ui::DiscardPayloads(hwnd_, id);
     }
     for (const UINT id : frame::message_id::kPayloadMessages)
     {
-        while (PeekMessageW(&message, hwnd_, id, id, PM_REMOVE))
-        {
-            win32ui::TakePayload<win32ui::PostedPayload>(message.lParam).reset();
-        }
+        win32ui::DiscardPayloads(hwnd_, id);
     }
 }
 

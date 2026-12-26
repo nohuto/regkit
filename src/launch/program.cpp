@@ -440,7 +440,6 @@ int Run(HINSTANCE instance, int cmd_show)
     }
     // template edits are ES_MULTILINE for their vertical centring, prepared dialogs keep them to one line
     win32ui::RegisterDialogClass(instance, L"RegKit.Dialog", true, IDI_APPICON);
-    win32ui::SetListGridIcons(IDI_ICON_DARK_GRID, IDI_ICON_LIGHT_GRID);
 
     int cli_exit = 0;
     if (IsRegEditLaunch(args) ? cli::Execute({args.begin() + 1, args.end()}, &cli_exit) : cli::Execute(args, &cli_exit))

@@ -12,6 +12,7 @@
 #include "win32/file_dialog.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/file_dialog.h>
@@ -65,9 +66,6 @@ struct Editor
     bool updating = false;
     bool filtering = false;
     bool updating_combo = false;
-    int sort_column = 0;
-    bool sort_ascending = false;
-    win32ui::SortKeys sort_earlier;
     std::vector<Definition> choices;
     int choice = 0;
 
@@ -143,11 +141,6 @@ int CALLBACK CompareBitRows(LPARAM left_data, LPARAM right_data, int column, voi
         }
     }
     return result;
-}
-
-void SortBitRows(HWND list, Editor* editor, int column, bool toggle)
-{
-    win32ui::SortListViewItems(list, column, toggle, &editor->sort_column, &editor->sort_ascending, &editor->sort_earlier, CompareBitRows, editor);
 }
 
 uint64_t ReadWindow(const Editor& editor)
@@ -278,7 +271,7 @@ void FillList(HWND dialog, Editor* editor)
             ListView_SetCheckState(list, static_cast<int>(row), (editor->value >> bit) & 1ull);
         }
     }
-    SortBitRows(list, editor, editor->sort_column, false);
+    win32ui::ResortList(list);
     editor->updating = false;
     UpdateValueText(dialog, *editor);
 }
@@ -669,7 +662,7 @@ bool BitRowMenu(void*, HWND list, int row, POINT screen)
         RemoveRowField(dialog, editor, bit);
         return true;
     case kMenuCopyMask:
-        ui::CopyText(dialog, MaskText(editor->width, 1ull << bit));
+        win32ui::CopyTextOrShowError(dialog, MaskText(editor->width, 1ull << bit));
         return true;
     default:
         break;
@@ -737,6 +730,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             win32ui::EndDialogWindow(dialog, -1);
             return TRUE;
         }
+        win32ui::SetListSort(GetDlgItem(dialog, IDC_BITFIELD_LIST), CompareBitRows, editor, 0, false);
         PopulateChoices(dialog, editor);
         win32ui::AnchorDialogControls(dialog, {
                                                   {IDC_VALUE_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
@@ -761,12 +755,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     if (message == WM_NOTIFY && editor)
     {
         auto* header = reinterpret_cast<NMHDR*>(lparam);
-        if (header->idFrom == IDC_BITFIELD_LIST && header->code == LVN_COLUMNCLICK)
-        {
-            auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
-            SortBitRows(GetDlgItem(dialog, IDC_BITFIELD_LIST), editor, info->iSubItem, true);
-            return TRUE;
-        }
         if (header->idFrom == IDC_BITFIELD_LIST && header->code == LVN_ITEMCHANGED)
         {
             HandleItemChanged(dialog, editor, reinterpret_cast<NMLISTVIEW*>(lparam));
@@ -841,9 +829,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             }
             win32ui::EndDialogWindow(dialog, IDOK);
         }
-        return TRUE;
-    case IDCANCEL:
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
         return TRUE;
     default:
         return FALSE;

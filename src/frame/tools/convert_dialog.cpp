@@ -145,10 +145,7 @@ void PopulateKeys(HWND dialog, State* state)
                 }
                 result->keys.insert(std::move(operation.path));
             }
-            while (!cancel.load() && !win32ui::PostPayload(dialog, kKeysReady, result->generation, result))
-            {
-                Sleep(50);
-            }
+            win32ui::PostPayload(dialog, kKeysReady, result->generation, result, cancel);
         });
     }
     auto request = std::make_unique<Suggestions>();
@@ -439,11 +436,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     if (message == WM_DESTROY && state)
     {
         state->suggestions.Stop();
-        MSG pending = {};
-        while (PeekMessageW(&pending, dialog, kKeysReady, kKeysReady, PM_REMOVE))
-        {
-            win32ui::TakePayload<Suggestions>(pending.lParam).reset();
-        }
+        win32ui::DiscardPayloads(dialog, kKeysReady);
     }
     if (message != WM_COMMAND || !state)
     {
@@ -475,10 +468,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         {
             win32ui::EndDialogWindow(dialog, IDOK);
         }
-    }
-    else if (id == IDCANCEL)
-    {
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
     }
     else
     {

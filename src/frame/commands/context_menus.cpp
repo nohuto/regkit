@@ -9,6 +9,7 @@
 #include "ui/feedback.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/menu/popup_menu.h>
 #include <win32ui/system/shell_open.h>
 #include <win32ui/system/strings.h>
@@ -822,12 +823,12 @@ bool MainWindow::Impl::RunResultCopyCommand(int command, const ResultRow& row)
             const std::wstring name = row.node_ok ? registry_path::DisplayName(LeafName(row.node)) : row.key_path.substr(row.key_path.find_last_of(L"\\/") + 1);
             if (!name.empty())
             {
-                ui::CopyText(hwnd_, name);
+                win32ui::CopyTextOrShowError(hwnd_, name);
             }
             return true;
         }
     case kSearchCopyKeyPath:
-        ui::CopyText(hwnd_, row.key_path);
+        win32ui::CopyTextOrShowError(hwnd_, row.key_path);
         return true;
     case cmd::kEditCopyKeyPathAbbrev:
     case cmd::kEditCopyKeyPathRegEdit:

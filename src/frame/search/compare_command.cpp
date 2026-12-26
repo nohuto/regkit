@@ -297,10 +297,7 @@ void MainWindow::Impl::StartCompareRegistries()
             {
                 payload.reset();
             }
-            while (!cancel.load() && !win32ui::PostPayload(hwnd, frame::message_id::kCompareReady, static_cast<WPARAM>(generation), payload))
-            {
-                Sleep(50);
-            }
+            win32ui::PostPayload(hwnd, frame::message_id::kCompareReady, static_cast<WPARAM>(generation), payload, cancel);
         }
     );
     if (!started)

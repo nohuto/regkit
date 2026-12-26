@@ -11,6 +11,7 @@
 #include "ui/feedback.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
@@ -78,7 +79,6 @@ struct State
     std::vector<DecoderEntry> decoders;
     TransformId transform = TransformId::kNone;
     std::wstring output;
-    win32ui::UniqueFont mono_font;
     int icon_index = CB_ERR;
     std::wstring original;
     std::vector<std::wstring> entries;
@@ -461,21 +461,13 @@ void LayoutPreview(HWND dialog, int, int, const win32ui::FontSet& fonts)
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
 {
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
-    if (message == WM_SETFONT && state)
-    {
-        if (state->mono_font)
-        {
-            win32ui::SetMonoFont(dialog, {IDC_EDIT}, reinterpret_cast<HFONT>(wparam), &state->mono_font);
-        }
-        return FALSE;
-    }
     if (message == WM_INITDIALOG)
     {
         ConfigureIdentity(dialog, *state->request);
         state->transforms = value_decoder::AvailableTransforms(state->request->type, state->request->data);
         FillCombo(dialog, IDC_DECODE_ENCODING, state->transforms, 0);
         win32ui::FitDialogText(dialog);
-        win32ui::SetMonoFont(dialog, {IDC_EDIT}, nullptr, &state->mono_font);
+        win32ui::SetMonoFont(dialog, {IDC_EDIT});
         if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_DECODE_FIELDS), nullptr, 0, {{util::Tr(L"Property"), 140}, {util::Tr(L"Value"), 200}}))
         {
             win32ui::EndDialogWindow(dialog, -1);
@@ -532,16 +524,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     if (message == WM_DESTROY)
     {
         CancelPreview(dialog, state);
-        MSG queued;
-        while (PeekMessageW(&queued, dialog, kIconReady, kIconReady, PM_REMOVE))
-        {
-            if (queued.message == WM_QUIT)
-            {
-                PostQuitMessage(static_cast<int>(queued.wParam));
-                break;
-            }
-            win32ui::TakePayload<Preview>(queued.lParam);
-        }
+        win32ui::DiscardPayloads(dialog, kIconReady);
     }
     if (message != WM_COMMAND)
     {
@@ -564,10 +547,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     switch (id)
     {
     case IDOK:
-        ui::CopyText(dialog, state->output);
-        return TRUE;
-    case IDCANCEL:
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
+        win32ui::CopyTextOrShowError(dialog, state->output);
         return TRUE;
     default:
         return FALSE;

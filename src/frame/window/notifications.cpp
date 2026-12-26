@@ -11,11 +11,10 @@
 #include "ui/feedback.h"
 #include "win32/translation.h"
 
-#include <win32ui/dialog/edit.h>
 #include <win32ui/dialog/tooltip.h>
+#include <win32ui/main_window.h>
 #include <win32ui/system/strings.h>
 #include <win32ui/theme/palette.h>
-#include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
@@ -86,10 +85,6 @@ LRESULT MainWindow::Impl::HandleNotification(LPARAM lparam)
     {
         UpdateToolbarStates();
     }
-    if (LRESULT toolbar_result = 0; win32ui::ToolbarNotify(header, &toolbar_result))
-    {
-        return toolbar_result;
-    }
     if (header->code == TTN_SHOW)
     {
         return header->hwndFrom == value_tooltip_ && win32ui::PlaceTipNearCursor(value_tooltip_, win32ui::WindowDpi(hwnd_)) ? TRUE : 0;
@@ -101,16 +96,6 @@ LRESULT MainWindow::Impl::HandleNotification(LPARAM lparam)
     if (header->hwndFrom == browse_.tree().hwnd() || header->hwndFrom == regedit_compat_tree_.hwnd())
     {
         return HandleTreeNotification(header, lparam);
-    }
-    if (header->code == NM_CUSTOMDRAW && (header->hwndFrom == browse_.values().hwnd() || header->hwndFrom == history_list_))
-    {
-        auto* draw = reinterpret_cast<NMLVCUSTOMDRAW*>(lparam);
-        const DWORD stage = draw->nmcd.dwDrawStage;
-        if (stage == CDDS_ITEMPREPAINT)
-        {
-            draw->nmcd.uItemState &= ~CDIS_FOCUS;
-        }
-        return win32ui::DrawListGrid(header->hwndFrom, draw, stage == CDDS_PREPAINT ? CDRF_NOTIFYITEMDRAW : CDRF_DODEFAULT);
     }
     if (header->hwndFrom == browse_.values().hwnd())
     {
@@ -124,7 +109,7 @@ LRESULT MainWindow::Impl::HandleNotification(LPARAM lparam)
     {
         return HandleSearchNotification(header, lparam);
     }
-    return 0;
+    return win32ui::DefMainWindowProc(hwnd_, WM_NOTIFY, header->idFrom, lparam);
 }
 
 namespace
@@ -366,8 +351,6 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             {
                 SendMessageW(edit, EM_SETLIMITTEXT, 2 * registry_backend::kMaxKeyNameLength, 0);
                 SetWindowTextW(edit, ValueEditName(LeafName(*node)).c_str());
-                win32ui::ApplyThemeToWindow(edit);
-                win32ui::AddSelectAllShortcut(edit);
             }
             return FALSE;
         }
@@ -451,14 +434,8 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             }
             return 0;
         }
-        if (header->code == NM_CUSTOMDRAW)
-        {
-            LRESULT result = CDRF_DODEFAULT;
-            win32ui::ThemeCustomDraw(header, &result);
-            return result;
-        }
     }
-    return 0;
+    return win32ui::DefMainWindowProc(hwnd_, WM_NOTIFY, header->idFrom, lparam);
 }
 
 std::wstring MainWindow::Impl::ValueEditName(std::wstring_view name)
@@ -670,11 +647,6 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
                 SetWindowTextW(edit, ValueEditName(row->extra).c_str());
             }
         }
-        if (edit)
-        {
-            win32ui::ApplyThemeToWindow(edit);
-            win32ui::AddSelectAllShortcut(edit);
-        }
         return FALSE;
     }
     if (header->code == LVN_ENDLABELEDITW)
@@ -840,22 +812,13 @@ LRESULT MainWindow::Impl::HandleSearchListCustomDraw(NMLVCUSTOMDRAW* draw)
     switch (draw->nmcd.dwDrawStage)
     {
     case CDDS_PREPAINT:
-        return win32ui::DrawListGrid(search_results_list_, draw, CDRF_NOTIFYITEMDRAW);
+        return CDRF_NOTIFYITEMDRAW;
     case CDDS_ITEMPREPAINT:
         {
-            draw->nmcd.uItemState &= ~CDIS_FOCUS;
-            LRESULT stage = CDRF_DODEFAULT;
             const search::Result* result = SearchResultAt(item);
             const auto& colors = win32ui::CurrentThemeColors();
-            if (result && result->match_length > 0 && (colors.focus != colors.selection || !(draw->nmcd.uItemState & CDIS_SELECTED)))
-            {
-                stage |= CDRF_NOTIFYSUBITEMDRAW;
-            }
-            return win32ui::DrawListGrid(search_results_list_, draw, stage);
+            return result && result->match_length > 0 && (colors.focus != colors.selection || !(draw->nmcd.uItemState & CDIS_SELECTED)) ? CDRF_NOTIFYSUBITEMDRAW : CDRF_DODEFAULT;
         }
-    case CDDS_ITEMPOSTPAINT:
-    case CDDS_POSTPAINT:
-        return win32ui::DrawListGrid(search_results_list_, draw, CDRF_DODEFAULT);
     case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
         {
             search::Result* result = SearchResultAt(item);

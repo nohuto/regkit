@@ -3,6 +3,7 @@
 
 #include "browse/value_table.h"
 
+#include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/system/strings.h>
 
@@ -46,22 +47,9 @@ std::wstring BuildSearchText(const ListRow& row)
 
 } // namespace
 
-void ValueList::Create(HWND parent, HINSTANCE instance, int control_id)
+void ValueList::Create(HWND parent, int control_id)
 {
-    hwnd_ = CreateWindowExW(
-        0,
-        WC_LISTVIEWW,
-        L"",
-        WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA | LVS_EDITLABELS | LVS_SHAREIMAGELISTS,
-        0,
-        0,
-        100,
-        100,
-        parent,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(control_id)),
-        instance,
-        nullptr
-    );
+    hwnd_ = win32ui::CreateControl(parent, WC_LISTVIEWW, L"", WS_CLIPSIBLINGS | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA | LVS_EDITLABELS | LVS_SHAREIMAGELISTS, control_id);
 }
 
 HWND ValueList::hwnd() const

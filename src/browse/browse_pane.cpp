@@ -7,6 +7,7 @@
 #include "win32/translation.h"
 
 #include <win32ui/accessible_name.h>
+#include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/system/strings.h>
 
@@ -18,13 +19,12 @@ namespace regkit::browse
 
 bool Pane::Create(const CreateRequest& request)
 {
-    address_ = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_MULTILINE, 0, 0, 0, 0, request.parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(request.address_id)), request.instance, nullptr);
-    go_button_ =
-        CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 0, 0, 0, 0, request.parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(request.go_id)), request.instance, nullptr);
-    filter_ = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_MULTILINE, 0, 0, 0, 0, request.parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(request.filter_id)), request.instance, nullptr);
+    address_ = win32ui::CreateControl(request.parent, WC_EDITW, L"", ES_AUTOHSCROLL | ES_MULTILINE, request.address_id);
+    go_button_ = win32ui::CreateControl(request.parent, WC_BUTTONW, L"", BS_OWNERDRAW, request.go_id);
+    filter_ = win32ui::CreateControl(request.parent, WC_EDITW, L"", ES_AUTOHSCROLL | ES_MULTILINE, request.filter_id);
     tree_request_ = request;
     tree_ = AddTree();
-    values_.Create(request.parent, request.instance, request.values_id);
+    values_.Create(request.parent, request.values_id);
     if (!address_ || !go_button_ || !filter_ || !tree_ || !values_.hwnd())
     {
         return false;

@@ -77,7 +77,6 @@ struct State
     const ValueRequest* request = nullptr;
     std::vector<BYTE> data;
     BinaryGroupState binary{IDC_EDIT, IDC_BINARY_PREVIEW, IDC_FORMAT_BYTE, IDC_FORMAT_QWORD, IDC_TEXT_ANSI, IDC_TEXT_UNICODE, IDC_VALUE_BYTES};
-    win32ui::UniqueFont mono_font;
 };
 
 void ConfigureIdentity(HWND dialog, const ValueRequest& request)
@@ -89,14 +88,6 @@ void ConfigureIdentity(HWND dialog, const ValueRequest& request)
 INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
-    if (message == WM_SETFONT && state)
-    {
-        if (state->mono_font)
-        {
-            win32ui::SetMonoFont(dialog, {IDC_EDIT, IDC_BINARY_PREVIEW}, reinterpret_cast<HFONT>(wparam), &state->mono_font);
-        }
-        return FALSE;
-    }
     if (message == WM_INITDIALOG)
     {
         const std::wstring text = win32ui::HexByteLines(state->request->data);
@@ -116,7 +107,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
                 EnableWindow(GetDlgItem(dialog, id), FALSE);
             }
         }
-        win32ui::SetMonoFont(dialog, {IDC_EDIT, IDC_BINARY_PREVIEW}, nullptr, &state->mono_font);
+        win32ui::SetMonoFont(dialog, {IDC_EDIT, IDC_BINARY_PREVIEW});
         win32ui::AnchorDialogControls(dialog, {
                                                   {IDC_VALUE_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_VALUE_BYTES_LABEL, win32ui::kAnchorTop | win32ui::kAnchorRight},
@@ -208,9 +199,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
             win32ui::EndDialogWindow(dialog, IDOK);
             return TRUE;
         }
-    case IDCANCEL:
-        win32ui::EndDialogWindow(dialog, IDCANCEL);
-        return TRUE;
     default:
         return FALSE;
     }

@@ -200,14 +200,6 @@ void SortValueRows(std::vector<ListRow>* rows, int column, bool ascending, const
     });
 }
 
-void ApplyFont(HWND hwnd, HFONT font)
-{
-    if (hwnd && font)
-    {
-        SendMessageW(hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
-    }
-}
-
 HTREEITEM FindChildByText(HWND tree, HTREEITEM parent, const std::wstring& text)
 {
     return win32ui::FindTreeChild(tree, parent, registry_path::DisplayName(text));

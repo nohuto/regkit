@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-25 00:31+0100\n"
+"POT-Creation-Date: 2026-12-25 23:43+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
@@ -398,7 +398,6 @@ msgid "Bit Definitions"
 msgstr "Определения битовых полей"
 
 #: dialogs/bitfield_definition_editor.cpp frame/views/tab_lists.cpp
-#: frame/window/menu_bar.cpp
 msgid "Save"
 msgstr "Сохранить"
 
@@ -412,7 +411,7 @@ msgstr "Не сохранять"
 #: frame/commands/workspace_commands.cpp frame/tools/key_handles_window.cpp
 #: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
-#: frame/window/lifetime.cpp frame/window/message_routes.cpp ui/feedback.cpp
+#: frame/window/message_routes.cpp ui/feedback.cpp
 msgid "Cancel"
 msgstr "Отмена"
 
@@ -745,7 +744,6 @@ msgid "Permissions (this key only)"
 msgstr "Разрешения (только этот раздел)"
 
 #: dialogs/security_dialog.cpp frame/commands/mutation_commands.cpp
-#: frame/window/lifetime.cpp
 msgid "Create"
 msgstr "Создание"
 
@@ -855,7 +853,6 @@ msgid "A registry link cannot be verified in a hive export."
 msgstr "При экспорте куста невозможно проверить ссылку реестра"
 
 #: dialogs/transfer_dialogs.cpp frame/sources/regfile_commands.cpp
-#: frame/window/menu_bar.cpp
 msgid "Export"
 msgstr "Экспорт"
 
@@ -1270,7 +1267,7 @@ msgstr "Файлы избранного (*.txt)"
 
 #: frame/commands/favorites_commands.cpp frame/commands/file_view_commands.cpp
 #: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+#: regfile/script_convert.h ui/feedback.h
 msgid "All Files (*.*)"
 msgstr "Все файлы (*.*)"
 
@@ -1649,22 +1646,6 @@ msgstr "Сравнение реестров"
 msgid "The tab couldn't be opened."
 msgstr "Не удалось открыть вкладку"
 
-#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
-msgid "Reg File"
-msgstr "Файл .reg"
-
-#: frame/search/compare_dialog.cpp search/search.cpp
-msgid "Network Registry"
-msgstr "Удалённый реестр"
-
-#: frame/search/compare_dialog.cpp
-msgid "Offline Hive"
-msgstr "Автономный куст реестра"
-
-#: frame/search/compare_dialog.cpp
-msgid "Registry"
-msgstr "Реестр"
-
 #: frame/search/compare_dialog.cpp
 msgid "Computer:"
 msgstr "Компьютер:"
@@ -1676,6 +1657,22 @@ msgstr "Файл:"
 #: frame/search/compare_dialog.cpp
 msgid "No registry keys were found in the .reg file."
 msgstr "В файле .reg не найдены разделы реестра"
+
+#: frame/search/compare_dialog.cpp
+msgid "Registry"
+msgstr "Реестр"
+
+#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
+msgid "Reg File"
+msgstr "Файл .reg"
+
+#: frame/search/compare_dialog.cpp
+msgid "Offline Hive"
+msgstr "Автономный куст реестра"
+
+#: frame/search/compare_dialog.cpp search/search.cpp
+msgid "Network Registry"
+msgstr "Удалённый реестр"
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Registry key is required."
@@ -2662,49 +2659,9 @@ msgstr "Временный раздел"
 msgid "(value not set)"
 msgstr "(значение не задано)"
 
-#: frame/window/appearance.cpp
-msgid "RegKit Theme Presets (*.rktheme)"
-msgstr "Темы RegKit (*.rktheme)"
-
-#: frame/window/appearance.cpp
-msgid "Preset name:"
-msgstr "Название настройки темы:"
-
-#: frame/window/appearance.cpp
-msgid "Preset name can't be empty."
-msgstr "Требуется указать название настройки темы"
-
-#: frame/window/appearance.cpp
-msgid "Delete Preset"
-msgstr "Удаление настройки темы"
-
-#: frame/window/appearance.cpp
-msgid "Delete this item?"
-msgstr "Удалить эту запись?"
-
-#: frame/window/appearance.cpp
-msgid "Failed to import theme presets."
-msgstr "Не удалось импортировать настройки темы"
-
-#: frame/window/appearance.cpp
-msgid "Failed to export theme presets."
-msgstr "Не удалось экспортировать настройки темы"
-
-#: frame/window/events.cpp registry/key_access.cpp
-msgid "Administrator"
-msgstr "Администратор"
-
 #: frame/window/events.cpp
 msgid "Paste and &Go"
 msgstr "Вставить &и перейти"
-
-#: frame/window/lifetime.cpp
-msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
-msgstr "У SYSTEM нет папки Desktop, поэтому Windows сообщает \"Расположение недоступно\" в диалогах работы с файлами. Создать эту папку, чтобы предотвратить ошибку?"
-
-#: frame/window/lifetime.cpp
-msgid "Create Folder"
-msgstr "Создание папки"
 
 #: frame/window/lifetime.cpp
 msgid "Toolbar"
@@ -3385,6 +3342,10 @@ msgstr "Переименование параметра"
 msgid "Failed to rename value."
 msgstr "Не удалось переименовать параметр"
 
+#: frame/window/paint.cpp
+msgid "Failed to write the theme preset file."
+msgstr "Не удалось записать файл настроек темы"
+
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
 msgstr "Отсутствует аргумент"
@@ -3725,6 +3686,10 @@ msgstr "Командные файлы реестра (*.reg;*.bat;*.cmd;*.ps1)"
 #: registry/key_access.cpp
 msgid "Current user"
 msgstr "Текущий пользователь"
+
+#: registry/key_access.cpp
+msgid "Administrator"
+msgstr "Администратор"
 
 #: registry/key_access.cpp
 msgid "Full control"
@@ -4303,10 +4268,6 @@ msgid "The background task couldn't be started."
 msgstr "Не удалось запустить фоновую задачу"
 
 #: ui/feedback.cpp
-msgid "The text couldn't be copied to the clipboard."
-msgstr "Не удалось скопировать текст в буфер обмена"
-
-#: ui/feedback.cpp
 msgid "Warning"
 msgstr "Предупреждение"
 
@@ -4394,18 +4355,6 @@ msgstr "Файлы кустов (*.*)"
 msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr "Файл насторек темы содержит запись, которую програма RegKit не может разобрать"
 
-#: ui/presets.cpp
-msgid "No theme presets were found in the file."
-msgstr "В файле не найдены настройки темы"
-
-#: ui/presets.cpp
-msgid "Failed to open the theme preset file."
-msgstr "Не удалось открыть файл настроек темы"
-
-#: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr "Не удалось записать файл настроек темы"
-
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
 msgstr "Открыть после сохранения:"
@@ -4439,8 +4388,20 @@ msgid "Cu&t"
 msgstr "&Вырезать"
 
 #: win32ui/dialog/file_dialog.cpp
+msgid "Create Folder"
+msgstr "Создание папки"
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
+msgstr "У SYSTEM нет папки Desktop, поэтому Windows сообщает \"Расположение недоступно\" в диалогах работы с файлами. Создать эту папку, чтобы предотвратить ошибку?"
+
+#: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
 msgstr "Не удалось изменить выбор"
+
+#: win32ui/dialog/message_dialog.cpp
+msgid "The text couldn't be copied to the clipboard."
+msgstr "Не удалось скопировать текст в буфер обмена"
 
 #: win32ui/dialog/text_prompt.cpp
 msgid "Browse..."
@@ -4652,12 +4613,40 @@ msgid " Copy"
 msgstr " копия"
 
 #: win32ui/theme/preset_editor.cpp
+msgid "Preset name:"
+msgstr "Название настройки темы:"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Preset name can't be empty."
+msgstr "Требуется указать название настройки темы"
+
+#: win32ui/theme/preset_editor.cpp
 msgid "New Preset"
 msgstr "Новая настройка темы"
 
 #: win32ui/theme/preset_editor.cpp
 msgid "Rename Preset"
 msgstr "Переименование настройки темы"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Delete Preset"
+msgstr "Удаление настройки темы"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Delete this item?"
+msgstr "Удалить эту запись?"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "The file dialog could not be shown."
+msgstr "Не удалось показать диалог выбора файла."
+
+#: win32ui/theme/preset_editor.cpp
+msgid "No theme presets were found in the file."
+msgstr "В файле не найдены настройки темы"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Failed to open the theme preset file."
+msgstr "Не удалось открыть файл настроек темы"
 
 #: win32ui/theme/theme_presets.cpp
 msgid "The file could not be read."
@@ -5298,6 +5287,15 @@ msgstr "Ограничить результат до:"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Обзор разделов"
+
+#~ msgid "RegKit Theme Presets (*.rktheme)"
+#~ msgstr "Темы RegKit (*.rktheme)"
+
+#~ msgid "Failed to import theme presets."
+#~ msgstr "Не удалось импортировать настройки темы"
+
+#~ msgid "Failed to export theme presets."
+#~ msgstr "Не удалось экспортировать настройки темы"
 
 #~ msgid "Registry File"
 #~ msgstr "Файл реестра"

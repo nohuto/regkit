@@ -10,6 +10,7 @@
 #include "win32/process_rights.h"
 #include "win32/translation.h"
 
+#include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/list_view/sort.h>
@@ -378,10 +379,7 @@ void Refresh(HWND dialog, State* state)
             {
                 payload->error = ERROR_NOT_ENOUGH_MEMORY;
             }
-            while (!cancel.load() && !win32ui::PostPayload(dialog, kSnapshotReady, static_cast<WPARAM>(generation), payload))
-            {
-                Sleep(50);
-            }
+            win32ui::PostPayload(dialog, kSnapshotReady, static_cast<WPARAM>(generation), payload, cancel);
         });
         if (started)
         {
@@ -407,7 +405,7 @@ void Copy(HWND dialog, const State* state, int column)
     }
     if (!text.empty())
     {
-        ui::CopyText(dialog, text);
+        win32ui::CopyTextOrShowError(dialog, text);
     }
 }
 
@@ -626,9 +624,6 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         case IDOK:
             OpenKey(state, false);
             return TRUE;
-        case IDCANCEL:
-            win32ui::EndDialogWindow(dialog, IDCANCEL);
-            return TRUE;
         default:
             return FALSE;
         }
@@ -636,11 +631,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         if (state)
         {
             state->session.CancelAndJoin();
-            MSG pending = {};
-            while (PeekMessageW(&pending, dialog, kSnapshotReady, kSnapshotReady, PM_REMOVE))
-            {
-                win32ui::TakePayload<Payload>(pending.lParam).reset();
-            }
+            win32ui::DiscardPayloads(dialog, kSnapshotReady);
         }
         return TRUE;
     case WM_NCDESTROY:

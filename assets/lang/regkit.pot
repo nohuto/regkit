@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-25 00:31+0100\n"
+"POT-Creation-Date: 2026-12-25 23:43+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -395,7 +395,6 @@ msgid "Bit Definitions"
 msgstr ""
 
 #: dialogs/bitfield_definition_editor.cpp frame/views/tab_lists.cpp
-#: frame/window/menu_bar.cpp
 msgid "Save"
 msgstr ""
 
@@ -409,7 +408,7 @@ msgstr ""
 #: frame/commands/workspace_commands.cpp frame/tools/key_handles_window.cpp
 #: frame/tools/launch_bridge.cpp frame/views/history_workspace.cpp
 #: frame/views/registry_sessions.cpp frame/views/tab_lists.cpp
-#: frame/window/lifetime.cpp frame/window/message_routes.cpp ui/feedback.cpp
+#: frame/window/message_routes.cpp ui/feedback.cpp
 msgid "Cancel"
 msgstr ""
 
@@ -736,7 +735,6 @@ msgid "Permissions (this key only)"
 msgstr ""
 
 #: dialogs/security_dialog.cpp frame/commands/mutation_commands.cpp
-#: frame/window/lifetime.cpp
 msgid "Create"
 msgstr ""
 
@@ -846,7 +844,6 @@ msgid "A registry link cannot be verified in a hive export."
 msgstr ""
 
 #: dialogs/transfer_dialogs.cpp frame/sources/regfile_commands.cpp
-#: frame/window/menu_bar.cpp
 msgid "Export"
 msgstr ""
 
@@ -1261,7 +1258,7 @@ msgstr ""
 
 #: frame/commands/favorites_commands.cpp frame/commands/file_view_commands.cpp
 #: frame/detail/file_detail.h frame/sources/trace_commands.cpp
-#: frame/window/appearance.cpp regfile/script_convert.h ui/feedback.h
+#: regfile/script_convert.h ui/feedback.h
 msgid "All Files (*.*)"
 msgstr ""
 
@@ -1638,22 +1635,6 @@ msgstr ""
 msgid "The tab couldn't be opened."
 msgstr ""
 
-#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
-msgid "Reg File"
-msgstr ""
-
-#: frame/search/compare_dialog.cpp search/search.cpp
-msgid "Network Registry"
-msgstr ""
-
-#: frame/search/compare_dialog.cpp
-msgid "Offline Hive"
-msgstr ""
-
-#: frame/search/compare_dialog.cpp
-msgid "Registry"
-msgstr ""
-
 #: frame/search/compare_dialog.cpp
 msgid "Computer:"
 msgstr ""
@@ -1664,6 +1645,22 @@ msgstr ""
 
 #: frame/search/compare_dialog.cpp
 msgid "No registry keys were found in the .reg file."
+msgstr ""
+
+#: frame/search/compare_dialog.cpp
+msgid "Registry"
+msgstr ""
+
+#: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
+msgid "Reg File"
+msgstr ""
+
+#: frame/search/compare_dialog.cpp
+msgid "Offline Hive"
+msgstr ""
+
+#: frame/search/compare_dialog.cpp search/search.cpp
+msgid "Network Registry"
 msgstr ""
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
@@ -2634,48 +2631,8 @@ msgstr ""
 msgid "(value not set)"
 msgstr ""
 
-#: frame/window/appearance.cpp
-msgid "RegKit Theme Presets (*.rktheme)"
-msgstr ""
-
-#: frame/window/appearance.cpp
-msgid "Preset name:"
-msgstr ""
-
-#: frame/window/appearance.cpp
-msgid "Preset name can't be empty."
-msgstr ""
-
-#: frame/window/appearance.cpp
-msgid "Delete Preset"
-msgstr ""
-
-#: frame/window/appearance.cpp
-msgid "Delete this item?"
-msgstr ""
-
-#: frame/window/appearance.cpp
-msgid "Failed to import theme presets."
-msgstr ""
-
-#: frame/window/appearance.cpp
-msgid "Failed to export theme presets."
-msgstr ""
-
-#: frame/window/events.cpp registry/key_access.cpp
-msgid "Administrator"
-msgstr ""
-
 #: frame/window/events.cpp
 msgid "Paste and &Go"
-msgstr ""
-
-#: frame/window/lifetime.cpp
-msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
-msgstr ""
-
-#: frame/window/lifetime.cpp
-msgid "Create Folder"
 msgstr ""
 
 #: frame/window/lifetime.cpp
@@ -3353,6 +3310,10 @@ msgstr ""
 msgid "Failed to rename value."
 msgstr ""
 
+#: frame/window/paint.cpp
+msgid "Failed to write the theme preset file."
+msgstr ""
+
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
 msgstr ""
@@ -3692,6 +3653,10 @@ msgstr ""
 
 #: registry/key_access.cpp
 msgid "Current user"
+msgstr ""
+
+#: registry/key_access.cpp
+msgid "Administrator"
 msgstr ""
 
 #: registry/key_access.cpp
@@ -4271,10 +4236,6 @@ msgid "The background task couldn't be started."
 msgstr ""
 
 #: ui/feedback.cpp
-msgid "The text couldn't be copied to the clipboard."
-msgstr ""
-
-#: ui/feedback.cpp
 msgid "Warning"
 msgstr ""
 
@@ -4354,18 +4315,6 @@ msgstr ""
 msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr ""
 
-#: ui/presets.cpp
-msgid "No theme presets were found in the file."
-msgstr ""
-
-#: ui/presets.cpp
-msgid "Failed to open the theme preset file."
-msgstr ""
-
-#: ui/presets.cpp
-msgid "Failed to write the theme preset file."
-msgstr ""
-
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
 msgstr ""
@@ -4399,7 +4348,19 @@ msgid "Cu&t"
 msgstr ""
 
 #: win32ui/dialog/file_dialog.cpp
+msgid "Create Folder"
+msgstr ""
+
+#: win32ui/dialog/file_dialog.cpp
+msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
+msgstr ""
+
+#: win32ui/dialog/file_dialog.cpp
 msgid "The selection couldn't be changed."
+msgstr ""
+
+#: win32ui/dialog/message_dialog.cpp
+msgid "The text couldn't be copied to the clipboard."
 msgstr ""
 
 #: win32ui/dialog/text_prompt.cpp
@@ -4612,11 +4573,39 @@ msgid " Copy"
 msgstr ""
 
 #: win32ui/theme/preset_editor.cpp
+msgid "Preset name:"
+msgstr ""
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Preset name can't be empty."
+msgstr ""
+
+#: win32ui/theme/preset_editor.cpp
 msgid "New Preset"
 msgstr ""
 
 #: win32ui/theme/preset_editor.cpp
 msgid "Rename Preset"
+msgstr ""
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Delete Preset"
+msgstr ""
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Delete this item?"
+msgstr ""
+
+#: win32ui/theme/preset_editor.cpp
+msgid "The file dialog could not be shown."
+msgstr ""
+
+#: win32ui/theme/preset_editor.cpp
+msgid "No theme presets were found in the file."
+msgstr ""
+
+#: win32ui/theme/preset_editor.cpp
+msgid "Failed to open the theme preset file."
 msgstr ""
 
 #: win32ui/theme/theme_presets.cpp
