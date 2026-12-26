@@ -218,7 +218,7 @@ class MainWindow::Impl
     std::optional<LRESULT> HandleAppearanceMessage(UINT message, WPARAM wparam, LPARAM lparam);
     std::optional<LRESULT> HandleBrowseMessage(UINT message, WPARAM wparam, LPARAM lparam);
     LRESULT HandleNotification(LPARAM lparam);
-    std::wstring ListCellFieldText(HWND list, int item, int subitem);
+    const std::wstring* ListCellText(HWND list, int item, int subitem, std::wstring* buffer);
     LRESULT HandleTabNotification(NMHDR* header);
     LRESULT HandleTreeNotification(NMHDR* header, LPARAM lparam);
     LRESULT HandleValueNotification(NMHDR* header, LPARAM lparam);
@@ -237,8 +237,6 @@ class MainWindow::Impl
     void DiscardWorkerMessages();
     void ApplySystemTheme();
     void LoadThemePresets();
-    bool SaveThemePresets(const std::vector<win32ui::ThemePreset>& presets);
-    bool UpdateThemePresets(const std::vector<win32ui::ThemePreset>& presets, const std::wstring& active_name);
     bool ApplyThemePresetByName(const std::wstring& name, bool persist);
     void ShowThemePresetsDialog();
     void ApplyAlwaysOnTop();

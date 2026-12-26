@@ -15,7 +15,6 @@
 
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/combo_box.h>
-#include <win32ui/dialog/dialog_layout.h>
 #include <win32ui/dialog/dialog_window.h>
 #include <win32ui/dialog/file_dialog.h>
 #include <win32ui/handle_owner.h>
@@ -182,7 +181,7 @@ DWORD PublishOutput(const std::wstring& staged, const std::wstring& requested, D
     }
     if (!approved.file)
     {
-        return MoveFileExW(staged.c_str(), output.c_str(), MOVEFILE_WRITE_THROUGH) ? ERROR_SUCCESS : GetLastError();
+        return win32ui::MoveFileTo(staged.c_str(), output.c_str(), false);
     }
 
     win32ui::UniqueFile current;
@@ -212,7 +211,7 @@ DWORD PublishOutput(const std::wstring& staged, const std::wstring& requested, D
     }
     approved.file.reset();
     current.reset();
-    return MoveFileExW(staged.c_str(), output.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? ERROR_SUCCESS : GetLastError();
+    return win32ui::MoveFileTo(staged.c_str(), output.c_str(), true);
 }
 
 bool Convert(HWND dialog, State* state)
@@ -413,13 +412,12 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         win32ui::AttachAutoComplete(key, [dialog, key](const std::wstring& text) {
             return SourceAt(dialog) == ConvertSource::kRegistry ? appearance::SuggestKeys(text) : win32ui::SuggestComboPaths(key, text);
         });
-        win32ui::MatchComboHeights(GetDlgItem(dialog, IDC_CONVERT_INPUT), {GetDlgItem(dialog, IDC_CONVERT_SOURCE), GetDlgItem(dialog, IDC_CONVERT_KEY), GetDlgItem(dialog, IDC_CONVERT_FORMAT)});
         return TRUE;
     }
     if (message == kKeysReady)
     {
         auto result = win32ui::TakePayload<Suggestions>(lparam);
-        if (state && wparam == state->generation && result->path == win32ui::DialogItemText(dialog, IDC_CONVERT_INPUT))
+        if (wparam == state->generation && result->path == win32ui::DialogItemText(dialog, IDC_CONVERT_INPUT))
         {
             for (const auto& key : result->keys)
             {
@@ -433,12 +431,12 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
         }
         return TRUE;
     }
-    if (message == WM_DESTROY && state)
+    if (message == WM_DESTROY)
     {
         state->suggestions.Stop();
         win32ui::DiscardPayloads(dialog, kKeysReady);
     }
-    if (message != WM_COMMAND || !state)
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }

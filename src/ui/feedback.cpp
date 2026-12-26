@@ -30,16 +30,17 @@ int ShowChoiceDialog(HWND owner, const std::wstring& title, const std::wstring& 
     spec.title = title.empty() ? kAppTitle : title;
     spec.message = message;
     spec.details = detail;
-    spec.wrap_details = true;
     spec.icon = icon_id;
-    spec.copy_text = util::Tr(L"Copy");
     spec.buttons = {
         {IDYES, yes_label, button_widths.yes},
         {IDNO, no_label, button_widths.no},
         {IDCANCEL, cancel_label, button_widths.cancel}
     };
     std::erase_if(spec.buttons, [](const auto& button) { return button.text.empty(); });
-    spec.default_id = spec.buttons.empty() ? IDCANCEL : spec.buttons.front().id;
+    if (!spec.buttons.empty())
+    {
+        spec.default_id = spec.buttons.front().id;
+    }
     spec.outer_width_dip = width;
     return static_cast<int>(win32ui::ShowMessage(owner, spec));
 }
@@ -49,7 +50,7 @@ void ShowErrorDialog(HWND owner, const std::wstring& title, const std::wstring& 
     std::wstring text;
     std::wstring detail;
     win32ui::SplitMessageText(message, &text, &detail);
-    ShowChoiceDialog(owner, title, text, util::Tr(L"OK"), L"", L"", nullptr, detail.empty() ? 320 : 520, {}, detail);
+    ShowChoiceDialog(owner, title, text, L"", L"", L"", nullptr, detail.empty() ? 320 : 520, {}, detail);
 }
 
 } // namespace
@@ -120,7 +121,7 @@ bool ConfirmRegFileMerge(HWND owner, const std::wstring& path)
 void ShowRegFileMergeSucceeded(HWND owner, const std::wstring& path)
 {
     const std::wstring message = util::Tr(L"The keys and values it contains have been added to the registry.");
-    ShowChoiceDialog(owner, kAppTitle, message, util::Tr(L"OK"), L"", L"", IDI_INFORMATION, 520, {}, path);
+    ShowChoiceDialog(owner, kAppTitle, message, L"", L"", L"", IDI_INFORMATION, 520, {}, path);
 }
 
 void ShowRegFileMergeFailed(HWND owner, const std::wstring& path, const std::wstring& detail)
@@ -131,7 +132,7 @@ void ShowRegFileMergeFailed(HWND owner, const std::wstring& path, const std::wst
         message += L"\n\n";
         message += detail;
     }
-    ShowChoiceDialog(owner, kAppTitle, message, util::Tr(L"OK"), L"", L"", IDI_ERROR, 520, {}, path);
+    ShowChoiceDialog(owner, kAppTitle, message, L"", L"", L"", IDI_ERROR, 520, {}, path);
 }
 
 std::wstring EditorText(std::wstring text, bool multiline)
@@ -190,7 +191,7 @@ bool ConfirmConversionSkips(HWND owner, const std::vector<std::wstring>& skipped
 
 void ShowConversionSucceeded(HWND owner, const std::wstring& path)
 {
-    ShowChoiceDialog(owner, kAppTitle, util::Tr(L"The file was converted."), util::Tr(L"OK"), L"", L"", IDI_INFORMATION, 520, {}, path);
+    ShowChoiceDialog(owner, kAppTitle, util::Tr(L"The file was converted."), L"", L"", L"", IDI_INFORMATION, 520, {}, path);
 }
 
 int PromptKeyChoice(HWND owner, const std::wstring& message, const std::wstring& key_path, const std::wstring& title, const std::wstring& yes_label, const std::wstring& no_label, const std::wstring& cancel_label, ChoiceButtonWidths widths)

@@ -552,14 +552,12 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
                                                    {IDC_REG_NONE_TEXT_GROUP, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    {IDC_REG_NONE_TEXT_ANSI, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    {IDC_REG_NONE_TEXT_UNICODE, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                   {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                   {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                });
             win32ui::SetMonoFont(dlg, {IDC_REG_BINARY_EDIT, IDC_REG_BINARY_PREVIEW, IDC_REG_NONE_EDIT, IDC_REG_NONE_PREVIEW});
             return TRUE;
         }
     case WM_TIMER:
-        if (state && (wparam == IDC_REG_BINARY_EDIT || wparam == IDC_REG_NONE_EDIT))
+        if (wparam == IDC_REG_BINARY_EDIT || wparam == IDC_REG_NONE_EDIT)
         {
             (wparam == IDC_REG_BINARY_EDIT ? state->binary : state->none).UpdatePreview(dlg);
             return TRUE;
@@ -567,10 +565,6 @@ INT_PTR CALLBACK CustomValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM
         return FALSE;
     case WM_COMMAND:
         {
-            if (!state)
-            {
-                return TRUE;
-            }
             int id = LOWORD(wparam);
             int code = HIWORD(wparam);
             if (code == CBN_SELCHANGE && id == IDC_TYPE_COMBO)
@@ -723,18 +717,12 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
                                                        {IDC_LABEL, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                        {IDC_EDIT, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                        {IDC_VALUE_PREVIEW, win32ui::kAnchorRight | win32ui::kAnchorTop},
-                                                       {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                       {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                    });
             }
             return TRUE;
         }
     case WM_COMMAND:
         {
-            if (!state)
-            {
-                return TRUE;
-            }
             int id = LOWORD(wparam);
             int code = HIWORD(wparam);
 

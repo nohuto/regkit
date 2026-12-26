@@ -479,15 +479,9 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
                                                   {IDC_DECODE_PREVIEW, win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_EDIT, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDC_DECODE_FIELDS, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                               });
         RebuildDecoders(dialog, state, state->request->preview_icon);
         return TRUE;
-    }
-    if (!state)
-    {
-        return FALSE;
     }
     if (message == kIconReady)
     {

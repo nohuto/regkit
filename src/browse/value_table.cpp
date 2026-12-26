@@ -3,16 +3,17 @@
 
 #include "browse/value_table.h"
 
+#include "win32/translation.h"
+
 #include <win32ui/dialog/dialog_layout.h>
+#include <win32ui/list_view/keyed_selection.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
 #include <iterator>
 #include <numeric>
-#include <set>
 #include <string_view>
-#include <tuple>
 
 namespace regkit
 {
@@ -49,7 +50,7 @@ std::wstring BuildSearchText(const ListRow& row)
 
 void ValueList::Create(HWND parent, int control_id)
 {
-    hwnd_ = win32ui::CreateControl(parent, WC_LISTVIEWW, L"", WS_CLIPSIBLINGS | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA | LVS_EDITLABELS | LVS_SHAREIMAGELISTS, control_id);
+    hwnd_ = win32ui::CreateControl(parent, WC_LISTVIEWW, util::Tr(L"Value List"), WS_CLIPSIBLINGS | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA | LVS_EDITLABELS | LVS_SHAREIMAGELISTS, control_id);
 }
 
 HWND ValueList::hwnd() const
@@ -74,36 +75,10 @@ bool ValueList::MergeRows(std::vector<ListRow> rows)
     if (HasFilter() || !std::equal(rows.begin(), rows.end(), rows_.begin(), rows_.end(), same))
     {
         ListView_CancelEditLabel(hwnd_);
-        using Identity = std::tuple<LPARAM, std::wstring, bool>;
-        const win32ui::ListSelection before = win32ui::CaptureListSelection(hwnd_);
-        const auto identity_at = [this](int index) {
-            const ListRow* row = RowAt(index);
-            return row ? Identity(row->kind, row->extra, row->kind == rowkind::kValue && row->simulated) : Identity(-1, L"", false);
-        };
-        std::set<Identity> selected;
-        for (int i = 0, count = before.all ? static_cast<int>(visible_indices_.size()) : 0; i < count; ++i)
-        {
-            selected.insert(identity_at(i));
-        }
-        for (const int i : before.rows)
-        {
-            selected.insert(identity_at(i));
-        }
-        const Identity focused = identity_at(before.focused);
-        const Identity mark = identity_at(before.mark);
+        const auto key_at = [this](int row) { return RowKey(row); };
+        const auto selection = win32ui::CaptureKeyedSelection(hwnd_, key_at);
         SetRows(std::move(rows));
-        win32ui::ListSelection after;
-        for (int i = 0; i < static_cast<int>(visible_indices_.size()); ++i)
-        {
-            const Identity identity = identity_at(i);
-            if (selected.contains(identity))
-            {
-                after.rows.push_back(i);
-            }
-            after.focused = focused == identity ? i : after.focused;
-            after.mark = mark == identity ? i : after.mark;
-        }
-        win32ui::ApplyListSelection(hwnd_, after);
+        win32ui::RestoreKeyedSelection(hwnd_, selection, key_at);
         return false;
     }
     for (size_t i = 0; i < rows.size(); ++i)
@@ -249,6 +224,16 @@ const ListRow* ValueList::RowAt(int index) const
         return nullptr;
     }
     return &rows_[static_cast<size_t>(visible_indices_[static_cast<size_t>(index)])];
+}
+
+std::wstring ValueList::RowKey(int index) const
+{
+    const ListRow* row = RowAt(index);
+    if (!row)
+    {
+        return {};
+    }
+    return std::to_wstring(static_cast<long long>(row->kind)) + (row->kind == rowkind::kValue && row->simulated ? L"link|" : L"|") + row->extra;
 }
 
 ListRow* ValueList::MutableRowAt(int index)

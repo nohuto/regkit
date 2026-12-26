@@ -92,7 +92,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
         win32ui::SetComboIndex(format, 0);
         return TRUE;
     }
-    if (message != WM_COMMAND || !value)
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }
@@ -157,21 +157,21 @@ bool PublishExport(HWND owner, const ExportRequest& request, HKEY key, const std
     {
         return *error == ERROR_SUCCESS;
     }
-    if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
+    *error = win32ui::MoveFileTo(staged.c_str(), target.c_str(), false);
+    if (*error == ERROR_SUCCESS)
     {
         return true;
     }
-    *error = GetLastError();
     if (*error == ERROR_ALREADY_EXISTS || *error == ERROR_FILE_EXISTS)
     {
         *error = ERROR_SUCCESS;
         if (ui::ConfirmOverwrite(owner, request.path) && (!request.validate || request.validate()))
         {
-            if (MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            *error = win32ui::MoveFileTo(staged.c_str(), target.c_str(), true);
+            if (*error == ERROR_SUCCESS)
             {
                 return true;
             }
-            *error = GetLastError();
         }
     }
     DeleteFileW(staged.c_str());

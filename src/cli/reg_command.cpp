@@ -112,10 +112,7 @@ bool ParseKey(const std::wstring& text, KeyRef* key, bool local_only = false)
     }
     key->root = root;
     key->hive = root;
-    wchar_t local[MAX_COMPUTERNAME_LENGTH + 1] = {};
-    DWORD local_size = static_cast<DWORD>(_countof(local));
-    key->machine = !machine.empty() && machine != L"." && !win32ui::EqualsInsensitive(machine, L"localhost") ? machine : GetComputerNameW(local, &local_size) ? std::wstring(local, local_size)
-                                                                                                                                                              : std::wstring();
+    key->machine = !machine.empty() && machine != L"." && !win32ui::EqualsInsensitive(machine, L"localhost") ? machine : win32ui::ComputerName();
     key->subkey = split == std::wstring_view::npos ? std::wstring() : std::wstring(view.substr(split + 1));
     key->display = registry_path::JoinSubkey(registry_path::RootName(root), key->subkey);
     key->connection.reset();
@@ -836,24 +833,9 @@ LONG WriteOutput(const std::wstring& path, bool overwrite, const auto& write)
         return static_cast<LONG>(GetLastError());
     }
     LONG status = write(staged, std::move(file));
-    const DWORD flags = MOVEFILE_WRITE_THROUGH | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0);
-    int retries = 0;
-    while (status == ERROR_SUCCESS && !MoveFileExW(staged.c_str(), target.c_str(), flags))
+    if (status == ERROR_SUCCESS)
     {
-        const DWORD error = GetLastError();
-        bool transient = error == ERROR_SHARING_VIOLATION;
-        if (error == ERROR_ACCESS_DENIED)
-        {
-            const DWORD attributes = GetFileAttributesW(target.c_str());
-            transient = attributes == INVALID_FILE_ATTRIBUTES || !(attributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_DIRECTORY));
-        }
-        if (!overwrite || !transient || retries == 20)
-        {
-            status = static_cast<LONG>(error);
-            break;
-        }
-        ++retries;
-        Sleep(25);
+        status = static_cast<LONG>(win32ui::MoveFileTo(staged.c_str(), target.c_str(), overwrite));
     }
     if (status != ERROR_SUCCESS)
     {

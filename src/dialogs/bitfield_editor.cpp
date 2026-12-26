@@ -596,10 +596,6 @@ bool BitRowMenu(void*, HWND list, int row, POINT screen)
 {
     const HWND dialog = GetParent(list);
     auto* editor = reinterpret_cast<Editor*>(GetWindowLongPtrW(dialog, DWLP_USER));
-    if (!editor)
-    {
-        return false;
-    }
     unsigned bit = 0;
     const bool has_bit = ListView_GetSelectedCount(list) == 1 && BitForRow(list, row >= 0 ? row : ListView_GetNextItem(list, -1, LVNI_SELECTED), &bit) && bit < editor->width;
     const bool set = has_bit && ((editor->value >> bit) & 1ull);
@@ -745,14 +741,12 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
                                                   {IDC_BITFIELD_LIST, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDC_BITFIELD_SET_ALL, win32ui::kAnchorLeft | win32ui::kAnchorBottom},
                                                   {IDC_BITFIELD_CLEAR_ALL, win32ui::kAnchorLeft | win32ui::kAnchorBottom},
-                                                  {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                               });
         ApplyChoice(dialog, editor, editor->choices.size() > 1 ? 1 : 0);
         SetFocus(GetDlgItem(dialog, IDC_BITFIELD_LIST));
         return FALSE;
     }
-    if (message == WM_NOTIFY && editor)
+    if (message == WM_NOTIFY)
     {
         auto* header = reinterpret_cast<NMHDR*>(lparam);
         if (header->idFrom == IDC_BITFIELD_LIST && header->code == LVN_ITEMCHANGED)
@@ -761,7 +755,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             return TRUE;
         }
     }
-    if (message != WM_COMMAND || !editor)
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }

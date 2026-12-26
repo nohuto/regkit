@@ -4,6 +4,7 @@
 #include "browse/key_tree.h"
 
 #include "registry/registry_path.h"
+#include "win32/translation.h"
 
 #include <win32ui/system/strings.h>
 #include <win32ui/tree_view/tree_view.h>
@@ -59,7 +60,7 @@ void RegistryTree::Create(HWND parent, HINSTANCE instance, int control_id, bool 
     {
         style |= TVS_EDITLABELS;
     }
-    hwnd_ = CreateWindowExW(0, WC_TREEVIEWW, L"", style, 0, 0, 100, 100, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(control_id)), instance, nullptr);
+    hwnd_ = CreateWindowExW(0, WC_TREEVIEWW, util::Tr(L"Key Tree"), style, 0, 0, 100, 100, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(control_id)), instance, nullptr);
     hooks_.load_children = [](void* context, HWND, HTREEITEM item) { static_cast<RegistryTree*>(context)->LoadChildren(item); };
     hooks_.is_group = [](void* context, HWND, HTREEITEM item) { return static_cast<RegistryTree*>(context)->IsGroupItem(item); };
     hooks_.expand_all = [](void* context, HWND, HTREEITEM) {

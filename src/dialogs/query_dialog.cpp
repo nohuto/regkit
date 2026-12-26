@@ -16,6 +16,7 @@
 #include "workspace/dialog_state.h"
 #include "workspace/state_file.h"
 
+#include <win32ui/accessible_name.h>
 #include <win32ui/dialog/autocomplete.h>
 #include <win32ui/dialog/combo_box.h>
 #include <win32ui/dialog/dialog_layout.h>
@@ -444,6 +445,19 @@ void LoadInitialState(SearchDialogState* state)
     SetChecked(Item(state, IDC_FIND_LIMIT), limited);
     SetWindowTextW(Item(state, IDC_FIND_LIMIT_EDIT), std::to_wstring(limited ? criteria.max_results : 1000).c_str());
     SendMessageW(Item(state, IDC_FIND_LIMIT_EDIT), EM_SETSEL, 0, 0);
+    // windows takes a name only from a label before the field
+    constexpr int kNamedBy[][2] = {
+        {IDC_FIND_SCOPE_ROOTS, IDC_FIND_SCOPE_TOP},
+        {IDC_FIND_SCOPE_EDIT, IDC_FIND_SCOPE_KEY},
+        {IDC_FIND_MIN_SIZE_EDIT, IDC_FIND_MIN_SIZE},
+        {IDC_FIND_MAX_SIZE_EDIT, IDC_FIND_MAX_SIZE},
+        {IDC_FIND_EXCLUDE_EDIT, IDC_FIND_EXCLUDE},
+        {IDC_FIND_LIMIT_EDIT, IDC_FIND_LIMIT},
+    };
+    for (const auto& [field, label] : kNamedBy)
+    {
+        win32ui::SetAccessibleName(Item(state, field), win32ui::WindowText(Item(state, label)));
+    }
     EnableWindow(Item(state, IDC_FIND_LIMIT_EDIT), limited);
     SetChecked(Item(state, IDC_FIND_RECURSIVE), prefs.recursive);
 }

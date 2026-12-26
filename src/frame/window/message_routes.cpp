@@ -653,22 +653,6 @@ std::optional<LRESULT> MainWindow::Impl::HandleAppearanceMessage(UINT message, W
             return 0;
         }
         return std::nullopt;
-    case WM_CTLCOLORSTATIC:
-        {
-            HDC hdc = reinterpret_cast<HDC>(wparam);
-            HWND target = reinterpret_cast<HWND>(lparam);
-            const win32ui::ThemeColors& colors = win32ui::CurrentThemeColors();
-            COLORREF background = colors.panel;
-            HBRUSH brush = win32ui::ThemeBrush(win32ui::ThemeFill::kPanel);
-            if (target == history_label_ || target == tree_header_)
-            {
-                background = colors.header;
-                brush = win32ui::ThemeBrush(win32ui::ThemeFill::kHeader);
-            }
-            SetTextColor(hdc, colors.text);
-            SetBkColor(hdc, background);
-            return reinterpret_cast<LRESULT>(brush);
-        }
     case WM_INITMENUPOPUP:
         if (!HIWORD(lparam))
         {

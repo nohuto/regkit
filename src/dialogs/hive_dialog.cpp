@@ -36,7 +36,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
         CheckDlgButton(dialog, IDC_LOAD_HIVE_HKU, users ? BST_CHECKED : BST_UNCHECKED);
         return TRUE;
     }
-    if (message != WM_COMMAND || !root)
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }
@@ -130,20 +130,17 @@ INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARA
         {
         case IDOK:
             {
-                if (state)
+                state->name = win32ui::DialogItemText(dlg, IDC_SYMLINK_NAME);
+                state->target = win32ui::DialogItemText(dlg, IDC_SYMLINK_TARGET);
+                if (state->name.empty() || state->target.empty())
                 {
-                    state->name = win32ui::DialogItemText(dlg, IDC_SYMLINK_NAME);
-                    state->target = win32ui::DialogItemText(dlg, IDC_SYMLINK_TARGET);
-                    if (state->name.empty() || state->target.empty())
-                    {
-                        ui::ShowWarning(dlg, util::Tr(L"Enter a link name and a target key."));
-                        return TRUE;
-                    }
-                    if (state->name.find(L'\\') != std::wstring::npos)
-                    {
-                        ui::ShowWarning(dlg, util::Tr(L"The link name can't contain a backslash."));
-                        return TRUE;
-                    }
+                    ui::ShowWarning(dlg, util::Tr(L"Enter a link name and a target key."));
+                    return TRUE;
+                }
+                if (state->name.find(L'\\') != std::wstring::npos)
+                {
+                    ui::ShowWarning(dlg, util::Tr(L"The link name can't contain a backslash."));
+                    return TRUE;
                 }
                 win32ui::EndDialogWindow(dlg, IDOK);
                 return TRUE;
@@ -151,7 +148,7 @@ INT_PTR CALLBACK SymbolicLinkDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARA
         case IDC_SYMLINK_BROWSE:
             {
                 std::wstring selected;
-                if (state && query_prompts::ShowRegistryKey(dlg, &selected) && !selected.empty())
+                if (query_prompts::ShowRegistryKey(dlg, &selected) && !selected.empty())
                 {
                     if (iswspace(selected.back()))
                     {

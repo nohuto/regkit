@@ -125,18 +125,16 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
                                                   {IDC_TEXT_ANSI, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDC_TEXT_UNICODE, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDC_BITS, win32ui::kAnchorLeft | win32ui::kAnchorBottom},
-                                                  {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                               });
         state->binary.UpdatePreview(dialog);
         return TRUE;
     }
-    if (message == WM_TIMER && wparam == IDC_EDIT && state)
+    if (message == WM_TIMER && wparam == IDC_EDIT)
     {
         state->binary.UpdatePreview(dialog);
         return TRUE;
     }
-    if (message != WM_COMMAND || !state)
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }

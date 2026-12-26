@@ -11,7 +11,6 @@
 #include "registry/registry_store.h"
 #include "resource.h"
 #include "ui/feedback.h"
-#include "ui/presets.h"
 #include "win32/process_rights.h"
 #include "win32/restart.h"
 #include "win32/shell_integration.h"
@@ -226,12 +225,16 @@ void ApplyStartupTheme(const workspace::Settings& settings)
     win32ui::ThemeMode mode = win32ui::ThemeMode::kSystem;
     win32ui::ParseThemeMode(settings.theme_mode, &mode);
     std::vector<win32ui::ThemePreset> presets;
-    std::wstring active = settings.theme_preset;
     if (mode == win32ui::ThemeMode::kCustom)
     {
-        ui::ThemePresetStore::Load(&presets, &active);
+        // the main window writes a missing file and reports a bad one
+        win32ui::ReadThemePresets(util::ThemePresetPath(), &presets);
+        if (presets.empty())
+        {
+            presets = win32ui::BuiltInThemePresets();
+        }
     }
-    const win32ui::ThemePreset* preset = mode == win32ui::ThemeMode::kCustom ? win32ui::FindThemePreset(presets, active) : nullptr;
+    const win32ui::ThemePreset* preset = win32ui::FindThemePreset(presets, settings.theme_preset);
     win32ui::SetThemeMode(mode, preset ? &preset->colors : nullptr);
 }
 

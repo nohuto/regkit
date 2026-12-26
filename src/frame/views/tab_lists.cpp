@@ -13,6 +13,7 @@
 #include "win32/translation.h"
 #include "workspace/state_file.h"
 
+#include <win32ui/list_view/keyed_selection.h>
 #include <win32ui/list_view/sort.h>
 #include <win32ui/system/error_text.h>
 #include <win32ui/system/strings.h>
@@ -20,7 +21,6 @@
 #include <algorithm>
 #include <ranges>
 #include <set>
-#include <unordered_set>
 
 namespace regkit
 {
@@ -29,31 +29,12 @@ using namespace window_detail;
 namespace
 {
 
-struct StableListSelection
-{
-    bool all = false;
-    std::unordered_set<std::wstring> selected;
-    std::wstring focused;
-    std::wstring mark;
-};
-
 void AppendIdentityPart(std::wstring* key, const std::wstring& part)
 {
     key->push_back(L'|');
     key->append(std::to_wstring(part.size()));
     key->push_back(L':');
     key->append(part);
-}
-
-std::wstring ValueRowIdentity(const ListRow& row)
-{
-    std::wstring key = std::to_wstring(static_cast<long long>(row.kind));
-    if (row.kind == rowkind::kValue && row.simulated)
-    {
-        key += L"link";
-    }
-    AppendIdentityPart(&key, row.extra);
-    return key;
 }
 
 std::wstring CompareRowIdentity(const search::compare::Row& row)
@@ -89,77 +70,23 @@ std::wstring HistoryEntryIdentity(const HistoryEntry& entry)
 }
 
 template <typename KeyAt>
-StableListSelection CaptureKeyedSelection(HWND list, KeyAt key_at)
+void RestoreSelection(HWND list, const win32ui::KeyedListSelection<std::wstring>& kept, KeyAt key_at)
 {
-    StableListSelection state;
-    const win32ui::ListSelection rows = win32ui::CaptureListSelection(list);
-    state.all = rows.all;
-    state.selected.reserve(rows.rows.size());
-    for (const int row : rows.rows)
+    if (const int focused = win32ui::RestoreKeyedSelection(list, kept, key_at); focused >= 0)
     {
-        std::wstring key = key_at(row);
-        if (!key.empty())
-        {
-            state.selected.emplace(std::move(key));
-        }
-    }
-    if (rows.focused >= 0)
-    {
-        state.focused = key_at(rows.focused);
-    }
-    if (rows.mark >= 0)
-    {
-        state.mark = key_at(rows.mark);
-    }
-    return state;
-}
-
-template <typename KeyAt>
-void RestoreKeyedSelection(HWND list, const StableListSelection& state, KeyAt key_at)
-{
-    if (!list || (!state.all && state.selected.empty() && state.focused.empty() && state.mark.empty()))
-    {
-        return;
-    }
-    win32ui::ListSelection rows;
-    rows.all = state.all;
-    const int count = ListView_GetItemCount(list);
-    const auto pending = [&] { return !state.selected.empty() || (!state.focused.empty() && rows.focused < 0) || (!state.mark.empty() && rows.mark < 0); };
-    for (int index = 0; index < count && pending(); ++index)
-    {
-        const std::wstring key = key_at(index);
-        if (state.selected.contains(key))
-        {
-            rows.rows.push_back(index);
-        }
-        if (rows.focused < 0 && !state.focused.empty() && key == state.focused)
-        {
-            rows.focused = index;
-        }
-        if (rows.mark < 0 && !state.mark.empty() && key == state.mark)
-        {
-            rows.mark = index;
-        }
-    }
-    win32ui::ApplyListSelection(list, rows);
-    if (rows.focused >= 0)
-    {
-        ListView_EnsureVisible(list, rows.focused, FALSE);
+        ListView_EnsureVisible(list, focused, FALSE);
     }
 }
 
 void SortDisplayedValues(browse::Pane& pane, const win32ui::SortKeys& earlier)
 {
     auto& values = pane.values();
-    const auto key_at = [&](int index) {
-        const ListRow* row = values.RowAt(index);
-        return row ? ValueRowIdentity(*row) : std::wstring();
-    };
-    const auto selection = CaptureKeyedSelection(values.hwnd(), key_at);
+    const auto key_at = [&](int row) { return values.RowKey(row); };
+    const auto selection = win32ui::CaptureKeyedSelection(values.hwnd(), key_at, true);
     SortValueRows(&values.rows(), pane.columns().sort_column, pane.columns().sort_ascending, earlier);
     values.InvalidateFilterCache();
     values.RebuildFilter();
-    RestoreKeyedSelection(values.hwnd(), selection, key_at);
+    RestoreSelection(values.hwnd(), selection, key_at);
 }
 
 } // namespace
@@ -238,10 +165,10 @@ void MainWindow::Impl::SortHistoryList(int column)
         }
         return HistoryEntryIdentity(entries[static_cast<size_t>(index)]);
     };
-    StableListSelection selection = CaptureKeyedSelection(history_list_, history_key_at);
+    const auto selection = win32ui::CaptureKeyedSelection(history_list_, history_key_at, true);
     change_history_.Sort(history_sort_column_, history_sort_ascending_);
     RebuildHistoryList();
-    RestoreKeyedSelection(history_list_, selection, history_key_at);
+    RestoreSelection(history_list_, selection, history_key_at);
 
     win32ui::UpdateListViewSort(history_list_, history_sort_column_, history_sort_ascending_);
 }
@@ -519,7 +446,7 @@ void MainWindow::Impl::ReconcileSearchValues(const ValueTarget& target, std::spa
             }
             const bool shown = ShownSearchTab() == &tab;
             const auto key_at = [&](int row) { return SearchRowIdentity(tab, row); };
-            const auto selection = shown && deleted ? CaptureKeyedSelection(search_results_list_, key_at) : StableListSelection();
+            const auto selection = shown && deleted ? win32ui::CaptureKeyedSelection(search_results_list_, key_at, true) : win32ui::KeyedListSelection<std::wstring>();
             const bool create = append && !target.tab_id && tab.generation == target.generation;
             if (create)
             {
@@ -549,7 +476,10 @@ void MainWindow::Impl::ReconcileSearchValues(const ValueTarget& target, std::spa
             if (shown)
             {
                 UpdateSearchResultsView();
-                RestoreKeyedSelection(search_results_list_, selection, key_at);
+                if (deleted)
+                {
+                    RestoreSelection(search_results_list_, selection, key_at);
+                }
                 InvalidateRect(search_results_list_, nullptr, FALSE);
                 UpdateStatus();
             }
@@ -582,7 +512,7 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
         search_results_view_tab_index_ = -1;
         return;
     }
-    const StableListSelection selection = shown ? CaptureKeyedSelection(search_results_list_, key_at) : StableListSelection();
+    const auto selection = shown ? win32ui::CaptureKeyedSelection(search_results_list_, key_at, true) : win32ui::KeyedListSelection<std::wstring>();
     const win32ui::SortKeys earlier = keep_order ? win32ui::SortKeys() : tab->sort_earlier;
     if (!tab->is_compare && tab->max_results > 0 && tab->results.size() > tab->max_results)
     {
@@ -613,7 +543,7 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
             search_results_view_tab_index_ = -1;
             return;
         }
-        RestoreKeyedSelection(search_results_list_, selection, key_at);
+        RestoreSelection(search_results_list_, selection, key_at);
         RedrawWindow(search_results_list_, nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
     }
 }
@@ -621,12 +551,12 @@ void MainWindow::Impl::SortSearchTabResults(SearchTab* tab, bool keep_order)
 void MainWindow::Impl::ApplySortedSearchRows(SearchTab* tab, std::vector<search::Result> rows, bool shown)
 {
     const auto key_at = [tab](int row) { return SearchRowIdentity(*tab, row); };
-    const StableListSelection selection = shown ? CaptureKeyedSelection(search_results_list_, key_at) : StableListSelection();
+    const auto selection = shown ? win32ui::CaptureKeyedSelection(search_results_list_, key_at, true) : win32ui::KeyedListSelection<std::wstring>();
     tab->results = std::move(rows);
     if (shown)
     {
         UpdateSearchResultsView();
-        RestoreKeyedSelection(search_results_list_, selection, key_at);
+        RestoreSelection(search_results_list_, selection, key_at);
         RedrawWindow(search_results_list_, nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE);
     }
 }

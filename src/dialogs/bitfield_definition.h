@@ -71,7 +71,7 @@ uint64_t WidthMask(unsigned bit_width);
 
 bool Validate(Definition* definition, std::wstring* error);
 bool Validate(DefinitionFile* file, std::wstring* error);
-bool Parse(const std::vector<BYTE>& utf8, DefinitionFile* file, std::wstring* error);
+bool Parse(std::wstring_view text, DefinitionFile* file, std::wstring* error);
 bool Load(const std::wstring& path, DefinitionFile* file, std::wstring* error);
 std::wstring Serialize(const DefinitionFile& file);
 bool Save(const std::wstring& path, const DefinitionFile& file, std::wstring* error);

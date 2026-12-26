@@ -10,8 +10,10 @@
 #include "win32/process_rights.h"
 #include "win32/translation.h"
 
+#include <win32ui/accessible_name.h>
 #include <win32ui/dialog/message_dialog.h>
 #include <win32ui/dialog/dialog_window.h>
+#include <win32ui/list_view/keyed_selection.h>
 #include <win32ui/list_view/list_view.h>
 #include <win32ui/list_view/sort.h>
 #include <win32ui/menu/popup_menu.h>
@@ -281,36 +283,11 @@ void ChangeView(State* state, Change change)
     const auto row_at = [state](int item) {
         return item >= 0 && static_cast<size_t>(item) < state->shown.size() ? state->shown[static_cast<size_t>(item)] : kNoRow;
     };
-    const win32ui::ListSelection before = win32ui::CaptureListSelection(state->list);
-    std::vector<size_t> selected;
-    if (before.all)
-    {
-        selected = state->shown;
-    }
-    for (const int item : before.rows)
-    {
-        if (const size_t row = row_at(item); row != kNoRow)
-        {
-            selected.push_back(row);
-        }
-    }
-    const size_t focused = row_at(before.focused);
-    const size_t mark = row_at(before.mark);
+    const auto selection = win32ui::CaptureKeyedSelection(state->list, row_at);
     change();
-    std::vector<int> position(state->rows.size(), -1);
-    for (size_t item = 0; item < state->shown.size(); ++item)
-    {
-        position[state->shown[item]] = static_cast<int>(item);
-    }
-    const auto item_of = [&position](size_t row) { return row < position.size() ? position[row] : -1; };
     ListView_SetItemState(state->list, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
     ListView_SetItemCountEx(state->list, static_cast<int>(state->shown.size()), 0);
-    win32ui::ListSelection after;
-    after.rows.reserve(selected.size());
-    std::ranges::transform(selected, std::back_inserter(after.rows), item_of);
-    after.focused = item_of(focused);
-    after.mark = item_of(mark);
-    win32ui::ApplyListSelection(state->list, after);
+    win32ui::RestoreKeyedSelection(state->list, selection, row_at);
 }
 
 void ShowRows(HWND dialog, State* state)
@@ -344,15 +321,14 @@ void ApplyFilter(HWND dialog, State* state)
 }
 
 // list stores no text, library uses this for copy and text search
-bool CellText(void*, HWND list, int item, int subitem, std::wstring* text)
+const std::wstring* CellText(void*, HWND list, int item, int subitem, std::wstring*)
 {
     const auto* state = reinterpret_cast<const State*>(GetWindowLongPtrW(GetParent(list), DWLP_USER));
-    if (!state || item < 0 || static_cast<size_t>(item) >= state->shown.size() || subitem < 0 || subitem >= kColumnCount)
+    if (item < 0 || static_cast<size_t>(item) >= state->shown.size() || subitem < 0 || subitem >= kColumnCount)
     {
-        return false;
+        return nullptr;
     }
-    *text = state->rows[state->shown[static_cast<size_t>(item)]].text[static_cast<size_t>(subitem)];
-    return true;
+    return &state->rows[state->shown[static_cast<size_t>(item)]].text[static_cast<size_t>(subitem)];
 }
 
 void Refresh(HWND dialog, State* state)
@@ -463,10 +439,6 @@ bool ShowRowMenu(void*, HWND list, int, POINT screen)
 {
     const HWND dialog = GetParent(list);
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
-    if (!state)
-    {
-        return false;
-    }
     const std::vector<const Row*> rows = SelectedRows(state);
     const UINT any = rows.empty() ? MF_GRAYED : 0;
     const UINT one = rows.size() == 1 && !rows.front()->text[kKey].empty() ? 0 : MF_GRAYED;
@@ -522,17 +494,6 @@ INT_PTR HandleNotify(HWND dialog, State* state, NMHDR* header)
 {
     switch (header->idFrom == IDC_KH_LIST ? header->code : 0)
     {
-    case LVN_GETDISPINFOW:
-        {
-            auto* info = reinterpret_cast<NMLVDISPINFOW*>(header);
-            if ((info->item.mask & LVIF_TEXT) && info->item.iItem >= 0 && static_cast<size_t>(info->item.iItem) < state->shown.size() && info->item.iSubItem >= 0 &&
-                info->item.iSubItem < kColumnCount)
-            {
-                const Row& row = state->rows[state->shown[static_cast<size_t>(info->item.iItem)]];
-                info->item.pszText = const_cast<wchar_t*>(row.text[static_cast<size_t>(info->item.iSubItem)].c_str());
-            }
-            return TRUE;
-        }
     case LVN_COLUMNCLICK:
         ChangeView(state, [&] { SortRows(state, reinterpret_cast<NMLISTVIEW*>(header)->iSubItem, true); });
         return TRUE;
@@ -570,6 +531,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             state->list = GetDlgItem(dialog, IDC_KH_LIST);
             state->status = GetDlgItem(dialog, IDC_KH_STATUS);
             SendDlgItemMessageW(dialog, IDC_KH_FILTER, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(util::Tr(L"Filter")));
+            win32ui::SetAccessibleName(GetDlgItem(dialog, IDC_KH_FILTER), util::Tr(L"Filter"));
             static const win32ui::ListViewHooks hooks{.cell_text = CellText, .row_menu = ShowRowMenu};
             if (!win32ui::SetupDialogList(state->list, &hooks, 0, {{util::Tr(L"Process"), 150}, {util::Tr(L"PID"), 60}, {util::Tr(L"Handle"), 80}, {util::Tr(L"Object Address"), 140}, {util::Tr(L"Key"), 400}, {util::Tr(L"Access"), 300}, {util::Tr(L"Attributes"), 90}, {util::Tr(L"Native Name"), 400}}))
             {
@@ -590,7 +552,7 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
     case kSnapshotReady:
         {
             const std::unique_ptr<Payload> payload = win32ui::TakePayload<Payload>(lparam);
-            if (state && state->session.IsCurrent(wparam))
+            if (state->session.IsCurrent(wparam))
             {
                 state->rows = std::move(payload->rows);
                 state->inaccessible = payload->inaccessible;
@@ -601,18 +563,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             return TRUE;
         }
     case WM_SIZE:
-        if (state)
-        {
-            Layout(dialog, state);
-        }
+        Layout(dialog, state);
         return FALSE;
     case WM_NOTIFY:
-        return state ? HandleNotify(dialog, state, reinterpret_cast<NMHDR*>(lparam)) : FALSE;
+        return HandleNotify(dialog, state, reinterpret_cast<NMHDR*>(lparam));
     case WM_COMMAND:
-        if (!state)
-        {
-            return FALSE;
-        }
         switch (LOWORD(wparam))
         {
         case IDC_KH_FILTER:
@@ -628,11 +583,8 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lpa
             return FALSE;
         }
     case WM_DESTROY:
-        if (state)
-        {
-            state->session.CancelAndJoin();
-            win32ui::DiscardPayloads(dialog, kSnapshotReady);
-        }
+        state->session.CancelAndJoin();
+        win32ui::DiscardPayloads(dialog, kSnapshotReady);
         return TRUE;
     case WM_NCDESTROY:
         delete state;

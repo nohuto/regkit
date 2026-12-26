@@ -67,6 +67,7 @@ class ValueList
     size_t RowCount() const;
     const ListRow* RowAt(int index) const;
     ListRow* MutableRowAt(int index);
+    std::wstring RowKey(int index) const;
     std::vector<ListRow>& rows();
 
   private:

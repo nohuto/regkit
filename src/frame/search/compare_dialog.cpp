@@ -203,15 +203,10 @@ INT_PTR CALLBACK CompareDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM)
             ToggleCompareControls(dlg, true, state->left.type);
             ToggleCompareControls(dlg, false, state->right.type);
             win32ui::FitDialogText(dlg);
-            win32ui::MatchComboHeights(GetDlgItem(dlg, IDC_COMPARE_LEFT_FILE), {GetDlgItem(dlg, IDC_COMPARE_LEFT_SOURCE), GetDlgItem(dlg, IDC_COMPARE_LEFT_KEY), GetDlgItem(dlg, IDC_COMPARE_RIGHT_SOURCE), GetDlgItem(dlg, IDC_COMPARE_RIGHT_KEY)});
             return TRUE;
         }
     case WM_COMMAND:
         {
-            if (!state)
-            {
-                return TRUE;
-            }
             int id = LOWORD(wparam);
             int code = HIWORD(wparam);
             if (code == CBN_SELCHANGE && (id == IDC_COMPARE_LEFT_SOURCE || id == IDC_COMPARE_RIGHT_SOURCE))

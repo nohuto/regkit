@@ -119,10 +119,6 @@ INT_PTR CALLBACK BrowseKeyProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
         ShowWindow(tree, SW_SHOW);
         return TRUE;
     }
-    if (!state)
-    {
-        return FALSE;
-    }
     if (message == WM_COMMAND && LOWORD(wparam) == IDOK)
     {
         if (!state->selected.root)

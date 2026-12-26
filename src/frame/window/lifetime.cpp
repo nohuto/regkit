@@ -130,7 +130,7 @@ bool MainWindow::Impl::OnCreate()
     search_results_list_ = CreateWindowExW(
         0,
         WC_LISTVIEWW,
-        L"",
+        util::Tr(L"Results"),
         WS_CHILD | WS_CLIPSIBLINGS | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA | LVS_EDITLABELS | LVS_SHAREIMAGELISTS,
         0,
         0,
@@ -161,7 +161,7 @@ bool MainWindow::Impl::OnCreate()
     status_hooks_.message_ended = [](void* context) { static_cast<MainWindow::Impl*>(context)->UpdateStatus(); };
     status_hooks_.context = this;
     status_bar_ = win32ui::CreateStatusBar(hwnd_, kStatusBarId, util::Tr(L"Status Bar"), &status_hooks_);
-    history_list_ = win32ui::CreateControl(hwnd_, WC_LISTVIEWW, L"", WS_CLIPSIBLINGS | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA, kHistoryListId);
+    history_list_ = win32ui::CreateControl(hwnd_, WC_LISTVIEWW, util::Tr(L"History"), WS_CLIPSIBLINGS | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA, kHistoryListId);
 
     if (!AttachMainList(history_list_))
     {

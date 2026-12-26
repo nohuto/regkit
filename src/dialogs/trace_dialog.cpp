@@ -382,10 +382,6 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
         state->on_ready(hwnd, state->on_ready_context);
         return FALSE;
     }
-    if (!state)
-    {
-        return FALSE;
-    }
     switch (msg)
     {
     case WM_DESTROY:

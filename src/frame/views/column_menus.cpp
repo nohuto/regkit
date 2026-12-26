@@ -68,10 +68,7 @@ bool MainWindow::Impl::AttachMainList(HWND list)
     if (!main_list_hooks_.cell_text)
     {
         main_list_hooks_.context = this;
-        main_list_hooks_.cell_text = [](void* context, HWND target, int row, int subitem, std::wstring* text) {
-            *text = static_cast<MainWindow::Impl*>(context)->ListCellFieldText(target, row, subitem);
-            return true;
-        };
+        main_list_hooks_.cell_text = [](void* context, HWND target, int row, int subitem, std::wstring* buffer) { return static_cast<MainWindow::Impl*>(context)->ListCellText(target, row, subitem, buffer); };
         main_list_hooks_.columns_changed = [](void* context, HWND target) { static_cast<MainWindow::Impl*>(context)->OnListColumnsChanged(target); };
     }
     if (!win32ui::AttachListView(list, &main_list_hooks_))

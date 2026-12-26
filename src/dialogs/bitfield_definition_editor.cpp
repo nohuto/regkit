@@ -306,12 +306,10 @@ INT_PTR CALLBACK StateDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
                                                   {IDC_STATE_VALUE, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_STATE_NAME, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_STATE_MEANING, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                               });
         return TRUE;
     }
-    if (message != WM_COMMAND || !state)
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }
@@ -492,12 +490,10 @@ INT_PTR CALLBACK FieldDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
                                                   {IDC_FIELD_MEANING, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_FIELD_STATES, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight},
                                                   {IDC_FIELD_BITS, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                               });
         return TRUE;
     }
-    if (message != WM_COMMAND || !state)
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }
@@ -948,13 +944,11 @@ INT_PTR CALLBACK DefinitionDialogProc(HWND dialog, UINT message, WPARAM wparam, 
                                                   {IDC_DEF_REMOVE, win32ui::kAnchorLeft | win32ui::kAnchorBottom},
                                                   {IDC_DEF_OPEN, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDC_DEF_SAVE_AS, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                                                  {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                               });
         state->dirty = false;
         return TRUE;
     }
-    if (message != WM_COMMAND || !state)
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }

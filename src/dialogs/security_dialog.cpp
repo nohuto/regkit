@@ -19,6 +19,7 @@
 #include <aclapi.h>
 #include <aclui.h>
 #include <winternl.h>
+#include <wrl/implements.h>
 
 #include <cstring>
 #include <optional>
@@ -53,7 +54,8 @@ bool SelfRelativeCopy(PSECURITY_DESCRIPTOR descriptor, std::vector<BYTE>* copy)
     return size != 0 && MakeSelfRelativeSD(descriptor, copy->data(), &size);
 }
 
-class RegistrySecurityInformation : public ISecurityInformation, public IEffectivePermission
+// lives on the stack, its first reference is never released
+class RegistrySecurityInformation final : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, ISecurityInformation, IEffectivePermission>
 {
   public:
     RegistrySecurityInformation(const RegistryNode& node, std::wstring object_name, bool audits, const std::function<bool()>& can_apply)
@@ -105,39 +107,6 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
     bool changed() const noexcept
     {
         return changed_;
-    }
-
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override
-    {
-        if (!ppv)
-        {
-            return E_POINTER;
-        }
-        *ppv = nullptr;
-        if (riid == IID_IUnknown || riid == IID_ISecurityInformation)
-        {
-            *ppv = static_cast<ISecurityInformation*>(this);
-            AddRef();
-            return S_OK;
-        }
-        if (riid == IID_IEffectivePermission)
-        {
-            *ppv = static_cast<IEffectivePermission*>(this);
-            AddRef();
-            return S_OK;
-        }
-        return E_NOINTERFACE;
-    }
-
-    ULONG STDMETHODCALLTYPE AddRef() override
-    {
-        return static_cast<ULONG>(InterlockedIncrement(&references_));
-    }
-
-    ULONG STDMETHODCALLTYPE Release() override
-    {
-        const LONG remaining = InterlockedDecrement(&references_);
-        return static_cast<ULONG>(remaining < 0 ? 0 : remaining);
     }
 
     HRESULT STDMETHODCALLTYPE GetObjectInformation(PSI_OBJECT_INFO info) override
@@ -382,7 +351,6 @@ class RegistrySecurityInformation : public ISecurityInformation, public IEffecti
     bool audits_ = false;
     const std::function<bool()>& can_apply_;
     bool changed_ = false;
-    LONG references_ = 1;
 };
 
 } // namespace

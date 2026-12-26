@@ -18,8 +18,6 @@
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
 
-#include <strsafe.h>
-
 #include <utility>
 
 namespace regkit
@@ -55,21 +53,7 @@ std::wstring DecodeEditName(const wchar_t* text)
 
 void ReportNameTaken(HWND owner, const wchar_t* message, const wchar_t* title, const std::wstring& name)
 {
-    ui::PromptKeyChoice(owner, message, registry_path::DisplayName(name), title, L"", L"", util::Tr(L"OK"));
-}
-
-std::wstring HistoryActionText(const HistoryEntry& entry)
-{
-    return entry.backup_mode ? entry.action + L" (" + util::Tr(L"Backup/restore mode") + L")" : entry.action;
-}
-
-void CopyCell(wchar_t* buffer, int capacity, const std::wstring& text)
-{
-    const HRESULT result = StringCchCopyW(buffer, capacity, text.c_str());
-    if (FAILED(result) && result != STRSAFE_E_INSUFFICIENT_BUFFER)
-    {
-        buffer[0] = L'\0';
-    }
+    ui::PromptKeyChoice(owner, message, registry_path::DisplayName(name), title, L"", L"", L"");
 }
 
 } // namespace
@@ -112,98 +96,88 @@ LRESULT MainWindow::Impl::HandleNotification(LPARAM lparam)
     return win32ui::DefMainWindowProc(hwnd_, WM_NOTIFY, header->idFrom, lparam);
 }
 
-namespace
+const std::wstring* MainWindow::Impl::ListCellText(HWND list, int item, int subitem, std::wstring* buffer)
 {
-
-std::wstring SearchCellFieldText(const search::Result& result, int subitem)
-{
-    switch (subitem)
-    {
-    case 0:
-        return result.key_path;
-    case 1:
-        return registry_path::DisplayName(search::DisplayName(result));
-    case 2:
-        return search::TypeText(result);
-    case 3:
-        return result.data_state == search::DataState::kNotLoaded ? util::Tr(L"Unknown") : result.data_text;
-    case 4:
-        return search::IsKeyRow(result) || result.kind == search::ResultKind::kTraceValue
-                   ? std::wstring()
-                   : std::to_wstring(result.data_size);
-    case 5:
-        return FormatFileTime(result.modified);
-    default:
-        return std::wstring();
-    }
-}
-
-} // namespace
-
-std::wstring MainWindow::Impl::ListCellFieldText(HWND list, int item, int subitem)
-{
+    const auto built = [buffer](std::wstring text) -> const std::wstring* {
+        *buffer = std::move(text);
+        return buffer;
+    };
+    const auto name = [&](const std::wstring& text) {
+        return text.empty() ? built(util::Tr(L"(Default)")) : text.find(L'\0') == std::wstring::npos ? &text
+                                                                                                     : built(registry_path::DisplayName(text));
+    };
+    const size_t index = static_cast<size_t>(item);
     if (list == browse_.values().hwnd())
     {
         const ListRow* row = browse_.values().RowAt(item);
-        return row ? ValueRowFieldText(*row, subitem) : std::wstring();
-    }
-    if (list == search_results_list_)
-    {
-        const SearchTab* tab = ShownSearchTab();
-        if (tab && tab->is_compare)
-        {
-            if (item < 0 || static_cast<size_t>(item) >= tab->compare_rows.size())
-            {
-                return std::wstring();
-            }
-            const search::compare::Row& row = tab->compare_rows[static_cast<size_t>(item)];
-            switch (subitem)
-            {
-            case 0:
-                return row.key_path;
-            case 1:
-                return row.is_key ? std::wstring(util::Tr(L"(Key)"))
-                                  : (row.value_name.empty() ? std::wstring(util::Tr(L"(Default)")) : registry_path::DisplayName(row.value_name));
-            case 2:
-                return row.first_text;
-            case 3:
-                return row.second_text;
-            case 4:
-                return row.matches ? std::wstring(util::Tr(L"Same")) : std::wstring(util::Tr(L"Different"));
-            default:
-                return std::wstring();
-            }
-        }
-        if (!tab || item < 0 || static_cast<size_t>(item) >= tab->results.size())
-        {
-            return std::wstring();
-        }
-        const search::Result& result = tab->results[static_cast<size_t>(item)];
-        return subitem == 6 ? search::SourceText(result, tab->sources) : SearchCellFieldText(result, subitem);
+        return row ? &ValueRowFieldText(*row, subitem) : nullptr;
     }
     if (list == history_list_)
     {
         const auto& entries = change_history_.entries();
-        if (item < 0 || static_cast<size_t>(item) >= entries.size())
+        if (index >= entries.size())
         {
-            return std::wstring();
+            return nullptr;
         }
-        const HistoryEntry& entry = entries[static_cast<size_t>(item)];
+        const HistoryEntry& entry = entries[index];
         switch (subitem)
         {
         case 0:
-            return entry.time_text;
+            return &entry.time_text;
         case 1:
-            return HistoryActionText(entry);
+            return entry.backup_mode ? built(entry.action + L" (" + util::Tr(L"Backup/restore mode") + L")") : &entry.action;
         case 2:
-            return entry.old_data;
+            return &entry.old_data;
         case 3:
-            return entry.new_data;
+            return &entry.new_data;
         default:
-            return std::wstring();
+            return nullptr;
         }
     }
-    return std::wstring();
+    const SearchTab* tab = list == search_results_list_ ? ShownSearchTab() : nullptr;
+    if (!tab || index >= (tab->is_compare ? tab->compare_rows.size() : tab->results.size()))
+    {
+        return nullptr;
+    }
+    if (tab->is_compare)
+    {
+        const search::compare::Row& row = tab->compare_rows[index];
+        switch (subitem)
+        {
+        case 0:
+            return &row.key_path;
+        case 1:
+            return row.is_key ? built(util::Tr(L"(Key)")) : name(row.value_name);
+        case 2:
+            return &row.first_text;
+        case 3:
+            return &row.second_text;
+        case 4:
+            return built(row.matches ? util::Tr(L"Same") : util::Tr(L"Different"));
+        default:
+            return nullptr;
+        }
+    }
+    const search::Result& result = tab->results[index];
+    switch (subitem)
+    {
+    case 0:
+        return &result.key_path;
+    case 1:
+        return search::IsKeyRow(result) ? nullptr : name(result.value_name);
+    case 2:
+        return built(search::TypeText(result));
+    case 3:
+        return result.data_state == search::DataState::kNotLoaded ? built(util::Tr(L"Unknown")) : &result.data_text;
+    case 4:
+        return search::IsKeyRow(result) || result.kind == search::ResultKind::kTraceValue ? nullptr : built(std::to_wstring(result.data_size));
+    case 5:
+        return built(FormatFileTime(result.modified));
+    case 6:
+        return built(search::SourceText(result, tab->sources));
+    default:
+        return nullptr;
+    }
 }
 
 bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
@@ -570,47 +544,14 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
     if (header->code == LVN_GETDISPINFOW)
     {
         auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
-        ListRow* mutable_row = browse_.values().MutableRowAt(disp->item.iItem);
-        const ListRow* row = mutable_row;
-        if (!row)
+        const ListRow* row = browse_.values().RowAt(disp->item.iItem);
+        if ((disp->item.mask & LVIF_TEXT) && row && disp->item.iSubItem == kValueColData && !row->data_ready && !value_preview_request_posted_)
         {
-            if (disp->item.mask & LVIF_TEXT)
-            {
-                if (disp->item.pszText && disp->item.cchTextMax > 0)
-                {
-                    disp->item.pszText[0] = L'\0';
-                }
-            }
-            if (disp->item.mask & LVIF_IMAGE)
-            {
-                disp->item.iImage = 0;
-            }
-            return 0;
-        }
-        if (disp->item.mask & LVIF_TEXT)
-        {
-            const int subitem = disp->item.iSubItem;
-            if (subitem == kValueColData && !mutable_row->data_ready && !value_preview_request_posted_)
-            {
-                value_preview_request_posted_ = true;
-                if (!PostMessageW(hwnd_, frame::message_id::kValuePreviewRequest, static_cast<WPARAM>(disp->item.iItem), 0))
-                {
-                    value_preview_request_posted_ = false;
-                }
-            }
-            const std::wstring& text = ValueRowFieldText(*row, subitem);
-            if (text.size() > kCellTextDrawLimit && disp->item.pszText && disp->item.cchTextMax > 0)
-            {
-                CopyCell(disp->item.pszText, disp->item.cchTextMax, text);
-            }
-            else
-            {
-                disp->item.pszText = const_cast<wchar_t*>(text.c_str());
-            }
+            value_preview_request_posted_ = PostMessageW(hwnd_, frame::message_id::kValuePreviewRequest, static_cast<WPARAM>(disp->item.iItem), 0) != FALSE;
         }
         if (disp->item.mask & LVIF_IMAGE)
         {
-            disp->item.iImage = row->image_index;
+            disp->item.iImage = row ? row->image_index : 0;
         }
         return 0;
     }
@@ -908,57 +849,6 @@ LRESULT MainWindow::Impl::HandleHistoryNotification(NMHDR* header, LPARAM lparam
         }
         return 0;
     }
-    if (header->code == LVN_GETDISPINFOW)
-    {
-        auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
-        const auto& entries = change_history_.entries();
-        if (disp->item.iItem < 0 || static_cast<size_t>(disp->item.iItem) >= entries.size())
-        {
-            if ((disp->item.mask & LVIF_TEXT) && disp->item.pszText && disp->item.cchTextMax > 0)
-            {
-                disp->item.pszText[0] = L'\0';
-            }
-            return 0;
-        }
-        if (disp->item.mask & LVIF_TEXT)
-        {
-            const auto& entry = entries[static_cast<size_t>(disp->item.iItem)];
-            const std::wstring* text = &entry.time_text;
-            std::wstring marked;
-            switch (disp->item.iSubItem)
-            {
-            case 1:
-                if (entry.backup_mode)
-                {
-                    marked = HistoryActionText(entry);
-                    text = &marked;
-                }
-                else
-                {
-                    text = &entry.action;
-                }
-                break;
-            case 2:
-                text = &entry.old_data;
-                break;
-            case 3:
-                text = &entry.new_data;
-                break;
-            default:
-                break;
-            }
-            const bool has_buffer = disp->item.pszText && disp->item.cchTextMax > 0;
-            if (has_buffer && (text == &marked || text->size() > kCellTextDrawLimit))
-            {
-                CopyCell(disp->item.pszText, disp->item.cchTextMax, *text);
-            }
-            else if (text != &marked)
-            {
-                disp->item.pszText = const_cast<wchar_t*>(text->c_str());
-            }
-        }
-        return 0;
-    }
     if (header->code == LVN_COLUMNCLICK)
     {
         auto* info = reinterpret_cast<NMLISTVIEW*>(lparam);
@@ -983,13 +873,7 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
     if (header->code == LVN_GETDISPINFOW)
     {
         auto* disp = reinterpret_cast<NMLVDISPINFOW*>(lparam);
-        SearchTab* tab = ShownSearchTab();
-        wchar_t* buffer = (disp->item.mask & LVIF_TEXT) ? disp->item.pszText : nullptr;
-        const int capacity = disp->item.cchTextMax;
-        if (buffer && capacity > 0)
-        {
-            buffer[0] = L'\0';
-        }
+        const SearchTab* tab = ShownSearchTab();
         const size_t row_index = static_cast<size_t>(disp->item.iItem);
         if (!tab || row_index >= (tab->is_compare ? tab->compare_rows.size() : tab->results.size()))
         {
@@ -999,108 +883,26 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
             }
             return 0;
         }
-        const int subitem = disp->item.iSubItem;
-        auto set_text = [&](const std::wstring& text) {
-            if (subitem == 1 && text.find(L'\0') != std::wstring::npos)
-            {
-                if (buffer && capacity > 0)
-                {
-                    CopyCell(buffer, capacity, registry_path::DisplayName(text));
-                }
-            }
-            else if (text.size() > kCellTextDrawLimit && buffer && capacity > 0)
-            {
-                CopyCell(buffer, capacity, text);
-            }
-            else
-            {
-                disp->item.pszText = const_cast<wchar_t*>(text.c_str());
-            }
-        };
         if (tab->is_compare)
         {
-            const search::compare::Row& row = tab->compare_rows[row_index];
-            if (disp->item.mask & LVIF_TEXT)
-            {
-                switch (subitem)
-                {
-                case 0:
-                    set_text(row.key_path);
-                    break;
-                case 1:
-                    if (row.is_key)
-                    {
-                        disp->item.pszText = const_cast<wchar_t*>(util::Tr(L"(Key)"));
-                    }
-                    else if (row.value_name.empty())
-                    {
-                        disp->item.pszText = const_cast<wchar_t*>(util::Tr(L"(Default)"));
-                    }
-                    else
-                    {
-                        set_text(row.value_name);
-                    }
-                    break;
-                case 2:
-                    set_text(row.first_text);
-                    break;
-                case 3:
-                    set_text(row.second_text);
-                    break;
-                case 4:
-                    disp->item.pszText = const_cast<wchar_t*>(row.matches ? util::Tr(L"Same") : util::Tr(L"Different"));
-                    break;
-                default:
-                    break;
-                }
-            }
             if (disp->item.mask & LVIF_IMAGE)
             {
-                disp->item.iImage = row.is_key ? kFolderIconIndex : kValueIconIndex;
+                disp->item.iImage = tab->compare_rows[row_index].is_key ? kFolderIconIndex : kValueIconIndex;
             }
             return 0;
         }
 
-        search::Result& result = tab->results[row_index];
-
-        if (subitem == 3 && result.data_state == search::DataState::kNotLoaded && !search_preview_request_posted_)
+        const search::Result& result = tab->results[row_index];
+        if (disp->item.iSubItem == 3 && result.data_state == search::DataState::kNotLoaded)
         {
-            search_preview_request_posted_ = true;
-            if (!PostMessageW(hwnd_, frame::message_id::kSearchPreviewRequest, 0, 0))
+            // a copied row says unknown, the cell stays empty until the preview arrives
+            if (disp->item.mask & LVIF_TEXT)
             {
-                search_preview_request_posted_ = false;
+                disp->item.pszText = const_cast<wchar_t*>(result.data_text.c_str());
             }
-        }
-        if (disp->item.mask & LVIF_TEXT)
-        {
-            switch (subitem)
+            if (!search_preview_request_posted_)
             {
-            case 0:
-                set_text(result.key_path);
-                break;
-            case 1:
-                if (search::IsKeyRow(result))
-                {
-                    disp->item.pszText = const_cast<wchar_t*>(L"");
-                }
-                else if (result.value_name.empty())
-                {
-                    disp->item.pszText = const_cast<wchar_t*>(util::Tr(L"(Default)"));
-                }
-                else
-                {
-                    set_text(result.value_name);
-                }
-                break;
-            case 3:
-                set_text(result.data_text);
-                break;
-            default:
-                if (buffer && capacity > 0)
-                {
-                    CopyCell(buffer, capacity, ListCellFieldText(search_results_list_, disp->item.iItem, subitem));
-                }
-                break;
+                search_preview_request_posted_ = PostMessageW(hwnd_, frame::message_id::kSearchPreviewRequest, 0, 0) != FALSE;
             }
         }
         if (disp->item.mask & LVIF_IMAGE)

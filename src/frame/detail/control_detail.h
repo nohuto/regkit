@@ -38,7 +38,6 @@ std::wstring FormatFileTime(const FILETIME& filetime);
 
 std::wstring FormatCommentDisplay(const std::wstring& text);
 
-constexpr size_t kCellTextDrawLimit = 512;
 constexpr size_t kValuePreviewLimit = 4096;
 constexpr DWORD kValuePreviewBytes = 4096;
 

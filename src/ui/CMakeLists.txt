@@ -1,7 +1,6 @@
 regkit_add_library(regkit_ui
     autocomplete.cpp
     feedback.cpp
-    presets.cpp
 )
 target_include_directories(regkit_ui PRIVATE
     "${PROJECT_SOURCE_DIR}/resources"

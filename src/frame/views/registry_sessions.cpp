@@ -49,11 +49,12 @@ bool SaveHiveAtomically(HKEY root, const std::wstring& path, std::wstring* error
     }
     if (RegistryStore::SaveOfflineHive(root, temp, error))
     {
-        if (MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        const DWORD moved = win32ui::MoveFileTo(temp.c_str(), path.c_str(), true);
+        if (moved == ERROR_SUCCESS)
         {
             return true;
         }
-        *error = win32ui::FormatWin32Error(GetLastError());
+        *error = win32ui::FormatWin32Error(moved);
     }
     DeleteFileW(temp.c_str());
     return false;
@@ -973,7 +974,7 @@ void MainWindow::Impl::NavigateToAddress()
 
 void MainWindow::Impl::PromptMissingValue(const std::wstring& value_name)
 {
-    ui::PromptKeyChoice(hwnd_, util::Tr(L"The key was opened, but it doesn't contain this value:"), registry_path::DisplayName(value_name), util::Tr(L"Value Not Found"), util::Tr(L"OK"), L"", L"");
+    ui::PromptKeyChoice(hwnd_, util::Tr(L"The key was opened, but it doesn't contain this value:"), registry_path::DisplayName(value_name), util::Tr(L"Value Not Found"), L"", L"", L"");
 }
 
 void MainWindow::Impl::PromptMissingPath(const std::wstring& path)

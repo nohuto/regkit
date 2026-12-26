@@ -196,19 +196,6 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
             return true;
         }
 
-        if (ctrl && !alt && !shift && msg.wParam == 'A')
-        {
-            if (SelectInFocusedList(false))
-            {
-                return true;
-            }
-            if (focus_edit && focus)
-            {
-                SendMessageW(focus, EM_SETSEL, 0, -1);
-                return true;
-            }
-        }
-
         if (ctrl && !alt && shift && msg.wParam == 'G')
         {
             if (OpenSelectedSearchResult())
@@ -248,7 +235,7 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
             }
         }
     }
-    return win32ui::TranslateShortcuts(hwnd_, shortcuts_, const_cast<MSG*>(&msg), win32ui::TextInputOwnsKey);
+    return win32ui::TranslateShortcuts(hwnd_, shortcuts_, const_cast<MSG*>(&msg));
 }
 
 LRESULT CALLBACK MainWindow::Impl::AddressEditProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR ref_data)

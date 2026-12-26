@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-25 23:43+0100\n"
+"POT-Creation-Date: 2026-12-26 20:34+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -23,6 +23,14 @@ msgstr "アドレス"
 #: browse/browse_pane.cpp frame/tools/key_handles_window.cpp
 msgid "Filter"
 msgstr "フィルター"
+
+#: browse/key_tree.cpp frame/window/lifetime.cpp
+msgid "Key Tree"
+msgstr "キー ツリー"
+
+#: browse/value_table.cpp
+msgid "Value List"
+msgstr "値の一覧"
 
 #: changes/value_comments.cpp
 msgid "A comment has an unknown registry type."
@@ -268,12 +276,12 @@ msgid "A file name or comment is longer than the format allows."
 msgstr "ファイル名またはコメントがこの形式の長さの上限を超えています。"
 
 #: dialogs/bitfield_definition.cpp
-msgid "The definition file isn't valid UTF-8."
-msgstr "定義ファイルが有効な UTF-8 ではありません。"
-
-#: dialogs/bitfield_definition.cpp
 msgid "The definition file isn't valid JSON."
 msgstr "定義ファイルが有効な JSON ではありません。"
+
+#: dialogs/bitfield_definition.cpp
+msgid "The definition file isn't valid UTF-8."
+msgstr "定義ファイルが有効な UTF-8 ではありません。"
 
 #: dialogs/bitfield_definition.cpp
 msgid "The definition file couldn't be read."
@@ -1253,10 +1261,6 @@ msgstr "パス"
 #: frame/commands/favorites_commands.cpp
 msgid "Registry view"
 msgstr "レジストリ ビュー"
-
-#: frame/commands/favorites_commands.cpp
-msgid "The dialog couldn't be opened."
-msgstr "ダイアログを開けませんでした。"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Favorites Files (*.txt)"
@@ -2585,11 +2589,6 @@ msgstr "キーを開きましたが、次の値は含まれていません:"
 msgid "Value Not Found"
 msgstr "値が見つかりません"
 
-#: frame/views/registry_sessions.cpp frame/window/notifications.cpp
-#: ui/feedback.cpp
-msgid "OK"
-msgstr "OK"
-
 #: frame/views/registry_sessions.cpp
 msgid "The registry key doesn't exist:"
 msgstr "次のレジストリ キーは存在しません:"
@@ -2671,12 +2670,12 @@ msgid "Tabs"
 msgstr "タブ"
 
 #: frame/window/lifetime.cpp
-msgid "Key Tree"
-msgstr "キー ツリー"
-
-#: frame/window/lifetime.cpp
 msgid "Clear Filter"
 msgstr "フィルターをクリア"
+
+#: frame/window/lifetime.cpp
+msgid "Results"
+msgstr "結果"
 
 #: frame/window/lifetime.cpp
 msgid "History"
@@ -2710,7 +2709,7 @@ msgstr "1 つ以上のキャッシュ ファイルを削除できませんでし
 msgid "The open tabs couldn't be saved for the next session."
 msgstr "次のセッションに向けて開いているタブを保存できませんでした。"
 
-#: frame/window/menu_bar.cpp ui/feedback.cpp
+#: frame/window/menu_bar.cpp
 msgid "Copy"
 msgstr "コピー"
 
@@ -3339,6 +3338,10 @@ msgstr "値の名前を変更できませんでした。"
 #: frame/window/paint.cpp
 msgid "Failed to write the theme preset file."
 msgstr "テーマ プリセット ファイルに書き込めませんでした。"
+
+#: frame/window/paint.cpp
+msgid "The theme preset file contains an entry RegKit can't parse."
+msgstr "テーマ プリセット ファイルに RegKit で解析できない項目があります。"
 
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
@@ -4245,7 +4248,7 @@ msgstr "空の要素"
 msgid "Failed to read trace file."
 msgstr "Trace ファイルを読み取れませんでした。"
 
-#: trace/trace_parser.cpp
+#: trace/trace_loader.cpp
 msgid "Trace file has no readable entries."
 msgstr "Trace ファイルに読み取れる項目がありません。"
 
@@ -4345,10 +4348,6 @@ msgstr "それでも再起動する"
 msgid "Hive Files (*.*)"
 msgstr "ハイブ ファイル (*.*)"
 
-#: ui/presets.cpp
-msgid "The theme preset file contains an entry RegKit can't parse."
-msgstr "テーマ プリセット ファイルに RegKit で解析できない項目があります。"
-
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
 msgstr "保存後に開く:"
@@ -4376,6 +4375,15 @@ msgstr "すべて選択"
 #: win32ui/dialog/check_list.cpp
 msgid "Clear All"
 msgstr "すべてクリア"
+
+#: win32ui/dialog/check_list.cpp win32ui/dialog/message_dialog.cpp
+#: win32ui/dialog/text_prompt.cpp win32ui/theme/preset_editor.cpp
+msgid "OK"
+msgstr "OK"
+
+#: win32ui/dialog/dialog_window.cpp
+msgid "The dialog couldn't be opened."
+msgstr "ダイアログを開けませんでした。"
 
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
@@ -4629,6 +4637,10 @@ msgstr "プリセットの削除"
 #: win32ui/theme/preset_editor.cpp
 msgid "Delete this item?"
 msgstr "この項目を削除しますか?"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "No save location is available for theme presets."
+msgstr "テーマ プリセットの保存場所がありません。"
 
 #: win32ui/theme/preset_editor.cpp
 msgid "The file dialog could not be shown."
@@ -5041,10 +5053,6 @@ msgstr "キー:"
 #: ../resources/search_dialogs.rc
 msgid "Recursive"
 msgstr "再帰的"
-
-#: ../resources/search_dialogs.rc
-msgid "Results"
-msgstr "結果"
 
 #: ../resources/search_dialogs.rc
 msgid "Both"

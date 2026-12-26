@@ -988,20 +988,8 @@ void MainWindow::Impl::UpdateMenuState(HMENU menu)
 
 void MainWindow::Impl::UpdateToolbarStates()
 {
-    if (!toolbar_)
-    {
-        return;
-    }
     CommandState state{this};
-    const int count = static_cast<int>(SendMessageW(toolbar_, TB_BUTTONCOUNT, 0, 0));
-    for (int index = 0; index < count; ++index)
-    {
-        TBBUTTON button = {};
-        if (SendMessageW(toolbar_, TB_GETBUTTON, static_cast<WPARAM>(index), reinterpret_cast<LPARAM>(&button)) && button.idCommand != 0)
-        {
-            win32ui::EnableToolbarButton(toolbar_, button.idCommand, CommandEnabled(button.idCommand, &state));
-        }
-    }
+    win32ui::EnableToolbarButtons(toolbar_, [&](int command) { return CommandEnabled(command, &state); });
 }
 
 void MainWindow::Impl::FillMenuLists(HMENU menu)

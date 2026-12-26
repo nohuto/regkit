@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-25 23:43+0100\n"
+"POT-Creation-Date: 2026-12-26 20:34+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,6 +22,14 @@ msgstr ""
 
 #: browse/browse_pane.cpp frame/tools/key_handles_window.cpp
 msgid "Filter"
+msgstr ""
+
+#: browse/key_tree.cpp frame/window/lifetime.cpp
+msgid "Key Tree"
+msgstr ""
+
+#: browse/value_table.cpp
+msgid "Value List"
 msgstr ""
 
 #: changes/value_comments.cpp
@@ -268,11 +276,11 @@ msgid "A file name or comment is longer than the format allows."
 msgstr ""
 
 #: dialogs/bitfield_definition.cpp
-msgid "The definition file isn't valid UTF-8."
+msgid "The definition file isn't valid JSON."
 msgstr ""
 
 #: dialogs/bitfield_definition.cpp
-msgid "The definition file isn't valid JSON."
+msgid "The definition file isn't valid UTF-8."
 msgstr ""
 
 #: dialogs/bitfield_definition.cpp
@@ -1246,10 +1254,6 @@ msgstr ""
 
 #: frame/commands/favorites_commands.cpp
 msgid "Registry view"
-msgstr ""
-
-#: frame/commands/favorites_commands.cpp
-msgid "The dialog couldn't be opened."
 msgstr ""
 
 #: frame/commands/favorites_commands.cpp
@@ -2566,11 +2570,6 @@ msgstr ""
 msgid "Value Not Found"
 msgstr ""
 
-#: frame/views/registry_sessions.cpp frame/window/notifications.cpp
-#: ui/feedback.cpp
-msgid "OK"
-msgstr ""
-
 #: frame/views/registry_sessions.cpp
 msgid "The registry key doesn't exist:"
 msgstr ""
@@ -2648,11 +2647,11 @@ msgid "Tabs"
 msgstr ""
 
 #: frame/window/lifetime.cpp
-msgid "Key Tree"
+msgid "Clear Filter"
 msgstr ""
 
 #: frame/window/lifetime.cpp
-msgid "Clear Filter"
+msgid "Results"
 msgstr ""
 
 #: frame/window/lifetime.cpp
@@ -2687,7 +2686,7 @@ msgstr ""
 msgid "The open tabs couldn't be saved for the next session."
 msgstr ""
 
-#: frame/window/menu_bar.cpp ui/feedback.cpp
+#: frame/window/menu_bar.cpp
 msgid "Copy"
 msgstr ""
 
@@ -3312,6 +3311,10 @@ msgstr ""
 
 #: frame/window/paint.cpp
 msgid "Failed to write the theme preset file."
+msgstr ""
+
+#: frame/window/paint.cpp
+msgid "The theme preset file contains an entry RegKit can't parse."
 msgstr ""
 
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
@@ -4219,7 +4222,7 @@ msgstr ""
 msgid "Failed to read trace file."
 msgstr ""
 
-#: trace/trace_parser.cpp
+#: trace/trace_loader.cpp
 msgid "Trace file has no readable entries."
 msgstr ""
 
@@ -4311,10 +4314,6 @@ msgstr ""
 msgid "Hive Files (*.*)"
 msgstr ""
 
-#: ui/presets.cpp
-msgid "The theme preset file contains an entry RegKit can't parse."
-msgstr ""
-
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
 msgstr ""
@@ -4341,6 +4340,15 @@ msgstr ""
 
 #: win32ui/dialog/check_list.cpp
 msgid "Clear All"
+msgstr ""
+
+#: win32ui/dialog/check_list.cpp win32ui/dialog/message_dialog.cpp
+#: win32ui/dialog/text_prompt.cpp win32ui/theme/preset_editor.cpp
+msgid "OK"
+msgstr ""
+
+#: win32ui/dialog/dialog_window.cpp
+msgid "The dialog couldn't be opened."
 msgstr ""
 
 #: win32ui/dialog/edit.cpp
@@ -4594,6 +4602,10 @@ msgstr ""
 
 #: win32ui/theme/preset_editor.cpp
 msgid "Delete this item?"
+msgstr ""
+
+#: win32ui/theme/preset_editor.cpp
+msgid "No save location is available for theme presets."
 msgstr ""
 
 #: win32ui/theme/preset_editor.cpp
@@ -5006,10 +5018,6 @@ msgstr ""
 
 #: ../resources/search_dialogs.rc
 msgid "Recursive"
-msgstr ""
-
-#: ../resources/search_dialogs.rc
-msgid "Results"
 msgstr ""
 
 #: ../resources/search_dialogs.rc

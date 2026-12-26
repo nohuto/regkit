@@ -257,10 +257,13 @@ LONG SaveKeyToHive(HKEY root, const std::wstring& subkey, REGSAM view, const std
         }
         return status;
     }
-    if (existed && !MoveFileExW(staged.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
+    if (existed)
     {
-        status = static_cast<LONG>(GetLastError());
-        DeleteFileW(staged.c_str());
+        status = static_cast<LONG>(win32ui::MoveFileTo(staged.c_str(), path.c_str(), true));
+        if (status != ERROR_SUCCESS)
+        {
+            DeleteFileW(staged.c_str());
+        }
     }
     return status;
 }

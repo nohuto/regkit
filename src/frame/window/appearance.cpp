@@ -4,8 +4,7 @@
 #include "frame/window_impl.h"
 
 #include "ui/feedback.h"
-#include "ui/presets.h"
-#include "win32/translation.h"
+#include "win32/shell_paths.h"
 
 #include <win32ui/theme/preset_editor.h>
 #include <win32ui/theme/theme_presets.h>
@@ -24,8 +23,8 @@ void MainWindow::Impl::ShowThemePresetsDialog()
         }
     }
 
-    const auto apply = [this](const std::vector<win32ui::ThemePreset>& presets, const std::wstring& active_name) { return UpdateThemePresets(presets, active_name); };
-    ui::ReportUnlessCancelled(hwnd_, win32ui::ShowThemePresetEditor(hwnd_, theme_presets_, settings_.theme_preset, apply));
+    const auto apply = [this](const std::wstring& active_name) { ApplyThemePresetByName(active_name, true); };
+    ui::ReportUnlessCancelled(hwnd_, win32ui::ShowThemePresetEditor(hwnd_, util::ThemePresetPath(), &theme_presets_, settings_.theme_preset, apply));
 }
 
 } // namespace regkit

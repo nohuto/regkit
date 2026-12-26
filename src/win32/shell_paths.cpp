@@ -54,4 +54,9 @@ std::wstring GetCacheFolder(std::wstring_view leaf)
     return win32ui::JoinPath(folder, leaf);
 }
 
+std::wstring ThemePresetPath()
+{
+    return GetAppDataFolder(L"theme_presets.rktheme");
+}
+
 } // namespace regkit::util

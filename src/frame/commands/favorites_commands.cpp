@@ -23,8 +23,6 @@
 #include <win32ui/theme/theme.h>
 #include <win32ui/window.h>
 
-#include <strsafe.h>
-
 #include <algorithm>
 #include <ranges>
 #include <string_view>
@@ -159,7 +157,7 @@ INT_PTR CALLBACK FavoriteProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
         }
         return TRUE;
     }
-    if (message != WM_COMMAND || !state)
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }
@@ -221,10 +219,6 @@ bool FavoriteRowMenu(void*, HWND list, int, POINT screen)
 {
     const HWND dialog = GetParent(list);
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
-    if (!state)
-    {
-        return false;
-    }
     ReadSelection(dialog, state);
     HMENU menu = CreatePopupMenu();
     if (!menu)
@@ -255,58 +249,43 @@ void ShowRows(HWND dialog, State* state, const std::vector<int>& selection)
     }
 }
 
-INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
+const std::wstring* FavoriteText(void*, HWND list, int item, int subitem, std::wstring* buffer)
+{
+    const auto* state = reinterpret_cast<const State*>(GetWindowLongPtrW(GetParent(list), DWLP_USER));
+    if (static_cast<size_t>(item) >= state->rows.size())
+    {
+        return nullptr;
+    }
+    const Favorite& row = state->rows[static_cast<size_t>(item)];
+    if (subitem == 1)
+    {
+        return &row.path;
+    }
+    *buffer = subitem == 0 ? FavoriteName(row) : ViewName(row.view);
+    return buffer;
+}
+
+INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
 {
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG)
     {
-        static const win32ui::ListViewHooks hooks{.row_menu = FavoriteRowMenu};
+        static const win32ui::ListViewHooks hooks{.cell_text = FavoriteText, .row_menu = FavoriteRowMenu};
         if (!win32ui::SetupDialogList(GetDlgItem(dialog, IDC_FAVORITES), &hooks, 0, {{util::Tr(L"Label"), 140}, {util::Tr(L"Path"), 320}, {util::Tr(L"Registry view"), 120}}))
         {
             win32ui::EndDialogWindow(dialog, -1);
             return TRUE;
         }
-        constexpr unsigned kBottomRight = win32ui::kAnchorRight | win32ui::kAnchorBottom;
         win32ui::AnchorDialogControls(dialog, {
-                                                  {IDC_FAVORITES, win32ui::kAnchorLeft | win32ui::kAnchorTop | kBottomRight},
+                                                  {IDC_FAVORITES, win32ui::kAnchorLeft | win32ui::kAnchorTop | win32ui::kAnchorRight | win32ui::kAnchorBottom},
                                                   {IDC_FAVORITE_ADD, win32ui::kAnchorLeft | win32ui::kAnchorBottom},
-                                                  {IDOK, kBottomRight},
-                                                  {IDCANCEL, kBottomRight},
                                               });
         win32ui::SetListCommands(GetDlgItem(dialog, IDC_FAVORITES), IDC_FAVORITE_EDIT, IDC_FAVORITE_REMOVE);
         EnableWindow(GetDlgItem(dialog, IDC_FAVORITE_ADD), CommandEnabled(state, IDC_FAVORITE_ADD));
         ShowRows(dialog, state, {0});
         return TRUE;
     }
-    if (!state)
-    {
-        return FALSE;
-    }
     auto& rows = state->rows;
-    if (message == WM_NOTIFY && reinterpret_cast<NMHDR*>(lparam)->idFrom == IDC_FAVORITES)
-    {
-        switch (reinterpret_cast<NMHDR*>(lparam)->code)
-        {
-        case LVN_GETDISPINFOW:
-            {
-                auto& item = reinterpret_cast<NMLVDISPINFOW*>(lparam)->item;
-                if ((item.mask & LVIF_TEXT) && item.pszText && item.cchTextMax > 0 && static_cast<size_t>(item.iItem) < rows.size())
-                {
-                    const auto& row = rows[item.iItem];
-                    const std::wstring_view text = item.iSubItem == 0   ? FavoriteName(row)
-                                                   : item.iSubItem == 1 ? std::wstring_view(row.path)
-                                                                        : ViewName(row.view);
-                    const HRESULT result = StringCchCopyNW(item.pszText, item.cchTextMax, text.data(), text.size());
-                    if (FAILED(result) && result != STRSAFE_E_INSUFFICIENT_BUFFER)
-                    {
-                        item.pszText[0] = L'\0';
-                    }
-                }
-                return TRUE;
-            }
-        }
-        return FALSE;
-    }
     if (message != WM_COMMAND)
     {
         return FALSE;
@@ -363,12 +342,7 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM 
         }
     case IDC_FAVORITE_EDIT:
         {
-            const auto result = win32ui::RunProcDialog(dialog, MAKEINTRESOURCEW(IDD_FAVORITE), FavoriteProc, reinterpret_cast<LPARAM>(state));
-            if (result == -1)
-            {
-                ui::ShowError(dialog, util::Tr(L"The dialog couldn't be opened."));
-            }
-            if (result != IDOK)
+            if (win32ui::RunProcDialog(dialog, MAKEINTRESOURCEW(IDD_FAVORITE), FavoriteProc, reinterpret_cast<LPARAM>(state)) != IDOK)
             {
                 return TRUE;
             }
@@ -546,14 +520,9 @@ bool MainWindow::Impl::HandleFavoritesCommand(int command_id)
                 return true;
             }
             state.rows = state.original;
-            const auto result = win32ui::RunProcDialog(hwnd_, MAKEINTRESOURCEW(IDD_FAVORITES), FavoritesProc, reinterpret_cast<LPARAM>(&state));
-            if (result == IDC_FAVORITE_GO)
+            if (win32ui::RunProcDialog(hwnd_, MAKEINTRESOURCEW(IDD_FAVORITES), FavoritesProc, reinterpret_cast<LPARAM>(&state)) == IDC_FAVORITE_GO)
             {
                 GoToFavorite(std::move(state.current));
-            }
-            else if (result == -1)
-            {
-                ui::ShowError(hwnd_, util::Tr(L"The dialog couldn't be opened."));
             }
             return true;
         }

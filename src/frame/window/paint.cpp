@@ -8,7 +8,6 @@
 #include "frame/detail/draw_detail.h"
 #include "frame/detail/file_detail.h"
 #include "resource.h"
-#include "ui/presets.h"
 #include "win32/shell_paths.h"
 
 #include <win32ui/gdi/fonts.h>
@@ -24,6 +23,8 @@
 #include <win32ui/toolbar/toolbar.h>
 #include <win32ui/window.h>
 #include <win32ui/window_metrics.h>
+
+#include <uxtheme.h>
 
 #include <algorithm>
 #include <initializer_list>
@@ -76,31 +77,25 @@ void MainWindow::Impl::ApplySystemTheme()
 
 void MainWindow::Impl::LoadThemePresets()
 {
-    std::wstring load_error;
-    auto active = settings_.theme_preset;
-    const win32ui::ThemePresetLoad load = ui::ThemePresetStore::Load(&theme_presets_, &active, &load_error);
-    if (!load_error.empty())
+    using enum win32ui::ThemePresetError;
+    const std::wstring path = util::ThemePresetPath();
+    const win32ui::ThemePresetResult result = win32ui::LoadThemePresetFile(path, &theme_presets_, &settings_.theme_preset);
+    const std::wstring text = win32ui::ThemePresetErrorText(result);
+    switch (result.error)
     {
-        theme_presets_.clear();
-        ReportFileError(ui::ThemePresetStore::Path(), load_error);
-        return;
+    case kNone:
+        break;
+    case kWriteFailed:
+        ReportFileError(path, L"", util::TrDetail(L"Failed to write the theme preset file.", text).c_str());
+        break;
+    case kBadLine:
+    case kMissingName:
+    case kDuplicateName:
+        ReportFileError(path, util::TrDetail(L"The theme preset file contains an entry RegKit can't parse.", text));
+        break;
+    default:
+        ReportFileError(path, text);
     }
-    settings_.theme_preset = std::move(active);
-    if (load.save_needed)
-    {
-        SaveThemePresets(theme_presets_);
-    }
-}
-
-bool MainWindow::Impl::SaveThemePresets(const std::vector<win32ui::ThemePreset>& presets)
-{
-    const std::wstring path = ui::ThemePresetStore::Path();
-    if (const win32ui::ThemePresetResult result = win32ui::WriteThemePresets(path, presets); result.error != win32ui::ThemePresetError::kNone)
-    {
-        ReportFileError(path, L"", util::TrDetail(L"Failed to write the theme preset file.", win32ui::ThemePresetErrorText(result)).c_str());
-        return false;
-    }
-    return true;
 }
 
 bool MainWindow::Impl::ApplyThemePresetByName(const std::wstring& name, bool persist)
@@ -122,17 +117,6 @@ bool MainWindow::Impl::ApplyThemePresetByName(const std::wstring& name, bool per
     {
         SaveSettings();
     }
-    return true;
-}
-
-bool MainWindow::Impl::UpdateThemePresets(const std::vector<win32ui::ThemePreset>& presets, const std::wstring& active_name)
-{
-    if (!SaveThemePresets(presets))
-    {
-        return false;
-    }
-    theme_presets_ = presets;
-    ApplyThemePresetByName(active_name, true);
     return true;
 }
 
@@ -291,13 +275,17 @@ void MainWindow::Impl::DrawPanelButton(const DRAWITEMSTRUCT* info)
     const int icon_size = win32ui::Scale(win32ui::kIconDip, dpi);
     const int icon_x = rect.left + (rect.right - rect.left - icon_size) / 2;
     const int icon_y = rect.top + (rect.bottom - rect.top - icon_size) / 2;
-    if (info->itemState & ODS_DISABLED)
+    const RECT icon = {icon_x, icon_y, icon_x + icon_size, icon_y + icon_size};
+    // DrawState loses the light icon of the dark theme
+    const BLENDFUNCTION dimmed = {AC_SRC_OVER, 0, 102, 0};
+    BP_PAINTPARAMS params = {sizeof(params), 0, nullptr, info->itemState & ODS_DISABLED ? &dimmed : nullptr};
+    HDC target = hdc;
+    const HPAINTBUFFER buffer = BeginBufferedPaint(hdc, &icon, BPBF_COMPATIBLEBITMAP, &params, &target);
+    FillRect(target, &icon, win32ui::CachedBrush(fill));
+    DrawIconEx(target, icon_x, icon_y, address_go_icon_.get(), icon_size, icon_size, 0, nullptr, DI_NORMAL);
+    if (buffer)
     {
-        DrawState(hdc, nullptr, nullptr, reinterpret_cast<LPARAM>(address_go_icon_.get()), 0, icon_x, icon_y, icon_size, icon_size, DST_ICON | DSS_DISABLED);
-    }
-    else
-    {
-        DrawIconEx(hdc, icon_x, icon_y, address_go_icon_.get(), icon_size, icon_size, 0, nullptr, DI_NORMAL);
+        EndBufferedPaint(buffer, TRUE);
     }
 }
 

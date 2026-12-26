@@ -115,13 +115,11 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
                 {IDC_COMMENT_KEY_PATH, win32ui::kAnchorLeft | win32ui::kAnchorRight | (state->request->key ? win32ui::kAnchorTop : win32ui::kAnchorBottom)},
                 {IDC_COMMENT_SUBKEYS, win32ui::kAnchorLeft | win32ui::kAnchorBottom},
                 {IDC_COMMENT_RESTORE, win32ui::kAnchorLeft | win32ui::kAnchorBottom},
-                {IDOK, win32ui::kAnchorRight | win32ui::kAnchorBottom},
-                {IDCANCEL, win32ui::kAnchorRight | win32ui::kAnchorBottom},
             }
         );
         return TRUE;
     }
-    if (message != WM_COMMAND || !state)
+    if (message != WM_COMMAND)
     {
         return FALSE;
     }

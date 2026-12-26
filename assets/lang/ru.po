@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-25 23:43+0100\n"
+"POT-Creation-Date: 2026-12-26 20:34+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
@@ -24,6 +24,14 @@ msgstr "Адрес"
 #: browse/browse_pane.cpp frame/tools/key_handles_window.cpp
 msgid "Filter"
 msgstr "Фильтр"
+
+#: browse/key_tree.cpp frame/window/lifetime.cpp
+msgid "Key Tree"
+msgstr "Дерево разделов"
+
+#: browse/value_table.cpp
+msgid "Value List"
+msgstr "Список параметров"
 
 # Restorer
 #: changes/value_comments.cpp
@@ -271,12 +279,12 @@ msgid "A file name or comment is longer than the format allows."
 msgstr "Длина наименования файла или комментария превышает допустимый размер"
 
 #: dialogs/bitfield_definition.cpp
-msgid "The definition file isn't valid UTF-8."
-msgstr "Файл описания содержит недопустимые данные UTF-8"
-
-#: dialogs/bitfield_definition.cpp
 msgid "The definition file isn't valid JSON."
 msgstr "Файл описания содержит недопустимые данные JSON"
+
+#: dialogs/bitfield_definition.cpp
+msgid "The definition file isn't valid UTF-8."
+msgstr "Файл описания содержит недопустимые данные UTF-8"
 
 #: dialogs/bitfield_definition.cpp
 msgid "The definition file couldn't be read."
@@ -1256,10 +1264,6 @@ msgstr "Маршрут"
 #: frame/commands/favorites_commands.cpp
 msgid "Registry view"
 msgstr "Представление реестра"
-
-#: frame/commands/favorites_commands.cpp
-msgid "The dialog couldn't be opened."
-msgstr "Не удалось открыть диалог"
 
 #: frame/commands/favorites_commands.cpp
 msgid "Favorites Files (*.txt)"
@@ -2590,11 +2594,6 @@ msgstr "Раздел открыт, но в нем нет этого параме
 msgid "Value Not Found"
 msgstr "Параметр не найден"
 
-#: frame/views/registry_sessions.cpp frame/window/notifications.cpp
-#: ui/feedback.cpp
-msgid "OK"
-msgstr "ОК"
-
 #: frame/views/registry_sessions.cpp
 msgid "The registry key doesn't exist:"
 msgstr "Раздел реестра не существует:"
@@ -2676,12 +2675,12 @@ msgid "Tabs"
 msgstr "Вкладки"
 
 #: frame/window/lifetime.cpp
-msgid "Key Tree"
-msgstr "Дерево разделов"
-
-#: frame/window/lifetime.cpp
 msgid "Clear Filter"
 msgstr "Сбросить фильтр"
+
+#: frame/window/lifetime.cpp
+msgid "Results"
+msgstr "Результаты"
 
 #: frame/window/lifetime.cpp
 msgid "History"
@@ -2715,7 +2714,7 @@ msgstr "Не удалось удалить один или несколько ф
 msgid "The open tabs couldn't be saved for the next session."
 msgstr "Не удалось сохранить открытые вкладки для следующего сеанса"
 
-#: frame/window/menu_bar.cpp ui/feedback.cpp
+#: frame/window/menu_bar.cpp
 msgid "Copy"
 msgstr "Копировать"
 
@@ -3345,6 +3344,10 @@ msgstr "Не удалось переименовать параметр"
 #: frame/window/paint.cpp
 msgid "Failed to write the theme preset file."
 msgstr "Не удалось записать файл настроек темы"
+
+#: frame/window/paint.cpp
+msgid "The theme preset file contains an entry RegKit can't parse."
+msgstr "Файл насторек темы содержит запись, которую програма RegKit не может разобрать"
 
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
@@ -4251,7 +4254,7 @@ msgstr "Пустой элемент"
 msgid "Failed to read trace file."
 msgstr "Не удалось прочитать файл Trace"
 
-#: trace/trace_parser.cpp
+#: trace/trace_loader.cpp
 msgid "Trace file has no readable entries."
 msgstr "В файле Trace нет записей, которые можно прочитать"
 
@@ -4351,10 +4354,6 @@ msgstr "Всё равно перезапустить"
 msgid "Hive Files (*.*)"
 msgstr "Файлы кустов (*.*)"
 
-#: ui/presets.cpp
-msgid "The theme preset file contains an entry RegKit can't parse."
-msgstr "Файл насторек темы содержит запись, которую програма RegKit не может разобрать"
-
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
 msgstr "Открыть после сохранения:"
@@ -4382,6 +4381,15 @@ msgstr "Выделить все"
 #: win32ui/dialog/check_list.cpp
 msgid "Clear All"
 msgstr "Очистить все"
+
+#: win32ui/dialog/check_list.cpp win32ui/dialog/message_dialog.cpp
+#: win32ui/dialog/text_prompt.cpp win32ui/theme/preset_editor.cpp
+msgid "OK"
+msgstr "ОК"
+
+#: win32ui/dialog/dialog_window.cpp
+msgid "The dialog couldn't be opened."
+msgstr "Не удалось открыть диалог"
 
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
@@ -4635,6 +4643,10 @@ msgstr "Удаление настройки темы"
 #: win32ui/theme/preset_editor.cpp
 msgid "Delete this item?"
 msgstr "Удалить эту запись?"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "No save location is available for theme presets."
+msgstr "Нет доступного места для сохранения настроек темы."
 
 #: win32ui/theme/preset_editor.cpp
 msgid "The file dialog could not be shown."
@@ -5047,10 +5059,6 @@ msgstr "Раздел:"
 #: ../resources/search_dialogs.rc
 msgid "Recursive"
 msgstr "С подразделами"
-
-#: ../resources/search_dialogs.rc
-msgid "Results"
-msgstr "Результаты"
 
 #: ../resources/search_dialogs.rc
 msgid "Both"

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-25 23:43+0100\n"
+"POT-Creation-Date: 2026-12-26 20:34+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -23,6 +23,14 @@ msgstr "Endereço"
 #: browse/browse_pane.cpp frame/tools/key_handles_window.cpp
 msgid "Filter"
 msgstr "Filtro"
+
+#: browse/key_tree.cpp frame/window/lifetime.cpp
+msgid "Key Tree"
+msgstr "Árvore de chaves"
+
+#: browse/value_table.cpp
+msgid "Value List"
+msgstr "Lista de valores"
 
 #: changes/value_comments.cpp
 msgid "A comment has an unknown registry type."
@@ -268,12 +276,12 @@ msgid "A file name or comment is longer than the format allows."
 msgstr "Um nome de arquivo ou comentário excede o comprimento permitido pelo formato."
 
 #: dialogs/bitfield_definition.cpp
-msgid "The definition file isn't valid UTF-8."
-msgstr "O arquivo de definições não é UTF-8 válido."
-
-#: dialogs/bitfield_definition.cpp
 msgid "The definition file isn't valid JSON."
 msgstr "O arquivo de definições não é JSON válido."
+
+#: dialogs/bitfield_definition.cpp
+msgid "The definition file isn't valid UTF-8."
+msgstr "O arquivo de definições não é UTF-8 válido."
 
 #: dialogs/bitfield_definition.cpp
 msgid "The definition file couldn't be read."
@@ -1253,10 +1261,6 @@ msgstr "Caminho"
 #: frame/commands/favorites_commands.cpp
 msgid "Registry view"
 msgstr "Exibição do Registro"
-
-#: frame/commands/favorites_commands.cpp
-msgid "The dialog couldn't be opened."
-msgstr "Não foi possível abrir a caixa de diálogo."
 
 #: frame/commands/favorites_commands.cpp
 msgid "Favorites Files (*.txt)"
@@ -2585,11 +2589,6 @@ msgstr "A chave foi aberta, mas não contém este valor:"
 msgid "Value Not Found"
 msgstr "Valor não encontrado"
 
-#: frame/views/registry_sessions.cpp frame/window/notifications.cpp
-#: ui/feedback.cpp
-msgid "OK"
-msgstr "OK"
-
 #: frame/views/registry_sessions.cpp
 msgid "The registry key doesn't exist:"
 msgstr "A chave do Registro não existe:"
@@ -2671,12 +2670,12 @@ msgid "Tabs"
 msgstr "Guias"
 
 #: frame/window/lifetime.cpp
-msgid "Key Tree"
-msgstr "Árvore de chaves"
-
-#: frame/window/lifetime.cpp
 msgid "Clear Filter"
 msgstr "Limpar filtro"
+
+#: frame/window/lifetime.cpp
+msgid "Results"
+msgstr "Resultados"
 
 #: frame/window/lifetime.cpp
 msgid "History"
@@ -2710,7 +2709,7 @@ msgstr "Não foi possível remover um ou mais arquivos de cache."
 msgid "The open tabs couldn't be saved for the next session."
 msgstr "Não foi possível salvar as guias abertas para a próxima sessão."
 
-#: frame/window/menu_bar.cpp ui/feedback.cpp
+#: frame/window/menu_bar.cpp
 msgid "Copy"
 msgstr "Copiar"
 
@@ -3339,6 +3338,10 @@ msgstr "Falha ao renomear o valor."
 #: frame/window/paint.cpp
 msgid "Failed to write the theme preset file."
 msgstr "Falha ao gravar o arquivo de predefinições de tema."
+
+#: frame/window/paint.cpp
+msgid "The theme preset file contains an entry RegKit can't parse."
+msgstr "O arquivo de predefinições de tema contém uma entrada que o RegKit não pode analisar."
 
 #: launch/program.cpp regfile/reg_exe_syntax.cpp
 msgid "Missing argument"
@@ -4245,7 +4248,7 @@ msgstr "Item vazio"
 msgid "Failed to read trace file."
 msgstr "Falha ao ler o arquivo de Trace."
 
-#: trace/trace_parser.cpp
+#: trace/trace_loader.cpp
 msgid "Trace file has no readable entries."
 msgstr "O arquivo de Trace não tem entradas legíveis."
 
@@ -4345,10 +4348,6 @@ msgstr "Reiniciar mesmo assim"
 msgid "Hive Files (*.*)"
 msgstr "Arquivos de hive (*.*)"
 
-#: ui/presets.cpp
-msgid "The theme preset file contains an entry RegKit can't parse."
-msgstr "O arquivo de predefinições de tema contém uma entrada que o RegKit não pode analisar."
-
 #: win32/file_dialog.cpp
 msgid "Open after saving:"
 msgstr "Abrir após salvar:"
@@ -4376,6 +4375,15 @@ msgstr "Selecionar tudo"
 #: win32ui/dialog/check_list.cpp
 msgid "Clear All"
 msgstr "Limpar tudo"
+
+#: win32ui/dialog/check_list.cpp win32ui/dialog/message_dialog.cpp
+#: win32ui/dialog/text_prompt.cpp win32ui/theme/preset_editor.cpp
+msgid "OK"
+msgstr "OK"
+
+#: win32ui/dialog/dialog_window.cpp
+msgid "The dialog couldn't be opened."
+msgstr "Não foi possível abrir a caixa de diálogo."
 
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
@@ -4629,6 +4637,10 @@ msgstr "Excluir predefinição"
 #: win32ui/theme/preset_editor.cpp
 msgid "Delete this item?"
 msgstr "Excluir este item?"
+
+#: win32ui/theme/preset_editor.cpp
+msgid "No save location is available for theme presets."
+msgstr "Nenhum local de salvamento está disponível para as predefinições de tema."
 
 #: win32ui/theme/preset_editor.cpp
 msgid "The file dialog could not be shown."
@@ -5041,10 +5053,6 @@ msgstr "Chave:"
 #: ../resources/search_dialogs.rc
 msgid "Recursive"
 msgstr "Recursivo"
-
-#: ../resources/search_dialogs.rc
-msgid "Results"
-msgstr "Resultados"
 
 #: ../resources/search_dialogs.rc
 msgid "Both"

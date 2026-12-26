@@ -8,9 +8,7 @@
 
 #include <win32ui/system/file_io.h>
 
-#include <string_view>
 #include <utility>
-#include <vector>
 
 namespace regkit::trace
 {
@@ -22,14 +20,15 @@ bool LoadEntries(const std::wstring& path, const Normalizers& normalizers, const
     {
         return false;
     }
-    std::vector<BYTE> bytes;
-    if (win32ui::ReadFileBytes(path.c_str(), &bytes, kMaxTraceFileBytes) != ERROR_SUCCESS || bytes.empty())
+    std::wstring content;
+    const DWORD code = win32ui::ReadTextFile(path.c_str(), &content, kMaxTraceFileBytes, false);
+    if (code != ERROR_SUCCESS || content.empty())
     {
-        *error = util::Tr(L"Failed to read trace file.");
+        const bool unreadable = code != ERROR_SUCCESS && code != ERROR_INVALID_DATA;
+        *error = unreadable ? util::Tr(L"Failed to read trace file.") : util::Tr(L"Trace file has no readable entries.");
         return false;
     }
-    const std::string_view buffer(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-    return ParseEntries(buffer, normalizers, callback, error, cancel);
+    return ParseEntries(content, normalizers, callback, error, cancel);
 }
 
 bool Load(const std::wstring& path, const Normalizers& normalizers, Data* data, std::wstring* error, const std::atomic_bool* cancel)

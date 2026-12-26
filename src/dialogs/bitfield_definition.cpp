@@ -497,21 +497,8 @@ bool Validate(DefinitionFile* file, std::wstring* error)
     return true;
 }
 
-bool Parse(const std::vector<BYTE>& utf8, DefinitionFile* file, std::wstring* error)
+bool Parse(std::wstring_view text, DefinitionFile* file, std::wstring* error)
 {
-    const BYTE* data = utf8.data();
-    size_t size = utf8.size();
-    if (size >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
-    {
-        data += 3;
-        size -= 3;
-    }
-    const std::wstring text = win32ui::Utf8ToWide(std::string_view(reinterpret_cast<const char*>(data), size)).value_or(std::wstring());
-    if (size > 0 && text.empty())
-    {
-        *error = util::Tr(L"The definition file isn't valid UTF-8.");
-        return false;
-    }
     DefinitionFile parsed;
     std::wstring message;
     win32ui::JsonReader reader(text, &message, kMaxDepth);
@@ -530,13 +517,13 @@ bool Parse(const std::vector<BYTE>& utf8, DefinitionFile* file, std::wstring* er
 
 bool Load(const std::wstring& path, DefinitionFile* file, std::wstring* error)
 {
-    std::vector<BYTE> bytes;
-    if (win32ui::ReadFileBytes(path.c_str(), &bytes, kMaxFileBytes) != ERROR_SUCCESS || bytes.empty())
+    std::wstring text;
+    if (const DWORD code = win32ui::ReadTextFile(path.c_str(), &text, kMaxFileBytes, false); code != ERROR_SUCCESS)
     {
-        *error = util::Tr(L"The definition file couldn't be read.");
+        *error = code == ERROR_INVALID_DATA ? util::Tr(L"The definition file isn't valid UTF-8.") : util::Tr(L"The definition file couldn't be read.");
         return false;
     }
-    if (!Parse(bytes, file, error))
+    if (!Parse(text, file, error))
     {
         return false;
     }
