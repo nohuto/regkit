@@ -13,7 +13,7 @@ endif()
 include(FetchContent)
 FetchContent_Declare(win32ui
     GIT_REPOSITORY https://github.com/nohuto/win32-ui.git
-    GIT_TAG 20df1e99b2b1cca9ec05da635a33957af5a9a9e7
+    GIT_TAG 181165bdb1750bee210f07e6c7be52e9ef9e0791
     EXCLUDE_FROM_ALL
 )
 FetchContent_MakeAvailable(win32ui)
