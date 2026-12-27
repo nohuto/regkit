@@ -257,7 +257,7 @@ void MainWindow::Impl::RunDeferredStartup(int show_cmd)
     win32ui::AttachAutoComplete(browse_.address(), appearance::SuggestKeys);
     ReloadThemeIcons();
     FlushTreeRedraw();
-    win32ui::ShowMainWindow(hwnd_, show_cmd);
+    win32ui::ShowMainWindow(hwnd_, show_cmd, settings_.window_maximized);
     PostFileErrors();
 
     UpdateSearchResultsView();

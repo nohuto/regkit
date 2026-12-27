@@ -64,16 +64,7 @@ bool MainWindow::Impl::Create(HINSTANCE instance)
 
 void MainWindow::Impl::Show(int cmd_show)
 {
-    int show_cmd = cmd_show;
-    if (settings_.window_maximized)
-    {
-        show_cmd = SW_MAXIMIZE;
-    }
-    else if (settings_.window_width > 0 && settings_.window_height > 0)
-    {
-        show_cmd = SW_SHOWNORMAL;
-    }
-    if (show_cmd != SW_MAXIMIZE)
+    if (!settings_.window_maximized)
     {
         RECT rect = {};
         if (GetWindowRect(hwnd_, &rect))
@@ -86,9 +77,9 @@ void MainWindow::Impl::Show(int cmd_show)
             }
         }
     }
-    if (!PostMessageW(hwnd_, frame::message_id::kDeferredStartup, static_cast<WPARAM>(show_cmd), 0))
+    if (!PostMessageW(hwnd_, frame::message_id::kDeferredStartup, static_cast<WPARAM>(cmd_show), 0))
     {
-        RunDeferredStartup(show_cmd);
+        RunDeferredStartup(cmd_show);
     }
     if (!PostMessageW(hwnd_, frame::message_id::kLoadTraces, 0, 0))
     {
