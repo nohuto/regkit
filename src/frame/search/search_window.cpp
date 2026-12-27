@@ -1518,7 +1518,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options, const
                             change.undo.node = node;
                             change.undo.name = current_name;
                             change.undo.new_name = replaced_name;
-                            change.history = ValueHistoryEntry(L"Rename value " + current_name, current_name, replaced_name, node, replaced_name);
+                            change.history = StepHistoryEntry(change.undo, true);
                             bool both_names_left = false;
                             if (status == ERROR_SUCCESS)
                             {
@@ -1626,10 +1626,7 @@ void MainWindow::Impl::StartReplace(const search::ReplaceOptions& options, const
                 change.undo.node = parent;
                 change.undo.name = leaf;
                 change.undo.new_name = rename.second;
-                change.history.action = L"Rename key " + leaf;
-                change.history.old_data = leaf;
-                change.history.new_data = rename.second;
-                change.history.SetKey(parent);
+                change.history = StepHistoryEntry(change.undo, true);
                 std::unique_lock lock(revision.mutex);
                 if (committed_write(RegistryStore::RenameKey(rename.first, rename.second, &payload->temporary_key)))
                 {

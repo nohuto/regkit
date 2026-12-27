@@ -11,10 +11,11 @@
 #include <win32ui/list_view/sort.h>
 #include <win32ui/system/date_time.h>
 #include <win32ui/system/file_io.h>
+#include <win32ui/system/paths.h>
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
-#include <span>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -51,39 +52,13 @@ int CompareEntry(const HistoryEntry& left, const HistoryEntry& right, int column
     }
 }
 
-void Trim(std::vector<HistoryEntry>* entries, size_t maximum)
-{
-    if (entries->size() <= maximum)
-    {
-        return;
-    }
-    const size_t excess = entries->size() - maximum;
-    std::vector<uint64_t> stamps;
-    stamps.reserve(entries->size());
-    for (const HistoryEntry& entry : *entries)
-    {
-        stamps.push_back(entry.timestamp);
-    }
-    std::nth_element(stamps.begin(), stamps.begin() + static_cast<std::ptrdiff_t>(excess - 1), stamps.end());
-    const uint64_t cutoff = stamps[excess - 1];
-    size_t at_cutoff = excess - static_cast<size_t>(std::count_if(stamps.begin(), stamps.end(), [cutoff](uint64_t stamp) { return stamp < cutoff; }));
-    std::erase_if(*entries, [&](const HistoryEntry& entry) {
-        if (entry.timestamp == cutoff && at_cutoff > 0)
-        {
-            --at_cutoff;
-            return true;
-        }
-        return entry.timestamp < cutoff;
-    });
-}
-
 void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)
 {
     uint64_t kind = 0;
     uint64_t type = 0;
     RegistryValue value;
     if (
-        !record_fields::ParseUnsigned(fields[7], static_cast<uint64_t>(HistoryEntry::RevertKind::kDeleteValue), &kind) ||
+        !record_fields::ParseUnsigned(fields[7], static_cast<uint64_t>(HistoryEntry::RevertKind::kRenameKey), &kind) ||
         !record_fields::ParseUnsigned(fields[9], MAXDWORD, &type) || !win32ui::ParseHexBytes(fields[10], &value.data)
     )
     {
@@ -92,7 +67,7 @@ void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)
     const auto revert = static_cast<HistoryEntry::RevertKind>(kind);
     // the fifteen field format repeats the value name, its suffix records the expected data
     std::wstring_view written = fields[8];
-    if (revert != HistoryEntry::RevertKind::kNone && written.starts_with(entry->value_name + L'\t'))
+    if ((revert == HistoryEntry::RevertKind::kSetValue || revert == HistoryEntry::RevertKind::kDeleteValue) && written.starts_with(entry->value_name + L'\t'))
     {
         written.remove_prefix(entry->value_name.size() + 1);
         if (written == L"-" && revert == HistoryEntry::RevertKind::kSetValue)
@@ -118,6 +93,11 @@ void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)
     else
     {
         value.name = fields[8];
+    }
+    const auto key_name = [](std::wstring_view name) { return !name.empty() && name.find(L'\\') == std::wstring_view::npos; };
+    if (revert >= HistoryEntry::RevertKind::kDeleteKey && (!key_name(value.name) || (revert == HistoryEntry::RevertKind::kRenameKey && !key_name(entry->new_data))))
+    {
+        return;
     }
     value.type = static_cast<DWORD>(type);
     entry->revert_kind = revert;
@@ -145,9 +125,14 @@ std::wstring SerializeHistory(std::span<const HistoryEntry> entries)
     return lines;
 }
 
+std::wstring DeletedKeyPath(const std::wstring& path, std::wstring_view timestamp)
+{
+    return win32ui::ExtendedPath(path.substr(0, path.rfind(L'.')).append(L"_").append(timestamp).append(L".key").c_str());
+}
+
 } // namespace
 
-std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entries, size_t maximum)
+std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entries)
 {
     for (HistoryEntry& entry : entries)
     {
@@ -167,13 +152,11 @@ std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entrie
         }
     }
     entries_.insert(entries_.end(), entries.begin(), entries.end());
-    Trim(&entries_, maximum);
     return entries;
 }
 
-void ChangeHistory::Replace(std::vector<HistoryEntry> entries, size_t maximum)
+void ChangeHistory::Replace(std::vector<HistoryEntry> entries)
 {
-    Trim(&entries, maximum);
     // only matching live rows can supply identities absent from the shared file
     std::unordered_map<uint64_t, const HistoryEntry*> live;
     for (const auto& entry : entries_)
@@ -190,6 +173,7 @@ void ChangeHistory::Replace(std::vector<HistoryEntry> entries, size_t maximum)
         {
             entry.source_instance = found->second->source_instance;
             entry.raw_subkey = found->second->raw_subkey;
+            entry.key_data = found->second->key_data;
         }
     }
     entries_ = std::move(entries);
@@ -263,6 +247,14 @@ DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry
     {
         return ERROR_FILE_CORRUPT;
     }
+    for (const HistoryEntry& entry : appended)
+    {
+        // tabs with an instance are gone after a restart, and without its file only the revert is lost
+        if (entry.key_data && entry.source_instance.empty())
+        {
+            win32ui::WriteFileAtomic(DeletedKeyPath(path, std::to_wstring(entry.timestamp)).c_str(), *entry.key_data);
+        }
+    }
     entries.insert(entries.end(), appended.begin(), appended.end());
     if (!removed.empty())
     {
@@ -291,6 +283,7 @@ DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry
                 return code;
             }
         }
+        DropDeletedKeys(path, {});
     }
     else
     {
@@ -314,16 +307,69 @@ DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry
         {
             return code;
         }
-        if (remaining)
-        {
-            entries.erase(entries.begin(), entries.begin() + static_cast<std::ptrdiff_t>(first));
-        }
+        entries.erase(entries.begin(), entries.begin() + static_cast<std::ptrdiff_t>(first));
+        DropDeletedKeys(path, entries);
     }
     if (remaining)
     {
         *remaining = std::move(entries);
     }
     return ERROR_SUCCESS;
+}
+
+bool HasDeletedKey(const std::wstring& path, const HistoryEntry& entry)
+{
+    return entry.key_data || GetFileAttributesW(DeletedKeyPath(path, std::to_wstring(entry.timestamp)).c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+std::optional<KeySnapshot> LoadDeletedKey(const std::wstring& path, const HistoryEntry& entry)
+{
+    if (entry.key_data)
+    {
+        return UnpackKey(*entry.key_data);
+    }
+    std::vector<BYTE> bytes;
+    return win32ui::ReadFileBytes(DeletedKeyPath(path, std::to_wstring(entry.timestamp)).c_str(), &bytes, kMaxPackedKeyBytes) == ERROR_SUCCESS
+               ? UnpackKey({reinterpret_cast<const char*>(bytes.data()), bytes.size()})
+               : std::nullopt;
+}
+
+void DropDeletedKeys(const std::wstring& path, std::span<const HistoryEntry> kept)
+{
+    std::map<uint64_t, uint64_t, std::greater<>> files;
+    const std::wstring first = win32ui::FileName(DeletedKeyPath(path, L""));
+    const size_t prefix = first.rfind(L'.');
+    win32ui::ForEachFile(DeletedKeyPath(path, L"*").c_str(), [&](const WIN32_FIND_DATAW& data) {
+        std::wstring_view name = data.cFileName;
+        name = name.substr(0, name.rfind(L'.')).substr(prefix);
+        if (const auto timestamp = win32ui::ParseUnsigned(name))
+        {
+            files.emplace(*timestamp, (static_cast<uint64_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow);
+        }
+        return true;
+    });
+    if (files.empty())
+    {
+        return;
+    }
+    std::unordered_set<uint64_t> used;
+    for (const HistoryEntry& entry : kept)
+    {
+        if (entry.revert_kind == HistoryEntry::RevertKind::kRestoreKey)
+        {
+            used.insert(entry.timestamp);
+        }
+    }
+    uint64_t total = 0;
+    for (const auto& [timestamp, size] : files)
+    {
+        const bool keep = used.contains(timestamp);
+        total += keep ? size : 0;
+        if (!keep || total > kMaxPackedKeyBytes)
+        {
+            DeleteFileW(DeletedKeyPath(path, std::to_wstring(timestamp)).c_str());
+        }
+    }
 }
 
 } // namespace changes

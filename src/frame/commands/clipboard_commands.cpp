@@ -338,12 +338,12 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
                 const LONG status = changes::RestoreKey(*browse_.current_node(), snapshot, &changed, nullptr, true);
                 if (status == ERROR_SUCCESS)
                 {
-                    AppendHistoryEntry(L"Create key " + *unique, L"", L"");
                     MarkOfflineDirty();
                     changes::UndoOperation op;
                     op.type = changes::UndoOperation::Type::kCreateKey;
                     op.node = *browse_.current_node();
                     op.key_snapshot = std::move(snapshot);
+                    AppendHistoryEntry(StepHistoryEntry(op, true));
                     PushUndo(std::move(op));
                 }
                 else if (changed)

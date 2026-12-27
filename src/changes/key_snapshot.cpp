@@ -9,8 +9,10 @@
 
 #include <win32ui/handle_owner.h>
 #include <win32ui/system/process_token.h>
+#include <win32ui/system_api.h>
 
 #include <algorithm>
+#include <cstring>
 #include <exception>
 
 namespace regkit::changes
@@ -41,6 +43,7 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
     }
     KeySnapshot snapshot;
     snapshot.name = registry_path::Leaf(node.subkey);
+    snapshot.user_class = parts && node.root == HKEY_CLASSES_ROOT && watch && registry_path::ClassesSource(util::QueryKeyName(watch.get())) == ClassSource::kUser;
     snapshot.security_parts = parts;
     if (parts && !RegistryStore::ReadKeySecurity(node, &snapshot.security_parts, &snapshot.security) && !RegistryStore::IsVirtualRoot(node.root))
     {
@@ -142,7 +145,18 @@ bool WriteAttributes(const RegistryNode& node, const KeySnapshot& snapshot, SECU
     return *dropped != named;
 }
 
-LONG Restore(const RegistryNode& parent, const RegistryNode& node, const KeySnapshot& snapshot, bool* created, SECURITY_INFORMATION* dropped, bool paste)
+RegistryNode SourceNode(RegistryNode node, const KeySnapshot& snapshot)
+{
+    if (snapshot.user_class && node.root == HKEY_CLASSES_ROOT)
+    {
+        node.root = HKEY_CURRENT_USER;
+        node.root_name.clear();
+        node.subkey = registry_path::JoinSubkey(L"Software\\Classes", node.subkey);
+    }
+    return node;
+}
+
+LONG Restore(const RegistryNode& parent, const KeySnapshot& snapshot, bool* created, SECURITY_INFORMATION* dropped, bool paste)
 {
     if (snapshot.name.empty())
     {
@@ -151,7 +165,8 @@ LONG Restore(const RegistryNode& parent, const RegistryNode& node, const KeySnap
     KeyCreateOptions options = snapshot.options;
     options.exact = !paste;
     const bool link = !snapshot.link_target.empty();
-    LONG status = link ? RegistryStore::CreateKeyLink(parent, snapshot.name, snapshot.link_target, options) : RegistryStore::CreateKey(parent, snapshot.name, options);
+    const RegistryNode place = SourceNode(parent, snapshot);
+    LONG status = link ? RegistryStore::CreateKeyLink(place, snapshot.name, snapshot.link_target, options) : RegistryStore::CreateKey(place, snapshot.name, options);
     if (status != ERROR_SUCCESS)
     {
         return status;
@@ -160,6 +175,7 @@ LONG Restore(const RegistryNode& parent, const RegistryNode& node, const KeySnap
     {
         *created = true;
     }
+    const RegistryNode node = registry_path::ChildNode(place, snapshot.name);
     if (!link)
     {
         status = RegistryStore::SetValues(node, snapshot.values);
@@ -167,9 +183,10 @@ LONG Restore(const RegistryNode& parent, const RegistryNode& node, const KeySnap
         {
             return status;
         }
+        const RegistryNode merged = registry_path::ChildNode(parent, snapshot.name);
         for (const KeySnapshot& child : snapshot.children)
         {
-            status = Restore(node, registry_path::ChildNode(node, child.name), child, nullptr, dropped, paste);
+            status = Restore(merged, child, nullptr, dropped, paste);
             if (status != ERROR_SUCCESS)
             {
                 return status;
@@ -226,7 +243,122 @@ bool CollectVolatile(const RegistryNode& parent, const RegistryNode& node, std::
     return std::all_of(children.begin(), children.end(), [&](const std::wstring& name) { return CollectVolatile(node, registry_path::ChildNode(node, name), keys); });
 }
 
+constexpr std::string_view kPackedKeyHeader = "RegKit key 1\n";
+constexpr int kMaxKeyDepth = 512;
+constexpr size_t kPackedKeyNumbers = 6;
+
+template <typename T>
+void Put(std::string* out, const T& items)
+{
+    const auto size = static_cast<DWORD>(items.size() * sizeof(typename T::value_type));
+    out->append(reinterpret_cast<const char*>(&size), sizeof(size));
+    out->append(reinterpret_cast<const char*>(items.data()), size);
+}
+
+template <typename T>
+bool Get(std::string_view* in, T* items)
+{
+    DWORD size = 0;
+    if (in->size() < sizeof(size))
+    {
+        return false;
+    }
+    std::memcpy(&size, in->data(), sizeof(size));
+    in->remove_prefix(sizeof(size));
+    if (size > in->size() || size % sizeof(typename T::value_type))
+    {
+        return false;
+    }
+    items->resize(size / sizeof(typename T::value_type));
+    std::memcpy(items->data(), in->data(), size);
+    in->remove_prefix(size);
+    return true;
+}
+
+void Pack(const KeySnapshot& key, std::string* out)
+{
+    Put(out, key.name);
+    Put(out, key.options.class_name);
+    Put(out, key.link_target);
+    Put(out, key.security);
+    std::vector<DWORD> numbers = {key.options.is_volatile, key.user_class, key.security_parts, key.last_write.dwLowDateTime, key.last_write.dwHighDateTime, static_cast<DWORD>(key.children.size())};
+    for (const RegistryValue& value : key.values)
+    {
+        numbers.push_back(value.type);
+    }
+    Put(out, numbers);
+    for (const RegistryValue& value : key.values)
+    {
+        Put(out, value.name);
+        Put(out, value.data);
+    }
+    for (const KeySnapshot& child : key.children)
+    {
+        if (out->size() > kMaxPackedKeyBytes)
+        {
+            return;
+        }
+        Pack(child, out);
+    }
+}
+
+bool ValidSecurity(const std::vector<BYTE>& security)
+{
+    using ValidRelativeSecurityDescriptorFn = BOOLEAN(NTAPI*)(PSECURITY_DESCRIPTOR, ULONG, SECURITY_INFORMATION);
+    static const auto valid = win32ui::ImportProc<ValidRelativeSecurityDescriptorFn>(L"ntdll.dll", "RtlValidRelativeSecurityDescriptor");
+    return security.empty() || (valid && valid(const_cast<BYTE*>(security.data()), static_cast<ULONG>(security.size()), 0));
+}
+
+bool Unpack(std::string_view* in, KeySnapshot* key, int depth)
+{
+    std::vector<DWORD> numbers;
+    if (depth > kMaxKeyDepth || !Get(in, &key->name) || !Get(in, &key->options.class_name) || !Get(in, &key->link_target) || !Get(in, &key->security) || !Get(in, &numbers) ||
+        key->name.empty() || key->name.find(L'\\') != std::wstring::npos || numbers.size() < kPackedKeyNumbers || !ValidSecurity(key->security))
+    {
+        return false;
+    }
+    key->options.is_volatile = numbers[0] != 0;
+    key->user_class = numbers[1] != 0;
+    key->security_parts = numbers[2];
+    key->last_write = {numbers[3], numbers[4]};
+    for (size_t i = kPackedKeyNumbers; i < numbers.size(); ++i)
+    {
+        RegistryValue& value = key->values.emplace_back();
+        value.type = numbers[i];
+        if (!Get(in, &value.name) || !Get(in, &value.data))
+        {
+            return false;
+        }
+    }
+    for (DWORD i = 0; i < numbers[5]; ++i)
+    {
+        if (!Unpack(in, &key->children.emplace_back(), depth + 1))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
+
+std::string PackKey(const KeySnapshot& snapshot)
+{
+    std::string bytes(kPackedKeyHeader);
+    Pack(snapshot, &bytes);
+    return bytes.size() > kMaxPackedKeyBytes ? std::string() : bytes;
+}
+
+std::optional<KeySnapshot> UnpackKey(std::string_view bytes)
+{
+    KeySnapshot snapshot;
+    if (!bytes.starts_with(kPackedKeyHeader))
+    {
+        return std::nullopt;
+    }
+    bytes.remove_prefix(kPackedKeyHeader.size());
+    return Unpack(&bytes, &snapshot, 1) && bytes.empty() ? std::optional(std::move(snapshot)) : std::nullopt;
+}
 
 bool CaptureVolatileKeys(const RegistryNode& node, std::vector<std::pair<RegistryNode, KeySnapshot>>* keys)
 {
@@ -260,10 +392,10 @@ LONG RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* c
     {
         const win32ui::PrivilegeScope owner({SE_RESTORE_NAME});
         const win32ui::PrivilegeScope audit({SE_SECURITY_NAME});
-        const RegistryNode root = registry_path::ChildNode(parent, snapshot.name);
+        const RegistryNode root = registry_path::ChildNode(SourceNode(parent, snapshot), snapshot.name);
         try
         {
-            status = Restore(parent, root, snapshot, &created, dropped, paste);
+            status = Restore(parent, snapshot, &created, dropped, paste);
         }
         catch (const std::exception&)
         {
@@ -300,7 +432,7 @@ void RestoreMissingKeys(const RegistryNode& node, const KeySnapshot& snapshot, s
     for (const KeySnapshot& child : snapshot.children)
     {
         const RegistryNode child_node = registry_path::ChildNode(node, child.name);
-        if (!RegistryStore::KeyExists(child_node))
+        if (!RegistryStore::KeyExists(SourceNode(child_node, child)))
         {
             if (RestoreKey(node, child) != ERROR_SUCCESS)
             {

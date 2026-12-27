@@ -376,13 +376,13 @@ LRESULT MainWindow::Impl::HandleTreeNotification(NMHDR* header, LPARAM lparam)
             item.hItem = disp->item.hItem;
             item.pszText = label.data();
             TreeView_SetItem(browse_.tree().hwnd(), &item);
-            AppendHistoryEntry(L"Rename key", registry_path::DisplayName(old_name), label);
             MarkOfflineDirty();
             changes::UndoOperation op;
             op.type = changes::UndoOperation::Type::kRenameKey;
             op.node = rename_parent;
             op.name = old_name;
             op.new_name = new_name;
+            AppendHistoryEntry(StepHistoryEntry(op, true));
             PushUndo(std::move(op));
             RefreshTreeSelection();
             RefreshMatchingTreeNodes(TreeView_GetParent(browse_.tree().hwnd(), disp->item.hItem));
@@ -498,13 +498,13 @@ bool MainWindow::Impl::CommitValueRename(const ValueTarget& target, const wchar_
         }
         return false;
     }
-    AppendHistoryEntry(ValueHistoryEntry(L"Rename value " + old_name, old_name, new_name, node, new_name), &target.source);
     MarkSessionDirty(*owner);
     changes::UndoOperation op;
     op.type = changes::UndoOperation::Type::kRenameValue;
     op.node = node;
     op.name = old_name;
     op.new_name = new_name;
+    AppendHistoryEntry(StepHistoryEntry(op, true), &target.source);
     PushUndo(std::move(op), &target);
     if (!target.tab_id)
     {
@@ -642,13 +642,13 @@ LRESULT MainWindow::Impl::HandleValueNotification(NMHDR* header, LPARAM lparam)
         {
             return FALSE;
         }
-        AppendHistoryEntry(L"Rename key " + registry_path::DisplayName(old_name), registry_path::DisplayName(old_name), registry_path::DisplayName(new_name));
         MarkOfflineDirty();
         changes::UndoOperation op;
         op.type = changes::UndoOperation::Type::kRenameKey;
         op.node = *browse_.current_node();
         op.name = old_name;
         op.new_name = new_name;
+        AppendHistoryEntry(StepHistoryEntry(op, true));
         PushUndo(std::move(op));
         RefreshTreeSelection();
         UpdateValueListForNode(browse_.current_node());

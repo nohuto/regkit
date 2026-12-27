@@ -19,7 +19,6 @@
 #include <win32ui/system/strings.h>
 
 #include <algorithm>
-#include <ranges>
 #include <set>
 
 namespace regkit
@@ -591,6 +590,10 @@ void MainWindow::Impl::ClearHistoryItems(bool delete_cache)
             if (lock.owned())
             {
                 error = path.empty() || DeleteFileW(path.c_str()) ? ERROR_SUCCESS : GetLastError();
+                if (error == ERROR_SUCCESS || error == ERROR_FILE_NOT_FOUND)
+                {
+                    changes::DropDeletedKeys(path, {});
+                }
             }
         }
         if (error != ERROR_SUCCESS && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
@@ -637,15 +640,16 @@ void MainWindow::Impl::RemoveSelectedHistoryItems()
             return;
         }
         pending_history_.clear();
-        change_history_.Replace(std::move(remaining), kHistoryMaxRows);
+        change_history_.Replace(std::move(remaining));
         change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
     }
     else
     {
-        for (const int index : std::views::reverse(selected))
+        for (const int index : selected)
         {
-            remaining.erase(remaining.begin() + index);
+            remaining[index].timestamp = 0;
         }
+        std::erase_if(remaining, [](const HistoryEntry& entry) { return entry.timestamp == 0; });
         change_history_.entries() = std::move(remaining);
     }
     RebuildHistoryList();
@@ -671,7 +675,7 @@ void MainWindow::Impl::RefreshHistory()
         auto entries = changes::ParseHistory(content, &error);
         if (error.empty())
         {
-            change_history_.Replace(std::move(entries), kHistoryMaxRows);
+            change_history_.Replace(std::move(entries));
             change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
         }
     }

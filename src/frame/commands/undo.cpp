@@ -423,7 +423,7 @@ bool MainWindow::Impl::SaveComments(const changes::ValueComments& previous, std:
     return saved;
 }
 
-MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::UndoOperation& operation, bool redo, const search::Source& source, size_t* replayed, bool* left_both_names, std::wstring* temporary, LONG* error)
+MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::UndoOperation& operation, bool redo, const search::Source& source, size_t* replayed, bool* left_both_names, std::wstring* temporary, LONG* error, const std::wstring* revert)
 {
     const RegistrySession* session = session_.get();
     const RegistryTree* tree = &browse_.tree();
@@ -446,7 +446,11 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         history.reserve(completed.size());
         for (size_t i = 0; i < completed.size(); ++i)
         {
-            history.push_back(UndoHistoryEntry(completed[redo ? i : completed.size() - 1 - i], redo));
+            history.push_back(StepHistoryEntry(completed[redo ? i : completed.size() - 1 - i], redo, redo ? L"Redo: " : L"Undo: "));
+            if (revert)
+            {
+                history.back().action = *revert;
+            }
         }
         AppendHistoryEntries(std::move(history), source);
         if (partial_rename && !search_tabs_.empty())
@@ -475,7 +479,7 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
                 names.append(names.empty() ? L"" : L"\r\n").append(name);
             }
         }
-        if (ui::PromptKeyChoice(hwnd_, util::Tr(L"These security settings can't be restored with the current rights. Restore the key and its values without them?"), names, redo ? util::Tr(L"Redo") : util::Tr(L"Undo"), util::Tr(L"Restore"), L"", util::Tr(L"Cancel")) != IDYES ||
+        if (ui::PromptKeyChoice(hwnd_, util::Tr(L"These security settings can't be restored with the current rights. Restore the key and its values without them?"), names, revert ? util::Tr(L"Revert") : (redo ? util::Tr(L"Redo") : util::Tr(L"Undo")), util::Tr(L"Restore"), L"", util::Tr(L"Cancel")) != IDYES ||
             !EnsureSameTarget(session, tree, nullptr))
         {
             cancelled = true;

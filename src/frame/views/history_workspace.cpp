@@ -180,6 +180,32 @@ std::wstring DataText(const RegistryValue& value)
     return value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size()));
 }
 
+// undoing the result does the given operation again
+changes::UndoOperation Reversed(changes::UndoOperation operation)
+{
+    using Type = changes::UndoOperation::Type;
+    std::swap(operation.name, operation.new_name);
+    std::swap(operation.old_value, operation.new_value);
+    switch (operation.type)
+    {
+    case Type::kCreateKey:
+        operation.type = Type::kDeleteKey;
+        break;
+    case Type::kDeleteKey:
+        operation.type = Type::kCreateKey;
+        break;
+    case Type::kCreateValue:
+        operation.type = Type::kDeleteValue;
+        break;
+    case Type::kDeleteValue:
+        operation.type = Type::kCreateValue;
+        break;
+    default:
+        break;
+    }
+    return operation;
+}
+
 } // namespace
 
 using namespace window_detail;
@@ -222,7 +248,7 @@ HistoryEntry MainWindow::Impl::ValueHistoryEntry(const std::wstring& action, con
     return entry;
 }
 
-HistoryEntry MainWindow::Impl::UndoHistoryEntry(const changes::UndoOperation& operation, bool redo)
+HistoryEntry MainWindow::Impl::StepHistoryEntry(const changes::UndoOperation& operation, bool redo, const wchar_t* prefix)
 {
     using Type = changes::UndoOperation::Type;
     const wchar_t* action = L"";
@@ -279,7 +305,33 @@ HistoryEntry MainWindow::Impl::UndoHistoryEntry(const changes::UndoOperation& op
         before = previous ? DataText(*previous) : L"";
         after = written ? DataText(*written) : L"";
     }
-    return ValueHistoryEntry((redo ? L"Redo: " : L"Undo: ") + (action + name), before, after, operation.node, value_name, previous, written);
+    HistoryEntry entry = ValueHistoryEntry(prefix + (action + name), before, after, operation.node, value_name, previous, written);
+    switch (operation.type)
+    {
+    case Type::kCreateKey:
+    case Type::kDeleteKey:
+        if (before.empty())
+        {
+            entry.revert_kind = HistoryEntry::RevertKind::kDeleteKey;
+            entry.revert_value.name = name;
+        }
+        else if (auto data = operation.key_snapshot.complete ? changes::PackKey(operation.key_snapshot) : std::string(); !data.empty())
+        {
+            entry.revert_kind = HistoryEntry::RevertKind::kRestoreKey;
+            entry.revert_value.name = name;
+            entry.key_data = std::make_shared<const std::string>(std::move(data));
+        }
+        break;
+    case Type::kRenameKey:
+        entry.revert_kind = HistoryEntry::RevertKind::kRenameKey;
+        [[fallthrough]];
+    case Type::kRenameValue:
+        entry.revert_value.name = before;
+        break;
+    default:
+        break;
+    }
+    return entry;
 }
 
 void MainWindow::Impl::AppendHistoryEntry(HistoryEntry entry, const search::Source* source)
@@ -302,10 +354,6 @@ void MainWindow::Impl::AppendHistoryEntries(std::vector<HistoryEntry> entries, c
     }
     for (HistoryEntry& entry : entries)
     {
-        if (win32ui::StartsWithInsensitive(entry.action, L"Rename value "))
-        {
-            entry.revert_value.name = entry.old_data;
-        }
         entry.action = registry_path::DisplayName(entry.action);
         entry.old_data = registry_path::DisplayName(entry.old_data);
         entry.new_data = registry_path::DisplayName(entry.new_data);
@@ -318,7 +366,7 @@ void MainWindow::Impl::AppendHistoryEntries(std::vector<HistoryEntry> entries, c
             entry.source_instance = source->instance;
         }
     }
-    const std::vector<HistoryEntry> appended = change_history_.Append(std::move(entries), kHistoryMaxRows);
+    const std::vector<HistoryEntry> appended = change_history_.Append(std::move(entries));
     if (history_loaded_)
     {
         AppendHistoryCache(appended);
@@ -329,7 +377,12 @@ void MainWindow::Impl::AppendHistoryEntries(std::vector<HistoryEntry> entries, c
 
 std::optional<RegistryNode> MainWindow::Impl::PrepareHistoryRevert(const HistoryEntry& entry)
 {
-    if ((!entry.written_value && !entry.value_deleted) || IsSearchTabSelected())
+    using RevertKind = HistoryEntry::RevertKind;
+    const RevertKind kind = entry.revert_kind;
+    const auto& name = entry.revert_value.name;
+    const bool value = entry.written_value || entry.value_deleted;
+    const bool renamed = kind == RevertKind::kRenameKey || (kind == RevertKind::kNone && !name.empty());
+    if ((!value && !renamed && kind != RevertKind::kDeleteKey && kind != RevertKind::kRestoreKey) || IsSearchTabSelected())
     {
         return std::nullopt;
     }
@@ -340,7 +393,8 @@ std::optional<RegistryNode> MainWindow::Impl::PrepareHistoryRevert(const History
     {
         return std::nullopt;
     }
-    if (entry.raw_subkey.empty() && entry.key_path.find(registry_path::kNullSymbol) != std::wstring::npos)
+    if ((entry.raw_subkey.empty() && entry.key_path.find(registry_path::kNullSymbol) != std::wstring::npos) ||
+        (kind == RevertKind::kRenameKey && entry.new_data.find(registry_path::kNullSymbol) != std::wstring::npos))
     {
         SetStatusMessage(util::Tr(L"Can't revert: ambiguous key name."));
         return std::nullopt;
@@ -353,6 +407,25 @@ std::optional<RegistryNode> MainWindow::Impl::PrepareHistoryRevert(const History
     if (!entry.raw_subkey.empty())
     {
         node.subkey = entry.raw_subkey;
+    }
+    if (!value)
+    {
+        const auto exists = [&](const std::wstring& item) {
+            if (kind == RevertKind::kNone)
+            {
+                return RegistryStore::QueryValue(node, item, nullptr);
+            }
+            const KeyInspection key = RegistryStore::InspectKey(ChildNode(node, item), true);
+            return key.link || key.info_valid;
+        };
+        const auto& current = kind == RevertKind::kNone ? entry.value_name : (renamed ? entry.new_data : name);
+        const bool restore = kind == RevertKind::kRestoreKey;
+        if (exists(current) == restore || (renamed && !win32ui::EqualsInsensitive(current, name) && exists(name)) || (restore && !RegistryStore::InspectKey(node, true).info_valid))
+        {
+            SetStatusMessage(kind == RevertKind::kNone ? util::Tr(L"Can't revert: the value changed later.") : util::Tr(L"Can't revert: the key changed later."));
+            return std::nullopt;
+        }
+        return restore && !changes::HasDeletedKey(HistoryCachePath(), entry) ? std::nullopt : std::optional(node);
     }
     const auto& expected = entry.written_value;
     RegistryValue current;
@@ -420,68 +493,90 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     {
         return false;
     }
-    const RegistrySession* session = session_.get();
-    const RegistryTree* tree = &browse_.tree();
-    if (win32ui::IsProcessPrivileged() &&
-        ui::PromptKeyChoice(hwnd_, util::Tr(L"Revert this change with elevated rights?"), entry.value_name.empty() ? entry.key_path : entry.key_path + L"\\" + entry.value_name, util::Tr(L"Revert"), util::Tr(L"Revert"), L"", util::Tr(L"Cancel")) != IDYES)
-    {
-        return false;
-    }
-    if (!EnsureSameTarget(session, tree, nullptr))
-    {
-        return false;
-    }
-    const auto node = PrepareHistoryRevert(entry);
+    using RevertKind = HistoryEntry::RevertKind;
+    using Type = changes::UndoOperation::Type;
+    const RevertKind kind = entry.revert_kind;
+    const auto& name = entry.revert_value.name;
+    auto node = PrepareHistoryRevert(entry);
     if (!node)
     {
         return false;
     }
-
-    const bool set = entry.revert_kind == HistoryEntry::RevertKind::kSetValue;
-    const LONG status = set ? RegistryStore::SetValue(*node, entry.value_name, entry.revert_value.type, entry.revert_value.data)
-                            : RegistryStore::DeleteValue(*node, entry.value_name);
-    if (status != ERROR_SUCCESS)
+    const RegistrySession* session = session_.get();
+    const RegistryTree* tree = &browse_.tree();
+    const KeyInspection created = kind == RevertKind::kDeleteKey ? RegistryStore::InspectKey(ChildNode(*node, name), true) : KeyInspection();
+    if (!created.link && (created.info.subkey_count || created.info.value_count))
     {
-        win32ui::ShowError(hwnd_, util::Tr(L"Failed to revert history entry."), status);
+        if (!ui::ConfirmDelete(hwnd_, util::Tr(L"Delete Key"), util::Tr(L"Delete this key and all of its subkeys?"), {name}))
+        {
+            return false;
+        }
+    }
+    else if (win32ui::IsProcessPrivileged())
+    {
+        const auto& item = kind == RevertKind::kRenameKey ? entry.new_data : (entry.value_name.empty() ? name : entry.value_name);
+        if (ui::PromptKeyChoice(hwnd_, util::Tr(L"Revert this change with elevated rights?"), item.empty() ? entry.key_path : entry.key_path + L"\\" + registry_path::DisplayName(item), util::Tr(L"Revert"), util::Tr(L"Revert"), L"", util::Tr(L"Cancel")) != IDYES)
+        {
+            return false;
+        }
+    }
+    if (!EnsureSameTarget(session, tree, nullptr) || !(node = PrepareHistoryRevert(entry)))
+    {
         return false;
     }
 
-    MarkOfflineDirty();
     changes::UndoOperation op;
-    op.node = *node;
-    ValueTarget target{session_, 0, *node, CurrentTabSource()};
-    HistoryEntry revert_entry;
-    if (entry.written_value)
+    op.node = std::move(*node);
+    bool loaded = true;
+    switch (kind)
     {
-        op.old_value = *entry.written_value;
-        revert_entry.old_data = DataText(op.old_value);
+    case RevertKind::kSetValue:
+    case RevertKind::kDeleteValue:
+        op.type = entry.value_deleted ? Type::kDeleteValue : (kind == RevertKind::kSetValue ? Type::kModifyValue : Type::kCreateValue);
+        op.old_value = entry.revert_value;
+        op.new_value = entry.written_value.value_or(RegistryValue());
+        op.old_value.name = op.new_value.name = entry.value_name;
+        break;
+    case RevertKind::kDeleteKey:
+        op.type = Type::kCreateKey;
+        op.key_snapshot.name = name;
+        break;
+    case RevertKind::kRestoreKey:
+        {
+            op.type = Type::kDeleteKey;
+            auto snapshot = changes::LoadDeletedKey(HistoryCachePath(), entry);
+            loaded = snapshot && snapshot->name == name;
+            op.key_snapshot = std::move(snapshot).value_or(changes::KeySnapshot());
+            break;
+        }
+    case RevertKind::kRenameKey:
+    case RevertKind::kNone:
+        op.type = kind == RevertKind::kRenameKey ? Type::kRenameKey : Type::kRenameValue;
+        op.name = name;
+        op.new_name = kind == RevertKind::kRenameKey ? entry.new_data : entry.value_name;
+        break;
     }
-    if (set)
+    size_t replayed = 0;
+    bool left_both_names = false;
+    std::wstring temporary;
+    LONG error = ERROR_FILE_CORRUPT;
+    const std::wstring action = L"Revert: " + entry.action;
+    const ReplayResult result = loaded ? ApplyUndoOperation(op, false, CurrentTabSource(), &replayed, &left_both_names, &temporary, &error, &action) : ReplayResult::kUnchanged;
+    if (result == ReplayResult::kSuccess)
     {
-        op.type = entry.written_value ? changes::UndoOperation::Type::kModifyValue : changes::UndoOperation::Type::kCreateValue;
-        op.new_value = entry.revert_value;
-        op.new_value.name = entry.value_name;
-        revert_entry.new_data = DataText(op.new_value);
-        target.values.push_back({entry.value_name});
-        UpdateSearchValue(target, op.new_value, false);
+        session_->undo.Push(Reversed(std::move(op)));
+        UpdateToolbarStates();
+        return true;
     }
-    else
+    if (result == ReplayResult::kPartial && op.type == Type::kCreateKey)
     {
-        op.type = changes::UndoOperation::Type::kDeleteValue;
-        ReconcileSearchOperations(target, {&op, 1}, true);
+        RecoverFailedDelete(ChildNode(op.node, name), op.key_snapshot);
     }
-    PushUndo(std::move(op), &target);
-    revert_entry.action = L"Revert: " + entry.action;
-    revert_entry.key_path = entry.key_path;
-    revert_entry.raw_subkey = entry.raw_subkey;
-    revert_entry.value_name = entry.value_name;
-    AppendHistoryEntry(std::move(revert_entry));
-    RefreshTreeSelection();
-    if (browse_.current_node())
+    if (result != ReplayResult::kCancelled)
     {
-        UpdateValueListForNode(browse_.current_node());
+        win32ui::ShowError(hwnd_, util::Tr(L"Failed to revert history entry.") + (temporary.empty() ? std::wstring() : L"\n" + util::TrLabel(L"Temporary name", registry_path::DisplayName(temporary))), error);
     }
-    return true;
+    return false;
 }
 
 bool MainWindow::Impl::HistoryStaysInMemory()
@@ -502,6 +597,13 @@ void MainWindow::Impl::AppendHistoryCache(const std::vector<HistoryEntry>& entri
         if (lock.owned() && changes::UpdateHistoryFile(HistoryCachePath(), pending_history_) == ERROR_SUCCESS)
         {
             pending_history_.clear();
+            for (HistoryEntry& entry : change_history_.entries())
+            {
+                if (entry.source_instance.empty())
+                {
+                    entry.key_data.reset();
+                }
+            }
             return;
         }
     }
@@ -714,6 +816,7 @@ bool MainWindow::Impl::ClearCache(CacheKind kind)
         const bool deleted = DeleteCacheFile(HistoryCachePath());
         if (deleted)
         {
+            changes::DropDeletedKeys(HistoryCachePath(), {});
             ClearHistoryItems(false);
             history_unreadable_ = false;
         }
@@ -1559,7 +1662,15 @@ void MainWindow::Impl::SaveSettings(bool report_error)
         return;
     }
     const std::wstring path = SettingsPath();
-    const DWORD error = workspace::SaveSettings(path, CurrentSettings());
+    workspace::Settings settings = CurrentSettings();
+    if (util::UsesPortableData())
+    {
+        // another window can have switched the data folder
+        workspace::Settings saved;
+        workspace::LoadSettings(path, &saved);
+        settings.data_next_to_exe = saved.data_next_to_exe;
+    }
+    const DWORD error = workspace::SaveSettings(path, settings);
     if (report_error)
     {
         ui::ReportSaveFailure(hwnd_, path, error);

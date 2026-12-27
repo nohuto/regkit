@@ -108,6 +108,10 @@ msgid "Value exists. Overwrite (Yes/No)?"
 msgstr "值已存在。要覆盖吗 (Yes/No)?"
 
 #: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No/All)?"
+msgstr "值已存在。要覆盖吗 (Yes/No/All)?"
+
+#: cli/reg_command.cpp
 msgid "The operation was canceled by the user."
 msgstr "用户已取消操作。"
 
@@ -2387,6 +2391,10 @@ msgstr "第二个条目"
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: ambiguous key name."
 msgstr "无法撤消: 项名称不明确。"
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert: the key changed later."
+msgstr "无法撤消: 该项之后已更改。"
 
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: the value changed later."

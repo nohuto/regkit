@@ -111,6 +111,10 @@ msgid "Value exists. Overwrite (Yes/No)?"
 msgstr "Параметр уже существует. Перезаписать его (Yes/No)?"
 
 #: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No/All)?"
+msgstr "Параметр уже существует. Перезаписать его (Yes/No/All)?"
+
+#: cli/reg_command.cpp
 msgid "The operation was canceled by the user."
 msgstr "Операция отменена пользователем"
 
@@ -2392,6 +2396,10 @@ msgstr "Вторая запись"
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: ambiguous key name."
 msgstr "Невозможно отменить: неоднозначное имя раздела."
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert: the key changed later."
+msgstr "Невозможно отменить: раздел был изменён позже."
 
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: the value changed later."

@@ -310,7 +310,7 @@ void MainWindow::Impl::StartStartupCacheLoad(bool include_tree_state)
         {
             auto entries = changes::ParseHistory(history_content, &history_error);
             changes::ChangeHistory history;
-            history.Replace(std::move(entries), kHistoryMaxRows);
+            history.Replace(std::move(entries));
             payload->history_entries = std::move(history.entries());
         }
         if (!history_error.empty())
@@ -385,7 +385,7 @@ void MainWindow::Impl::ApplyStartupCachePayload(std::unique_ptr<StartupCachePayl
         auto& pending = change_history_.entries();
         owned->history_entries.insert(owned->history_entries.end(), pending.begin(), pending.end());
         auto session_entries = std::move(pending);
-        change_history_.Replace(std::move(owned->history_entries), kHistoryMaxRows);
+        change_history_.Replace(std::move(owned->history_entries));
         change_history_.Sort(history_sort_column_, history_sort_ascending_, history_sort_earlier_);
         history_loaded_ = true;
         AppendHistoryCache(session_entries);

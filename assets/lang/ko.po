@@ -108,6 +108,10 @@ msgid "Value exists. Overwrite (Yes/No)?"
 msgstr "값이 이미 있습니다. 덮어쓰시겠습니까 (Yes/No)?"
 
 #: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No/All)?"
+msgstr "값이 이미 있습니다. 덮어쓰시겠습니까 (Yes/No/All)?"
+
+#: cli/reg_command.cpp
 msgid "The operation was canceled by the user."
 msgstr "사용자가 작업을 취소했습니다."
 
@@ -2387,6 +2391,10 @@ msgstr "두 번째 항목"
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: ambiguous key name."
 msgstr "되돌릴 수 없음: 키 이름이 모호합니다."
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert: the key changed later."
+msgstr "되돌릴 수 없음: 이후에 키가 변경되었습니다."
 
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: the value changed later."

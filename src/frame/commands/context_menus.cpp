@@ -446,9 +446,17 @@ void MainWindow::Impl::OpenHistoryEntry(HistoryEntry entry)
     {
         ui::ShowError(hwnd_, util::Tr(L"The key couldn't be found."));
     }
-    else if (!OpenHistoryTarget(entry))
+    else
     {
-        ui::ShowError(hwnd_, util::Tr(L"Failed to open history target."));
+        const bool created = entry.revert_kind == HistoryEntry::RevertKind::kDeleteKey;
+        if ((created || entry.revert_kind == HistoryEntry::RevertKind::kRenameKey) && entry.raw_subkey.empty())
+        {
+            entry.key_path += L"\\" + (created ? registry_path::DisplayName(entry.revert_value.name) : entry.new_data);
+        }
+        if (!OpenHistoryTarget(entry))
+        {
+            ui::ShowError(hwnd_, util::Tr(L"Failed to open history target."));
+        }
     }
 }
 

@@ -108,6 +108,10 @@ msgid "Value exists. Overwrite (Yes/No)?"
 msgstr "値は既に存在します。上書きしますか (Yes/No)?"
 
 #: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No/All)?"
+msgstr "値は既に存在します。上書きしますか (Yes/No/All)?"
+
+#: cli/reg_command.cpp
 msgid "The operation was canceled by the user."
 msgstr "ユーザーが操作をキャンセルしました。"
 
@@ -2387,6 +2391,10 @@ msgstr "2 番目の項目"
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: ambiguous key name."
 msgstr "元に戻せません: キー名があいまいです。"
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert: the key changed later."
+msgstr "元に戻せません: キーが後で変更されています。"
 
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: the value changed later."

@@ -98,13 +98,16 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id, const ValueTarget* 
                 win32ui::ShowError(hwnd_, util::Tr(L"Failed to create the symbolic link."), status);
                 return true;
             }
-            AppendHistoryEntry(L"Create symbolic link " + link.name, L"", native);
             MarkOfflineDirty();
             changes::UndoOperation op;
             op.type = changes::UndoOperation::Type::kCreateKey;
             op.node = node;
             // a capture can be denied after creation succeeded, redo creates the link the same way, volatile retry included
             op.key_snapshot = {.name = link.name, .link_target = native};
+            HistoryEntry entry = StepHistoryEntry(op, true);
+            entry.action = L"Create symbolic link " + link.name;
+            entry.new_data = native;
+            AppendHistoryEntry(std::move(entry));
             PushUndo(std::move(op));
             const std::wstring link_path = registry_path::Build(node) + L"\\" + link.name;
             RefreshTreeSelection();
@@ -213,7 +216,6 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
             }
             else
             {
-                AppendHistoryEntry((made_volatile ? L"Create volatile key " : L"Create key ") + name, L"", L"");
                 if (made_volatile && command_id == cmd::kNewKey)
                 {
                     SetStatusMessage(util::Tr(L"Created as volatile, like its parent key."));
@@ -224,6 +226,9 @@ bool MainWindow::Impl::HandleCreateCommand(int command_id, const ValueTarget* de
                 op.node = *browse_.current_node();
                 op.key_snapshot.name = name;
                 op.key_snapshot.options.is_volatile = made_volatile;
+                HistoryEntry entry = StepHistoryEntry(op, true);
+                entry.action = (made_volatile ? L"Create volatile key " : L"Create key ") + name;
+                AppendHistoryEntry(std::move(entry));
                 PushUndo(std::move(op));
                 HWND focus = GetFocus();
                 bool edit_in_list = (focus == browse_.values().hwnd()) && settings_.show_keys_in_list;
@@ -817,19 +822,19 @@ bool MainWindow::Impl::HandleDeleteCommand(const ValueTarget* target)
             win32ui::ShowError(hwnd_, util::Tr(L"Failed to delete key."), status);
             return true;
         }
-        AppendHistoryEntry(L"Delete key " + name, name, L"");
         MarkOfflineDirty();
         changes::UndoOperation op;
         op.type = changes::UndoOperation::Type::kDeleteKey;
         op.node = parent;
-        if (snapshot.complete)
+        op.key_snapshot = std::move(snapshot);
+        op.key_snapshot.name = name;
+        AppendHistoryEntry(StepHistoryEntry(op, true));
+        if (op.key_snapshot.complete)
         {
-            op.key_snapshot = std::move(snapshot);
             PushUndo(std::move(op));
         }
         else
         {
-            op.key_snapshot.name = name;
             UpdateComments({&op, 1}, CurrentTabSource(), true);
         }
         if (tree_key)

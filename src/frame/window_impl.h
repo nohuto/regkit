@@ -451,7 +451,7 @@ class MainWindow::Impl
     void AppendHistoryEntries(std::vector<HistoryEntry> entries, const std::optional<search::Source>& source);
     std::optional<search::Source> HistorySource() const;
     static HistoryEntry ValueHistoryEntry(const std::wstring& action, const std::wstring& old_data, const std::wstring& new_data, const RegistryNode& node, const std::wstring& value_name, const RegistryValue* previous = nullptr, const RegistryValue* written = nullptr);
-    static HistoryEntry UndoHistoryEntry(const changes::UndoOperation& operation, bool redo);
+    static HistoryEntry StepHistoryEntry(const changes::UndoOperation& operation, bool redo, const wchar_t* prefix = L"");
     std::optional<RegistryNode> PrepareHistoryRevert(const HistoryEntry& entry);
     void OpenHistoryEntry(HistoryEntry entry);
     bool OpenHistoryTarget(const HistoryEntry& entry);
@@ -606,7 +606,7 @@ class MainWindow::Impl
         kPartial,
         kCancelled,
     };
-    ReplayResult ApplyUndoOperation(changes::UndoOperation& operation, bool redo, const search::Source& source, size_t* replayed, bool* left_both_names, std::wstring* temporary, LONG* error);
+    ReplayResult ApplyUndoOperation(changes::UndoOperation& operation, bool redo, const search::Source& source, size_t* replayed, bool* left_both_names, std::wstring* temporary, LONG* error, const std::wstring* revert = nullptr);
 
     struct ValueTarget
     {
@@ -691,7 +691,6 @@ class MainWindow::Impl
     int history_sort_column_ = 0;
     bool history_sort_ascending_ = false;
     win32ui::SortKeys history_sort_earlier_;
-    static constexpr size_t kHistoryMaxRows = 500;
     changes::ChangeHistory change_history_;
     std::shared_ptr<RegistrySession> local_session_ = std::make_shared<RegistrySession>();
     std::shared_ptr<RegistrySession> session_ = local_session_;

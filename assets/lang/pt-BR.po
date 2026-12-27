@@ -108,6 +108,10 @@ msgid "Value exists. Overwrite (Yes/No)?"
 msgstr "O valor já existe. Substituí-lo (Yes/No)?"
 
 #: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No/All)?"
+msgstr "O valor já existe. Substituí-lo (Yes/No/All)?"
+
+#: cli/reg_command.cpp
 msgid "The operation was canceled by the user."
 msgstr "O usuário cancelou a operação."
 
@@ -2387,6 +2391,10 @@ msgstr "Segunda entrada"
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: ambiguous key name."
 msgstr "Não é possível reverter: nome de chave ambíguo."
+
+#: frame/views/history_workspace.cpp
+msgid "Can't revert: the key changed later."
+msgstr "Não é possível reverter: a chave mudou depois."
 
 #: frame/views/history_workspace.cpp
 msgid "Can't revert: the value changed later."
