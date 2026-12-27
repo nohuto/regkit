@@ -347,16 +347,9 @@ bool AcceptDefinition(HWND dialog, const Editor& editor, const Definition& defin
     }
     if (!win32ui::EqualsInsensitive(definition.value_name, editor.value_name))
     {
-        std::wstring message = util::Tr(L"This definition was made for a different value. Use it anyway?");
-        message.append(L"\r\n\r\n")
-            .append(util::Tr(L"Definition"))
-            .append(L"\r\n")
-            .append(definition.value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(definition.value_name))
-            .append(L"\r\n")
-            .append(util::Tr(L"This value"))
-            .append(L"\r\n")
-            .append(editor.value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(editor.value_name));
-        if (ui::PromptChoice(dialog, message, util::Tr(L"Bit Definition"), util::Tr(L"Use"), util::Tr(L"Cancel"), L"") != IDYES)
+        const std::wstring names = util::TrLabel(L"Definition", definition.value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(definition.value_name)) + L"\n" +
+                                   util::TrLabel(L"This value", editor.value_name.empty() ? util::Tr(L"(Default)") : registry_path::DisplayName(editor.value_name));
+        if (ui::PromptKeyChoice(dialog, util::Tr(L"This definition was made for a different value. Use it anyway?"), names, util::Tr(L"Bit Definition"), util::Tr(L"Use"), util::Tr(L"Cancel"), L"") != IDYES)
         {
             return false;
         }

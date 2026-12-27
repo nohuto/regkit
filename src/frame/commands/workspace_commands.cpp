@@ -248,7 +248,7 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
         OpenHiveFileDir();
         return true;
     case cmd::kOptionsPortableData:
-        if (ui::PromptChoice(hwnd_, util::TrDetail(L"Restart RegKit with the data in this folder? Nothing is copied.", util::OtherDataFolder()), util::Tr(L"Data Folder"), util::Tr(L"Restart"), L"", util::Tr(L"Cancel")) == IDYES)
+        if (ui::PromptKeyChoice(hwnd_, util::Tr(L"Restart RegKit with the data in this folder? Nothing is copied."), util::OtherDataFolder(), util::Tr(L"Data Folder"), util::Tr(L"Restart"), L"", util::Tr(L"Cancel")) == IDYES)
         {
             RequestClose(CloseAction::kSwitchData);
         }
