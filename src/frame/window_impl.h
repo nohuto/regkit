@@ -223,7 +223,7 @@ class MainWindow::Impl
     LRESULT HandleValueNotification(NMHDR* header, LPARAM lparam);
     LRESULT HandleHistoryNotification(NMHDR* header, LPARAM lparam);
     LRESULT HandleSearchNotification(NMHDR* header, LPARAM lparam);
-    int ListRowMatch(HWND list, int row, int* start, int* length);
+    void ListRowMatches(HWND list, int row, std::vector<win32ui::ListMatch>* matches);
     search::Result* SearchResultAt(int item);
     std::wstring SearchRowKeyPath(int tab_index, int item) const;
     size_t SearchRowCount(int tab_index) const;

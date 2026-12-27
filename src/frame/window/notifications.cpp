@@ -735,25 +735,38 @@ size_t MainWindow::Impl::SearchRowCount(int tab_index) const
     return tab.is_compare ? tab.compare_rows.size() : tab.results.size();
 }
 
-int MainWindow::Impl::ListRowMatch(HWND list, int row, int* start, int* length)
+void MainWindow::Impl::ListRowMatches(HWND list, int row, std::vector<win32ui::ListMatch>* matches)
 {
+    if (const ListRow* value = list == browse_.values().hwnd() && browse_.values().HasFilter() ? browse_.values().RowAt(row) : nullptr)
+    {
+        const std::wstring& filter = browse_.values().filter();
+        for (int subitem = 0; subitem < static_cast<int>(browse_.columns().items.size()); ++subitem)
+        {
+            // the list draws no more than 512 characters
+            const size_t start = win32ui::ToLowerText(std::wstring_view(ValueRowFieldText(*value, subitem)).substr(0, 512)).find(filter);
+            if (start != std::wstring::npos)
+            {
+                matches->push_back({subitem, static_cast<int>(start), static_cast<int>(filter.size())});
+            }
+        }
+        return;
+    }
     const search::Result* result = list == search_results_list_ ? SearchResultAt(row) : nullptr;
     if (!result || result->match_length == 0)
     {
-        return -1;
+        return;
     }
-    *start = static_cast<int>(result->match_start);
-    *length = static_cast<int>(result->match_length);
+    const auto add = [&](int subitem) { matches->push_back({subitem, static_cast<int>(result->match_start), static_cast<int>(result->match_length)}); };
     switch (result->match_field)
     {
     case search::MatchField::kPath:
-        return 0;
+        return add(0);
     case search::MatchField::kName:
-        return 1;
+        return add(1);
     case search::MatchField::kData:
-        return 3;
+        return add(3);
     default:
-        return -1;
+        return;
     }
 }
 

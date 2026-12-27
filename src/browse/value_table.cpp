@@ -120,11 +120,12 @@ void ValueList::Clear()
 
 void ValueList::SetFilter(std::wstring_view text)
 {
-    if (filter_text_ == text)
+    std::wstring filter = win32ui::ToLowerText(text);
+    if (filter_ == filter)
     {
         return;
     }
-    filter_text_ = text;
+    filter_ = std::move(filter);
     RebuildFilter();
 }
 
@@ -141,7 +142,7 @@ void ValueList::RebuildFilter()
     }
     visible_indices_.clear();
     visible_indices_.reserve(rows_.size());
-    if (filter_text_.empty())
+    if (filter_.empty())
     {
         for (size_t i = 0; i < rows_.size(); ++i)
         {
@@ -150,14 +151,13 @@ void ValueList::RebuildFilter()
     }
     else
     {
-        std::wstring filter = win32ui::ToLowerText(filter_text_);
         for (size_t i = 0; i < rows_.size(); ++i)
         {
             if (filter_cache_[i].empty())
             {
                 filter_cache_[i] = BuildSearchText(rows_[i]);
             }
-            if (filter_cache_[i].find(filter) != std::wstring::npos)
+            if (filter_cache_[i].find(filter_) != std::wstring::npos)
             {
                 visible_indices_.push_back(static_cast<int>(i));
             }
@@ -209,7 +209,12 @@ void ValueList::InvalidateFilterCache(const ListRow* row)
 
 bool ValueList::HasFilter() const
 {
-    return !filter_text_.empty();
+    return !filter_.empty();
+}
+
+const std::wstring& ValueList::filter() const
+{
+    return filter_;
 }
 
 size_t ValueList::RowCount() const

@@ -64,6 +64,7 @@ class ValueList
     void RefreshFilter();
     void InvalidateFilterCache(const ListRow* row);
     bool HasFilter() const;
+    const std::wstring& filter() const;
     size_t RowCount() const;
     const ListRow* RowAt(int index) const;
     ListRow* MutableRowAt(int index);
@@ -75,7 +76,7 @@ class ValueList
     std::vector<ListRow> rows_;
     std::vector<int> visible_indices_;
     std::vector<std::wstring> filter_cache_;
-    std::wstring filter_text_;
+    std::wstring filter_;
 };
 
 } // namespace regkit

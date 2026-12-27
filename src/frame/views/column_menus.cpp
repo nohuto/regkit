@@ -71,7 +71,7 @@ bool MainWindow::Impl::AttachMainList(HWND list)
         main_list_hooks_.cell_text = [](void* context, HWND target, int row, int subitem, std::wstring* buffer) { return static_cast<MainWindow::Impl*>(context)->ListCellText(target, row, subitem, buffer); };
         main_list_hooks_.columns_changed = [](void* context, HWND target) { static_cast<MainWindow::Impl*>(context)->OnListColumnsChanged(target); };
         main_list_hooks_.selection_changed = [](void* context, HWND) { SendMessageW(static_cast<MainWindow::Impl*>(context)->hwnd_, frame::message_id::kStatusUpdate, 0, 0); };
-        main_list_hooks_.row_match = [](void* context, HWND target, int row, int* start, int* length) { return static_cast<MainWindow::Impl*>(context)->ListRowMatch(target, row, start, length); };
+        main_list_hooks_.row_matches = [](void* context, HWND target, int row, std::vector<win32ui::ListMatch>* matches) { static_cast<MainWindow::Impl*>(context)->ListRowMatches(target, row, matches); };
     }
     if (!win32ui::AttachListView(list, &main_list_hooks_))
     {
