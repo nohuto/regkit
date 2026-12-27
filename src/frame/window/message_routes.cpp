@@ -174,7 +174,7 @@ std::optional<LRESULT> MainWindow::Impl::HandleLifecycleMessage(UINT message, WP
         }
         break;
     case WM_ENABLE:
-        // the editor commits after reenabling the frame, retry setup outside its modal loop
+        // editor commits after reenabling the frame, retry setup outside its modal loop
         if (wparam && updates_.SetupPending() && close_.phase < ClosePhase::kClosing)
         {
             PostMessageW(hwnd_, frame::message_id::kUpdateCheckReady, 0, 0);
@@ -525,13 +525,13 @@ std::optional<LRESULT> MainWindow::Impl::HandleExternalMessage(UINT message, WPA
         {
             ULONG_PTR id = 0;
             auto payload = std::make_unique<HandoffPayload>();
-            // defer file access so the sender can return promptly
             if (close_.phase >= ClosePhase::kSealed || InstanceName().empty() || !GetPropW(hwnd_, InstanceName().c_str()) ||
                 !win32ui::ReadInstanceText(wparam, lparam, kExternalMessageMaxBytes / sizeof(wchar_t) - 1, &id, &payload->target) ||
                 (id != kExternalJumpCopyDataId && id != kEditRegFileCopyDataId))
             {
                 return 0;
             }
+            // posted so the sender doesnt wait for file access
             return win32ui::PostPayload(hwnd_, frame::message_id::kExternalHandoff, id, payload) ? TRUE : 0;
         }
     case frame::message_id::kExternalHandoff:

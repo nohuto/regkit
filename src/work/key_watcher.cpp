@@ -143,7 +143,7 @@ void KeyWatcher::Run()
             continue;
         }
         armed = key && on_target && RegNotifyChangeKeyValue(key.get(), FALSE, kFilter, change.get(), TRUE) == ERROR_SUCCESS;
-        // a deleted key cannot be rearmed, until its path exists again the nearest existing ancestor reports new subkeys
+        // a deleted key cannot be rearmed, its nearest ancestor reports new subkeys until it exists again
         std::wstring path = subkey;
         while (!armed)
         {
@@ -163,7 +163,7 @@ void KeyWatcher::Run()
         }
         else if (signaled == WAIT_OBJECT_0 + 1)
         {
-            // the list may have read the key before notifications started
+            // value list may have read the key before notifications started
             post();
         }
     }

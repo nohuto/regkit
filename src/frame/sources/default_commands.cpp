@@ -136,7 +136,7 @@ std::vector<frame::SourceLists::DefaultValueChoice> frame::SourceLists::CollectD
         {
             choice.present = true;
             choice.type = value->second.type;
-            // only a parser can change the bytes in an existing source
+            // bytes of an existing source only change while it is parsed
             choice.parsing = default_parse_sessions_.contains(win32ui::ToLower(defaults.source_path));
             if (!for_menu || choice.parsing)
             {

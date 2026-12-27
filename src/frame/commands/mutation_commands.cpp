@@ -81,7 +81,7 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id, const ValueTarget* 
                 return true;
             }
             KeyDetails parent;
-            // result unchecked, only the native name is used, its query needs an opened key but no access right
+            // result unchecked, only the native name is used and that needs no access right
             RegistryStore::QueryKeyDetails(node, &parent);
             if (registry_path::LinkLeavesUserHives(parent.native.native_name, native) &&
                 ui::PromptChoice(hwnd_, util::Tr(L"Windows doesn't follow a link from a user hive into another user's hive or HKEY_LOCAL_MACHINE, so this link may not open. Create it anyway?"), util::Tr(L"New Symbolic Link"), util::Tr(L"Create"), util::Tr(L"Cancel"), L"") != IDYES)
@@ -102,7 +102,7 @@ bool MainWindow::Impl::HandleMutationCommand(int command_id, const ValueTarget* 
             changes::UndoOperation op;
             op.type = changes::UndoOperation::Type::kCreateKey;
             op.node = node;
-            // a capture can be denied after creation succeeded, redo creates the link the same way, volatile retry included
+            // no CaptureKey, it can be denied after the creation succeeded
             op.key_snapshot = {.name = link.name, .link_target = native};
             HistoryEntry entry = StepHistoryEntry(op, true);
             entry.action = L"Create symbolic link " + link.name;
@@ -704,7 +704,6 @@ bool MainWindow::Impl::HandleResetDefaultCommand(int command_id, const ValueTarg
     return true;
 }
 
-// undo covers deleted keys that rollback could not restore, a partial snapshot holds none
 void MainWindow::Impl::RecoverFailedDelete(const RegistryNode& key, const changes::KeySnapshot& snapshot)
 {
     std::vector<std::pair<RegistryNode, changes::KeySnapshot>> lost;

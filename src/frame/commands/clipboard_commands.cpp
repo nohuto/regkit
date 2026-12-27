@@ -416,7 +416,7 @@ bool MainWindow::Impl::HandleChangeHistoryCommand(int command_id, const ValueTar
                 }
                 source = TabSource(*owner);
             }
-            // the stack transition comes before the error dialog, its modal loop can switch tabs or push newer operations
+            // stack transition before the error dialog, its modal loop can switch tabs or push newer operations
             const std::shared_ptr<RegistrySession> session = session_;
             auto operation = session->undo.Take(redo);
             if (!operation)
@@ -517,7 +517,7 @@ void MainWindow::Impl::CopyKeyPathAs(int command_id, const RegistryNode& node, c
     std::wstring text;
     if (command_id == cmd::kEditCopyKeyPathNative || command_id == cmd::kEditCopyKeyPathNativeResolved)
     {
-        // the merged classes root and the 32 bit view redirect paths, only the opened key knows its location
+        // HKCR and the 32 bit view redirect paths, only the opened key knows its location
         const bool unresolved = command_id == cmd::kEditCopyKeyPathNative;
         text = unresolved && !node.view ? registry_path::BuildNative(node) : std::wstring();
         KeyDetails details;

@@ -122,7 +122,6 @@ KeySnapshot Capture(const RegistryNode& node, SECURITY_INFORMATION parts, const 
 
 bool WriteAttributes(const RegistryNode& node, const KeySnapshot& snapshot, SECURITY_INFORMATION* dropped)
 {
-    // a restrictive dacl could block remaining writes
     const bool timed = snapshot.last_write.dwLowDateTime || snapshot.last_write.dwHighDateTime;
     const SECURITY_INFORMATION parts = snapshot.security_parts & ~(dropped ? *dropped : 0);
     if ((snapshot.security.empty() && !timed) || RegistryStore::WriteKeySecurity(node, parts, snapshot.security, timed ? &snapshot.last_write : nullptr))
@@ -133,7 +132,7 @@ bool WriteAttributes(const RegistryNode& node, const KeySnapshot& snapshot, SECU
     {
         return false;
     }
-    // a restored dacl could block rollback
+    // no dacl here, it could block the rollback
     const SECURITY_INFORMATION named = *dropped;
     for (const SECURITY_INFORMATION part : {OWNER_SECURITY_INFORMATION, GROUP_SECURITY_INFORMATION, LABEL_SECURITY_INFORMATION, SACL_SECURITY_INFORMATION})
     {
@@ -193,6 +192,7 @@ LONG Restore(const RegistryNode& parent, const KeySnapshot& snapshot, bool* crea
             }
         }
     }
+    // last, a restrictive dacl could block the other writes
     return WriteAttributes(node, snapshot, dropped) ? ERROR_SUCCESS : ERROR_GEN_FAILURE;
 }
 
@@ -226,7 +226,6 @@ bool ListChildren(const RegistryNode& node, std::vector<std::wstring>* children,
     return enumerated && result.error == ERROR_SUCCESS && (!result.info_valid || result.info.subkey_count == children->size());
 }
 
-// children of a volatile key are volatile too and ride in its snapshot
 bool CollectVolatile(const RegistryNode& parent, const RegistryNode& node, std::vector<std::pair<RegistryNode, KeySnapshot>>* keys)
 {
     std::vector<std::wstring> children;
@@ -419,7 +418,7 @@ LONG RestoreKey(const RegistryNode& parent, const KeySnapshot& snapshot, bool* c
     {
         *changed = true;
     }
-    // a retry without the named parts needs a clean rollback of a restore that failed on them alone
+    // retrying without these parts needs a clean rollback and no other error
     if ((status != ERROR_SUCCESS || created) && dropped)
     {
         *dropped = 0;

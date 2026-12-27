@@ -219,7 +219,7 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
         UpdateStatus();
         return true;
     case cmd::kOptionsBackupRestore:
-        // privileges stay enabled only while this mode is on, never save the mode
+        // never save this mode, privileges stay enabled only while it is on
         if (backup_privileges_)
         {
             backup_privileges_.reset();

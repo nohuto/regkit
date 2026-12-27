@@ -99,7 +99,7 @@ class Pane
     HWND filter_ = nullptr;
     CreateRequest tree_request_;
     std::vector<std::unique_ptr<RegistryTree>> trees_;
-    // placeholder until Create, layout runs before pane creation
+    // layout runs before Create and needs a tree
     RegistryTree no_tree_;
     RegistryTree* tree_ = &no_tree_;
     ValueList values_;

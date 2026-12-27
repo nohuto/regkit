@@ -49,7 +49,6 @@ void MainWindow::Impl::PushUndo(std::vector<changes::UndoOperation> steps, const
     UpdateToolbarStates();
 }
 
-// a search tab undoes only in the session it was opened from or last edited, when that tab is behind it and owns every selected hit
 const MainWindow::Impl::TabEntry* MainWindow::Impl::SearchUndoOwner(const SearchTab& tab)
 {
     const auto owner = std::ranges::find(tabs_, &browse_.tree(), &TabEntry::tree);
@@ -209,7 +208,6 @@ LONG ReplayStep(changes::UndoOperation& operation, bool redo, bool* rename_left_
         return RegistryStore::RenameValue(operation.node, redo ? operation.name : operation.new_name, redo ? operation.new_name : operation.name, rename_left_both_names, temporary);
     case Type::kGroup:
         {
-            // later steps may depend on the failed one
             const size_t count = operation.steps.size();
             size_t index = replayed ? *replayed : 0;
             LONG status = ERROR_SUCCESS;
@@ -609,7 +607,7 @@ bool MainWindow::Impl::EnsureSameTarget(const ValueTarget& target)
     return false;
 }
 
-// a modal loop can switch tabs or follow a handoff, local tabs share one session but not their tree
+// local tabs share one session but not their tree, a modal loop can switch between them
 bool MainWindow::Impl::EnsureSameTarget(const RegistrySession* session, const RegistryTree* tree, const RegistryNode* node)
 {
     if (session_.get() == session && &browse_.tree() == tree && (!node || (browse_.current_node() && SameNode(*browse_.current_node(), *node))))
@@ -687,7 +685,7 @@ bool MainWindow::Impl::ResolvePathInRoots(const std::vector<RegistryRootEntry>& 
         node->view = root_entry.view;
         node->root_name = root_entry.path_name;
         node->subkey = registry_path::RawName(tail);
-        // the null symbol is a valid name character too
+        // U+2400 is a valid name character too
         if (tail.find(L'\x2400') != std::wstring_view::npos && !RegistryStore::KeyExists(*node))
         {
             RegistryNode literal = *node;

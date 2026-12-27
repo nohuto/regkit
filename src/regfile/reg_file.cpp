@@ -323,7 +323,6 @@ LONG ReadRegistryOperations(HKEY root, const std::wstring& subkey, const std::ws
 namespace
 {
 
-// legacy hex strings use the system code page
 std::vector<BYTE> AnsiToUtf16(const std::vector<BYTE>& data)
 {
     const std::wstring text = win32ui::MultiByteToWide(std::string_view(reinterpret_cast<const char*>(data.data()), data.size()), CP_ACP);
@@ -332,7 +331,7 @@ std::vector<BYTE> AnsiToUtf16(const std::vector<BYTE>& data)
     return output;
 }
 
-// the general hex parser accepts punctuation that registry import rejects
+// general hex parser accepts punctuation that registry import rejects
 bool ParseHexList(std::wstring_view text, std::vector<BYTE>* data)
 {
     data->clear();
@@ -577,7 +576,7 @@ bool VisitOperations(std::wstring_view content, const std::atomic_bool* cancel, 
                 }
             }
         }
-        // native export writes line feeds as crlf, other exporters wrap strings with a backslash and two spaces
+        // native export writes line feeds as crlf, others wrap strings with a backslash and two spaces
         if (quoted && has_newline)
         {
             if (!logical.empty() && logical.back() == L'\\' && content.substr(start, 2) == L"  ")

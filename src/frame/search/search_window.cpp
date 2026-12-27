@@ -607,7 +607,6 @@ bool MainWindow::Impl::CollectSearchStartNodes(const SearchDialogResult& options
                 {
                     continue;
                 }
-                // restored tabs parse on first selection, a search starts that instead of skipping them silently
                 if (tab.reg_file_loading || (!tab.session && !tab.reg_file_path.empty()))
                 {
                     if (!tab.reg_file_loading)
@@ -1721,7 +1720,7 @@ void MainWindow::Impl::CommitReplacePayload(std::unique_ptr<ReplacePayload> payl
     {
         MarkSessionDirty(*session);
     }
-    // renamed keys can lie anywhere in the visible tree, not just under selection
+    // renamed keys can be anywhere in the tree, not just under the selection
     if (renamed_keys || !payload->temporary_key.empty())
     {
         RefreshWholeTree();

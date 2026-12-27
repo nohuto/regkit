@@ -208,7 +208,6 @@ LaunchArgs ParseLaunchArgs(const win32::RestartOptions& restart)
         launch.error = util::TrLabel(L"Missing argument", kEditRegFileArg);
     }
     std::wstring last_key;
-    // regedit opens its last key when the value is present
     if (launch.jump_target.empty() && intercepted_regedit &&
         win32ui::ReadRegistryString(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\RegEdit", L"LastKey", &last_key, RRF_NOEXPAND) ==
             ERROR_SUCCESS)
@@ -231,7 +230,7 @@ void ApplyStartupTheme(const workspace::Settings& settings)
     win32ui::ThemeMode mode = win32ui::ThemeMode::kSystem;
     win32ui::ParseThemeMode(settings.theme_mode, &mode);
     std::wstring preset = settings.theme_preset;
-    // the main window writes a missing file and reports a bad one
+    // main window writes a missing file and reports a bad one
     win32ui::SetThemeMode(mode, util::ThemePresetPath(), &preset, false);
 }
 
@@ -439,7 +438,7 @@ int Run(HINSTANCE instance, int cmd_show)
         ShowStartupError(util::Tr(L"COM initialization failed."));
         return 1;
     }
-    // template edits are ES_MULTILINE for their vertical centring, prepared dialogs keep them to one line
+    // template edits are ES_MULTILINE only for vertical centring, prepare keeps them to one line
     win32ui::RegisterDialogClass(instance, L"RegKit.Dialog", true, IDI_APPICON);
 
     int cli_exit = 0;
@@ -502,7 +501,7 @@ int Run(HINSTANCE instance, int cmd_show)
         return restart_exit;
     }
 
-    // without a terminal, window offers the nearest key instead
+    // without a terminal the window offers the nearest key instead
     if (!launch.jump_target.empty() && !JumpTargetFound(launch.jump_target) &&
         cli::PrintErrorToTerminal(util::TrDetail(L"Registry path not found.", launch.jump_target)))
     {
@@ -513,7 +512,6 @@ int Run(HINSTANCE instance, int cmd_show)
         return MergeRegFiles(launch.reg_files);
     }
 
-    // without its creation time a reused id can name another process
     if (restart_parent.created != 0)
     {
         const DWORD error = win32ui::WaitForProcessExit(restart_parent.pid, restart_parent.created, 30000);

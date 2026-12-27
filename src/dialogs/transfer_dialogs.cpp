@@ -70,7 +70,7 @@ LONG OpenExportKey(HKEY root, const std::wstring& subkey, REGSAM view, REGSAM ac
         const LONG status = util::OpenRegistryPath(root, part, (last ? access : KEY_QUERY_VALUE) | view, true, &child);
         if (!last && status == ERROR_ACCESS_DENIED)
         {
-            // link sources have no children
+            // a key with a subkey is no link, its flags cant be read here
             const LONG opened = util::OpenRegistryPath(root, part, KEY_ENUMERATE_SUB_KEYS | view, true, &child);
             if (opened != ERROR_SUCCESS)
             {

@@ -23,7 +23,7 @@ inline constexpr wchar_t kRestartDataDirArg[] = L"--data-dir";
 inline constexpr wchar_t kRestartSessionArg[] = L"--restore-session";
 inline constexpr wchar_t kRestartUserSidArg[] = L"--user-sid";
 
-// instance a restart waits for, its id alone may name another process once it exited
+// pid alone can name another process once this one exited
 struct RestartParent
 {
     DWORD pid = 0;
@@ -45,10 +45,10 @@ bool IsGotoArg(std::wstring_view arg);
 const RestartOptions& GetRestartOptions();
 bool HasCommandLineArg(const std::vector<std::wstring>& args, std::wstring_view arg);
 
-// keeps the data folder without data_dir
+// an empty data_dir keeps the current data folder
 std::wstring RestartArguments(const wchar_t* target_arg, bool restore_session = true, const std::wstring& data_dir = {});
 std::wstring RestartArguments(const wchar_t* target_arg, const RestartOptions& restart);
-// installer/regkit.iss reads them and restarts regkit, empty without the data folder or the user
+// installer/regkit.iss reads them, empty without the data folder or the user
 std::wstring SetupArguments();
 
 } // namespace regkit::win32

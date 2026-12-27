@@ -302,7 +302,7 @@ bool RegistryStore::WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMAT
     return Dispatch(
         node,
         [&](VirtualRegistryData&) { return descriptor.empty(); },
-        // offreg cannot set a last write time, so an offline replay keeps the time of the write
+        // offreg cannot set a last write time
         [&] { return registry_backend::offline::WriteKeySecurity(node, parts, descriptor); },
         [&] { return registry_backend::live::WriteKeySecurity(node, parts, descriptor, last_write); }
     );

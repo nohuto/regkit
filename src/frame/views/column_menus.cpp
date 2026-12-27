@@ -39,7 +39,7 @@ void MainWindow::Impl::OnListColumnsChanged(HWND list)
     bool load_metadata = false;
     for (size_t i = 0; i < columns.size() && i < set->items.size(); ++i)
     {
-        // unavailable columns retain user visibility choices for other views
+        // unavailable columns keep the choice for other views
         if (!columns[i].available)
         {
             continue;
@@ -49,7 +49,6 @@ void MainWindow::Impl::OnListColumnsChanged(HWND list)
             load_metadata = true;
         }
         set->items[i].visible = columns[i].visible;
-        // saved widths use DIPs, hidden columns report their last visible width
         set->items[i].width_dip = columns[i].width_dip > 0 ? columns[i].width_dip : set->items[i].width_dip;
     }
     if (list == browse_.values().hwnd())

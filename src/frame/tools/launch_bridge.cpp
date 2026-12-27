@@ -51,7 +51,6 @@ std::wstring IntegrityLevelName(BYTE* descriptor)
     BOOL defaulted = FALSE;
     PACL sacl = nullptr;
     SYSTEM_MANDATORY_LABEL_ACE* ace = nullptr;
-    // unlabeled keys are treated as medium integrity
     if (!GetSecurityDescriptorSacl(descriptor, &present, &sacl, &defaulted) || !present || !sacl ||
         !GetAce(sacl, 0, reinterpret_cast<void**>(&ace)) || ace->Header.AceType != SYSTEM_MANDATORY_LABEL_ACE_TYPE)
     {
@@ -127,7 +126,7 @@ void EditResourceBinary(void* context, HWND dialog)
 void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
 {
     const std::wstring identifier = registry_path::DisplayName(registry_path::Build(node));
-    // link keys describe themselves, denied keys retain rows needing no query access
+    // denied keys still show the rows that need no query access
     KeyDetails details;
     std::wstring target;
     const bool readable = RegistryStore::QueryKeyDetails(node, &details, true, &target);
@@ -220,7 +219,6 @@ void MainWindow::Impl::ShowKeyInfoDialog(const RegistryNode& node)
         }
         add(flags, L"WOW64", wow64);
     }
-    // only machine software keys can have a virtual store copy
     const std::wstring store = registry_path::VirtualStorePath(native.native_name);
     const bool editable_flags = native.control_flags && !store.empty() && session_->mode == RegistryMode::kLocal && !settings_.read_only;
     if (native.control_flags && !editable_flags)
@@ -396,7 +394,7 @@ std::wstring RestartSessionPath(win32::RestartParent parent)
     return win32ui::JoinPath(folder, L"session_" + std::to_wstring(parent.pid) + L"_" + std::to_wstring(parent.created) + L".ini");
 }
 
-// a portable copy looks for the choice in the folder next to the exe, whichever one it uses
+// a portable copy always reads this choice from the folder next to the exe
 bool MainWindow::Impl::SaveDataFolderChoice()
 {
     const std::wstring& folder = util::PortableDataFolder();

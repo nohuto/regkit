@@ -713,7 +713,6 @@ void MainWindow::Impl::MarkOfflineDirty()
     MarkSessionDirty(*session_);
 }
 
-// the visible tab can differ from the owner of the change
 void MainWindow::Impl::MarkSessionDirty(RegistrySession& session)
 {
     for (TabEntry& entry : tabs_)
@@ -832,7 +831,7 @@ void MainWindow::Impl::CloseTab(int tab_index)
         return;
     }
     const std::shared_ptr<RegistrySession> closing = tabs_[static_cast<size_t>(tab_index)].session;
-    // the save prompt needs pending replace changes
+    // save prompt needs the pending replace changes
     if (replace_result_pending_ && closing && closing != local_session_ && replace_target_.lock() == closing)
     {
         StopReplace();
@@ -873,7 +872,7 @@ void MainWindow::Impl::CloseTab(int tab_index)
     SelectTabAfterClose(tab_index, previous_index);
     if (closed.tree && std::none_of(tabs_.begin(), tabs_.end(), [&](const TabEntry& tab) { return tab.tree == closed.tree; }))
     {
-        // keep a tree active for search tabs, registry tabs use their own tree so paths resolve
+        // search tabs need an active tree too, registry tabs bring their own
         if (closed.tree == &browse_.tree())
         {
             const auto owner = std::find_if(tabs_.begin(), tabs_.end(), [](const TabEntry& tab) { return tab.tree != nullptr; });

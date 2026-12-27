@@ -109,7 +109,7 @@ bool IsPadded(std::wstring_view text)
     return !text.empty() && (iswspace(text.front()) || iswspace(text.back()));
 }
 
-// reg.exe rejects key names at the 255-character registry limit
+// reg.exe rejects names with 255 characters, the registry allows them
 bool HasLongName(std::wstring_view path)
 {
     for (const auto part : std::views::split(path, L'\\'))
@@ -200,7 +200,7 @@ bool ApplyReg(const std::vector<std::wstring>& args, std::vector<Operation>* out
         *message = util::Tr(L"Invalid key name.");
         return false;
     }
-    // an explicit /reg:64 parses like the default view, the outputs follow the host view
+    // options.view cant tell /reg:64 from no switch, the outputs follow the host view
     for (const std::wstring& name : options.switches)
     {
         if (name == L"reg:32" || name == L"reg:64")
@@ -255,7 +255,6 @@ bool IsReg(std::wstring_view executable)
     return win32ui::EqualsInsensitive(executable, L"reg") || win32ui::EqualsInsensitive(executable, L"reg.exe") || win32ui::EndsWithInsensitive(executable, L"\\reg.exe");
 }
 
-// the line RenderBatch writes for a key without values, its redirects and grouping decide which branch runs
 std::wstring EnsureKeyLine(const std::wstring& key)
 {
     return L"reg query " + key + L" >nul 2>&1 || (reg add " + key + L" /f >nul && reg delete " + key + L" /ve /f >nul)";
@@ -446,7 +445,7 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
         {
             return fail(message);
         }
-        // conditional chains depend on results at run time, only the line RenderBatch writes converts
+        // chains depend on results at run time, only the line RenderBatch writes for empty keys converts
         const auto chained = std::find_if(commands.begin(), commands.end(), [](const Command& command) { return command.separator.size() == 2; });
         if (chained != commands.end())
         {
@@ -534,7 +533,6 @@ bool ParseBatch(std::wstring_view content, std::vector<Operation>* output, std::
 std::wstring RenderBatch(const std::vector<Operation>& operations, bool admin_check, std::vector<std::wstring>* skipped, std::vector<size_t>* omitted)
 {
     std::wstring body;
-    // defer key creation to the following value line, emit it if that line is skipped
     std::wstring pending_key;
     for (size_t index = 0; index < operations.size(); ++index)
     {

@@ -392,7 +392,6 @@ LONG DeleteRegistryTree(HKEY key, REGSAM view, bool* removed_any)
     while (true)
     {
         DWORD length = static_cast<DWORD>(_countof(name));
-        // each removal moves the next child to index zero
         const LONG result = RegEnumKeyExW(key, 0, name, &length, nullptr, nullptr, nullptr, nullptr);
         if (result == ERROR_NO_MORE_ITEMS)
         {

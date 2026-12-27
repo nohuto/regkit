@@ -310,7 +310,6 @@ bool ConvertValueData(DWORD from, const std::vector<BYTE>& data, DWORD dst, std:
     if (src == REG_MULTI_SZ && is_text(dst))
     {
         const std::vector<std::wstring> items = value_format::MultiStringItems(data);
-        // converting multiple strings to one would discard item boundaries
         if (items.size() != 1)
         {
             return false;
@@ -448,7 +447,6 @@ int TraceEditorId(DWORD type)
     }
 }
 
-// null when the text fits the type, else what is wrong with it
 const wchar_t* SerializeEditor(std::wstring_view text, DWORD type, int base, std::vector<BYTE>* out)
 {
     std::vector<BYTE> data;

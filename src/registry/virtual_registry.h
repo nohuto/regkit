@@ -14,7 +14,7 @@
 namespace regkit
 {
 
-// bound recursion when saving and destroying virtual trees
+// limits the recursion when saving and destroying virtual trees
 inline constexpr size_t kMaxVirtualKeyDepth = 512;
 
 struct VirtualRegistryKey

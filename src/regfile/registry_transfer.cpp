@@ -168,7 +168,7 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
     {
         return false;
     }
-    // map HKEY_CURRENT_USER to the displayed user hive, reg.exe would use its own token, it skips the HKCU spelling
+    // reg.exe would open HKEY_CURRENT_USER of its own token, it skips the HKCU spelling
     std::wstring text;
     std::wstring mapped;
     if (!current_user_sid.empty())

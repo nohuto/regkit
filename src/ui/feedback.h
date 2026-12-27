@@ -16,7 +16,7 @@ namespace regkit::ui
 
 void ShowError(HWND owner, const std::wstring& message);
 void ShowStartError(HWND owner);
-// background saves run often, the first failure of each file per session is shown
+// background saves run often, only the first failure of a file is shown
 void ReportSaveFailure(HWND owner, const std::wstring& path, DWORD error);
 void ShowWarning(HWND owner, const std::wstring& message);
 void ShowInfo(HWND owner, const std::wstring& message);

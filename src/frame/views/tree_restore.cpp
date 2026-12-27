@@ -119,7 +119,6 @@ void MainWindow::Impl::RefreshMatchingTreeNodes(HTREEITEM selected)
 
 void MainWindow::Impl::RefreshTreeSelection()
 {
-    // other tab trees resync when shown
     RegistryStore::NoteKeyChange();
     HTREEITEM selected = TreeView_GetSelection(browse_.tree().hwnd());
     RefreshTreeItem(selected);
@@ -140,7 +139,7 @@ void MainWindow::Impl::RefreshTreeItem(HTREEITEM item)
 
 void MainWindow::Impl::RefreshWholeTree()
 {
-    // sample before resync so changes during it mark the tree stale
+    // read before the resync so changes during it mark the tree stale
     const uint64_t revision = RegistryStore::KeyRevision();
     RefreshTreeItem(TreeView_GetRoot(browse_.tree().hwnd()));
     browse_.tree().synced_revision = revision;
@@ -216,7 +215,6 @@ void MainWindow::Impl::CaptureTreeState(const RegistryTree& tree, std::wstring* 
     walk(TreeView_GetRoot(hwnd));
 }
 
-// global state belongs to the plain local tab opened without saved tabs
 void MainWindow::Impl::RestoreTreeState(workspace::TreeState state)
 {
     const int local = FindLocalRegistryTabIndex();
@@ -367,7 +365,6 @@ void MainWindow::Impl::CaptureTreeStateNow()
     }
 }
 
-// shown_only skips hidden local tabs because their state cannot change
 bool MainWindow::Impl::CaptureLocalTreeState(workspace::TreeState* state, bool shown_only) const
 {
     const int local = FindLocalRegistryTabIndex();

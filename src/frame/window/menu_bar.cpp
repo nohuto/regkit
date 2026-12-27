@@ -674,7 +674,6 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
         }
         return *state->cache;
     };
-    // several selected rows with a subkey among them have no single key
     const auto several_keys = [this]() {
         const HWND values = browse_.values().hwnd();
         return GetFocus() == values && ListView_GetSelectedCount(values) > 1 &&
@@ -797,7 +796,7 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
             return workspace::SerializeSettings(settings) != workspace::SerializeSettings(workspace::DefaultOptions(settings));
         }
     case cmd::kOptionsPortableData:
-        // the local folder of another user isnt the one that was used before
+        // another user has a different local folder than the one used before
         return !util::ShellUserDiffers();
     case cmd::kOptionsBackupRestore:
         return win32ui::IsProcessPrivileged();

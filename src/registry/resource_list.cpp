@@ -124,7 +124,6 @@ std::wstring Share(BYTE share)
 
 struct FlagSet
 {
-    // name applies when zero_mask bits are all clear, such as PORT_MEMORY or DMA_8
     const wchar_t* zero_name;
     USHORT zero_mask;
     std::initializer_list<std::pair<unsigned, const wchar_t*>> bits;
@@ -132,7 +131,6 @@ struct FlagSet
 
 constexpr USHORT kDmaV3 = 0x80;
 
-// wdm.h names without CM_RESOURCE_ prefix
 const FlagSet kPortFlags = {L"PORT_MEMORY", 0x1, {{0x1, L"PORT_IO"}, {0x4, L"PORT_10_BIT_DECODE"}, {0x8, L"PORT_12_BIT_DECODE"}, {0x10, L"PORT_16_BIT_DECODE"}, {0x20, L"PORT_POSITIVE_DECODE"}, {0x40, L"PORT_PASSIVE_DECODE"}, {0x80, L"PORT_WINDOW_DECODE"}, {0x100, L"PORT_BAR"}}};
 const FlagSet kMemoryFlags = {L"MEMORY_READ_WRITE", 0x3, {{0x1, L"MEMORY_READ_ONLY"}, {0x2, L"MEMORY_WRITE_ONLY"}, {0x4, L"MEMORY_PREFETCHABLE"}, {0x8, L"MEMORY_COMBINEDWRITE"}, {0x10, L"MEMORY_24"}, {0x20, L"MEMORY_CACHEABLE"}, {0x40, L"MEMORY_WINDOW_DECODE"}, {0x80, L"MEMORY_BAR"}, {0x100, L"MEMORY_COMPAT_FOR_INACCESSIBLE_RANGE"}, {kMemoryLarge40, L"MEMORY_LARGE_40"}, {kMemoryLarge48, L"MEMORY_LARGE_48"}, {kMemoryLarge64, L"MEMORY_LARGE_64"}}};
 const FlagSet kInterruptFlags = {L"INTERRUPT_LEVEL_SENSITIVE", kInterruptLatched, {{kInterruptLatched, L"INTERRUPT_LATCHED"}, {kInterruptMessage, L"INTERRUPT_MESSAGE"}, {0x4, L"INTERRUPT_POLICY_INCLUDED"}, {0x10, L"INTERRUPT_SECONDARY_INTERRUPT"}, {0x20, L"INTERRUPT_WAKE_HINT"}}};
@@ -231,7 +229,6 @@ struct Tables
     }
 };
 
-// descriptor byte count, including trailing device specific data
 size_t DecodePartial(Reader& reader, size_t offset, size_t width, size_t descriptor, bool last, Tables& out)
 {
     const BYTE type = reader.At<BYTE>(offset);
@@ -311,7 +308,6 @@ void DecodeRequirement(Reader& reader, size_t offset, size_t width, Tables& out)
         {2, util::TrNoop(L"Default")},
         {8, util::TrNoop(L"Alternative")},
     };
-    // preferred, default and alternative are bits, no bit means required
     const BYTE option_bits = reader.At<BYTE>(offset);
     std::wstring option;
     for (const auto& [bit, name] : kOptions)
@@ -345,7 +341,7 @@ void DecodeRequirement(Reader& reader, size_t offset, size_t width, Tables& out)
         break;
     case kDma:
         {
-            // v3 stores RequestLine, Reserved, Channel, TransferWidth, so one channel
+            // v3 layout is RequestLine, Reserved, Channel, TransferWidth
             const bool v3 = flags & kDmaV3;
             out.Add(kind, {util::TrNoop(L"Option"), util::TrNoop(L"Minimum channel"), util::TrNoop(L"Maximum channel"), util::TrNoop(L"Share"), util::TrNoop(L"Flags")}, {option, std::to_wstring(reader.At<ULONG>(v3 ? u + 8 : u)), std::to_wstring(reader.At<ULONG>(v3 ? u + 8 : u + 4)), share, Flags(flags, kDmaFlags)});
         }
@@ -418,7 +414,7 @@ bool IsResourceType(DWORD type) noexcept
 
 std::optional<std::vector<win32ui::TextTable>> Decode(DWORD type, const BYTE* data, size_t size, bool translated)
 {
-    // hives from another architecture use the other layout, lists with bytes after the last descriptor keep the native decode
+    // hives from another architecture use the other layout
     SYSTEM_INFO system = {};
     GetNativeSystemInfo(&system);
     const size_t native = system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL ? 4 : 8;

@@ -69,7 +69,6 @@ bool MainWindow::Impl::SelectTreePath(const std::wstring& path, const std::wstri
 
 void MainWindow::Impl::SelectValueWhenReady(std::wstring_view name)
 {
-    // a tab's restored filter must not hide an explicit target
     ClearValueFilter(false);
     pending_value_ = PendingValue{std::wstring(name)};
     FocusPane(browse_.values().hwnd());
@@ -121,7 +120,7 @@ void MainWindow::Impl::RestoreValueSelection()
     selection.focused = selection.rows.empty() ? -1 : selection.rows.front();
     selection.mark = selection.focused;
     win32ui::ApplyListSelection(list, selection);
-    // the saved index comes from a file, the pixel offset must stay in range
+    // saved index comes from a file, the pixel offset could overflow
     const long long rows_to_scroll = static_cast<long long>(std::min(top, rows)) - ListView_GetTopIndex(list);
     if (top > 0 && rows_to_scroll != 0)
     {

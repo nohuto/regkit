@@ -24,7 +24,7 @@ struct EditMenu
     const wchar_t* applies_to;
 };
 
-// use regfile ProgID instead of SystemFileAssociations for W7 support
+// windows 7 needs the regfile ProgID instead of SystemFileAssociations
 constexpr EditMenu kEditMenus[] = {
     {L"Software\\Classes\\regfile\\shell\\RegKit.Edit", nullptr},
     {L"Software\\Classes\\SystemFileAssociations\\.hiv\\shell\\RegKit.Edit", nullptr},
@@ -80,7 +80,6 @@ LONG DeleteEditMenu(const std::wstring* owner)
 
 bool OwnsRegEditDebugger(const std::wstring& debugger, const std::wstring& exe_path)
 {
-    // compare only the debugger executable and allow arguments after it
     const wchar_t* start = debugger.c_str();
     while (*start && iswspace(*start))
     {

@@ -29,7 +29,6 @@ namespace regkit::value_decoder
 namespace
 {
 
-// 1970-01-01 in FILETIME ticks
 constexpr uint64_t kUnixEpochTicks = 116444736000000000ull;
 
 bool HasTextForm(DWORD type, const std::vector<BYTE>& data)
@@ -346,7 +345,6 @@ Decoded DecodeSid(const BYTE* data, size_t size)
     decoded.fields.push_back({L"SID", text.get()});
     decoded.fields.push_back({util::Tr(L"Length"), std::to_wstring(GetLengthSid(sid))});
 
-    // the SID text itself when no account maps to it
     if (const std::wstring account = win32ui::AccountName(text.get()); account != text.get())
     {
         decoded.fields.push_back({util::Tr(L"Account"), account});
@@ -386,7 +384,6 @@ Decoded DecodeSecurityDescriptor(const BYTE* data, size_t size)
     }
     SECURITY_DESCRIPTOR_RELATIVE header = {};
     std::memcpy(&header, data, sizeof(header));
-    // registry security descriptors must use offsets within the same buffer
     if ((header.Control & SE_SELF_RELATIVE) == 0)
     {
         return Failure(util::Tr(L"Not a self relative security descriptor."));
@@ -453,7 +450,7 @@ struct PathRule
     DecoderId id;
 };
 
-// parent rules match the profile keys directly below the suffix
+// parent rules match the keys directly below the suffix
 constexpr PathRule kPathRules[] = {
     {L"\\Control\\Windows", false, L"ShutdownTime", REG_BINARY, 8, DecoderId::kFileTime},
     {L"\\Windows NT\\CurrentVersion", false, L"InstallTime", REG_QWORD, 8, DecoderId::kFileTime},

@@ -180,7 +180,6 @@ std::wstring DataText(const RegistryValue& value)
     return value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size()));
 }
 
-// undoing the result does the given operation again
 changes::UndoOperation Reversed(changes::UndoOperation operation)
 {
     using Type = changes::UndoOperation::Type;

@@ -207,7 +207,7 @@ bool MainWindow::Impl::OpenSearchResultRow(int item, bool new_tab)
         search::Source target = source;
         if (!new_tab && !owner && source.kind == search::Source::Kind::kOffline)
         {
-            // the producing tab is gone, any tab of that file or a fresh one will do
+            // producing tab is gone, any tab of that file or a fresh one will do
             target.instance.clear();
         }
         const bool create = new_tab || (!owner && target.instance.empty() && FindSourceTab(target) < 0);
@@ -742,7 +742,7 @@ void MainWindow::Impl::ListRowMatches(HWND list, int row, std::vector<win32ui::L
         const std::wstring& filter = browse_.values().filter();
         for (int subitem = 0; subitem < static_cast<int>(browse_.columns().items.size()); ++subitem)
         {
-            // the list draws no more than 512 characters
+            // library list views draw no more than 512 characters
             const size_t start = win32ui::ToLowerText(std::wstring_view(ValueRowFieldText(*value, subitem)).substr(0, 512)).find(filter);
             if (start != std::wstring::npos)
             {
@@ -828,7 +828,6 @@ LRESULT MainWindow::Impl::HandleSearchNotification(NMHDR* header, LPARAM lparam)
         const search::Result& result = tab->results[row_index];
         if (disp->item.iSubItem == 3 && result.data_state == search::DataState::kNotLoaded)
         {
-            // a copied row says unknown, the cell stays empty until the preview arrives
             if (disp->item.mask & LVIF_TEXT)
             {
                 disp->item.pszText = const_cast<wchar_t*>(result.data_text.c_str());

@@ -14,7 +14,7 @@
 namespace regkit::reg_exe
 {
 
-// switch meaning depends on verb, /f forces add/delete but sets query pattern, /d supplies add data
+// /f forces add and delete but is the pattern of query, /d is data only for add
 enum class Verb
 {
     kAdd,

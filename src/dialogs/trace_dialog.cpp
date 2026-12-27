@@ -372,7 +372,7 @@ INT_PTR CALLBACK TraceDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
         state->dialog = hwnd;
         state->status = GetDlgItem(hwnd, IDC_TRACE_STATUS);
         state->tree = GetDlgItem(hwnd, IDC_TRACE_TREE);
-        // set after creation so the tree builds check box state images before adding items
+        // TVS_CHECKBOXES has to be set after creation and before the first item
         SetWindowLongPtrW(state->tree, GWL_STYLE, GetWindowLongPtrW(state->tree, GWL_STYLE) | TVS_CHECKBOXES);
         win32ui::AttachTreeView(state->tree, nullptr);
         CheckDlgButton(hwnd, IDC_TRACE_RECURSIVE, BST_CHECKED);

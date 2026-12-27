@@ -165,7 +165,6 @@ KeyInspection InspectKey(const RegistryNode& node, bool want_info, bool want_sou
 {
     KeyInspection result;
     LONG error = ERROR_SUCCESS;
-    // native paths identify volatile hives even in redirected views
     const std::wstring native = registry_path::BuildNative(node);
     const LiveKey key = OpenInspected(node, native, &error);
     if (want_source && key && node.root == HKEY_CLASSES_ROOT)
@@ -339,7 +338,7 @@ bool ReadKeySecurity(const RegistryNode& node, SECURITY_INFORMATION* parts, std:
 
 bool WriteKeySecurity(const RegistryNode& node, SECURITY_INFORMATION parts, const std::vector<BYTE>& descriptor, const FILETIME* last_write)
 {
-    // security writes change the key timestamp, a time this handle cannot set must fail before a restored dacl blocks the rollback
+    // security writes change the key time, a missing right to set it has to fail before a new dacl blocks the rollback
     const bool timed = last_write && KernelHandle(node);
     const SECURITY_INFORMATION requested = parts;
     const LiveKey key = OpenSecurity(node, WRITE_DAC | WRITE_OWNER | (timed ? KEY_SET_VALUE : 0), &parts);

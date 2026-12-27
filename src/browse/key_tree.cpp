@@ -54,7 +54,7 @@ void SetChildState(HWND tree, HTREEITEM item, RegistryNode* node, bool has_child
 
 void RegistryTree::Create(HWND parent, HINSTANCE instance, int control_id, bool allow_label_edit)
 {
-    // hide until positioned to avoid a white flash at 0,0
+    // not visible yet, it would flash white at 0,0 before the first layout
     DWORD style = WS_CHILD | WS_CLIPSIBLINGS | TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT | TVS_SHOWSELALWAYS;
     if (allow_label_edit)
     {
@@ -260,7 +260,6 @@ RegistryNode* RegistryTree::OnSelectionChanged(const NMTREEVIEWW* info) const
 
 RegistryNode* RegistryTree::StoreNode(std::unique_ptr<RegistryNode> node)
 {
-    // tree lParam holds node pointers, keep them valid
     RegistryNode* stored = node.get();
     nodes_.emplace(stored, std::move(node));
     return stored;
@@ -478,7 +477,6 @@ bool RegistryTree::AddChildren(HTREEITEM parent, RegistryNode* node)
         ++index;
     }
     SetChildState(hwnd_, parent, node, !entries.empty());
-    // a missing item leaves the branch unloaded so the next expand retries it
     return enumerated && inserted_all;
 }
 

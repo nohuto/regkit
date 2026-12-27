@@ -65,7 +65,7 @@ void DecodeRevert(const std::vector<std::wstring>& fields, HistoryEntry* entry)
         return;
     }
     const auto revert = static_cast<HistoryEntry::RevertKind>(kind);
-    // the fifteen field format repeats the value name, its suffix records the expected data
+    // fifteen field format repeats the value name, its suffix records the expected data
     std::wstring_view written = fields[8];
     if ((revert == HistoryEntry::RevertKind::kSetValue || revert == HistoryEntry::RevertKind::kDeleteValue) && written.starts_with(entry->value_name + L'\t'))
     {
@@ -157,7 +157,6 @@ std::vector<HistoryEntry> ChangeHistory::Append(std::vector<HistoryEntry> entrie
 
 void ChangeHistory::Replace(std::vector<HistoryEntry> entries)
 {
-    // only matching live rows can supply identities absent from the shared file
     std::unordered_map<uint64_t, const HistoryEntry*> live;
     for (const auto& entry : entries_)
     {
@@ -249,7 +248,7 @@ DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry
     }
     for (const HistoryEntry& entry : appended)
     {
-        // tabs with an instance are gone after a restart, and without its file only the revert is lost
+        // tabs with an instance are gone after a restart, a failed write only loses the revert
         if (entry.key_data && entry.source_instance.empty())
         {
             win32ui::WriteFileAtomic(DeletedKeyPath(path, std::to_wstring(entry.timestamp)).c_str(), *entry.key_data);

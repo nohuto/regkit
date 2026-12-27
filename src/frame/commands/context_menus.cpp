@@ -148,7 +148,7 @@ struct MainWindow::Impl::ResultRow
     bool node_ok = false;
     bool key_exists = false;
     bool can_modify = false;
-    std::optional<bool> can_favorite; // only Find rows have the command
+    std::optional<bool> can_favorite;
 };
 
 void MainWindow::Impl::RecordNavigation(const std::wstring& path)
@@ -163,7 +163,7 @@ void MainWindow::Impl::NavigateBack()
 {
     if (const auto target = browse_.Back())
     {
-        // an already selected target records nothing, the suppression ends with this call
+        // also on success, an already selected target would leave the recording suppressed
         browse_.UndoNavigation(SelectTreePath(*target) ? 0 : 1);
         UpdateToolbarStates();
     }
@@ -349,7 +349,6 @@ void MainWindow::Impl::ShowValueContextMenu(int index, POINT screen_pt)
     std::optional<RegistryNode> child;
     if (row && row->kind == rowkind::kKey)
     {
-        // key commands need one target row
         const bool single = ListView_GetSelectedCount(browse_.values().hwnd()) == 1;
         KeyMenu key;
         key.has_node = single;
@@ -470,7 +469,7 @@ void MainWindow::Impl::ShowHistoryContextMenu(int index, POINT screen_pt)
     std::optional<HistoryEntry> entry;
     if (index >= 0 && static_cast<size_t>(index) < change_history_.entries().size())
     {
-        // the menu loop allows appends and sorting
+        // copied, the menu loop can append and sort entries
         if (ListView_GetSelectedCount(history_list_) == 1)
         {
             entry = change_history_.entries()[static_cast<size_t>(index)];
@@ -777,7 +776,6 @@ void MainWindow::Impl::ShowCompareRowMenu(const SearchTab& search_tab, size_t in
     }
 }
 
-// adds everything below the open commands, 0 when a list command already ran
 int MainWindow::Impl::TrackResultMenu(HMENU menu, POINT screen_pt, const ResultRow& row, const ValueTarget* target)
 {
     const auto flags = [](bool enabled) { return MF_STRING | (enabled ? 0u : MF_GRAYED); };

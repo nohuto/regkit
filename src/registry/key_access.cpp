@@ -142,7 +142,6 @@ std::wstring Describe(ACCESS_MASK granted)
     {
         text.append(L", ").append(util::Tr(L"values only"));
     }
-    // owners can rewrite the DACL to gain access
     if (!CanWrite(granted) && (granted & (WRITE_DAC | WRITE_OWNER)))
     {
         text.append(L", ").append(util::Tr(L"can change permissions"));

@@ -261,7 +261,6 @@ void FilterRows(State* state, std::wstring filter)
     state->filter = std::move(filter);
 }
 
-// sort clicks keep shown order for ties, new snapshots use earlier sort columns
 void SortRows(State* state, int column, bool toggle)
 {
     win32ui::UpdateListSortState(column, toggle, &state->sort_column, &state->ascending, &state->sort_earlier);
@@ -318,7 +317,6 @@ void ApplyFilter(HWND dialog, State* state)
     UpdateStatus(state);
 }
 
-// list stores no text, library uses this for copy and text search
 const std::wstring* CellText(void*, HWND list, int item, int subitem, std::wstring*)
 {
     const auto* state = reinterpret_cast<const State*>(GetWindowLongPtrW(GetParent(list), DWLP_USER));

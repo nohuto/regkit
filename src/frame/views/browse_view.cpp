@@ -67,7 +67,6 @@ namespace
 
 constexpr const wchar_t* kCompareTitles[] = {util::TrNoop(L"First Entry"), util::TrNoop(L"Second Entry")};
 
-// hidden and unavailable columns stay at width 0, unavailable ones also leave the header menu
 void ApplyListColumns(HWND list, const ui::ColumnSet& set, const std::function<bool(size_t)>& unavailable = nullptr)
 {
     std::vector<win32ui::ListColumn> columns = set.items;

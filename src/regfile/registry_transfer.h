@@ -20,9 +20,9 @@ bool ImportRegFileFromPath(const std::wstring& path, std::wstring* error, REGSAM
 bool IsMountedHive(HKEY root, const std::wstring& subkey);
 LONG SaveKeyToHive(HKEY root, const std::wstring& subkey, REGSAM view, const std::wstring& path, bool overwrite);
 LONG RestoreKeyFromHive(HKEY root, const std::wstring& subkey, REGSAM view, const std::wstring& path);
-// hive copy in a temp file that goes away with its handle, restored by the kernel in one step
+// temp file, deleted with its handle
 LONG SaveKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, win32ui::UniqueFile* file);
-// native_name receives the kernel name of the key restored into, a recorded one must match it, a hive remounted at that name passes
+// an empty native_name gets the kernel name of the key, a filled one has to match it, another hive mounted there passes too
 LONG RestoreKeyCopy(HKEY root, const std::wstring& subkey, REGSAM view, HANDLE file, std::wstring* native_name);
 std::wstring HiveTransferError(LONG status, const std::wstring& path);
 

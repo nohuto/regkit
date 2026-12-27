@@ -49,7 +49,7 @@ struct RegistryRootEntry
     REGSAM view = 0;
 };
 
-// 0 uses native view, local 32 bit roots set KEY_WOW64_32KEY inherited by all children
+// 0 is the native view, children inherit the view of their root
 inline REGSAM ViewOf(const RegistryNode& node)
 {
     return node.view ? node.view : win32::kDefaultRegistryView;
@@ -181,7 +181,7 @@ class RegistryStore
     static void RemoveOfflineRoot(HKEY root);
     static HKEY RegisterVirtualRoot(const std::shared_ptr<VirtualRegistryData>& data);
     static void UnregisterVirtualRoot(HKEY root);
-    // independent registration of the same data, remains valid after releasing the first
+    // stays valid after the first root is released
     static HKEY DuplicateVirtualRoot(HKEY root);
     static bool IsVirtualRoot(HKEY root);
     static bool GetVirtualRootName(HKEY root, std::wstring* root_name);

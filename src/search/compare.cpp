@@ -95,7 +95,7 @@ LONG IdentifyLink(Key* key, const RegistryNode* node, LinkStatus identity)
     }
     else
     {
-        // the native target belongs to the remote machine, following the source can observe a different revision
+        // native target belongs to the remote machine, following the source can see a different revision
         win32ui::UniqueHKey followed;
         error = util::OpenRegistryPath(node->root, node->subkey, KEY_QUERY_VALUE | ViewOf(*node), false, &followed);
         std::wstring current;

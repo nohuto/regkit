@@ -169,7 +169,6 @@ std::optional<COLORREF> PreviewColor(DWORD type, std::span<const BYTE> data, boo
     {
         return {};
     }
-    // the top byte is alpha, colorref order is abgr
     if (type == REG_DWORD)
     {
         return argb ? RGB(data[2], data[1], data[0]) : RGB(data[0], data[1], data[2]);

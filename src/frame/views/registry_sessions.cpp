@@ -263,7 +263,7 @@ void MainWindow::Impl::ResetRegistryTreeState()
             {
                 collapse(child);
             }
-            // groups stay expanded from PopulateRoots, tab state stores key paths only
+            // groups stay expanded, the tab state stores key paths only
             if (browse_.tree().NodeFromItem(item))
             {
                 TreeView_Expand(browse_.tree().hwnd(), item, TVE_COLLAPSE);
@@ -373,7 +373,6 @@ bool MainWindow::Impl::ActivateTabTree(int index)
         entry.tree = owner == tabs_.end() ? shown : browse_.AddTree();
         if (!entry.tree)
         {
-            // sharing a tree would mix keys from different tabs
             SelectTabIndex(static_cast<int>(owner - tabs_.begin()));
             return false;
         }
@@ -398,7 +397,7 @@ bool MainWindow::Impl::ActivateTabTree(int index)
     ResetHiveListCache();
     browse_.SetActiveTree(entry.tree);
     SetWindowPos(entry.tree->hwnd(), nullptr, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_NOZORDER | SWP_NOACTIVATE);
-    // use style bit, IsWindowVisible is false before the main window is shown
+    // IsWindowVisible is false before the main window is shown
     ShowWindow(entry.tree->hwnd(), (GetWindowLongPtrW(previous.hwnd(), GWL_STYLE) & WS_VISIBLE) ? SW_SHOW : SW_HIDE);
     ShowWindow(previous.hwnd(), SW_HIDE);
     if (focused)

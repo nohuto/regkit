@@ -188,12 +188,12 @@ class OfflineKey
         : api_(Api())
     {
         ORHKEY root = reinterpret_cast<ORHKEY>(node.root);
-        // offreg truncates embedded NUL names and would address a different key
         if (!api_ || !root)
         {
             error_ = api_ ? ERROR_INVALID_HANDLE : OffregInstance().load_error();
             return;
         }
+        // offreg cuts names at a NUL and would open a different key
         if (HasNull(node.subkey))
         {
             return;

@@ -297,7 +297,7 @@ DWORD CloseKeyHandles(const std::vector<KeyHandle>& targets, bool* uncertain)
                 continue;
             }
         }
-        // the source may close even when duplication fails
+        // source handle can close even when the duplication fails
         if (!DuplicateHandle(process.get(), reinterpret_cast<HANDLE>(target.handle), nullptr, nullptr, 0, FALSE, DUPLICATE_CLOSE_SOURCE))
         {
             result = GetLastError();

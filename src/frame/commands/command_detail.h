@@ -129,7 +129,7 @@ inline std::vector<const ListRow*> SelectedListRows(const ValueList& list)
     return rows;
 }
 
-// absent tells a missing value from a failed read, an unset default reads as an empty REG_SZ
+// an unset default value reads as an empty REG_SZ and still sets absent
 inline bool GetValueEntry(const RegistryNode& node, const std::wstring& name, RegistryValue* out, bool* absent = nullptr)
 {
     bool missing = false;

@@ -165,7 +165,6 @@ bool LinkLeavesUserHives(std::wstring_view source_native, std::wstring_view targ
 
 std::wstring DisplayName(std::wstring_view name)
 {
-    // show embedded nulls without truncating text in the UI
     std::wstring text(name);
     std::replace(text.begin(), text.end(), wchar_t(0), kNullSymbol);
     return text;
@@ -209,7 +208,7 @@ std::wstring Build(const RegistryNode& node)
 
 bool InVolatileHive(std::wstring_view native_path)
 {
-    // the only volatile hive Windows mounts, its keys carry no volatile flag
+    // only volatile hive Windows mounts, its keys carry no volatile flag
     return HasComponentPrefix(native_path, L"\\REGISTRY\\MACHINE\\HARDWARE");
 }
 
@@ -236,7 +235,6 @@ std::wstring VirtualStorePath(std::wstring_view native_path)
     {
         return {};
     }
-    // subtrees the virtual store never covers
     for (const std::wstring_view software : {L"\\REGISTRY\\MACHINE\\SOFTWARE\\", L"\\REGISTRY\\MACHINE\\SOFTWARE\\WOW6432Node\\"})
     {
         for (const std::wstring_view excluded : {L"Classes", L"Microsoft\\Windows", L"Microsoft\\Windows NT"})
@@ -528,7 +526,6 @@ std::wstring Format(std::wstring_view path, Style style, std::wstring_view tree_
 
 bool HasPowerShellDrive(std::wstring_view path)
 {
-    // stock PowerShell maps only these two registry drives
     const std::wstring drive = AbbreviatedRoot(path.substr(0, path.find(L'\\')));
     return drive == L"HKLM" || drive == L"HKCU";
 }
@@ -543,7 +540,7 @@ bool ParseRoot(std::wstring_view input, RegistryNode* node)
     node->root_name = root;
     const RootNames* entry = FindRoot(root, kBrowsableRoots);
     node->root = entry ? entry->root : nullptr;
-    // native REGISTRY paths intentionally have no Win32 root handle
+    // native REGISTRY paths have no Win32 root handle
     return entry || win32ui::EqualsInsensitive(root, L"REGISTRY");
 }
 

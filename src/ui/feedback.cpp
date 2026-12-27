@@ -65,7 +65,6 @@ void ShowStartError(HWND owner)
 void ReportSaveFailure(HWND owner, const std::wstring& path, DWORD error)
 {
     static std::unordered_set<std::wstring> reported;
-    // an unresolved data folder gives an empty path, reported once like a file
     if (error == ERROR_SUCCESS || !reported.insert(win32ui::ToLower(path)).second)
     {
         return;
@@ -194,7 +193,6 @@ int PromptChoice(HWND owner, const std::wstring& message, const std::wstring& ti
 
 bool ConfirmPrivilegedRestart(HWND owner, const std::wstring& title)
 {
-    // relaunch executes whichever file occupies this path at that time
     const std::wstring exe_path = win32ui::ModulePath();
     return !win32ui::IsWritableByNonAdmins(exe_path) ||
            PromptKeyChoice(

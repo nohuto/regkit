@@ -23,7 +23,7 @@ struct RegistryNode;
 
 struct HistoryEntry
 {
-    // kNone with a name in revert_value is a renamed value, the file always had it this way
+    // kNone with a name in revert_value is a renamed value, saved files depend on it
     enum class RevertKind
     {
         kNone,
@@ -51,7 +51,7 @@ struct HistoryEntry
     REGSAM source_view = 0;
     std::wstring source_instance;
     std::wstring raw_subkey;
-    // packed content of a deleted key until its file is written
+    // packed deleted key, only until its file is written
     std::shared_ptr<const std::string> key_data;
 
     void SetKey(const RegistryNode& node);
@@ -77,7 +77,7 @@ std::vector<HistoryEntry> ParseHistory(std::wstring_view content, std::wstring* 
 DWORD UpdateHistoryFile(const std::wstring& path, const std::vector<HistoryEntry>& appended, const std::vector<HistoryEntry>& removed = {}, std::vector<HistoryEntry>* remaining = nullptr);
 bool HasDeletedKey(const std::wstring& path, const HistoryEntry& entry);
 std::optional<KeySnapshot> LoadDeletedKey(const std::wstring& path, const HistoryEntry& entry);
-// deletes the files of deleted keys whose entry is gone, and the oldest ones beyond the size limit
+// also deletes the oldest files beyond the size limit
 void DropDeletedKeys(const std::wstring& path, std::span<const HistoryEntry> kept);
 
 } // namespace changes

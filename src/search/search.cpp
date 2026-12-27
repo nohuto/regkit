@@ -512,7 +512,6 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
         result.matched = true;
         result.match = match;
         std::wstring display = value_format::DisplayData(type, data, size, false);
-        // match again when formatting can shift the highlight
         if (display == view)
         {
             result.data_text = std::move(display);
@@ -953,7 +952,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                 RegistryStore::KeyEnumResult enum_result;
                 enum_result.value_revision = criteria.value_revision;
                 std::wstring resolved_path;
-                // a link cycle keeps going deeper than real trees, so shallower keys skip the name query
+                // link cycles go deeper than real trees, so shallower keys skip the name query
                 if (want_subkeys && !criteria.skip_links && entry.depth >= kCycleCheckDepth)
                 {
                     enum_result.resolved_path = &resolved_path;
@@ -1096,7 +1095,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     enum_max_data,
                     &scratch
                 );
-                // keys that deny access are skipped like regedit does, listed keys that no longer open (deleted, broken links, merged class views) hold nothing to search
+                // regedit skips denied keys too, listed keys that dont open are deleted, broken links or from merged class views
                 const LONG error = enum_result.error;
                 const bool gone = entry.depth > 0 && (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND || error == ERROR_KEY_DELETED);
                 if ((!enumerated || error != ERROR_SUCCESS) && error != ERROR_ACCESS_DENIED && !gone)
@@ -1179,7 +1178,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     }
                 }
 
-                // the skipped link of the user classes hides names that change the merged view
+                // skipped link of the user classes hides names that change the merged view
                 const bool user_link = share_classes && criteria.skip_links && enumerated && children.empty() && node.root == HKEY_CURRENT_USER && entry.depth == 2 && win32ui::EqualsInsensitive(node.subkey, kClasses);
                 if (user_link)
                 {

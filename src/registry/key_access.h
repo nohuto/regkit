@@ -19,7 +19,6 @@ struct RunLevel
 };
 
 std::optional<ACCESS_MASK> ForSid(PSECURITY_DESCRIPTOR descriptor, PSID sid);
-// SYSTEM and TrustedInstaller access is modeled from group membership
 std::vector<RunLevel> ForRunLevels(PSECURITY_DESCRIPTOR descriptor);
 std::wstring Describe(ACCESS_MASK granted);
 bool CanWrite(ACCESS_MASK granted) noexcept;

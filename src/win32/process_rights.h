@@ -10,7 +10,7 @@
 namespace regkit::util
 {
 
-// the current user root follows the signed in user while enabled
+// current user means the signed in user while CurrentUserFollowsShell is true
 std::wstring GetCurrentUserSidString();
 std::wstring GetClassesUserSidString();
 std::wstring GetShellUserSidString();

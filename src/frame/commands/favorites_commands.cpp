@@ -359,7 +359,6 @@ INT_PTR CALLBACK FavoritesProc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
             const int step = id == IDC_FAVORITE_UP ? -1 : 1;
             const auto move = [&](int& row) {
                 std::swap(rows[row], rows[row + step]);
-                // focus and the shift anchor follow their rows
                 for (int* tracked : {&moved.focused, &moved.mark})
                 {
                     if (*tracked == row || *tracked == row + step)

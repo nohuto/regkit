@@ -178,7 +178,7 @@ std::wstring NormalizeHiveFilePath(const std::wstring& raw_path)
     std::wstring path = raw_path;
     if (win32ui::StartsWithInsensitive(path, L"\\??\\") || win32ui::StartsWithInsensitive(path, L"\\\\?\\"))
     {
-        // only drive and UNC paths have a plain form, volume GUID paths keep the Win32 prefix
+        // volume GUID paths have no plain form and need the Win32 prefix
         if (path.size() > 5 && path[5] == L':')
         {
             path.erase(0, 4);
@@ -274,7 +274,7 @@ void CollectOfflineHivesInFolder(const std::wstring& folder, std::vector<Offline
     CollectUserHiveCandidates(folder, folder, out, &seen);
     CollectLooseHivesInFolder(folder, out, &seen);
     CollectUserHivesRecursive(folder, folder, out, &seen);
-    // labels become root addresses, so profiles that share a top folder get numbered
+    // labels become root addresses and have to be unique
     std::unordered_set<std::wstring> labels;
     for (OfflineHiveCandidate& candidate : *out)
     {

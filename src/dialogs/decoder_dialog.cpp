@@ -365,7 +365,6 @@ void RunDecoder(HWND dialog, State* state)
         ShowOutput(dialog, state, std::move(text), &decoded.fields);
         return;
     }
-    // cap formatted preview so large registry values stay responsive
     const size_t shown = std::min(bytes.size(), kRawBytePreviewLimit);
     const std::span<const BYTE> span(bytes.data(), shown);
     text.append(L"\r\n").append(win32ui::HexBytes(span, L' ', true));

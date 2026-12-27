@@ -353,10 +353,9 @@ void MainWindow::Impl::StartValueListWorker()
         RegistryStore::KeyEnumResult listed;
         listed.link_target = &link_target;
         RegistryStore::EnumKeyStreaming(task->snapshot, {.values = true, .data = true}, &listed, append_value, RegistryStore::SubkeyStreamCallback(), max_data_size);
-        // trace only simulated keys are expected to be absent
         payload->error = task->snapshot.simulated ? ERROR_SUCCESS : listed.error;
 
-        // offline enumeration can supply the source link value, a live target can have a value with the same name
+        // offline enumeration can supply the link value itself, a live target can have a value with the same name
         const auto marker = [](const ListRow& row) { return win32ui::EqualsInsensitive(row.extra, L"SymbolicLinkValue"); };
         if (!link_target.empty() && ((listed.link_status == LinkStatus::kLink && !RegistryStore::IsOfflineRoot(task->snapshot.root)) || std::ranges::none_of(payload->rows, marker)))
         {
@@ -378,7 +377,6 @@ void MainWindow::Impl::StartValueListWorker()
             payload->rows.emplace_back(std::move(row));
         }
 
-        // a failed read does not establish that the default value is unset
         if (!has_default && payload->error == ERROR_SUCCESS)
         {
             ListRow row = MakeValueListRow({}, REG_SZ, nullptr, 0);
@@ -446,7 +444,6 @@ void MainWindow::Impl::StartValueListWorker()
             payload->error = ERROR_NOT_ENOUGH_MEMORY;
         }
         payload->generation = task->generation;
-        // a full queue can refuse the completion
         win32ui::PostPayload(task->hwnd, frame::message_id::kValueListReady, static_cast<WPARAM>(task->generation), payload, stopping);
     });
 }

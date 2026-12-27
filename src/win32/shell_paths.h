@@ -15,9 +15,8 @@ std::wstring LocalDataFolder();
 // next to the exe, empty for an installed copy
 const std::wstring& PortableDataFolder();
 bool UsesPortableData();
-// the one a portable copy can switch to
 std::wstring OtherDataFolder();
-// used without REGKIT_DATA_DIR, the local one by default
+// REGKIT_DATA_DIR overrides it, empty means the local folder
 void SetDataFolder(std::wstring folder);
 std::wstring GetAppDataFolder(std::wstring_view leaf = {});
 std::wstring GetCacheFolder(std::wstring_view leaf = {});

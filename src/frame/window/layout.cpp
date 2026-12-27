@@ -32,7 +32,6 @@ int MainWindow::Impl::TextRowHeight(int nominal) const
 
 int MainWindow::Impl::MinimumHistoryHeight(UINT dpi) const
 {
-    // leave room for the panel title, column header and one row
     return std::max(win32ui::Scale(kMinHistoryHeight, dpi), 3 * TextRowHeight(kPanelHeaderHeight));
 }
 
@@ -207,7 +206,6 @@ void MainWindow::Impl::ApplyViewVisibility()
     RECT rect = {};
     GetClientRect(hwnd_, &rect);
     LayoutControls(rect.right, rect.bottom);
-    // hiding or disabling the focused control would leave no focus
     if (focus && IsChild(hwnd_, focus) && IsWindowVisible(hwnd_) && (!IsWindowVisible(focus) || !IsWindowEnabled(focus)))
     {
         FocusPane(show_search ? search_results_list_ : show_tree ? browse_.tree().hwnd()

@@ -590,7 +590,7 @@ class Interpreter
         if (At(Kind::kVariable) && At(Kind::kPunct, L"=", 1))
         {
             std::wstring name = win32ui::ToLower(Take().text);
-            // the block may not run, a variable it sets would apply to later lines unconditionally
+            // a variable set in a block that may not run would still apply to later lines
             if (condition_ != Condition::kNone && name != L"null")
             {
                 Fail(util::Tr(L"Only New-Item can follow if (-not (Test-Path)), and only removals can follow if (Test-Path)."));
@@ -1050,7 +1050,7 @@ class Interpreter
             }
             else if (member == L"setvalue" && arguments.size() >= 2)
             {
-                // the method converts through signed integers, only a boxed int32 stays numeric without a kind
+                // SetValue converts through signed integers, only a boxed int32 stays numeric without a kind
                 const std::wstring kind = arguments.size() == 3 ? win32ui::ToLower(Text(arguments[2])) : std::wstring();
                 const bool inferred = kind.empty() || kind == L"unknown";
                 const Item& given = arguments[1];

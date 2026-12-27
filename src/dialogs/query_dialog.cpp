@@ -367,7 +367,7 @@ void LoadInitialState(SearchDialogState* state)
     const auto history = LoadSearchHistory(history_path, &error);
     if (!error.empty())
     {
-        // find disables its owner after initialization
+        // find disables its owner only after initialization
         ui::ShowError(GetWindow(state->dialog, GW_OWNER), util::TrDetail(L"RegKit couldn't read this file and didn't use it.", history_path + L"\n" + error));
     }
     win32ui::SetComboItems(Item(state, IDC_FIND_WHAT), history);
@@ -502,7 +502,7 @@ bool ReadSearchResult(HWND hwnd, SearchDialogState* state, SearchDialogResult* o
     result.criteria.use_regex = IsChecked(Item(state, IDC_FIND_REGEX));
     result.criteria.skip_links = IsChecked(Item(state, IDC_FIND_SKIP_LINKS));
     result.criteria.anomalies = anomalies;
-    // retain unused data filters for next time, StartSearch applies them only with Search data
+    // unused data filters are kept for next time, StartSearch skips them
     result.criteria.allowed_types = state->data_types;
     result.criteria.use_min_size = IsChecked(Item(state, IDC_FIND_MIN_SIZE));
     result.criteria.use_max_size = IsChecked(Item(state, IDC_FIND_MAX_SIZE));

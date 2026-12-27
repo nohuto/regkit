@@ -81,9 +81,9 @@ void MainWindow::Impl::RestoreHiveFile(const std::wstring& path)
     {
         return;
     }
-    // refuse links added after confirmation so the restore stays on the selected key
     const win32ui::UniqueFile file(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr));
     std::wstring native_name;
+    // refuses a link added after the confirmation, RestoreKeyFromHive follows it
     const LONG status = file ? RestoreKeyCopy(node.root, node.subkey, ViewOf(node), file.get(), &native_name) : static_cast<LONG>(GetLastError());
     if (status != ERROR_SUCCESS)
     {

@@ -25,7 +25,7 @@ bool IsLow(wchar_t character)
     return character >= 0xDC00 && character <= 0xDFFF;
 }
 
-// escape lone surrogates as \uXXXX to preserve invalid UTF-16 registry names in UTF-8 files
+// lone surrogates as \uXXXX, registry names can have them but UTF-8 files cant
 void AppendEscaped(std::wstring* output, std::wstring_view text)
 {
     size_t start = 0;
@@ -162,7 +162,7 @@ std::vector<std::wstring> DecodeRecord(std::wstring_view line, size_t max_fields
 
 bool ParseUnsigned(std::wstring_view text, uint64_t maximum, uint64_t* value)
 {
-    // the library parser also takes whitespace and other unicode digits
+    // library parser also takes whitespace and other unicode digits
     if (text.empty() || !std::ranges::all_of(text, [](wchar_t character) { return character >= L'0' && character <= L'9'; }))
     {
         return false;

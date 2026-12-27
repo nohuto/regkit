@@ -180,7 +180,7 @@ bool MainWindow::Impl::TranslateAccelerator(const MSG& msg)
             return true;
         }
 
-        // alt d opens the german file menu
+        // no Alt+D, it opens the German file menu
         if (ctrl && !alt && msg.wParam == 'L' && !IsSearchTabSelected())
         {
             HandleEditToolsCommand(cmd::kEditGoTo, nullptr);

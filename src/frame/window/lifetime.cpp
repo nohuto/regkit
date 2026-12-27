@@ -88,7 +88,7 @@ bool MainWindow::Impl::OnCreate()
     {
         return false;
     }
-    // one line each, so a paste with line breaks isnt refused
+    // so a paste with line breaks isnt refused
     win32ui::KeepSingleLine(browse_.address());
     win32ui::KeepSingleLine(browse_.filter());
     win32ui::SelectAllOnFocus(browse_.address());
@@ -96,7 +96,7 @@ bool MainWindow::Impl::OnCreate()
     {
         return false;
     }
-    // hidden RegEdit tree supports tools navigating through tree messages
+    // other tools navigate RegEdit through tree messages
     regedit_compat_tree_.Create(hwnd_, instance_, kRegEditCompatTreeId, false);
     if (!regedit_compat_tree_.hwnd())
     {
@@ -113,7 +113,7 @@ bool MainWindow::Impl::OnCreate()
     ShowWindow(regedit_compat_tree_.hwnd(), SW_HIDE);
 
     value_tooltip_ = win32ui::AddTooltip(hwnd_, browse_.go_button(), util::Tr(L"Go"));
-    // owner drawn buttons show only their glyph, the text names them for screen readers
+    // only for screen readers, the button draws a glyph
     SetWindowTextW(browse_.go_button(), util::Tr(L"Go"));
 
     tab_hooks_.closable = [](void* context, int index) { return static_cast<MainWindow::Impl*>(context)->CanCloseTab(index); };
@@ -176,7 +176,7 @@ bool MainWindow::Impl::OnCreate()
     {
         return false;
     }
-    // install after library subclass to run first, update external navigation before text search
+    // after the library subclass to run first, external navigation has to update before the text search
     for (HWND list : {browse_.values().hwnd(), history_list_, search_results_list_})
     {
         SetWindowSubclass(list, ListViewProc, kListViewSubclassId, reinterpret_cast<DWORD_PTR>(this));
@@ -251,7 +251,6 @@ void MainWindow::Impl::RunDeferredStartup(int show_cmd)
 {
     deferred_startup_complete_ = true;
     const bool has_external_jump = !queued_external_jump_target_.empty();
-    // external jumps and saved tabs override global tree state
     startup_tree_restore_pending_ = !has_external_jump && settings_.save_tree_state;
 
     appearance::SetKeySuggest([this](const std::wstring& text) { return BuildAddressSuggestions(text); });

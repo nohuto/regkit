@@ -188,7 +188,6 @@ class MainWindow::Impl
         };
 
         uint64_t generation = 0;
-        // replace undo belongs to its original session even after tab switches
         std::weak_ptr<RegistrySession> session;
         std::optional<search::Source> source;
         std::vector<Change> changes;
@@ -502,7 +501,6 @@ class MainWindow::Impl
     void ReloadLocalRoots();
     static std::shared_ptr<RegistrySession> LocalViewSession(REGSAM view);
     std::wstring NormalizeRegistryPath(std::wstring_view input) const;
-    // workers need a snapshot of the path contexts
     std::vector<std::wstring> RegistryPathContexts() const;
     static std::wstring NormalizeRegistryPath(std::wstring_view input, std::wstring_view sid, const std::vector<std::wstring>& contexts);
     bool FindNearestExistingPath(const std::wstring& path, std::wstring* nearest_path) const;
@@ -661,7 +659,7 @@ class MainWindow::Impl
     workspace::Settings settings_;
     win32ui::UniqueHandle workspace_owner_;
     win32ui::ShortcutTable shortcuts_;
-    // library retains a pointer to these hooks
+    // library keeps pointers to all hooks in here
     win32ui::ToolbarHooks toolbar_hooks_;
     HWND toolbar_ = nullptr;
     win32ui::TabStripHooks tab_hooks_;
@@ -681,7 +679,6 @@ class MainWindow::Impl
     win32ui::UniqueImageList tree_images_;
     bool tree_images_complete_ = false;
     win32ui::UniqueImageList list_images_;
-    // list views retain a pointer to these hooks
     win32ui::ListViewHooks main_list_hooks_;
     ui::ColumnSet history_columns_;
     ui::ColumnSet search_columns_;
@@ -742,7 +739,6 @@ class MainWindow::Impl
     bool file_errors_posted_ = false;
     LPARAM pending_value_list_kind_ = 0;
     std::wstring pending_value_list_name_;
-    // a rejected rename reopens label editing with this text, a tree retry needs this key still selected
     std::wstring retry_rename_text_;
     std::optional<ValueTarget> value_rename_;
     RegistryNode retry_rename_key_;

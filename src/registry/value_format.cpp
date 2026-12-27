@@ -148,7 +148,6 @@ std::wstring TrustedIndirectString(std::wstring_view value)
     {
         return std::wstring(value);
     }
-    // a bare module name loads from System32
     if (source.find_first_of(L"\\/:") == std::wstring::npos)
     {
         wchar_t system[MAX_PATH] = {};

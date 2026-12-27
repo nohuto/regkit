@@ -118,7 +118,6 @@ bool SelectKey(const std::wstring& key_path, bool recursive, std::vector<Operati
     }
     for (Operation& operation : *operations)
     {
-        // a deleted ancestor deletes the selected key too
         if (operation.kind == Operation::Kind::kRemoveKey && registry_path::HasComponentPrefix(key, operation.path))
         {
             operation.path = key;
@@ -176,7 +175,6 @@ bool NormalizeKeyPath(std::wstring_view text, std::wstring* path)
     return true;
 }
 
-// regedit imports run elevated
 bool NeedsAdmin(const std::vector<Operation>& operations)
 {
     return std::any_of(operations.begin(), operations.end(), [](const Operation& operation) {
