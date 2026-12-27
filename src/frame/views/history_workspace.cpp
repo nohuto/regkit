@@ -749,6 +749,7 @@ void MainWindow::Impl::LoadTabs()
                 search_tab.label = label.empty() ? util::Tr(L"Find") : std::move(label);
                 search_tab.is_compare = saved.is_compare;
                 search_tab.incomplete = saved.incomplete;
+                search_tab.open_in_new_tab = saved.open_in_new_tab;
                 if (saved.compare_filter >= 0 &&
                     saved.compare_filter <= static_cast<int>(search::compare::RowFilter::kAll))
                 {
@@ -1045,6 +1046,7 @@ bool MainWindow::Impl::SaveTabState(const std::wstring& path, int kinds)
             }
             saved.kind = workspace::PersistedTab::Kind::kSearch;
             saved.is_compare = search_tab.is_compare;
+            saved.open_in_new_tab = search_tab.open_in_new_tab;
             saved.compare_filter = static_cast<int>(search_tab.compare_filter);
             for (const search::Source& source : search_tab.sources)
             {

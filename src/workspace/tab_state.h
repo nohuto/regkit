@@ -38,6 +38,7 @@ struct PersistedTab
     int value_top_index = 0;
     bool is_compare = false;
     bool incomplete = false;
+    bool open_in_new_tab = false;
     int compare_filter = 0;
     std::vector<int> source_kinds;
     std::vector<std::wstring> source_names;

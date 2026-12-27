@@ -140,6 +140,10 @@ bool ParseTaggedFields(const std::vector<std::wstring>& fields, PersistedTab* ta
         {
             tab->is_compare = Number(value) != 0;
         }
+        else if (key == L"newtab")
+        {
+            tab->open_in_new_tab = value == L"1";
+        }
         else if (key == L"cmpf")
         {
             tab->compare_filter = Number(value);
@@ -251,6 +255,7 @@ std::wstring SerializeTabs(const TabState& state)
         AppendNumber(&fields, L"view=", tab.registry_view);
         AppendNumber(&fields, L"top=", tab.value_top_index);
         AppendNumber(&fields, L"cmp=", tab.is_compare ? 1 : 0);
+        AppendNumber(&fields, L"newtab=", tab.open_in_new_tab);
         AppendNumber(&fields, L"cmpf=", tab.compare_filter);
         for (size_t i = 0; i < tab.source_kinds.size(); ++i)
         {
