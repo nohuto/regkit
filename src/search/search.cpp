@@ -341,6 +341,7 @@ enum class ClassScan
     kMergeChildren,
     kBackingStore,
     kCheckMatch,
+    kUserNames,
     kSkip,
 };
 
@@ -401,20 +402,27 @@ void MergeClassChildren(std::vector<NodeTask>& children)
     for (const auto& [name, group] : groups)
     {
         const auto [merged, machine, user] = group;
+        const bool names = user && user->classes == ClassScan::kUserNames;
+        const bool pair = merged && machine && user && machine->depth + 1 < kCycleCheckDepth;
+        if (names && !pair)
+        {
+            user->classes = ClassScan::kSkip;
+        }
         if (!merged)
         {
             continue;
         }
         if (machine && user)
         {
-            if (machine->depth + 1 < kCycleCheckDepth)
+            if (pair)
             {
-                merged->classes = machine->classes = user->classes = ClassScan::kMergeChildren;
+                merged->classes = machine->classes = ClassScan::kMergeChildren;
+                user->classes = names ? ClassScan::kUserNames : ClassScan::kMergeChildren;
             }
             continue;
         }
         NodeTask* store = machine ? machine : user;
-        if (store && merged->observed_revision == store->observed_revision && registry_path::LeafView(merged->node.subkey) == registry_path::LeafView(store->node.subkey))
+        if (store && store->classes != ClassScan::kSkip && merged->observed_revision == store->observed_revision && registry_path::LeafView(merged->node.subkey) == registry_path::LeafView(store->node.subkey))
         {
             store->classes = ClassScan::kBackingStore;
             merged->classes = ClassScan::kSkip;
@@ -766,8 +774,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
             return start.node.root == root && !start.source && start.node.subkey.empty() && !start.node.view;
         });
     };
-    // HKCU Software\Classes is a link, skipping links would leave the user side empty
-    const bool share_classes = criteria.share_classes && want_subkeys && !criteria.skip_links && !has_excludes && !criteria.anomalies && !criteria.comment_text && !criteria.default_text &&
+    const bool share_classes = criteria.share_classes && want_subkeys && !has_excludes && !criteria.anomalies && !criteria.comment_text && !criteria.default_text &&
                                full_root(HKEY_CLASSES_ROOT) && full_root(HKEY_LOCAL_MACHINE) && full_root(HKEY_CURRENT_USER);
     stack.reserve(criteria.start_nodes.size());
     for (auto start = criteria.start_nodes.rbegin(); start != criteria.start_nodes.rend(); ++start)
@@ -935,7 +942,8 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     local_cutoff_version = cutoff_version.load();
                 }
                 const bool shared = entry.classes == ClassScan::kBackingStore;
-                const bool paired = shared || (entry.classes == ClassScan::kMergeChildren && node.root != HKEY_CLASSES_ROOT);
+                const bool names = entry.classes == ClassScan::kUserNames;
+                const bool paired = shared || names || (entry.classes == ClassScan::kMergeChildren && node.root != HKEY_CLASSES_ROOT);
                 if (!local_cutoff.empty() && win32ui::CompareListText(path_text(), local_cutoff) > 0 &&
                     (!paired || win32ui::CompareListText(registry_path::Build(MergedClass(node)), local_cutoff) > 0))
                 {
@@ -1081,9 +1089,9 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                 win32ui::UniqueHKey opened;
                 const bool enumerated = RegistryStore::EnumKeyStreaming(
                     node,
-                    {.values = want_values, .data = want_data, .subkeys = want_subkeys, .ordered = false, .open_link = criteria.skip_links, .parent = entry.parent.get(), .keep_open = entry.depth + 1 < kCycleCheckDepth ? &opened : nullptr},
+                    {.values = want_values && !names, .data = want_data, .subkeys = want_subkeys, .ordered = false, .open_link = criteria.skip_links, .parent = entry.parent.get(), .keep_open = entry.depth + 1 < kCycleCheckDepth ? &opened : nullptr},
                     &enum_result,
-                    want_values ? RegistryStore::ValueStreamCallback(value_cb) : RegistryStore::ValueStreamCallback(),
+                    want_values && !names ? RegistryStore::ValueStreamCallback(value_cb) : RegistryStore::ValueStreamCallback(),
                     want_subkeys && entry.classes != ClassScan::kCheckMatch ? RegistryStore::SubkeyStreamCallback(subkey_cb) : RegistryStore::SubkeyStreamCallback(),
                     enum_max_data,
                     &scratch
@@ -1130,7 +1138,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     }
                 }
                 const bool key_wanted = criteria.anomalies ? !key_anomaly.empty() : enumerated && enum_result.info_valid;
-                if (key_wanted && (criteria.search_keys || criteria.comment_text || match_all) && IsKeyInRange(criteria, enum_result.info.last_write))
+                if (key_wanted && !names && (criteria.search_keys || criteria.comment_text || match_all) && IsKeyInRange(criteria, enum_result.info.last_write))
                 {
                     Match key_match;
                     if (criteria.search_keys && !match_all)
@@ -1171,6 +1179,19 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     }
                 }
 
+                // the skipped link of the user classes hides names that change the merged view
+                const bool user_link = share_classes && criteria.skip_links && enumerated && children.empty() && node.root == HKEY_CURRENT_USER && entry.depth == 2 && win32ui::EqualsInsensitive(node.subkey, kClasses);
+                if (user_link)
+                {
+                    RegistryStore::EnumKeyStreaming(node, {.subkeys = true, .ordered = false, .keep_open = &opened}, &enum_result, {}, subkey_cb, 0, &scratch);
+                }
+                if (names || user_link)
+                {
+                    for (auto& child : children)
+                    {
+                        child.classes = ClassScan::kUserNames;
+                    }
+                }
                 if (opened && !children.empty())
                 {
                     const auto parent = std::make_shared<const win32ui::UniqueHKey>(std::move(opened));
@@ -1195,7 +1216,7 @@ void Run(const Criteria& criteria, const Matcher& base_matcher, const std::atomi
                     }
                 }
                 if (share_classes && enumerated && !should_stop() &&
-                    (entry.classes == ClassScan::kMergeChildren || (node.root == HKEY_CLASSES_ROOT && node.subkey.empty()) ||
+                    (entry.classes == ClassScan::kMergeChildren || names || (node.root == HKEY_CLASSES_ROOT && node.subkey.empty()) ||
                      ((node.root == HKEY_LOCAL_MACHINE || node.root == HKEY_CURRENT_USER) && entry.depth == 2 && win32ui::EqualsInsensitive(node.subkey, kClasses))))
                 {
                     const auto relative = node.root == HKEY_CLASSES_ROOT ? node.subkey : MergedClass(node).subkey;

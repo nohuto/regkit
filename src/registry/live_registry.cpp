@@ -49,7 +49,7 @@ bool CanOpenRelative(const RegistryNode& node, const RegistryStore::EnumerationO
     {
         return false;
     }
-    if ((!options.parent && !options.keep_open) || !options.subkeys || options.open_link ||
+    if ((!options.parent && !options.keep_open) || !options.subkeys ||
         node.view || node.subkey.empty() || !util::IsLocalRoot(node.root) || node.root == HKEY_CLASSES_ROOT)
     {
         return false;
@@ -196,7 +196,7 @@ bool EnumKeyStreaming(const RegistryNode& node, const RegistryStore::Enumeration
     LiveKey key;
     if (relative && options.parent)
     {
-        key = LiveKey(util::OpenRegistryChild(options.parent->get(), leaf, access));
+        key = LiveKey(util::OpenRegistryChild(options.parent->get(), leaf, access, options.open_link));
     }
     const HKEY native = key.get();
     if (!key)

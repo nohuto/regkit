@@ -133,12 +133,12 @@ win32ui::UniqueHKey OpenNativeRegistryKey(const std::wstring& path, REGSAM acces
     return key;
 }
 
-win32ui::UniqueHKey OpenRegistryChild(HKEY parent, std::wstring_view name, REGSAM access)
+win32ui::UniqueHKey OpenRegistryChild(HKEY parent, std::wstring_view name, REGSAM access, bool open_link)
 {
     win32ui::UniqueHKey key;
     if (parent && !(reinterpret_cast<ULONG_PTR>(parent) & 3) && !g_backup_restore)
     {
-        OpenNative(parent, name, access, false, &key, 0);
+        OpenNative(parent, name, access, open_link, &key, 0);
     }
     return key;
 }

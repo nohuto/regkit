@@ -32,7 +32,7 @@ inline bool IsLocalRoot(HKEY root) noexcept
 }
 
 win32ui::UniqueHKey OpenNativeRegistryKey(const std::wstring& path, REGSAM access, bool open_link = false, LONG* error = nullptr);
-win32ui::UniqueHKey OpenRegistryChild(HKEY parent, std::wstring_view name, REGSAM access);
+win32ui::UniqueHKey OpenRegistryChild(HKEY parent, std::wstring_view name, REGSAM access, bool open_link);
 bool QueryNativeKeySizes(HKEY key, DWORD* subkeys, DWORD* max_subkey, DWORD* values, DWORD* max_name, DWORD* max_data, FILETIME* last_write);
 bool EnumNativeSubkey(HKEY key, DWORD index, std::wstring* name, DWORD* length);
 bool EnumNativeValue(HKEY key, DWORD index, DWORD max_name, DWORD max_data, std::vector<BYTE>* record, std::wstring* name, DWORD* type, const BYTE** data, DWORD* size);
