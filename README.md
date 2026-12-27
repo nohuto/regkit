@@ -1,6 +1,6 @@
 # RegKit
 
-RegKit is a feature rich registry editor replacement, which includes several improvements & additions compared to the native RegEdit. It currently supports Windows Vista through Windows 11 (32bit & 64bit versions). Note that native RegEdit can't run alongside RegKit, as RegKit uses `RegEdit_RegEdit` window class (required for jump support), which causes RegEdit to see this window as an existing instance and exits instead of opening another one.
+RegKit is a feature rich registry editor replacement, which includes several improvements & additions compared to the native RegEdit. It currently supports Windows Vista through Windows 11 (32bit & 64bit versions). If you want to run native RegEdit and RegKit at the same time, open RegEdit first. RegKit uses the `RegEdit_RegEdit` window class (required for jump support), so RegEdit can see RegKit's window as an existing instance and exit instead of opening another one.
 
 Whenever you're not a power user, `View > Simple Mode` mirrors the RegEdit UI layout and only keeps some essential additions (address bar, tabs, filter bar, undo/redo...).
 
@@ -53,12 +53,12 @@ RegKit adds functionality that native RegEdit doesn't support:
 - Custom [icon sets](https://noverse.dev/docs/regkit/overview/#icon-sets), with two sets included by default
 - [Symbolic link](https://noverse.dev/docs/regkit/registry-internals/registry-fundamentals/#symbolic-links) detection, including the link target
 - [Loaded hive root](https://noverse.dev/docs/regkit/registry-internals/registry-fundamentals/#loaded-hives) detection and an *On-Disk Hive File* command for the backing file
-- File conversion, converts between `.reg` (Regedit 5 & ANSI `REGEDIT4`), `.bat`/`.cmd` (`reg add`/`reg delete`) & `.ps1`, or from a root key to any of them
+- File conversion, converts between `.reg` (Regedit 5, also reads ANSI `REGEDIT4`), `.bat`/`.cmd` (`reg add`/`reg delete`) & `.ps1`, or from a root key to any of them
   - `.reg` files are read like `reg import` reads them, plus four forms it skips: `\n` `\r` `\t` `\0` escapes, strings that continue on the next line (as `reg export` writes them), strings wrapped with `\` and two spaces, and UTF-8 files with a BOM
   - `.ps1` files convert as if each value were new: `New-ItemProperty` without `-Force` creates the value and `Set-ItemProperty` without `-Type` writes the type inferred from the data, where PowerShell would fail on an existing value or keep its type
 - [Trace presets](https://noverse.dev/docs/regkit/overview/#trace-menu) for 23H2, 24H2, 25H2, which fill the `Read on boot` column
 - Default presets from Windows installations, which fill the `Default` column (and "Reset to Default" which is disabled by default)
-- An extra root keys toggle for [predefined keys](https://noverse.dev/docs/regkit/registry-internals/registry-fundamentals/#predefined-keys) that RegEdit doesn't show
+- A *Show Extra Root Keys* toggle for the three `HKEY_PERFORMANCE_*` [predefined keys](https://noverse.dev/docs/regkit/registry-internals/registry-fundamentals/#predefined-keys) that RegEdit doesn't show
 - Switching between [User, Admin, SYSTEM, and TrustedInstaller rights](https://noverse.dev/docs/regkit/overview/#rights-and-elevation) (*HKCU Follows Signed-In User*, shows the signed in users hive as `HKEY_CURRENT_USER` when running as SYSTEM/TrustedInstaller)
 - Favorites import/export
 - Comment column for values/keys (including [default comments](https://github.com/nohuto/regkit/blob/main/assets/comments/default-comments.jsonc))
@@ -76,7 +76,7 @@ RegKit adds functionality that native RegEdit doesn't support:
 - Performant 'Find' with several options (source, anomalies, regex...)
 - PCRE2 regular expressions for Find/Replace, see [pcre2syntax](https://pcre2project.github.io/pcre2/doc/pcre2syntax/) & [pcre2pattern](https://pcre2project.github.io/pcre2/doc/pcre2pattern/)
 - Address bar accepts multiple registry path formats (abbreviated HK*, full root, RegEdit address bar, `.reg` header, `reg:` link, PowerShell drive/provider, escaped)
-- Copy Key Path As menu for the same formats (to copy/paste into the address bar) & native `REGISTRY` paths
+- Copy Key Path for full paths, Copy Key Path As for abbreviated, RegEdit, `.reg` header, PowerShell, escaped & native `REGISTRY` paths
 - Copy Value Name / Copy Value Data from value context menus
 - Open links found in value data or comments
 - Tab control
@@ -84,7 +84,7 @@ RegKit adds functionality that native RegEdit doesn't support:
 - Filter bar for the value list
 - History view
 - Option to save/forget previous key tree state
-- Auto refresh of the opened key (off by default)
+- Auto refresh of the opened key in the local registry (off by default)
 - [Backup/restore privilege mode](#rights-and-elevation) for keys whose permissions deny access
 - Simulated keys from traces
 - Compare Registries
@@ -104,7 +104,7 @@ RegKit uses your display language if a matching language pack is installed by de
 
 Whenever UI text changes in the source, rerun `translations.ps1` as shown below again, which then regenerates `regkit.pot`,  and merges it into every `.po`.
 
-1. Run `.\translations.ps1 -gettext <folder with xgettext.exe> -language <code>` ([GNU gettext download](https://mlocati.github.io/articles/gettext-iconv-windows.html)), `<code>` = language name (e.g. `fr`, `pt-BR`), which generates `regkit.pot` from the current source and creates `assets/lang/<code>.po`
+1. Clone [win32-ui](https://github.com/nohuto/win32-ui) next to the regkit folder or pass `-win32ui <path to win32-ui>` to the script, then `.\translations.ps1 -gettext <folder with xgettext.exe> -language <code>` ([GNU gettext download](https://mlocati.github.io/articles/gettext-iconv-windows.html)), `<code>` = language name (e.g. `fr`, `pt-BR`), which generates `regkit.pot` from the current source and creates `assets/lang/<code>.po`
 2. Translate it with any PO editor, keep `&` access keys, `%` placeholders and `\n` line breaks (empty entries fall back to english)
 3. Add the pack to `installer/regkit.iss`, two `lang\<code>` component lines with the primary language ID and one file line (see existing `de` entries)
 
@@ -178,7 +178,7 @@ See [registry-fundamentals#symbolic-links](https://noverse.dev/docs/regkit/regis
 
 ### Database Icon <img src="https://github.com/nohuto/regkit/blob/main/resources/icons/database.ico?raw=true" width="16" height="16">
 
-The '*On-Disk Hive File*' command opens the backing file.
+The '*On-Disk Hive File*' command selects the backing file in File Explorer.
 
 See [registry-fundamentals#loaded-hives](https://noverse.dev/docs/regkit/registry-internals/registry-fundamentals/#loaded-hives).
 
@@ -222,7 +222,7 @@ See the JSON files above for complete examples.
           "meaning": "Explanation of what the field does",
           "states": [
             { "value": 0, "name": "Off" },
-            { "value": 2, "name": "On", "meaning": "On if both bits are set" }
+            { "value": 3, "name": "On", "meaning": "On if both bits are set" }
           ]
         },
         {
@@ -294,7 +294,7 @@ These are the exact builds for each file:
 
 ## Rights and Elevation
 
-RegKit can relaunch itself under different security contexts as many registry areas are protected by ACLs and/or owned by TI (TrustedInstaller). Some keys are owned by TI, and only that SID has write permissions (SYSTEM may be read only). If a key is readable but writes fail with access denied, check the owner and ACLs, if the owner is TI, use the TI mode, if it is SYSTEM, use SYSTEM. Use `Options > Run As` to restart with higher rights or to make the app always relaunch with them on startup.
+RegKit can relaunch itself under different security contexts as many registry areas are protected by ACLs and/or owned by TI (TrustedInstaller). Some keys are owned by TI, and only that SID has write permissions (SYSTEM may be read only). If a key is readable but writes fail with access denied, check the permissions for the operation. Use `Options > Run As` to restart with higher rights or to make the app always relaunch with them on startup.
 
 These levels can bypass protections, use them only when you understand the possible impact.
 
@@ -318,15 +318,15 @@ SYSTEM rights are for example needed for reading keys such as `HKLM\SAM\SAM`, `H
 | `Ctrl+R` | Connect to remote registry |
 | `Ctrl+O` | Open offline registry |
 | `Ctrl+Shift+O` | Open `.reg` file |
-| `Ctrl+S` | Save current editable tab |
+| `Ctrl+S` | Save changes to the current `.reg`/offline registry tab |
 | `Ctrl+E` | Export |
 
 ### Windows/Tabs
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+Shift+N` | Open new RegKit window |
-| `Ctrl+W` | Close current tab |
+| `Ctrl+Shift+N` | Open new RegKit window (with *Single Instance* turned off) |
+| `Ctrl+W` | Close current tab (unless it is the last registry tab) |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next/previous tab |
 | `Ctrl+1` - `Ctrl+9` | Select tab by position |
 | `Alt+F4` | Close RegKit |
@@ -353,11 +353,11 @@ SYSTEM rights are for example needed for reading keys such as `HKLM\SAM\SAM`, `H
 | `F7` | New key |
 | `F2` | Rename selected key or value |
 | `Delete` | Delete selected registry items |
-| `Ctrl+C` / `Ctrl+V` | Copy / paste registry items |
+| `Ctrl+C` / `Ctrl+V` | Copy / paste one key or value at a time (multiple rows copy as text) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Ctrl+A` | Select all in the focused list or text field |
 | `Ctrl+Shift+C` | Copy current key name |
-| `Alt+Enter` | Permissions for the selected key |
+| `Alt+Enter` | Open Key Information |
 
 ### View
 
@@ -378,7 +378,7 @@ SYSTEM rights are for example needed for reading keys such as `HKLM\SAM\SAM`, `H
 | `Enter` | Start search / replace |
 | `Escape` | Close window |
 | `Ctrl+Shift+G` | Open selected result in a new tab |
-| `Enter` (results list) | Open selected result |
+| `Enter` (results list) | Open the value editor or viewer for values, go to the key for key & trace results |
 
 ### Filter Bar
 
@@ -410,24 +410,17 @@ SYSTEM rights are for example needed for reading keys such as `HKLM\SAM\SAM`, `H
 
 ### reg
 
-Using `reg` here is optional, means both `regkit reg query` & `regkit query` work.
+See the [MS documentation](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/reg), using `reg` here is optional, means both `regkit reg query` & `regkit query` work.
+
+Additions:
 
 | Command | Notes |
 | --- | --- |
-| `add <key> [/v name \| /ve] [/t type] [/s sep] [/d data] [/f]` | `/f` overwrites an existing value |
-| `delete <key> [/v name \| /ve \| /va] [/f]` | Without `/v` the whole key tree is removed |
-| `query <key> [/v [name] \| /ve] [/s] [/f data [/k] [/d] [/c] [/e]] [/t types] [/z] [/se sep]` | `/f` searches key names, value names & data (`*` & `?` wildcards), `/k`, `/v`, `/d` limit where, `/c` case sensitive, `/e` exact, `/t` takes a comma separated list, `/z` adds the numeric type |
-| `copy <src> <dst> [/s] [/f]` | `/s` copies subkeys too |
-| `export <key> <file.reg> [/y]` | `/y` overwrites an existing file |
-| `import <file.reg>` | |
-| `save <key> <file.hiv> [/y]` | Needs the backup privilege |
-| `restore <key> <file.hiv>` | Needs the restore & backup privileges |
-| `load <key> <file.hiv>` / `unload <key>` | Mounts/releases a hive file |
-| `compare <key1> <key2> [/v name \| /ve] [/oa \| /od \| /os \| /on] [/s]` | `/oa` all lines, `/od` differences (default), `/os` matches, `/on` none, exit code `0` = identical, `2` = different |
 | `flags <HKLM\Software\key> [QUERY \| SET [DONT_VIRTUALIZE] [DONT_SILENT_FAIL] [RECURSE_FLAG]] [/s]` | UAC virtualization flags, `SET` clears every flag it doesn't name, `/s` applies to subkeys |
-| `/reg:32` `/reg:64` | Selects the 32/64 bit registry view |
-| `--system` `--ti` `--backup-restore` | Runs it as SYSTEM, as TrustedInstaller or with the backup & restore privileges (like `Use Backup/Restore Privileges`), can be combined, needs an elevated terminal |
-| `\\machine\HKLM\...` | Remote registry (HKLM & HKU), `compare <key> \\machine` compares the same path on that machine, `save`/`restore`/`load`/`unload`/`flags` are local only (like reg.exe) |
+| `/reg:32` `/reg:64` | Selects the 32/64 bit registry view, `load` & `unload` don't accept either |
+| `/f` | Also skips the question of `export` & `save`, like `/y` |
+| `\\machine\HKLM\...` | Works with `add`, `delete`, `query`, `copy` & `compare`, the other commands are local only |
+| `--system` `--ti` `--backup-restore` | Runs it as SYSTEM, as TrustedInstaller or with the backup & restore privileges (like `Use Backup/Restore Privileges`), needs an elevated terminal (add these before `reg` or the command). If you specify both `--system` and `--ti`, only the last one applies. `import` doesn't accept `--backup-restore` |
 
 ### regkit (additions)
 

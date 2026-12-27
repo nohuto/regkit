@@ -61,7 +61,7 @@ Windows defines twelve [registry value types](https://learn.microsoft.com/en-us/
 | `3` | `REG_BINARY` | Arbitrary bytes |
 | `4` | `REG_DWORD` / `REG_DWORD_LITTLE_ENDIAN` | 32-bit little endian int |
 | `5` | `REG_DWORD_BIG_ENDIAN` | 32-bit big endian int |
-| `6` | `REG_LINK` | Null-terminated UTF-16 target path of a registry symbolic link key |
+| `6` | `REG_LINK` | UTF-16 target path of a registry symbolic link key, [without a trailing null](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rrp/d5ce9dcc-1f90-4f5a-b076-cc1d2c9b4195) |
 | `7` | `REG_MULTI_SZ` | Sequence of null-terminated strings, terminated by an empty string |
 | `8` | `REG_RESOURCE_LIST` | Hardware resource list |
 | `9` | `REG_FULL_RESOURCE_DESCRIPTOR` | Hardware resource descriptor |
@@ -216,7 +216,7 @@ Could not duplicate handle 80000001, error 6
 | --- | --- | --- |
 | `HKEY_LOCAL_MACHINE` | `HKLM` | `\REGISTRY\MACHINE` |
 | `HKEY_USERS` | `HKU` | `\REGISTRY\USER` and the loaded user profiles below it |
-| `HKEY_CURRENT_USER` | `HKCU` | Per process mapping to the current user's branch in `HKEY_USERS` |
+| `HKEY_CURRENT_USER` | `HKCU` | By default, the first thread that uses `HKCU` sets the mapping for the process, which points to the users hive under `HKEY_USERS` or `HKU\.DEFAULT` if the users hive isn't loaded |
 | `HKEY_CURRENT_USER_LOCAL_SETTINGS` | `HKCULS` | `\REGISTRY\USER\<SID>_Classes\Local Settings` for machinelocal user settings |
 | `HKEY_CLASSES_ROOT` | `HKCR` | Merged view of `HKLM\SOFTWARE\Classes` and `HKU\<SID>_Classes` that follows the [HKCR merge rules](https://learn.microsoft.com/en-us/windows/win32/sysinfo/merged-view-of-hkey-classes-root) |
 | `HKEY_CURRENT_CONFIG` | `HKCC` | Alias for `HKLM\SYSTEM\CurrentControlSet\Hardware Profiles\Current` |

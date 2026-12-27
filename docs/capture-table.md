@@ -18,15 +18,15 @@ Most activities were captured during boot, there are some others such as `Steam.
 | --- | --- |
 | [ACPI.txt](https://github.com/nohuto/regkit/blob/main/assets/records/ACPI.txt) | `HKLM\SYSTEM\ControlSet001\Services\ACPI`<br>`HKLM\SYSTEM\ControlSet001\Services\acpiex`<br>`HKLM\SYSTEM\ControlSet001\Services\AcpiDev`<br>`HKLM\SYSTEM\ControlSet001\Services\acpipagr`<br>`HKLM\SYSTEM\ControlSet001\Services\AcpiPmi`<br>`HKLM\SYSTEM\ControlSet001\Services\acpitime` |
 | [AFD-Parameters.txt](https://github.com/nohuto/regkit/blob/main/assets/records/AFD-Parameters.txt) | `HKLM\SYSTEM\ControlSet001\Services\AFD\Parameters` |
-| [Accessibility.txt](https://github.com/nohuto/regkit/blob/main/assets/records/Accessibility.txt) | `HKCU\Control Panel\Accessibility` |
+| [Accessibility.txt](https://github.com/nohuto/regkit/blob/main/assets/records/Accessibility.txt) | `HKU\.Default\Control Panel\Accessibility` |
 | [Audio.txt](https://github.com/nohuto/regkit/blob/main/assets/records/Audio.txt) | `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio` |
 | [BFE.txt](https://github.com/nohuto/regkit/blob/main/assets/records/BFE.txt) | `HKLM\SYSTEM\ControlSet001\Services\BFE` |
 | [BrokerInfrastructure.txt](https://github.com/nohuto/regkit/blob/main/assets/records/BrokerInfrastructure.txt) | `HKLM\SYSTEM\ControlSet001\Services\BrokerInfrastructure` |
 | [CV-Explorer.txt](https://github.com/nohuto/regkit/blob/main/assets/records/CV-Explorer.txt) | `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer` |
 | [Classpnp.txt](https://github.com/nohuto/regkit/blob/main/assets/records/Classpnp.txt) | `HKLM\SYSTEM\ControlSet001\Control\Classpnp` |
 | [Control-Wdf.txt](https://github.com/nohuto/regkit/blob/main/assets/records/Control-Wdf.txt) | `HKLM\SYSTEM\ControlSet001\Control\Wdf` |
-| [ControlPanel-Desktop.txt](https://github.com/nohuto/regkit/blob/main/assets/records/ControlPanel-Desktop.txt) | `HKCU\Control Panel\Desktop` |
-| [ControlPanel-Mouse.txt](https://github.com/nohuto/regkit/blob/main/assets/records/ControlPanel-Mouse.txt) | `HKCU\Control Panel\Mouse` |
+| [ControlPanel-Desktop.txt](https://github.com/nohuto/regkit/blob/main/assets/records/ControlPanel-Desktop.txt) | `HKU\.Default\Control Panel\Desktop` |
+| [ControlPanel-Mouse.txt](https://github.com/nohuto/regkit/blob/main/assets/records/ControlPanel-Mouse.txt) | `HKU\.Default\Control Panel\Mouse` |
 | [CrashControl.txt](https://github.com/nohuto/regkit/blob/main/assets/records/CrashControl.txt) | `HKLM\SYSTEM\ControlSet001\Control\CrashControl` |
 | [Cryptography.txt](https://github.com/nohuto/regkit/blob/main/assets/records/Cryptography.txt) | `HKLM\SOFTWARE\Microsoft\Cryptography` |
 | [Disk-Storport-(990Pro).txt](https://github.com/nohuto/regkit/blob/main/assets/records/Disk-Storport-(990Pro).txt) | `HKLM\SYSTEM\ControlSet001\Enum\SCSI\Disk&Ven_NVMe&Prod_Samsung_SSD_990\5&33c33320&0&000000\Device Parameters\StorPort` (your path will be different) |
@@ -54,7 +54,7 @@ Most activities were captured during boot, there are some others such as `Steam.
 | [PnP.txt](https://github.com/nohuto/regkit/blob/main/assets/records/PnP.txt) | `HKLM\SYSTEM\ControlSet001\Control\PnP` |
 | [Policies-System.txt](https://github.com/nohuto/regkit/blob/main/assets/records/Policies-System.txt) | `HKLM\SOFTWARE\Policies\Microsoft\WINDOWS\SYSTEM` |
 | [Policies.txt](https://github.com/nohuto/regkit/blob/main/assets/records/Policies.txt) | `HKLM\SYSTEM\ControlSet001\Policies` |
-| [Policies.txt](https://github.com/nohuto/regkit/blob/main/assets/records/CV-Policies.txt) | `HKLM\Software\Microsoft\Windows\CurrentVersion\Policies` |
+| [CV-Policies.txt](https://github.com/nohuto/regkit/blob/main/assets/records/CV-Policies.txt) | `HKLM\Software\Microsoft\Windows\CurrentVersion\Policies` |
 | [Power.txt](https://github.com/nohuto/regkit/blob/main/assets/records/Power.txt) | `HKLM\SYSTEM\ControlSet001\Control\Power` |
 | [Session-Manager.txt](https://github.com/nohuto/regkit/blob/main/assets/records/Session-Manager.txt) | `HKLM\SYSTEM\ControlSet001\Control\Session Manager`<br>`HKLM\SYSTEM\ControlSet001\Control\Session Manager\Memory Management`<br>`HKLM\SYSTEM\ControlSet001\Control\Session Manager\Power`<br>`HKLM\SYSTEM\ControlSet001\Control\Session Manager\Quota System` |
 | [StorPort.txt](https://github.com/nohuto/regkit/blob/main/assets/records/StorPort.txt) | `HKLM\SYSTEM\ControlSet001\Control\StorPort` |

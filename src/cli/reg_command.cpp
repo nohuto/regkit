@@ -105,24 +105,27 @@ bool ParseKey(const std::wstring& text, KeyRef* key, bool local_only = false)
     const size_t split = view.find(L'\\');
     const std::wstring_view root_name = split == std::wstring_view::npos ? view : view.substr(0, split);
     const HKEY root = registry_path::RootFromName(root_name);
-    if (!root || (local_only && !machine.empty() && machine != L"."))
+    const bool named = !machine.empty() && machine != L".";
+    const bool remote = named && !win32ui::EqualsInsensitive(machine, win32ui::ComputerName());
+    if (!root || (local_only && remote))
     {
         PrintError(util::TrDetail(L"Invalid key name.", text));
         return false;
     }
     key->root = root;
     key->hive = root;
-    key->machine = !machine.empty() && machine != L"." && !win32ui::EqualsInsensitive(machine, L"localhost") ? machine : win32ui::ComputerName();
+    key->machine = remote && !win32ui::EqualsInsensitive(machine, L"localhost") ? machine : win32ui::ComputerName();
     key->subkey = split == std::wstring_view::npos ? std::wstring() : std::wstring(view.substr(split + 1));
+    key->subkey.erase(key->subkey.find_last_not_of(L'\\') + 1);
     key->display = registry_path::JoinSubkey(registry_path::RootName(root), key->subkey);
     key->connection.reset();
-    if (!machine.empty() && machine != L".")
+    if (named && root != HKEY_LOCAL_MACHINE && root != HKEY_USERS)
     {
-        if (root != HKEY_LOCAL_MACHINE && root != HKEY_USERS)
-        {
-            PrintError(L"A remote machine was specified, the root key must be HKLM or HKU.");
-            return false;
-        }
+        PrintError(L"A remote machine was specified, the root key must be HKLM or HKU.");
+        return false;
+    }
+    if (remote)
+    {
         const LONG status = RegConnectRegistryW((L"\\\\" + machine).c_str(), root, key->connection.put());
         if (status != ERROR_SUCCESS)
         {
@@ -499,9 +502,10 @@ int CmdQuery(const std::vector<std::wstring>& args)
     return query.skipped ? kFailed : kOk;
 }
 
-LONG Confirm(const wchar_t* question, std::wstring_view detail)
+LONG Confirm(const wchar_t* question, std::wstring_view detail, bool* all = nullptr)
 {
-    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    // the first question can attach a console, which replaces a piped input
+    static HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
     if (!input || GetFileType(input) == FILE_TYPE_UNKNOWN)
     {
         // attaching can replace redirected standard handles
@@ -522,27 +526,41 @@ LONG Confirm(const wchar_t* question, std::wstring_view detail)
         input = GetStdHandle(STD_INPUT_HANDLE);
     }
     DWORD mode = 0;
-    if (!GetConsoleMode(input, &mode))
+    const bool typed = GetConsoleMode(input, &mode);
+    win32ui::UniqueFile console;
+    if (typed)
     {
-        return ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION;
-    }
-    const win32ui::UniqueFile console(CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr));
-    if (!console)
-    {
-        return GetLastError();
+        console.reset(CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr));
+        if (!console)
+        {
+            return GetLastError();
+        }
     }
     std::wstring prompt(detail);
     prompt.append(L"\r\n").append(util::Tr(question)).append(L" ");
     for (;;)
     {
-        const DWORD error = win32ui::WriteConsoleText(console.get(), prompt);
+        const DWORD error = typed ? win32ui::WriteConsoleText(console.get(), prompt) : win32ui::WriteConsoleText(win32ui::ConsoleStream::kOutput, prompt);
         if (error != ERROR_SUCCESS)
         {
             return static_cast<LONG>(error);
         }
         wchar_t answer[32] = {};
         DWORD count = 0;
-        if (!ReadConsoleW(input, answer, _countof(answer), &count, nullptr) || !count || count == _countof(answer) || answer[0] == 26)
+        if (typed)
+        {
+            ReadConsoleW(input, answer, _countof(answer), &count, nullptr);
+        }
+        else
+        {
+            // byte by byte, the rest belongs to the next question
+            char byte = 0;
+            for (DWORD read = 0; byte != '\n' && count < _countof(answer) && ReadFile(input, &byte, 1, &read, nullptr) && read;)
+            {
+                answer[count++] = static_cast<unsigned char>(byte);
+            }
+        }
+        if (!count || count == _countof(answer) || answer[0] == 26)
         {
             return ERROR_HANDLE_EOF;
         }
@@ -555,10 +573,15 @@ LONG Confirm(const wchar_t* question, std::wstring_view detail)
         {
             return ERROR_CANCELLED;
         }
+        if (all && (win32ui::EqualsInsensitive(line, L"a") || win32ui::EqualsInsensitive(line, L"all")))
+        {
+            *all = true;
+            return ERROR_SUCCESS;
+        }
     }
 }
 
-LONG ConfirmValue(const registry_backend::RegistryKeyHandle& key, const std::wstring& name, std::wstring_view path)
+LONG ConfirmValue(const registry_backend::RegistryKeyHandle& key, const std::wstring& name, std::wstring_view path, bool* all = nullptr)
 {
     DWORD size = 0;
     const LONG status = key.GetValue(name, nullptr, nullptr, &size);
@@ -572,7 +595,7 @@ LONG ConfirmValue(const registry_backend::RegistryKeyHandle& key, const std::wst
     }
     std::wstring detail(path);
     detail.append(L"\r\n").append(name.empty() ? util::Tr(L"(Default)") : name);
-    return Confirm(util::TrNoop(L"Value exists. Overwrite (Yes/No)?"), detail);
+    return Confirm(all ? util::TrNoop(L"Value exists. Overwrite (Yes/No/All)?") : util::TrNoop(L"Value exists. Overwrite (Yes/No)?"), detail, all);
 }
 
 int CancelCommand(LONG status)
@@ -678,8 +701,9 @@ int CmdDelete(const std::vector<std::wstring>& args)
         const LONG status = Confirm(question, detail);
         if (status != ERROR_SUCCESS)
         {
-            CancelCommand(status);
-            return kFailed;
+            // reg.exe only fails for values
+            const int result = CancelCommand(status);
+            return options.has_value || options.all_values ? kFailed : result;
         }
     }
 
@@ -724,7 +748,7 @@ int CmdDelete(const std::vector<std::wstring>& args)
     return CommandResult(status);
 }
 
-LONG CopyTree(const KeyRef& from, const KeyRef& to, const Options& options)
+LONG CopyTree(const KeyRef& from, const KeyRef& to, Options& options)
 {
     KeyContents contents;
     LONG status = registry_backend::ReadKeyContents(from.root, from.subkey, options.view, true, &contents);
@@ -740,7 +764,7 @@ LONG CopyTree(const KeyRef& from, const KeyRef& to, const Options& options)
         const RegistryValue& value = contents.values[index];
         if (!options.force)
         {
-            const LONG confirm = ConfirmValue(target, value.name, to.display);
+            const LONG confirm = ConfirmValue(target, value.name, to.display, &options.force);
             if (confirm == ERROR_CANCELLED)
             {
                 continue;
