@@ -336,6 +336,7 @@ std::optional<int> RunSettingCommand(const std::vector<std::wstring>& args)
     {
         return 1;
     }
+    UsePortableData();
     const std::wstring folder = util::GetAppDataFolder();
     if (folder.empty())
     {
@@ -427,7 +428,6 @@ int Run(HINSTANCE instance, int cmd_show)
     {
         return *exit_code;
     }
-    UsePortableData();
     if (const std::optional<int> exit_code = RunSettingCommand(args))
     {
         return *exit_code;
@@ -447,6 +447,7 @@ int Run(HINSTANCE instance, int cmd_show)
     {
         return cli_exit;
     }
+    UsePortableData();
     const auto& restart = win32::GetRestartOptions();
     const bool data_dir_failed = restart.data_dir && !ApplyDataDirOverride(*restart.data_dir);
     workspace::Settings requested;

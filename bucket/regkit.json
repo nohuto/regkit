@@ -36,12 +36,6 @@
             "}"
         ]
     },
-    "post_uninstall": [
-        "if ($cmd -eq 'uninstall') {",
-        "    $dataDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Noverse\\RegKit'",
-        "    if (Test-Path -LiteralPath $dataDir) { Remove-Item -LiteralPath $dataDir -Recurse -Force -ErrorAction Stop }",
-        "}"
-    ],
     "checkver": "github",
     "autoupdate": {
         "architecture": {
