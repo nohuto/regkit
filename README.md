@@ -15,6 +15,8 @@ scoop bucket add nohuto https://github.com/nohuto/regkit
 scoop install nohuto/regkit
 ```
 
+Installed copies have their data in `%LOCALAPPDATA%\Noverse\RegKit`, portable ones in `data` next to `regkit.exe`, which you can toggle via `Options > Store Data Next to RegKit`.
+
 ### Verify Binaries
 
 All releases have a detached GPG sig, import the [public key](https://pgp.noverse.dev) and verify the file next to its sig:
@@ -145,7 +147,7 @@ Use `Options > Icons` to switch between the built-in sets:
 - Classic ([win-icons](https://github.com/nohuto/win-icons))
 - Phosphor (default)
 
-You can set your own ico set via `%LOCALAPPDATA%\Noverse\RegKit\icons` (use naming of icons listed below). If `icons\dark` and `icons\light` exist, regkit uses them for dark/light modes, if not it will use the root `icons` folder for both modes.
+You can set your own ico set via `%LOCALAPPDATA%\Noverse\RegKit\icons`, or `data\icons` in portable copies (use naming of icons listed below). If `icons\dark` and `icons\light` exist, regkit uses them for dark/light modes, if not it will use the root `icons` folder for both modes.
 
 See [win-icons](https://github.com/nohuto/win-icons) for a collection of icons, which you can use to create your own set.
 
