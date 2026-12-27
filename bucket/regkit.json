@@ -1,16 +1,16 @@
 {
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "Performant registry editor including several new features & improvements",
     "homepage": "https://github.com/nohuto/regkit",
     "license": "AGPL-3.0-or-later",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/nohuto/regkit/releases/download/V1.3.0/RegKit-Portable-1.3.0-x64.zip",
-            "hash": "e6d460883834baa22297555ef262330259c39c2179944a44bda85813722db318"
+            "url": "https://github.com/nohuto/regkit/releases/download/V1.4.0/RegKit-Portable-1.4.0-x64.zip",
+            "hash": "18435b4e21642b81ec70165adf3736792a32cfe1d6af8e675865281532e4e338"
         },
         "32bit": {
-            "url": "https://github.com/nohuto/regkit/releases/download/V1.3.0/RegKit-Portable-1.3.0-x86.zip",
-            "hash": "af13d27eea813b280b0d00f8474f7b89aae4d92605916f07b885dbfa84b12823"
+            "url": "https://github.com/nohuto/regkit/releases/download/V1.4.0/RegKit-Portable-1.4.0-x86.zip",
+            "hash": "449d1279429258f42453fe5603f9085f0bf0cacffc0508952004dbb1442b1ac8"
         }
     },
     "bin": "regkit.exe",
