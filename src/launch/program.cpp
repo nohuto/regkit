@@ -59,16 +59,22 @@ constexpr wchar_t kSettingArg[] = L"--setting";
 
 bool ApplyDataDirOverride(const std::wstring& dir)
 {
-    if (dir.empty())
+    return win32ui::IsWritableDirectory(dir.c_str()) && SetEnvironmentVariableW(L"REGKIT_DATA_DIR", dir.c_str());
+}
+
+void UsePortableData()
+{
+    const std::wstring& folder = util::PortableDataFolder();
+    if (folder.empty() || win32::GetRestartOptions().data_dir || GetEnvironmentVariableW(L"REGKIT_DATA_DIR", nullptr, 0) > 1)
     {
-        return false;
+        return;
     }
-    win32ui::EnsureDirectory(dir.c_str());
-    const std::wstring probe = win32ui::JoinPath(dir, L"session" + win32ui::RandomFileSuffix(L".probe"));
-    const win32ui::UniqueHandle handle(
-        CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)
-    );
-    return handle && SetEnvironmentVariableW(L"REGKIT_DATA_DIR", dir.c_str());
+    workspace::Settings settings;
+    workspace::LoadSettings(win32ui::JoinPath(folder, L"settings.ini"), &settings);
+    if (settings.data_next_to_exe && win32ui::IsWritableDirectory(folder.c_str()))
+    {
+        util::SetDataFolder(folder);
+    }
 }
 
 bool IsRegEditLaunch(const std::vector<std::wstring>& args)
@@ -421,6 +427,7 @@ int Run(HINSTANCE instance, int cmd_show)
     {
         return *exit_code;
     }
+    UsePortableData();
     if (const std::optional<int> exit_code = RunSettingCommand(args))
     {
         return *exit_code;

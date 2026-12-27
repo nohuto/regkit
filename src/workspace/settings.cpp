@@ -57,6 +57,7 @@ constexpr BoolField kBoolFields[] = {
     {L"save_tree_state", &Settings::save_tree_state},
     {L"auto_check_updates", &Settings::auto_check_updates},
     {L"default_reset_enabled", &Settings::default_reset_enabled},
+    {L"data_next_to_exe", &Settings::data_next_to_exe},
     {L"always_run_as_admin", &Settings::always_run_as_admin},
     {L"always_run_as_system", &Settings::always_run_as_system},
     {L"always_run_as_trustedinstaller", &Settings::always_run_as_trustedinstaller},

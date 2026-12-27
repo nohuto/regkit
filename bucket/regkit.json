@@ -20,6 +20,7 @@
             "RegKit"
         ]
     ],
+    "persist": "data",
     "uninstaller": {
         "script": [
             "if ($cmd -eq 'uninstall') {",

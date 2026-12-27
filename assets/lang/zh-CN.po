@@ -1604,6 +1604,14 @@ msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit e
 msgstr "备份/还原模式需要备份和还原特权。请以提升的权限运行 RegKit。"
 
 #: frame/commands/workspace_commands.cpp
+msgid "Restart RegKit with the data in this folder? Nothing is copied."
+msgstr "要使用此文件夹中的数据重启 RegKit 吗? 不会复制任何内容。"
+
+#: frame/commands/workspace_commands.cpp
+msgid "Data Folder"
+msgstr "数据文件夹"
+
+#: frame/commands/workspace_commands.cpp
 msgid "Reset all settings and restart RegKit?"
 msgstr "要重置所有设置并重启 RegKit 吗?"
 
@@ -2987,6 +2995,10 @@ msgstr "退出时清除历史记录(&H)"
 #: frame/window/menu_bar.cpp
 msgid "Clear Tabs &on Exit"
 msgstr "退出时清除选项卡(&O)"
+
+#: frame/window/menu_bar.cpp
+msgid "Store &Data Next to RegKit"
+msgstr "将数据存放在 RegKit 旁(&D)"
 
 #: frame/window/menu_bar.cpp
 msgid "Clear &All"

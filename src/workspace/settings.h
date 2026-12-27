@@ -49,6 +49,8 @@ struct Settings
     bool read_only = false;
     bool auto_check_updates = false;
     bool default_reset_enabled = false;
+    // read from the folder next to the exe of a portable copy
+    bool data_next_to_exe = true;
 
     int window_x = 0;
     int window_y = 0;

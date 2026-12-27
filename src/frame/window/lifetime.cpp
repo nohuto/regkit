@@ -13,6 +13,7 @@
 #include "ui/feedback.h"
 #include "win32/file_text.h"
 #include "win32/restart.h"
+#include "win32/shell_paths.h"
 #include "win32/translation.h"
 
 #include <win32ui/dialog/autocomplete.h>
@@ -40,7 +41,7 @@ bool MainWindow::Impl::OnCreate()
                                .app = L"RegKit",
                                .repository = L"nohuto/regkit",
                                .version = REGKIT_VERSION_TEXT,
-                               .uninstall_key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\4678f42c-c6a2-4df9-bc2a-dddbd2613045_is1",
+                               .uninstall_key = util::kUninstallKey,
                                .message = frame::message_id::kUpdateCheckReady,
                                .status = [this](const std::wstring& text) { SetStatusMessage(text); },
                                .setup_arguments = win32::SetupArguments,
@@ -490,6 +491,11 @@ void MainWindow::Impl::OnClose(const RestartTarget* target)
     }
     if (!restart && !updates_.SetupPending())
     {
+        if (close_.action == CloseAction::kSwitchData && (!SaveDataFolderChoice() || !LaunchRestart()))
+        {
+            close_ = {};
+            return;
+        }
         DestroyWindow(hwnd_);
         return;
     }

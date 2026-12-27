@@ -396,6 +396,23 @@ std::wstring RestartSessionPath(win32::RestartParent parent)
     return win32ui::JoinPath(folder, L"session_" + std::to_wstring(parent.pid) + L"_" + std::to_wstring(parent.created) + L".ini");
 }
 
+// a portable copy looks for the choice in the folder next to the exe, whichever one it uses
+bool MainWindow::Impl::SaveDataFolderChoice()
+{
+    const std::wstring& folder = util::PortableDataFolder();
+    const std::wstring path = win32ui::JoinPath(folder, L"settings.ini");
+    win32ui::EnsureDirectory(folder.c_str());
+    workspace::Settings settings;
+    workspace::LoadSettings(path, &settings);
+    settings.data_next_to_exe = !util::UsesPortableData();
+    const DWORD error = workspace::SaveSettings(path, settings);
+    if (error != ERROR_SUCCESS)
+    {
+        win32ui::ShowError(hwnd_, util::TrDetail(L"The data folder couldn't be used.", folder), error);
+    }
+    return error == ERROR_SUCCESS;
+}
+
 bool MainWindow::Impl::LaunchRestart()
 {
     if (const auto* target = close_.target)
@@ -414,7 +431,8 @@ bool MainWindow::Impl::LaunchRestart()
         }
         return launched;
     }
-    const DWORD error = win32ui::LaunchProcess(hwnd_, win32ui::ModulePath().c_str(), win32::RestartArguments(nullptr, !close_.manifest.empty()).c_str());
+    const std::wstring data_dir = close_.action == CloseAction::kSwitchData ? util::OtherDataFolder() : std::wstring();
+    const DWORD error = win32ui::LaunchProcess(hwnd_, win32ui::ModulePath().c_str(), win32::RestartArguments(nullptr, !close_.manifest.empty(), data_dir).c_str());
     if (error != ERROR_SUCCESS)
     {
         win32ui::ShowError(hwnd_, util::Tr(L"RegKit couldn't be restarted."), error);

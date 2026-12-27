@@ -146,6 +146,7 @@ class MainWindow::Impl
     {
         kNone,
         kExit,
+        kSwitchData,
         kRestart,
         kReset,
         kResetSaved,
@@ -549,6 +550,7 @@ class MainWindow::Impl
     bool EditComments(const std::vector<changes::CommentTarget>& targets, const ValueTarget* selection);
     std::vector<changes::CommentTarget> CommentTargets(const ValueTarget* target = nullptr);
     bool PublishRestartSession();
+    bool SaveDataFolderChoice();
     bool LaunchRestart();
     void FinishHandover();
     void LoadSettings();

@@ -1604,6 +1604,14 @@ msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit e
 msgstr "バックアップ/復元モードにはバックアップと復元の特権が必要です。RegKit を昇格して実行してください。"
 
 #: frame/commands/workspace_commands.cpp
+msgid "Restart RegKit with the data in this folder? Nothing is copied."
+msgstr "このフォルダーのデータで RegKit を再起動しますか? 何もコピーされません。"
+
+#: frame/commands/workspace_commands.cpp
+msgid "Data Folder"
+msgstr "データ フォルダー"
+
+#: frame/commands/workspace_commands.cpp
 msgid "Reset all settings and restart RegKit?"
 msgstr "すべての設定をリセットして RegKit を再起動しますか?"
 
@@ -2987,6 +2995,10 @@ msgstr "終了時に履歴をクリア(&H)"
 #: frame/window/menu_bar.cpp
 msgid "Clear Tabs &on Exit"
 msgstr "終了時にタブをクリア(&O)"
+
+#: frame/window/menu_bar.cpp
+msgid "Store &Data Next to RegKit"
+msgstr "データを RegKit と同じ場所に保存(&D)"
 
 #: frame/window/menu_bar.cpp
 msgid "Clear &All"

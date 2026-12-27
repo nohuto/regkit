@@ -159,6 +159,7 @@ constexpr int kOptionsIconSetCustom = 2473;
 constexpr int kOptionsAutoComplete = 2471;
 constexpr int kOptionsHkcuFollowsUser = 2472;
 constexpr int kOptionsBackupRestore = 2449;
+constexpr int kOptionsPortableData = 2448;
 constexpr int kHistoryOpenTarget = 2481;
 constexpr int kHistoryRevert = 2482;
 constexpr int kHistoryRemove = 2483;

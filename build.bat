@@ -34,6 +34,6 @@ if exist "%ZIP%.sig" del "%ZIP%.sig"
 if exist "%ZIP%.sig" exit /b 1
 powershell -NoProfile -ExecutionPolicy Bypass -File sign.ps1 "%~1\Release\regkit.exe" || exit /b 1
 if not exist build\dist mkdir build\dist
-"%SystemRoot%\System32\tar.exe" -a -cf "%ZIP%" --exclude=*.pdb -C "%~1\Release" * || exit /b 1
+"%SystemRoot%\System32\tar.exe" -a -cf "%ZIP%" --exclude=*.pdb "--exclude=^data" -C "%~1\Release" * || exit /b 1
 powershell -NoProfile -ExecutionPolicy Bypass -File sign.ps1 "%ZIP%"
 exit /b %errorlevel%

@@ -1604,6 +1604,14 @@ msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit e
 msgstr "백업/복원 모드에는 백업 및 복원 권한이 필요합니다. RegKit을 관리자 권한으로 실행하세요."
 
 #: frame/commands/workspace_commands.cpp
+msgid "Restart RegKit with the data in this folder? Nothing is copied."
+msgstr "이 폴더의 데이터로 RegKit을 다시 시작하시겠습니까? 아무것도 복사되지 않습니다."
+
+#: frame/commands/workspace_commands.cpp
+msgid "Data Folder"
+msgstr "데이터 폴더"
+
+#: frame/commands/workspace_commands.cpp
 msgid "Reset all settings and restart RegKit?"
 msgstr "모든 설정을 초기화하고 RegKit을 다시 시작하시겠습니까?"
 
@@ -2987,6 +2995,10 @@ msgstr "종료 시 기록 지우기(&H)"
 #: frame/window/menu_bar.cpp
 msgid "Clear Tabs &on Exit"
 msgstr "종료 시 탭 지우기(&O)"
+
+#: frame/window/menu_bar.cpp
+msgid "Store &Data Next to RegKit"
+msgstr "RegKit 옆에 데이터 저장(&D)"
 
 #: frame/window/menu_bar.cpp
 msgid "Clear &All"

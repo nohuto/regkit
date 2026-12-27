@@ -1604,6 +1604,14 @@ msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit e
 msgstr "O modo de backup/restauração requer os privilégios de backup e restauração. Execute o RegKit com direitos elevados."
 
 #: frame/commands/workspace_commands.cpp
+msgid "Restart RegKit with the data in this folder? Nothing is copied."
+msgstr "Reiniciar o RegKit com os dados desta pasta? Nada é copiado."
+
+#: frame/commands/workspace_commands.cpp
+msgid "Data Folder"
+msgstr "Pasta de dados"
+
+#: frame/commands/workspace_commands.cpp
 msgid "Reset all settings and restart RegKit?"
 msgstr "Redefinir todas as configurações e reiniciar o RegKit?"
 
@@ -2987,6 +2995,10 @@ msgstr "Limpar &histórico ao sair"
 #: frame/window/menu_bar.cpp
 msgid "Clear Tabs &on Exit"
 msgstr "&Limpar guias ao sair"
+
+#: frame/window/menu_bar.cpp
+msgid "Store &Data Next to RegKit"
+msgstr "Salvar os dados &junto ao RegKit"
 
 #: frame/window/menu_bar.cpp
 msgid "Clear &All"

@@ -1609,6 +1609,14 @@ msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit e
 msgstr "Для режима резервирования требуются привилегии резервного копирования и восстановления. Запустите RegKit с повышенными правами"
 
 #: frame/commands/workspace_commands.cpp
+msgid "Restart RegKit with the data in this folder? Nothing is copied."
+msgstr "Перезапустить RegKit с данными из этой папки? Файлы не копируются"
+
+#: frame/commands/workspace_commands.cpp
+msgid "Data Folder"
+msgstr "Папка данных"
+
+#: frame/commands/workspace_commands.cpp
 msgid "Reset all settings and restart RegKit?"
 msgstr "Сбросить все настройки и перезапустить RegKit?"
 
@@ -2992,6 +3000,10 @@ msgstr "Очищать &журнал при выходе"
 #: frame/window/menu_bar.cpp
 msgid "Clear Tabs &on Exit"
 msgstr "Очищать &вкладки при выходе"
+
+#: frame/window/menu_bar.cpp
+msgid "Store &Data Next to RegKit"
+msgstr "&Хранить данные рядом с RegKit"
 
 #: frame/window/menu_bar.cpp
 msgid "Clear &All"

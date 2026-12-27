@@ -247,6 +247,12 @@ bool MainWindow::Impl::HandleLaunchHelpCommand(int command_id)
     case cmd::kOptionsHiveFileDir:
         OpenHiveFileDir();
         return true;
+    case cmd::kOptionsPortableData:
+        if (ui::PromptChoice(hwnd_, util::TrDetail(L"Restart RegKit with the data in this folder? Nothing is copied.", util::OtherDataFolder()), util::Tr(L"Data Folder"), util::Tr(L"Restart"), L"", util::Tr(L"Cancel")) == IDYES)
+        {
+            RequestClose(CloseAction::kSwitchData);
+        }
+        return true;
     case cmd::kOptionsResetSettings:
         if (ui::PromptChoice(hwnd_, util::Tr(L"Reset all settings and restart RegKit?"), util::Tr(L"Reset Settings"), util::Tr(L"Reset"), L"", util::Tr(L"Cancel")) == IDYES)
         {

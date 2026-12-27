@@ -11,6 +11,7 @@
 #include "regfile/registry_transfer.h"
 #include "registry/registry_path.h"
 #include "ui/feedback.h"
+#include "win32/process_rights.h"
 #include "win32/registry_view.h"
 #include "win32/shell_integration.h"
 #include "win32/shell_paths.h"
@@ -440,6 +441,10 @@ void MainWindow::Impl::BuildMenus()
     append_menu(options_menu, MF_STRING, cmd::kFileClearHistoryOnExit, util::Tr(L"Clear &History on Exit"));
     append_menu(options_menu, MF_STRING, cmd::kFileClearTabsOnExit, util::Tr(L"Clear Tabs &on Exit"));
     separator(options_menu);
+    if (!util::PortableDataFolder().empty())
+    {
+        AppendMenuW(options_menu, MF_STRING, cmd::kOptionsPortableData, util::Tr(L"Store &Data Next to RegKit"));
+    }
     HMENU clear_cache_menu = CreatePopupMenu();
     AppendMenuW(clear_cache_menu, MF_STRING, cmd::kFileClearCacheAll, util::Tr(L"Clear &All"));
     separator(clear_cache_menu);
@@ -791,6 +796,9 @@ bool MainWindow::Impl::CommandEnabled(int command, CommandState* state)
             const workspace::Settings settings = CurrentSettings();
             return workspace::SerializeSettings(settings) != workspace::SerializeSettings(workspace::DefaultOptions(settings));
         }
+    case cmd::kOptionsPortableData:
+        // the local folder of another user isnt the one that was used before
+        return !util::ShellUserDiffers();
     case cmd::kOptionsBackupRestore:
         return win32ui::IsProcessPrivileged();
     case cmd::kOptionsRestartUser:
@@ -903,6 +911,8 @@ bool MainWindow::Impl::CommandChecked(int command) const
         return win32::IsRegEditReplacementRegistered(win32ui::ModulePath());
     case cmd::kOptionsEditContextMenu:
         return win32::IsEditMenuRegistered(win32ui::ModulePath());
+    case cmd::kOptionsPortableData:
+        return util::UsesPortableData();
     case cmd::kOptionsSingleInstance:
         return settings_.single_instance;
     case cmd::kOptionsAutoComplete:

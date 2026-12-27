@@ -18,7 +18,7 @@ namespace regkit::win32
 namespace
 {
 
-std::wstring BaseArguments(const wchar_t* target_arg, const RestartParent& parent, bool restore_session)
+std::wstring BaseArguments(const wchar_t* target_arg, const RestartParent& parent, bool restore_session, const std::wstring& data_dir)
 {
     std::wstring arguments;
     if (target_arg)
@@ -32,7 +32,6 @@ std::wstring BaseArguments(const wchar_t* target_arg, const RestartParent& paren
         win32ui::AppendArgument(&arguments, kRestartParentTimeArg);
         win32ui::AppendArgument(&arguments, std::to_wstring(parent.created));
     }
-    const std::wstring data_dir = util::GetAppDataFolder();
     if (!data_dir.empty())
     {
         win32ui::AppendArgument(&arguments, kRestartDataDirArg);
@@ -134,14 +133,14 @@ bool HasCommandLineArg(const std::vector<std::wstring>& args, std::wstring_view 
     return std::ranges::any_of(args, [arg](const std::wstring& entry) { return win32ui::EqualsInsensitive(entry, arg); });
 }
 
-std::wstring RestartArguments(const wchar_t* target_arg, bool restore_session)
+std::wstring RestartArguments(const wchar_t* target_arg, bool restore_session, const std::wstring& data_dir)
 {
-    return BaseArguments(target_arg, ThisProcess(), restore_session);
+    return BaseArguments(target_arg, ThisProcess(), restore_session, data_dir.empty() ? util::GetAppDataFolder() : data_dir);
 }
 
 std::wstring RestartArguments(const wchar_t* target_arg, const RestartOptions& restart)
 {
-    std::wstring arguments = BaseArguments(target_arg, restart.parent.pid ? restart.parent : ThisProcess(), restart.restore_session);
+    std::wstring arguments = BaseArguments(target_arg, restart.parent.pid ? restart.parent : ThisProcess(), restart.restore_session, util::GetAppDataFolder());
     for (const auto& arg : restart.launch_args)
     {
         win32ui::AppendArgument(&arguments, arg);
