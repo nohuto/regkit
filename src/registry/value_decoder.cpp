@@ -97,6 +97,11 @@ bool SourceText(DWORD type, const std::vector<BYTE>& data, std::wstring* text, s
     return false;
 }
 
+std::wstring AtOffset(const wchar_t* headline, size_t offset)
+{
+    return util::TrDetail(headline, util::TrLabel(L"Offset", std::to_wstring(offset)));
+}
+
 bool TransformHex(std::wstring_view text, std::vector<BYTE>* out, std::wstring* error)
 {
     size_t at = 0;
@@ -105,8 +110,137 @@ bool TransformHex(std::wstring_view text, std::vector<BYTE>* out, std::wstring* 
         return true;
     }
     const wchar_t* headline = win32ui::HexDigitValue(text[at]) >= 0 ? util::TrNoop(L"Incomplete hex byte.") : util::TrNoop(L"Invalid hex character.");
-    *error = util::TrDetail(headline, util::TrLabel(L"Offset", std::to_wstring(at)));
+    *error = AtOffset(headline, at);
     return false;
+}
+
+int Base64Index(wchar_t character)
+{
+    return character >= L'A' && character <= L'Z'   ? character - L'A'
+           : character >= L'a' && character <= L'z' ? character - L'a' + 26
+           : character >= L'0' && character <= L'9' ? character - L'0' + 52
+           : character == L'+'                      ? 62
+           : character == L'/'                      ? 63
+                                                    : -1;
+}
+
+size_t PaddingOf(std::wstring_view text)
+{
+    size_t padding = 0;
+    while (padding < 2 && padding < text.size() && text[text.size() - 1 - padding] == L'=')
+    {
+        ++padding;
+    }
+    return padding;
+}
+
+bool DecodeBase64Body(std::wstring_view unpadded, std::vector<BYTE>* out, std::wstring* error)
+{
+    out->reserve(unpadded.size() / 4 * 3 + 2);
+    uint32_t bits = 0;
+    int count = 0;
+    for (size_t index = 0; index < unpadded.size(); ++index)
+    {
+        const int value = Base64Index(unpadded[index]);
+        if (value < 0)
+        {
+            *error = AtOffset(util::TrNoop(L"Invalid Base64 character."), index);
+            return false;
+        }
+        bits = bits << 6 | static_cast<uint32_t>(value);
+        count += 6;
+        if (count >= 8)
+        {
+            count -= 8;
+            out->push_back(static_cast<BYTE>(bits >> count));
+        }
+    }
+    if ((bits & ((1u << count) - 1)) != 0)
+    {
+        *error = util::Tr(L"Invalid Base64 padding bits.");
+        return false;
+    }
+    return true;
+}
+
+bool TransformBase64(std::wstring_view text, std::vector<BYTE>* out, std::wstring* error)
+{
+    if (text.size() % 4 != 0)
+    {
+        *error = util::Tr(L"Base64 length isn't a multiple of four.");
+        return false;
+    }
+    return DecodeBase64Body(text.substr(0, text.size() - PaddingOf(text)), out, error);
+}
+
+bool TransformBase64Url(std::wstring_view text, std::vector<BYTE>* out, std::wstring* error)
+{
+    std::wstring normalized;
+    normalized.reserve(text.size());
+    for (size_t index = 0; index < text.size(); ++index)
+    {
+        const wchar_t character = text[index];
+        if (character == L'-' || character == L'_' || character == L'=' || (Base64Index(character) >= 0 && character != L'+' && character != L'/'))
+        {
+            normalized.push_back(character == L'-' ? L'+' : (character == L'_' ? L'/' : character));
+            continue;
+        }
+        *error = AtOffset(util::TrNoop(L"Invalid Base64URL character."), index);
+        return false;
+    }
+    const size_t padding = PaddingOf(normalized);
+    if (const size_t first = normalized.find(L'='); first != std::wstring::npos && first != normalized.size() - padding)
+    {
+        *error = util::Tr(L"Base64URL padding isn't at the end.");
+        return false;
+    }
+    const size_t remainder = normalized.size() % 4;
+    if (remainder == 1)
+    {
+        *error = util::Tr(L"Base64URL length isn't valid.");
+        return false;
+    }
+    if (remainder != 0 && padding != 0)
+    {
+        *error = util::Tr(L"Base64URL padding is incomplete.");
+        return false;
+    }
+    normalized.resize(normalized.size() - padding);
+    return DecodeBase64Body(normalized, out, error);
+}
+
+bool TransformPercent(std::wstring_view text, std::vector<BYTE>* out, std::wstring* error)
+{
+    out->reserve(text.size());
+    for (size_t index = 0; index < text.size(); ++index)
+    {
+        const wchar_t character = text[index];
+        if (character == L'%')
+        {
+            if (index + 2 >= text.size())
+            {
+                *error = AtOffset(util::TrNoop(L"Incomplete percent escape."), index);
+                return false;
+            }
+            const int high = win32ui::HexDigitValue(text[index + 1]);
+            const int low = win32ui::HexDigitValue(text[index + 2]);
+            if (high < 0 || low < 0)
+            {
+                *error = AtOffset(util::TrNoop(L"Invalid percent escape."), index);
+                return false;
+            }
+            out->push_back(static_cast<BYTE>((high << 4) | low));
+            index += 2;
+            continue;
+        }
+        if (character > 0x7F)
+        {
+            *error = util::Tr(L"Percent encoded text must be ASCII.");
+            return false;
+        }
+        out->push_back(static_cast<BYTE>(character));
+    }
+    return true;
 }
 
 bool AppendTimeFields(uint64_t ticks, std::vector<Field>* fields)
@@ -524,6 +658,7 @@ std::vector<DecoderEntry> AvailableDecoders(const BYTE* data, size_t size)
 
 bool Transform(TransformId id, DWORD type, const std::vector<BYTE>& source, std::vector<BYTE>* out, std::wstring* error)
 {
+    out->clear();
     error->clear();
     if (id == TransformId::kNone)
     {
@@ -537,13 +672,13 @@ bool Transform(TransformId id, DWORD type, const std::vector<BYTE>& source, std:
     switch (id)
     {
     case TransformId::kBase64:
-        return win32ui::DecodeBase64(text, false, out, error);
+        return TransformBase64(text, out, error);
     case TransformId::kBase64Url:
-        return win32ui::DecodeBase64(text, true, out, error);
+        return TransformBase64Url(text, out, error);
     case TransformId::kHex:
         return TransformHex(text, out, error);
     case TransformId::kPercent:
-        return win32ui::DecodePercent(text, out, error);
+        return TransformPercent(text, out, error);
     default:
         break;
     }

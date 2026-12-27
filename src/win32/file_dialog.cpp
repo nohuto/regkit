@@ -24,7 +24,7 @@ bool ChooseFileToSave(HWND owner, std::span<const COMDLG_FILTERSPEC> filters, st
     static const win32ui::FileDialogChoice kChoices[] = {
         {static_cast<DWORD>(OpenAfter::kNone), util::TrNoop(L"Don't open")},
         {static_cast<DWORD>(OpenAfter::kEditor), util::TrNoop(L"In text editor")},
-        {static_cast<DWORD>(OpenAfter::kRegKit), util::TrNoop(L"In RegKit"), L"*.reg"},
+        {static_cast<DWORD>(OpenAfter::kRegKit), util::TrNoop(L"In RegKit")},
     };
     DWORD choice = static_cast<DWORD>(!options.offer_regkit && g_open_after == OpenAfter::kRegKit ? OpenAfter::kNone : g_open_after);
     win32ui::FileDialogSpec spec;

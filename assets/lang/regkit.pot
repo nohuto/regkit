@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 23:08+0100\n"
+"POT-Creation-Date: 2026-12-27 15:18+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -101,6 +101,10 @@ msgstr ""
 #: frame/window/notifications.cpp regfile/script_convert.cpp search/search.cpp
 #: ui/feedback.cpp
 msgid "(Default)"
+msgstr ""
+
+#: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No/All)?"
 msgstr ""
 
 #: cli/reg_command.cpp
@@ -942,7 +946,7 @@ msgid "The change couldn't be undone."
 msgstr ""
 
 #: frame/commands/clipboard_commands.cpp frame/search/search_window.cpp
-#: frame/window/notifications.cpp
+#: frame/views/history_workspace.cpp frame/window/notifications.cpp
 msgid "Temporary name"
 msgstr ""
 
@@ -1516,11 +1520,11 @@ msgstr ""
 msgid "Some of the selected values couldn't be deleted."
 msgstr ""
 
-#: frame/commands/mutation_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/views/history_workspace.cpp
 msgid "Delete Key"
 msgstr ""
 
-#: frame/commands/mutation_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/views/history_workspace.cpp
 msgid "Delete this key and all of its subkeys?"
 msgstr ""
 
@@ -1551,6 +1555,10 @@ msgstr ""
 
 #: frame/commands/undo.cpp
 msgid "These security settings can't be restored with the current rights. Restore the key and its values without them?"
+msgstr ""
+
+#: frame/commands/undo.cpp frame/views/history_workspace.cpp
+msgid "Revert"
 msgstr ""
 
 #: frame/commands/undo.cpp frame/window/menu_bar.cpp
@@ -1595,6 +1603,14 @@ msgstr ""
 
 #: frame/commands/workspace_commands.cpp
 msgid "Backup/restore mode needs the backup and restore privileges. Run RegKit elevated."
+msgstr ""
+
+#: frame/commands/workspace_commands.cpp
+msgid "Restart RegKit with the data in this folder? Nothing is copied."
+msgstr ""
+
+#: frame/commands/workspace_commands.cpp
+msgid "Data Folder"
 msgstr ""
 
 #: frame/commands/workspace_commands.cpp
@@ -1677,6 +1693,10 @@ msgstr ""
 
 #: frame/search/compare_dialog.cpp search/search.cpp
 msgid "Network Registry"
+msgstr ""
+
+#: frame/search/compare_dialog.cpp
+msgid "The dialog couldn't be opened."
 msgstr ""
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
@@ -2259,6 +2279,10 @@ msgid "Administrator restart was cancelled."
 msgstr ""
 
 #: frame/tools/launch_bridge.cpp launch/program.cpp
+msgid "The data folder couldn't be used."
+msgstr ""
+
+#: frame/tools/launch_bridge.cpp launch/program.cpp
 msgid "RegKit couldn't restore its own security context and must close now."
 msgstr ""
 
@@ -2368,11 +2392,11 @@ msgid "Can't revert: the value changed later."
 msgstr ""
 
 #: frame/views/history_workspace.cpp
-msgid "Revert this change with elevated rights?"
+msgid "Can't revert: the key changed later."
 msgstr ""
 
 #: frame/views/history_workspace.cpp
-msgid "Revert"
+msgid "Revert this change with elevated rights?"
 msgstr ""
 
 #: frame/views/history_workspace.cpp
@@ -2966,6 +2990,10 @@ msgid "Clear Tabs &on Exit"
 msgstr ""
 
 #: frame/window/menu_bar.cpp
+msgid "Store &Data Next to RegKit"
+msgstr ""
+
+#: frame/window/menu_bar.cpp
 msgid "Clear &All"
 msgstr ""
 
@@ -3254,10 +3282,6 @@ msgstr ""
 
 #: launch/program.cpp
 msgid "COM initialization failed."
-msgstr ""
-
-#: launch/program.cpp
-msgid "The data folder couldn't be used."
 msgstr ""
 
 #: launch/program.cpp
@@ -3842,6 +3866,10 @@ msgid "This value type has no text form."
 msgstr ""
 
 #: registry/value_decoder.cpp
+msgid "Offset"
+msgstr ""
+
+#: registry/value_decoder.cpp
 msgid "Incomplete hex byte."
 msgstr ""
 
@@ -3850,7 +3878,43 @@ msgid "Invalid hex character."
 msgstr ""
 
 #: registry/value_decoder.cpp
-msgid "Offset"
+msgid "Invalid Base64 character."
+msgstr ""
+
+#: registry/value_decoder.cpp
+msgid "Invalid Base64 padding bits."
+msgstr ""
+
+#: registry/value_decoder.cpp
+msgid "Base64 length isn't a multiple of four."
+msgstr ""
+
+#: registry/value_decoder.cpp
+msgid "Invalid Base64URL character."
+msgstr ""
+
+#: registry/value_decoder.cpp
+msgid "Base64URL padding isn't at the end."
+msgstr ""
+
+#: registry/value_decoder.cpp
+msgid "Base64URL length isn't valid."
+msgstr ""
+
+#: registry/value_decoder.cpp
+msgid "Base64URL padding is incomplete."
+msgstr ""
+
+#: registry/value_decoder.cpp
+msgid "Incomplete percent escape."
+msgstr ""
+
+#: registry/value_decoder.cpp
+msgid "Invalid percent escape."
+msgstr ""
+
+#: registry/value_decoder.cpp
+msgid "Percent encoded text must be ASCII."
 msgstr ""
 
 #: registry/value_decoder.cpp
@@ -4254,10 +4318,6 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
-msgid "The dialog couldn't be opened."
-msgstr ""
-
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
 msgstr ""
@@ -4268,10 +4328,6 @@ msgstr ""
 
 #: win32ui/dialog/file_dialog.cpp
 msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
-msgstr ""
-
-#: win32ui/dialog/file_dialog.cpp
-msgid "The selection couldn't be changed."
 msgstr ""
 
 #: win32ui/dialog/file_dialog.cpp
@@ -4393,46 +4449,6 @@ msgstr ""
 
 #: win32ui/system/shell_open.cpp
 msgid "The file couldn't be shown in Explorer."
-msgstr ""
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64 character."
-msgstr ""
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64 padding bits."
-msgstr ""
-
-#: win32ui/system/strings.cpp
-msgid "Base64 length isn't a multiple of four."
-msgstr ""
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64URL character."
-msgstr ""
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL padding isn't at the end."
-msgstr ""
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL length isn't valid."
-msgstr ""
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL padding is incomplete."
-msgstr ""
-
-#: win32ui/system/strings.cpp
-msgid "Incomplete percent escape."
-msgstr ""
-
-#: win32ui/system/strings.cpp
-msgid "Invalid percent escape."
-msgstr ""
-
-#: win32ui/system/strings.cpp
-msgid "Percent encoded text must be ASCII."
 msgstr ""
 
 #: win32ui/system/update_checker.cpp

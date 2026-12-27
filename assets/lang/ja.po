@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 23:08+0100\n"
+"POT-Creation-Date: 2026-12-27 15:18+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -104,12 +104,12 @@ msgid "(Default)"
 msgstr "(既定)"
 
 #: cli/reg_command.cpp
-msgid "Value exists. Overwrite (Yes/No)?"
-msgstr "値は既に存在します。上書きしますか (Yes/No)?"
-
-#: cli/reg_command.cpp
 msgid "Value exists. Overwrite (Yes/No/All)?"
 msgstr "値は既に存在します。上書きしますか (Yes/No/All)?"
+
+#: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No)?"
+msgstr "値は既に存在します。上書きしますか (Yes/No)?"
 
 #: cli/reg_command.cpp
 msgid "The operation was canceled by the user."
@@ -952,7 +952,7 @@ msgid "The change couldn't be undone."
 msgstr "変更を元に戻せませんでした。"
 
 #: frame/commands/clipboard_commands.cpp frame/search/search_window.cpp
-#: frame/window/notifications.cpp
+#: frame/views/history_workspace.cpp frame/window/notifications.cpp
 msgid "Temporary name"
 msgstr "一時的な名前"
 
@@ -1526,11 +1526,11 @@ msgstr "選択した値のすべてを読み取ることはできませんでし
 msgid "Some of the selected values couldn't be deleted."
 msgstr "選択した値の一部を削除できませんでした。"
 
-#: frame/commands/mutation_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/views/history_workspace.cpp
 msgid "Delete Key"
 msgstr "キーの削除"
 
-#: frame/commands/mutation_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/views/history_workspace.cpp
 msgid "Delete this key and all of its subkeys?"
 msgstr "このキーとすべてのサブキーを削除しますか?"
 
@@ -1562,6 +1562,10 @@ msgstr "整合性レベル"
 #: frame/commands/undo.cpp
 msgid "These security settings can't be restored with the current rights. Restore the key and its values without them?"
 msgstr "現在の権限では、これらのセキュリティ設定を復元できません。これらの設定を除いてキーとその値を復元しますか?"
+
+#: frame/commands/undo.cpp frame/views/history_workspace.cpp
+msgid "Revert"
+msgstr "元に戻す"
 
 #: frame/commands/undo.cpp frame/window/menu_bar.cpp
 msgid "Redo"
@@ -1696,6 +1700,10 @@ msgstr "オフライン ハイブ"
 #: frame/search/compare_dialog.cpp search/search.cpp
 msgid "Network Registry"
 msgstr "ネットワーク レジストリ"
+
+#: frame/search/compare_dialog.cpp
+msgid "The dialog couldn't be opened."
+msgstr "ダイアログを開けませんでした。"
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Registry key is required."
@@ -2280,6 +2288,10 @@ msgid "Administrator restart was cancelled."
 msgstr "管理者としての再起動がキャンセルされました。"
 
 #: frame/tools/launch_bridge.cpp launch/program.cpp
+msgid "The data folder couldn't be used."
+msgstr "データ フォルダーを使用できませんでした。"
+
+#: frame/tools/launch_bridge.cpp launch/program.cpp
 msgid "RegKit couldn't restore its own security context and must close now."
 msgstr "RegKit が自身のセキュリティ コンテキストを復元できなかったため、今すぐ終了する必要があります。"
 
@@ -2393,20 +2405,16 @@ msgid "Can't revert: ambiguous key name."
 msgstr "元に戻せません: キー名があいまいです。"
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert: the key changed later."
-msgstr "元に戻せません: キーが後で変更されています。"
-
-#: frame/views/history_workspace.cpp
 msgid "Can't revert: the value changed later."
 msgstr "元に戻せません: 値が後で変更されています。"
 
 #: frame/views/history_workspace.cpp
-msgid "Revert this change with elevated rights?"
-msgstr "昇格した権限でこの変更を元に戻しますか?"
+msgid "Can't revert: the key changed later."
+msgstr "元に戻せません: キーが後で変更されています。"
 
 #: frame/views/history_workspace.cpp
-msgid "Revert"
-msgstr "元に戻す"
+msgid "Revert this change with elevated rights?"
+msgstr "昇格した権限でこの変更を元に戻しますか?"
 
 #: frame/views/history_workspace.cpp
 msgid "Failed to revert history entry."
@@ -3303,10 +3311,6 @@ msgid "COM initialization failed."
 msgstr "COM の初期化に失敗しました。"
 
 #: launch/program.cpp
-msgid "The data folder couldn't be used."
-msgstr "データ フォルダーを使用できませんでした。"
-
-#: launch/program.cpp
 msgid "The previous RegKit window did not close."
 msgstr "前の RegKit ウィンドウが閉じませんでした。"
 
@@ -3888,6 +3892,10 @@ msgid "This value type has no text form."
 msgstr "この値の種類にはテキスト形式がありません。"
 
 #: registry/value_decoder.cpp
+msgid "Offset"
+msgstr "オフセット"
+
+#: registry/value_decoder.cpp
 msgid "Incomplete hex byte."
 msgstr "16 進バイトが不完全です。"
 
@@ -3896,8 +3904,44 @@ msgid "Invalid hex character."
 msgstr "無効な 16 進文字です。"
 
 #: registry/value_decoder.cpp
-msgid "Offset"
-msgstr "オフセット"
+msgid "Invalid Base64 character."
+msgstr "無効な Base64 文字です。"
+
+#: registry/value_decoder.cpp
+msgid "Invalid Base64 padding bits."
+msgstr "Base64 のパディング ビットが無効です。"
+
+#: registry/value_decoder.cpp
+msgid "Base64 length isn't a multiple of four."
+msgstr "Base64 の長さは 4 の倍数ではありません。"
+
+#: registry/value_decoder.cpp
+msgid "Invalid Base64URL character."
+msgstr "無効な Base64URL 文字です。"
+
+#: registry/value_decoder.cpp
+msgid "Base64URL padding isn't at the end."
+msgstr "Base64URL のパディングが末尾にありません。"
+
+#: registry/value_decoder.cpp
+msgid "Base64URL length isn't valid."
+msgstr "Base64URL の長さが無効です。"
+
+#: registry/value_decoder.cpp
+msgid "Base64URL padding is incomplete."
+msgstr "Base64URL のパディングが不完全です。"
+
+#: registry/value_decoder.cpp
+msgid "Incomplete percent escape."
+msgstr "パーセント エスケープが不完全です。"
+
+#: registry/value_decoder.cpp
+msgid "Invalid percent escape."
+msgstr "パーセント エスケープが無効です。"
+
+#: registry/value_decoder.cpp
+msgid "Percent encoded text must be ASCII."
+msgstr "パーセント エンコードされたテキストは ASCII である必要があります。"
 
 #: registry/value_decoder.cpp
 msgid "Local"
@@ -4308,10 +4352,6 @@ msgstr "すべてクリア"
 msgid "OK"
 msgstr "OK"
 
-#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
-msgid "The dialog couldn't be opened."
-msgstr "ダイアログを開けませんでした。"
-
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
 msgstr "切り取り(&T)"
@@ -4323,10 +4363,6 @@ msgstr "フォルダーの作成"
 #: win32ui/dialog/file_dialog.cpp
 msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
 msgstr "SYSTEM には Desktop フォルダーがないため、Windows のファイル ダイアログに \"場所が利用できません\" と表示されます。このフォルダーを作成してエラーを防ぎますか?"
-
-#: win32ui/dialog/file_dialog.cpp
-msgid "The selection couldn't be changed."
-msgstr "選択内容を変更できませんでした。"
 
 #: win32ui/dialog/file_dialog.cpp
 msgid "The file dialog failed."
@@ -4448,46 +4484,6 @@ msgstr "ファイルが有効なテキストではありません。"
 #: win32ui/system/shell_open.cpp
 msgid "The file couldn't be shown in Explorer."
 msgstr "エクスプローラーでファイルを表示できませんでした。"
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64 character."
-msgstr "無効な Base64 文字です。"
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64 padding bits."
-msgstr "Base64 のパディング ビットが無効です。"
-
-#: win32ui/system/strings.cpp
-msgid "Base64 length isn't a multiple of four."
-msgstr "Base64 の長さは 4 の倍数ではありません。"
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64URL character."
-msgstr "無効な Base64URL 文字です。"
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL padding isn't at the end."
-msgstr "Base64URL のパディングが末尾にありません。"
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL length isn't valid."
-msgstr "Base64URL の長さが無効です。"
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL padding is incomplete."
-msgstr "Base64URL のパディングが不完全です。"
-
-#: win32ui/system/strings.cpp
-msgid "Incomplete percent escape."
-msgstr "パーセント エスケープが不完全です。"
-
-#: win32ui/system/strings.cpp
-msgid "Invalid percent escape."
-msgstr "パーセント エスケープが無効です。"
-
-#: win32ui/system/strings.cpp
-msgid "Percent encoded text must be ASCII."
-msgstr "パーセント エンコードされたテキストは ASCII である必要があります。"
 
 #: win32ui/system/update_checker.cpp
 msgid "The release location isn't a trusted download address."
@@ -5312,6 +5308,9 @@ msgstr "結果数の上限"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "キーの参照"
+
+#~ msgid "The selection couldn't be changed."
+#~ msgstr "選択内容を変更できませんでした。"
 
 #~ msgid "The download is larger than RegKit accepts."
 #~ msgstr "ダウンロードのサイズが RegKit の上限を超えています。"

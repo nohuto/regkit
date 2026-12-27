@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 23:08+0100\n"
+"POT-Creation-Date: 2026-12-27 15:18+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -104,12 +104,12 @@ msgid "(Default)"
 msgstr "(Predeterminado)"
 
 #: cli/reg_command.cpp
-msgid "Value exists. Overwrite (Yes/No)?"
-msgstr "El valor ya existe. ¿Sobrescribirlo (Yes/No)?"
-
-#: cli/reg_command.cpp
 msgid "Value exists. Overwrite (Yes/No/All)?"
 msgstr "El valor ya existe. ¿Sobrescribirlo (Yes/No/All)?"
+
+#: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No)?"
+msgstr "El valor ya existe. ¿Sobrescribirlo (Yes/No)?"
 
 #: cli/reg_command.cpp
 msgid "The operation was canceled by the user."
@@ -952,7 +952,7 @@ msgid "The change couldn't be undone."
 msgstr "No se pudo deshacer el cambio."
 
 #: frame/commands/clipboard_commands.cpp frame/search/search_window.cpp
-#: frame/window/notifications.cpp
+#: frame/views/history_workspace.cpp frame/window/notifications.cpp
 msgid "Temporary name"
 msgstr "Nombre temporal"
 
@@ -1526,11 +1526,11 @@ msgstr "No se pudieron leer todos los valores seleccionados."
 msgid "Some of the selected values couldn't be deleted."
 msgstr "No se pudieron eliminar algunos de los valores seleccionados."
 
-#: frame/commands/mutation_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/views/history_workspace.cpp
 msgid "Delete Key"
 msgstr "Eliminar clave"
 
-#: frame/commands/mutation_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/views/history_workspace.cpp
 msgid "Delete this key and all of its subkeys?"
 msgstr "¿Eliminar esta clave y todas sus subclaves?"
 
@@ -1562,6 +1562,10 @@ msgstr "Nivel de integridad"
 #: frame/commands/undo.cpp
 msgid "These security settings can't be restored with the current rights. Restore the key and its values without them?"
 msgstr "No se puede restaurar esta configuración de seguridad con los derechos actuales. ¿Restaurar la clave y sus valores sin ella?"
+
+#: frame/commands/undo.cpp frame/views/history_workspace.cpp
+msgid "Revert"
+msgstr "Revertir"
 
 #: frame/commands/undo.cpp frame/window/menu_bar.cpp
 msgid "Redo"
@@ -1696,6 +1700,10 @@ msgstr "Subárbol sin conexión"
 #: frame/search/compare_dialog.cpp search/search.cpp
 msgid "Network Registry"
 msgstr "Registro de red"
+
+#: frame/search/compare_dialog.cpp
+msgid "The dialog couldn't be opened."
+msgstr "No se pudo abrir el cuadro de diálogo."
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Registry key is required."
@@ -2280,6 +2288,10 @@ msgid "Administrator restart was cancelled."
 msgstr "Se canceló el reinicio como administrador."
 
 #: frame/tools/launch_bridge.cpp launch/program.cpp
+msgid "The data folder couldn't be used."
+msgstr "No se pudo usar la carpeta de datos."
+
+#: frame/tools/launch_bridge.cpp launch/program.cpp
 msgid "RegKit couldn't restore its own security context and must close now."
 msgstr "RegKit no pudo restaurar su propio contexto de seguridad y debe cerrarse ahora."
 
@@ -2393,20 +2405,16 @@ msgid "Can't revert: ambiguous key name."
 msgstr "No se puede revertir: nombre de clave ambiguo."
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert: the key changed later."
-msgstr "No se puede revertir: la clave cambió después."
-
-#: frame/views/history_workspace.cpp
 msgid "Can't revert: the value changed later."
 msgstr "No se puede revertir: el valor cambió después."
 
 #: frame/views/history_workspace.cpp
-msgid "Revert this change with elevated rights?"
-msgstr "¿Revertir este cambio con derechos elevados?"
+msgid "Can't revert: the key changed later."
+msgstr "No se puede revertir: la clave cambió después."
 
 #: frame/views/history_workspace.cpp
-msgid "Revert"
-msgstr "Revertir"
+msgid "Revert this change with elevated rights?"
+msgstr "¿Revertir este cambio con derechos elevados?"
 
 #: frame/views/history_workspace.cpp
 msgid "Failed to revert history entry."
@@ -3303,10 +3311,6 @@ msgid "COM initialization failed."
 msgstr "No se pudo inicializar COM."
 
 #: launch/program.cpp
-msgid "The data folder couldn't be used."
-msgstr "No se pudo usar la carpeta de datos."
-
-#: launch/program.cpp
 msgid "The previous RegKit window did not close."
 msgstr "La ventana anterior de RegKit no se cerró."
 
@@ -3888,6 +3892,10 @@ msgid "This value type has no text form."
 msgstr "Este tipo de valor no tiene representación textual."
 
 #: registry/value_decoder.cpp
+msgid "Offset"
+msgstr "Desplazamiento"
+
+#: registry/value_decoder.cpp
 msgid "Incomplete hex byte."
 msgstr "Byte hexadecimal incompleto."
 
@@ -3896,8 +3904,44 @@ msgid "Invalid hex character."
 msgstr "Carácter hexadecimal no válido."
 
 #: registry/value_decoder.cpp
-msgid "Offset"
-msgstr "Desplazamiento"
+msgid "Invalid Base64 character."
+msgstr "Carácter Base64 no válido."
+
+#: registry/value_decoder.cpp
+msgid "Invalid Base64 padding bits."
+msgstr "Bits de relleno Base64 no válidos."
+
+#: registry/value_decoder.cpp
+msgid "Base64 length isn't a multiple of four."
+msgstr "La longitud Base64 no es múltiplo de cuatro."
+
+#: registry/value_decoder.cpp
+msgid "Invalid Base64URL character."
+msgstr "Carácter Base64URL no válido."
+
+#: registry/value_decoder.cpp
+msgid "Base64URL padding isn't at the end."
+msgstr "El relleno Base64URL no está al final."
+
+#: registry/value_decoder.cpp
+msgid "Base64URL length isn't valid."
+msgstr "La longitud Base64URL no es válida."
+
+#: registry/value_decoder.cpp
+msgid "Base64URL padding is incomplete."
+msgstr "El relleno Base64URL está incompleto."
+
+#: registry/value_decoder.cpp
+msgid "Incomplete percent escape."
+msgstr "Secuencia de escape con porcentaje incompleta."
+
+#: registry/value_decoder.cpp
+msgid "Invalid percent escape."
+msgstr "Secuencia de escape con porcentaje no válida."
+
+#: registry/value_decoder.cpp
+msgid "Percent encoded text must be ASCII."
+msgstr "El texto codificado con porcentajes debe ser ASCII."
 
 #: registry/value_decoder.cpp
 msgid "Local"
@@ -4308,10 +4352,6 @@ msgstr "Borrar todo"
 msgid "OK"
 msgstr "OK"
 
-#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
-msgid "The dialog couldn't be opened."
-msgstr "No se pudo abrir el cuadro de diálogo."
-
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
 msgstr "&Cortar"
@@ -4323,10 +4363,6 @@ msgstr "Crear carpeta"
 #: win32ui/dialog/file_dialog.cpp
 msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
 msgstr "SYSTEM no tiene carpeta de escritorio, por lo que Windows muestra \"La ubicación no está disponible\" en los cuadros de diálogo de archivos. ¿Crear esta carpeta para evitar el error?"
-
-#: win32ui/dialog/file_dialog.cpp
-msgid "The selection couldn't be changed."
-msgstr "No se pudo cambiar la selección."
 
 #: win32ui/dialog/file_dialog.cpp
 msgid "The file dialog failed."
@@ -4448,46 +4484,6 @@ msgstr "El archivo no es texto válido."
 #: win32ui/system/shell_open.cpp
 msgid "The file couldn't be shown in Explorer."
 msgstr "No se pudo mostrar el archivo en el Explorador de archivos."
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64 character."
-msgstr "Carácter Base64 no válido."
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64 padding bits."
-msgstr "Bits de relleno Base64 no válidos."
-
-#: win32ui/system/strings.cpp
-msgid "Base64 length isn't a multiple of four."
-msgstr "La longitud Base64 no es múltiplo de cuatro."
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64URL character."
-msgstr "Carácter Base64URL no válido."
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL padding isn't at the end."
-msgstr "El relleno Base64URL no está al final."
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL length isn't valid."
-msgstr "La longitud Base64URL no es válida."
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL padding is incomplete."
-msgstr "El relleno Base64URL está incompleto."
-
-#: win32ui/system/strings.cpp
-msgid "Incomplete percent escape."
-msgstr "Secuencia de escape con porcentaje incompleta."
-
-#: win32ui/system/strings.cpp
-msgid "Invalid percent escape."
-msgstr "Secuencia de escape con porcentaje no válida."
-
-#: win32ui/system/strings.cpp
-msgid "Percent encoded text must be ASCII."
-msgstr "El texto codificado con porcentajes debe ser ASCII."
 
 #: win32ui/system/update_checker.cpp
 msgid "The release location isn't a trusted download address."
@@ -5312,6 +5308,9 @@ msgstr "Limitar resultados a"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Examinar clave"
+
+#~ msgid "The selection couldn't be changed."
+#~ msgstr "No se pudo cambiar la selección."
 
 #~ msgid "The download is larger than RegKit accepts."
 #~ msgstr "La descarga supera el tamaño que RegKit acepta."

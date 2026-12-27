@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 23:08+0100\n"
+"POT-Creation-Date: 2026-12-27 15:18+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: Restorer, restorer@mail2k.ru\n"
 "Language-Team: Russian\n"
@@ -107,12 +107,12 @@ msgid "(Default)"
 msgstr "(по умолчанию)"
 
 #: cli/reg_command.cpp
-msgid "Value exists. Overwrite (Yes/No)?"
-msgstr "Параметр уже существует. Перезаписать его (Yes/No)?"
-
-#: cli/reg_command.cpp
 msgid "Value exists. Overwrite (Yes/No/All)?"
 msgstr "Параметр уже существует. Перезаписать его (Yes/No/All)?"
+
+#: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No)?"
+msgstr "Параметр уже существует. Перезаписать его (Yes/No)?"
 
 #: cli/reg_command.cpp
 msgid "The operation was canceled by the user."
@@ -955,7 +955,7 @@ msgid "The change couldn't be undone."
 msgstr "Внесённые изменения не могут быть отменены"
 
 #: frame/commands/clipboard_commands.cpp frame/search/search_window.cpp
-#: frame/window/notifications.cpp
+#: frame/views/history_workspace.cpp frame/window/notifications.cpp
 msgid "Temporary name"
 msgstr "Временное наименование"
 
@@ -1530,11 +1530,11 @@ msgstr "Не удалось считать все выбранные парам�
 msgid "Some of the selected values couldn't be deleted."
 msgstr "Были удалены не все выбранные параметры"
 
-#: frame/commands/mutation_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/views/history_workspace.cpp
 msgid "Delete Key"
 msgstr "Удаление раздела"
 
-#: frame/commands/mutation_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/views/history_workspace.cpp
 msgid "Delete this key and all of its subkeys?"
 msgstr "Удалить этот раздел и все его подразделы?"
 
@@ -1566,6 +1566,10 @@ msgstr "Уровень целостности"
 #: frame/commands/undo.cpp
 msgid "These security settings can't be restored with the current rights. Restore the key and its values without them?"
 msgstr "Текущих прав недостаточно для восстановления этих настроек безопасности. Восстановить раздел и его параметры без этих настроек?"
+
+#: frame/commands/undo.cpp frame/views/history_workspace.cpp
+msgid "Revert"
+msgstr "Восстановить"
 
 #: frame/commands/undo.cpp frame/window/menu_bar.cpp
 msgid "Redo"
@@ -1701,6 +1705,10 @@ msgstr "Автономный куст реестра"
 #: frame/search/compare_dialog.cpp search/search.cpp
 msgid "Network Registry"
 msgstr "Удалённый реестр"
+
+#: frame/search/compare_dialog.cpp
+msgid "The dialog couldn't be opened."
+msgstr "Не удалось открыть диалог"
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Registry key is required."
@@ -2285,6 +2293,10 @@ msgid "Administrator restart was cancelled."
 msgstr "Не удалось запустить с правами администратора"
 
 #: frame/tools/launch_bridge.cpp launch/program.cpp
+msgid "The data folder couldn't be used."
+msgstr "Не удалось использовать папку данных"
+
+#: frame/tools/launch_bridge.cpp launch/program.cpp
 msgid "RegKit couldn't restore its own security context and must close now."
 msgstr "Программа RegKit будет закрыта так как не удалось восстановить собственный контекст безопасности"
 
@@ -2398,20 +2410,16 @@ msgid "Can't revert: ambiguous key name."
 msgstr "Невозможно отменить: неоднозначное имя раздела."
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert: the key changed later."
-msgstr "Невозможно отменить: раздел был изменён позже."
-
-#: frame/views/history_workspace.cpp
 msgid "Can't revert: the value changed later."
 msgstr "Невозможно отменить: значение было изменено позже."
 
 #: frame/views/history_workspace.cpp
-msgid "Revert this change with elevated rights?"
-msgstr "Восстановить это изменение с повышенными правами?"
+msgid "Can't revert: the key changed later."
+msgstr "Невозможно отменить: раздел был изменён позже."
 
 #: frame/views/history_workspace.cpp
-msgid "Revert"
-msgstr "Восстановить"
+msgid "Revert this change with elevated rights?"
+msgstr "Восстановить это изменение с повышенными правами?"
 
 #: frame/views/history_workspace.cpp
 msgid "Failed to revert history entry."
@@ -3309,10 +3317,6 @@ msgid "COM initialization failed."
 msgstr "Не удалось инициализировать COM"
 
 #: launch/program.cpp
-msgid "The data folder couldn't be used."
-msgstr "Не удалось использовать папку данных"
-
-#: launch/program.cpp
 msgid "The previous RegKit window did not close."
 msgstr "Предыдущее окно RegKit не закрылось"
 
@@ -3894,6 +3898,10 @@ msgid "This value type has no text form."
 msgstr "Этот тип данных не имеет текстового представления"
 
 #: registry/value_decoder.cpp
+msgid "Offset"
+msgstr "Смещение"
+
+#: registry/value_decoder.cpp
 msgid "Incomplete hex byte."
 msgstr "Неполный шестнадцатеричный байт"
 
@@ -3902,8 +3910,44 @@ msgid "Invalid hex character."
 msgstr "Недопустимый шестнадцатеричный символ"
 
 #: registry/value_decoder.cpp
-msgid "Offset"
-msgstr "Смещение"
+msgid "Invalid Base64 character."
+msgstr "Недопустимый символ строки Base64"
+
+#: registry/value_decoder.cpp
+msgid "Invalid Base64 padding bits."
+msgstr "Недопустимые биты дополнения строки Base64"
+
+#: registry/value_decoder.cpp
+msgid "Base64 length isn't a multiple of four."
+msgstr "Длина строки Base64 должна быть кратна четырём"
+
+#: registry/value_decoder.cpp
+msgid "Invalid Base64URL character."
+msgstr "Недопустимый символ строки Base64URL"
+
+#: registry/value_decoder.cpp
+msgid "Base64URL padding isn't at the end."
+msgstr "Дополнение строки Base64URL находится не в конце"
+
+#: registry/value_decoder.cpp
+msgid "Base64URL length isn't valid."
+msgstr "Недопустимая длина строки Base64URL"
+
+#: registry/value_decoder.cpp
+msgid "Base64URL padding is incomplete."
+msgstr "Неполное дополнение строки Base64URL"
+
+#: registry/value_decoder.cpp
+msgid "Incomplete percent escape."
+msgstr "Неполная последовательность процентного кодирования URI"
+
+#: registry/value_decoder.cpp
+msgid "Invalid percent escape."
+msgstr "Недопустимая последовательность процентного кодирования URI"
+
+#: registry/value_decoder.cpp
+msgid "Percent encoded text must be ASCII."
+msgstr "Текст с процентным кодированием URI должен быть в кодировке ASCII"
 
 #: registry/value_decoder.cpp
 msgid "Local"
@@ -4314,10 +4358,6 @@ msgstr "Очистить все"
 msgid "OK"
 msgstr "ОК"
 
-#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
-msgid "The dialog couldn't be opened."
-msgstr "Не удалось открыть диалог"
-
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
 msgstr "&Вырезать"
@@ -4329,10 +4369,6 @@ msgstr "Создание папки"
 #: win32ui/dialog/file_dialog.cpp
 msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
 msgstr "У SYSTEM нет папки Desktop, поэтому Windows сообщает \"Расположение недоступно\" в диалогах работы с файлами. Создать эту папку, чтобы предотвратить ошибку?"
-
-#: win32ui/dialog/file_dialog.cpp
-msgid "The selection couldn't be changed."
-msgstr "Не удалось изменить выбор"
 
 #: win32ui/dialog/file_dialog.cpp
 msgid "The file dialog failed."
@@ -4454,46 +4490,6 @@ msgstr "Файл не содержит допустимого текста"
 #: win32ui/system/shell_open.cpp
 msgid "The file couldn't be shown in Explorer."
 msgstr "Не удалось показать файл в проводнике"
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64 character."
-msgstr "Недопустимый символ строки Base64"
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64 padding bits."
-msgstr "Недопустимые биты дополнения строки Base64"
-
-#: win32ui/system/strings.cpp
-msgid "Base64 length isn't a multiple of four."
-msgstr "Длина строки Base64 должна быть кратна четырём"
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64URL character."
-msgstr "Недопустимый символ строки Base64URL"
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL padding isn't at the end."
-msgstr "Дополнение строки Base64URL находится не в конце"
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL length isn't valid."
-msgstr "Недопустимая длина строки Base64URL"
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL padding is incomplete."
-msgstr "Неполное дополнение строки Base64URL"
-
-#: win32ui/system/strings.cpp
-msgid "Incomplete percent escape."
-msgstr "Неполная последовательность процентного кодирования URI"
-
-#: win32ui/system/strings.cpp
-msgid "Invalid percent escape."
-msgstr "Недопустимая последовательность процентного кодирования URI"
-
-#: win32ui/system/strings.cpp
-msgid "Percent encoded text must be ASCII."
-msgstr "Текст с процентным кодированием URI должен быть в кодировке ASCII"
 
 #: win32ui/system/update_checker.cpp
 msgid "The release location isn't a trusted download address."
@@ -5318,6 +5314,9 @@ msgstr "Ограничить результат до:"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "Обзор разделов"
+
+#~ msgid "The selection couldn't be changed."
+#~ msgstr "Не удалось изменить выбор"
 
 #~ msgid "The download is larger than RegKit accepts."
 #~ msgstr "Размер загружаемого файла превышает допустимый для RegKit предел"

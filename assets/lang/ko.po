@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: RegKit\n"
 "Report-Msgid-Bugs-To: https://github.com/nohuto/regkit/issues\n"
-"POT-Creation-Date: 2026-12-26 23:08+0100\n"
+"POT-Creation-Date: 2026-12-27 15:18+0100\n"
 "PO-Revision-Date: 2026-12-19 17:15+0100\n"
 "Last-Translator: nohuto contact@noverse.dev\n"
 "Language-Team: none\n"
@@ -104,12 +104,12 @@ msgid "(Default)"
 msgstr "(기본값)"
 
 #: cli/reg_command.cpp
-msgid "Value exists. Overwrite (Yes/No)?"
-msgstr "값이 이미 있습니다. 덮어쓰시겠습니까 (Yes/No)?"
-
-#: cli/reg_command.cpp
 msgid "Value exists. Overwrite (Yes/No/All)?"
 msgstr "값이 이미 있습니다. 덮어쓰시겠습니까 (Yes/No/All)?"
+
+#: cli/reg_command.cpp
+msgid "Value exists. Overwrite (Yes/No)?"
+msgstr "값이 이미 있습니다. 덮어쓰시겠습니까 (Yes/No)?"
 
 #: cli/reg_command.cpp
 msgid "The operation was canceled by the user."
@@ -952,7 +952,7 @@ msgid "The change couldn't be undone."
 msgstr "변경 내용을 실행 취소하지 못했습니다."
 
 #: frame/commands/clipboard_commands.cpp frame/search/search_window.cpp
-#: frame/window/notifications.cpp
+#: frame/views/history_workspace.cpp frame/window/notifications.cpp
 msgid "Temporary name"
 msgstr "임시 이름"
 
@@ -1526,11 +1526,11 @@ msgstr "선택한 값을 모두 읽지 못했습니다."
 msgid "Some of the selected values couldn't be deleted."
 msgstr "선택한 값 중 일부를 삭제하지 못했습니다."
 
-#: frame/commands/mutation_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/views/history_workspace.cpp
 msgid "Delete Key"
 msgstr "키 삭제"
 
-#: frame/commands/mutation_commands.cpp
+#: frame/commands/mutation_commands.cpp frame/views/history_workspace.cpp
 msgid "Delete this key and all of its subkeys?"
 msgstr "이 키와 모든 하위 키를 삭제하시겠습니까?"
 
@@ -1562,6 +1562,10 @@ msgstr "무결성 수준"
 #: frame/commands/undo.cpp
 msgid "These security settings can't be restored with the current rights. Restore the key and its values without them?"
 msgstr "현재 권한으로는 이러한 보안 설정을 복원할 수 없습니다. 이 설정을 제외하고 키와 해당 값을 복원하시겠습니까?"
+
+#: frame/commands/undo.cpp frame/views/history_workspace.cpp
+msgid "Revert"
+msgstr "변경 내용 되돌리기"
 
 #: frame/commands/undo.cpp frame/window/menu_bar.cpp
 msgid "Redo"
@@ -1696,6 +1700,10 @@ msgstr "오프라인 하이브"
 #: frame/search/compare_dialog.cpp search/search.cpp
 msgid "Network Registry"
 msgstr "네트워크 레지스트리"
+
+#: frame/search/compare_dialog.cpp
+msgid "The dialog couldn't be opened."
+msgstr "대화 상자를 열지 못했습니다."
 
 #: frame/search/compare_dialog.cpp frame/tools/convert_dialog.cpp
 msgid "Registry key is required."
@@ -2280,6 +2288,10 @@ msgid "Administrator restart was cancelled."
 msgstr "관리자 권한으로 다시 시작하는 작업이 취소되었습니다."
 
 #: frame/tools/launch_bridge.cpp launch/program.cpp
+msgid "The data folder couldn't be used."
+msgstr "데이터 폴더를 사용하지 못했습니다."
+
+#: frame/tools/launch_bridge.cpp launch/program.cpp
 msgid "RegKit couldn't restore its own security context and must close now."
 msgstr "RegKit이 자체 보안 컨텍스트를 복원하지 못해 지금 종료해야 합니다."
 
@@ -2393,20 +2405,16 @@ msgid "Can't revert: ambiguous key name."
 msgstr "되돌릴 수 없음: 키 이름이 모호합니다."
 
 #: frame/views/history_workspace.cpp
-msgid "Can't revert: the key changed later."
-msgstr "되돌릴 수 없음: 이후에 키가 변경되었습니다."
-
-#: frame/views/history_workspace.cpp
 msgid "Can't revert: the value changed later."
 msgstr "되돌릴 수 없음: 이후에 값이 변경되었습니다."
 
 #: frame/views/history_workspace.cpp
-msgid "Revert this change with elevated rights?"
-msgstr "관리자 권한으로 이 변경 내용을 되돌리시겠습니까?"
+msgid "Can't revert: the key changed later."
+msgstr "되돌릴 수 없음: 이후에 키가 변경되었습니다."
 
 #: frame/views/history_workspace.cpp
-msgid "Revert"
-msgstr "변경 내용 되돌리기"
+msgid "Revert this change with elevated rights?"
+msgstr "관리자 권한으로 이 변경 내용을 되돌리시겠습니까?"
 
 #: frame/views/history_workspace.cpp
 msgid "Failed to revert history entry."
@@ -3303,10 +3311,6 @@ msgid "COM initialization failed."
 msgstr "COM 초기화에 실패했습니다."
 
 #: launch/program.cpp
-msgid "The data folder couldn't be used."
-msgstr "데이터 폴더를 사용하지 못했습니다."
-
-#: launch/program.cpp
 msgid "The previous RegKit window did not close."
 msgstr "이전 RegKit 창이 닫히지 않았습니다."
 
@@ -3888,6 +3892,10 @@ msgid "This value type has no text form."
 msgstr "이 값 형식에는 텍스트 형태가 없습니다."
 
 #: registry/value_decoder.cpp
+msgid "Offset"
+msgstr "오프셋"
+
+#: registry/value_decoder.cpp
 msgid "Incomplete hex byte."
 msgstr "16진수 바이트가 불완전합니다."
 
@@ -3896,8 +3904,44 @@ msgid "Invalid hex character."
 msgstr "16진수 문자가 잘못되었습니다."
 
 #: registry/value_decoder.cpp
-msgid "Offset"
-msgstr "오프셋"
+msgid "Invalid Base64 character."
+msgstr "Base64 문자가 잘못되었습니다."
+
+#: registry/value_decoder.cpp
+msgid "Invalid Base64 padding bits."
+msgstr "Base64 패딩 비트가 잘못되었습니다."
+
+#: registry/value_decoder.cpp
+msgid "Base64 length isn't a multiple of four."
+msgstr "Base64 길이가 4의 배수가 아닙니다."
+
+#: registry/value_decoder.cpp
+msgid "Invalid Base64URL character."
+msgstr "Base64URL 문자가 잘못되었습니다."
+
+#: registry/value_decoder.cpp
+msgid "Base64URL padding isn't at the end."
+msgstr "Base64URL 패딩이 끝에 있지 않습니다."
+
+#: registry/value_decoder.cpp
+msgid "Base64URL length isn't valid."
+msgstr "Base64URL 길이가 올바르지 않습니다."
+
+#: registry/value_decoder.cpp
+msgid "Base64URL padding is incomplete."
+msgstr "Base64URL 패딩이 불완전합니다."
+
+#: registry/value_decoder.cpp
+msgid "Incomplete percent escape."
+msgstr "퍼센트 이스케이프가 불완전합니다."
+
+#: registry/value_decoder.cpp
+msgid "Invalid percent escape."
+msgstr "퍼센트 이스케이프가 잘못되었습니다."
+
+#: registry/value_decoder.cpp
+msgid "Percent encoded text must be ASCII."
+msgstr "퍼센트로 인코딩된 텍스트는 ASCII여야 합니다."
 
 #: registry/value_decoder.cpp
 msgid "Local"
@@ -4308,10 +4352,6 @@ msgstr "모두 지우기"
 msgid "OK"
 msgstr "확인"
 
-#: win32ui/dialog/dialog_window.cpp win32ui/dialog/font_picker.cpp
-msgid "The dialog couldn't be opened."
-msgstr "대화 상자를 열지 못했습니다."
-
 #: win32ui/dialog/edit.cpp
 msgid "Cu&t"
 msgstr "잘라내기(&T)"
@@ -4323,10 +4363,6 @@ msgstr "폴더 만들기"
 #: win32ui/dialog/file_dialog.cpp
 msgid "SYSTEM has no Desktop folder, so Windows reports \"Location is not available\" in file dialogs. Create this folder to prevent the error?"
 msgstr "SYSTEM에 바탕 화면 폴더가 없어 Windows가 파일 대화 상자에 \"위치를 사용할 수 없습니다\"라고 표시합니다. 오류를 방지하기 위해 이 폴더를 만드시겠습니까?"
-
-#: win32ui/dialog/file_dialog.cpp
-msgid "The selection couldn't be changed."
-msgstr "선택 항목을 변경하지 못했습니다."
 
 #: win32ui/dialog/file_dialog.cpp
 msgid "The file dialog failed."
@@ -4448,46 +4484,6 @@ msgstr "파일이 올바른 텍스트가 아닙니다."
 #: win32ui/system/shell_open.cpp
 msgid "The file couldn't be shown in Explorer."
 msgstr "파일 탐색기에서 파일을 표시하지 못했습니다."
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64 character."
-msgstr "Base64 문자가 잘못되었습니다."
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64 padding bits."
-msgstr "Base64 패딩 비트가 잘못되었습니다."
-
-#: win32ui/system/strings.cpp
-msgid "Base64 length isn't a multiple of four."
-msgstr "Base64 길이가 4의 배수가 아닙니다."
-
-#: win32ui/system/strings.cpp
-msgid "Invalid Base64URL character."
-msgstr "Base64URL 문자가 잘못되었습니다."
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL padding isn't at the end."
-msgstr "Base64URL 패딩이 끝에 있지 않습니다."
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL length isn't valid."
-msgstr "Base64URL 길이가 올바르지 않습니다."
-
-#: win32ui/system/strings.cpp
-msgid "Base64URL padding is incomplete."
-msgstr "Base64URL 패딩이 불완전합니다."
-
-#: win32ui/system/strings.cpp
-msgid "Incomplete percent escape."
-msgstr "퍼센트 이스케이프가 불완전합니다."
-
-#: win32ui/system/strings.cpp
-msgid "Invalid percent escape."
-msgstr "퍼센트 이스케이프가 잘못되었습니다."
-
-#: win32ui/system/strings.cpp
-msgid "Percent encoded text must be ASCII."
-msgstr "퍼센트로 인코딩된 텍스트는 ASCII여야 합니다."
 
 #: win32ui/system/update_checker.cpp
 msgid "The release location isn't a trusted download address."
@@ -5312,6 +5308,9 @@ msgstr "결과 수 제한"
 #: ../resources/search_dialogs.rc
 msgid "Browse Key"
 msgstr "키 찾아보기"
+
+#~ msgid "The selection couldn't be changed."
+#~ msgstr "선택 항목을 변경하지 못했습니다."
 
 #~ msgid "The download is larger than RegKit accepts."
 #~ msgstr "다운로드 크기가 RegKit의 허용 범위를 초과합니다."
