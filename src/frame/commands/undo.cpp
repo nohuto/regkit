@@ -442,6 +442,13 @@ MainWindow::Impl::ReplayResult MainWindow::Impl::ApplyUndoOperation(changes::Und
         const bool partial_rename = *left_both_names || !temporary->empty();
         changed = changed || partial_rename;
         ReconcileSearchOperations({session_, 0, {}, source}, completed, redo);
+        std::vector<HistoryEntry> history;
+        history.reserve(completed.size());
+        for (size_t i = 0; i < completed.size(); ++i)
+        {
+            history.push_back(UndoHistoryEntry(completed[redo ? i : completed.size() - 1 - i], redo));
+        }
+        AppendHistoryEntries(std::move(history), source);
         if (partial_rename && !search_tabs_.empty())
         {
             const auto& op = members[redo ? end : members.size() - 1 - end];

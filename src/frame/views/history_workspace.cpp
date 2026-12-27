@@ -175,6 +175,11 @@ bool DeleteCacheFiles(const std::wstring& folder, const wchar_t* pattern_name, c
     return deleted && (error == ERROR_SUCCESS || error == ERROR_PATH_NOT_FOUND);
 }
 
+std::wstring DataText(const RegistryValue& value)
+{
+    return value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size()));
+}
+
 } // namespace
 
 using namespace window_detail;
@@ -215,6 +220,66 @@ HistoryEntry MainWindow::Impl::ValueHistoryEntry(const std::wstring& action, con
         entry.revert_kind = HistoryEntry::RevertKind::kDeleteValue;
     }
     return entry;
+}
+
+HistoryEntry MainWindow::Impl::UndoHistoryEntry(const changes::UndoOperation& operation, bool redo)
+{
+    using Type = changes::UndoOperation::Type;
+    const wchar_t* action = L"";
+    std::wstring name = operation.name;
+    std::wstring before;
+    std::wstring after;
+    const RegistryValue* previous = nullptr;
+    const RegistryValue* written = nullptr;
+    switch (operation.type)
+    {
+    case Type::kCreateKey:
+        action = L"Create key ";
+        name = after = operation.key_snapshot.name;
+        break;
+    case Type::kDeleteKey:
+        action = L"Delete key ";
+        name = before = operation.key_snapshot.name;
+        break;
+    case Type::kRenameKey:
+    case Type::kRenameValue:
+        action = operation.type == Type::kRenameKey ? L"Rename key " : L"Rename value ";
+        before = operation.name;
+        after = operation.new_name;
+        break;
+    case Type::kCreateValue:
+        action = L"Create value ";
+        written = &operation.new_value;
+        break;
+    case Type::kDeleteValue:
+        action = L"Delete value ";
+        previous = &operation.old_value;
+        break;
+    case Type::kModifyValue:
+        action = L"Modify value ";
+        previous = &operation.old_value;
+        written = &operation.new_value;
+        break;
+    case Type::kReplaceKey:
+        action = L"Restore key from hive file";
+        break;
+    case Type::kGroup:
+        break;
+    }
+    if (!redo)
+    {
+        std::swap(before, after);
+        std::swap(previous, written);
+    }
+    std::wstring value_name = operation.type == Type::kRenameValue ? after : L"";
+    if (previous || written)
+    {
+        value_name = (written ? written : previous)->name;
+        name = value_name.empty() ? L"(Default)" : value_name;
+        before = previous ? DataText(*previous) : L"";
+        after = written ? DataText(*written) : L"";
+    }
+    return ValueHistoryEntry((redo ? L"Redo: " : L"Undo: ") + (action + name), before, after, operation.node, value_name, previous, written);
 }
 
 void MainWindow::Impl::AppendHistoryEntry(HistoryEntry entry, const search::Source* source)
@@ -382,9 +447,6 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     }
 
     MarkOfflineDirty();
-    const auto data_text = [](const RegistryValue& value) {
-        return value_format::Data(value.type, value.data.data(), static_cast<DWORD>(value.data.size()));
-    };
     changes::UndoOperation op;
     op.node = *node;
     ValueTarget target{session_, 0, *node, CurrentTabSource()};
@@ -392,14 +454,14 @@ bool MainWindow::Impl::RevertHistoryEntry(const HistoryEntry& entry)
     if (entry.written_value)
     {
         op.old_value = *entry.written_value;
-        revert_entry.old_data = data_text(op.old_value);
+        revert_entry.old_data = DataText(op.old_value);
     }
     if (set)
     {
         op.type = entry.written_value ? changes::UndoOperation::Type::kModifyValue : changes::UndoOperation::Type::kCreateValue;
         op.new_value = entry.revert_value;
         op.new_value.name = entry.value_name;
-        revert_entry.new_data = data_text(op.new_value);
+        revert_entry.new_data = DataText(op.new_value);
         target.values.push_back({entry.value_name});
         UpdateSearchValue(target, op.new_value, false);
     }
