@@ -61,6 +61,12 @@ class RegistryKeyHandle
 
     LONG QueryInfo(DWORD* subkeys, DWORD* max_subkey_length, DWORD* values, DWORD* max_value_name_length, DWORD* max_value_data_length, FILETIME* last_write, wchar_t* class_name = nullptr, DWORD* class_length = nullptr, DWORD* max_class_length = nullptr) const
     {
+        // without a class argument windows reads a cache that misses the time of a rename
+        DWORD unused = 0;
+        if (last_write && !max_class_length)
+        {
+            max_class_length = &unused;
+        }
         return RegQueryInfoKeyW(key_.get(), class_name, class_length, nullptr, subkeys, max_subkey_length, max_class_length, values, max_value_name_length, max_value_data_length, nullptr, last_write);
     }
 
