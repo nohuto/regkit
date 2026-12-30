@@ -1,0 +1,18 @@
+name: build
+
+on:
+  pull_request:
+    paths-ignore: ['**.md', 'assets/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cmake --preset x64-release
+      - run: cmake --build --preset x64-release --parallel
