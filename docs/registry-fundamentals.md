@@ -109,7 +109,7 @@ lkd> dt nt!_CM_KEY_VALUE
 
 Some values are stored with extra flag bits in the upper 16 bits (e.g. `0x20000`, `0x40000`), regkit displays them as `REG_* (0xXXXX)` (for example `0x20001` is `REG_SZ` with a flag, `0x20004` is `REG_DWORD`, and `0x40007` is `REG_MULTI_SZ`). These flagged types are included in the '*Find > Data Types filter*'. Note that this is currently my personal assumption and isn't validated by any official documentation (CM doesn't seem to handle them like that).
 
-Exmaple of an volatile key with a UTF-16 string with type `0x20001`, `RegQueryValueEx` returned the exact same type:
+Example of a volatile key with a UTF-16 string with type `0x20001`, `RegQueryValueEx` returned the exact same type:
 
 ```c
 set type=0x20001
