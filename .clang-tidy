@@ -15,7 +15,5 @@ Checks: >
   modernize-use-nullptr,
   modernize-use-override,
   modernize-use-starts-ends-with
-CheckOptions: {}
 HeaderFilterRegex: '(^|[\\/])src[\\/]'
 ExcludeHeaderFilterRegex: '(^|[\\/])(_deps|redist)[\\/]'
-WarningsAsErrors: ''
