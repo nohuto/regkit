@@ -3,9 +3,7 @@ regkit_add_library(regkit_browse
     key_tree.cpp
     value_table.cpp
 )
-target_link_libraries(regkit_browse PRIVATE
-    regkit_registry
-    regkit_ui
-    regkit_win32
-    comctl32
+target_link_libraries(regkit_browse
+    PUBLIC regkit_win32
+    PRIVATE regkit_registry regkit_ui comctl32
 )

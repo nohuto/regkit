@@ -3310,6 +3310,10 @@ msgid "COM initialization failed."
 msgstr "Inizializzazione di COM non riuscita."
 
 #: launch/program.cpp
+msgid "Failed to register the dialog class."
+msgstr "Impossibile registrare la classe della finestra di dialogo."
+
+#: launch/program.cpp
 msgid "The previous RegKit window did not close."
 msgstr "La finestra precedente di RegKit non si è chiusa."
 

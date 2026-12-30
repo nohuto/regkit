@@ -257,7 +257,7 @@ bool EnumerateKey(const Key& key, const RegistryStore::EnumerationOptions option
     {
         std::wstring& name = buffers.value_name;
         std::vector<BYTE>& data = buffers.value_data;
-        const DWORD capacity = std::min({max_value_data_length, max_data_size, kValueDataProbe});
+        const DWORD capacity = (std::min)({max_value_data_length, max_data_size, kValueDataProbe});
         ValueInfo value;
         DWORD index = 0;
         if (native && options.data && max_value_name_length <= kMaxValueNameLength)
@@ -301,7 +301,7 @@ bool EnumerateKey(const Key& key, const RegistryStore::EnumerationOptions option
             LONG result = read_value();
             if (result == ERROR_MORE_DATA || (result == ERROR_SUCCESS && options.data && !buffer && data_length > 0 && data_length <= max_data_size))
             {
-                name.resize(std::max(name.size(), kMaxValueNameLength + 1));
+                name.resize((std::max)(name.size(), kMaxValueNameLength + 1));
                 buffer = nullptr;
                 if (options.data && data_length <= max_data_size)
                 {
@@ -456,7 +456,7 @@ bool QueryValue(const Key& key, const std::wstring& value_name, RegistryValue* o
 
 inline bool DecodeLinkTarget(const std::vector<BYTE>& data, std::wstring* target)
 {
-    if (data.empty() || data.size() % sizeof(wchar_t) || data.size() > std::numeric_limits<USHORT>::max())
+    if (data.empty() || data.size() % sizeof(wchar_t) || data.size() > (std::numeric_limits<USHORT>::max)())
     {
         return false;
     }

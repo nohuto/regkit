@@ -10,9 +10,7 @@ regkit_add_library(regkit_registry
     value_format.cpp
     virtual_registry.cpp
 )
-target_link_libraries(regkit_registry PRIVATE
-    regkit_win32
-    authz
-    shlwapi
-    ws2_32
+target_link_libraries(regkit_registry
+    PUBLIC regkit_win32
+    PRIVATE authz shlwapi ws2_32
 )

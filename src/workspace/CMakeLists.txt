@@ -6,8 +6,7 @@ regkit_add_library(regkit_workspace
     tab_state.cpp
     tree_state.cpp
 )
-target_link_libraries(regkit_workspace PRIVATE
-    regkit_records
-    regkit_registry
-    regkit_win32
+target_link_libraries(regkit_workspace
+    PUBLIC regkit_win32
+    PRIVATE regkit_records regkit_registry
 )

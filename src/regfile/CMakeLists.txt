@@ -6,7 +6,7 @@ regkit_add_library(regkit_regfile
     registry_transfer.cpp
     script_convert.cpp
 )
-target_link_libraries(regkit_regfile PRIVATE
-    regkit_registry
-    regkit_win32
+target_link_libraries(regkit_regfile
+    PUBLIC regkit_win32
+    PRIVATE regkit_registry
 )

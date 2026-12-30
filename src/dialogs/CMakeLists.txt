@@ -19,16 +19,17 @@ regkit_add_library(regkit_dialogs
 target_include_directories(regkit_dialogs PRIVATE
     "${PROJECT_SOURCE_DIR}/resources"
 )
-target_link_libraries(regkit_dialogs PRIVATE
-    regkit_browse
-    regkit_workspace
-    regkit_search
-    regkit_trace
-    regkit_regfile
-    regkit_records
-    regkit_registry
-    regkit_ui
-    regkit_win32
-    aclui
-    comctl32
+target_link_libraries(regkit_dialogs
+    PUBLIC regkit_win32
+    PRIVATE
+        regkit_browse
+        regkit_workspace
+        regkit_search
+        regkit_trace
+        regkit_regfile
+        regkit_records
+        regkit_registry
+        regkit_ui
+        aclui
+        comctl32
 )

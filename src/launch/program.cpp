@@ -438,9 +438,6 @@ int Run(HINSTANCE instance, int cmd_show)
         ShowStartupError(util::Tr(L"COM initialization failed."));
         return 1;
     }
-    // template edits are ES_MULTILINE only for vertical centring, prepare keeps them to one line
-    win32ui::RegisterDialogClass(instance, L"RegKit.Dialog", true, IDI_APPICON);
-
     int cli_exit = 0;
     if (IsRegEditLaunch(args) ? cli::Execute({args.begin() + 1, args.end()}, &cli_exit) : cli::Execute(args, &cli_exit))
     {
@@ -456,6 +453,12 @@ int Run(HINSTANCE instance, int cmd_show)
     if (util::LoadLanguage(startup_settings.language))
     {
         win32ui::SetTextHook(win32ui::Translate);
+    }
+    // template edits are ES_MULTILINE only for vertical centring, prepare keeps them to one line
+    if (!win32ui::RegisterDialogClass(instance, L"RegKit.Dialog", true, IDI_APPICON))
+    {
+        ShowStartupError(util::Tr(L"Failed to register the dialog class."));
+        return 1;
     }
     if (data_dir_failed)
     {

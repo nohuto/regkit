@@ -4,8 +4,7 @@ regkit_add_library(regkit_changes
     undo_stack.cpp
     value_comments.cpp
 )
-target_link_libraries(regkit_changes PRIVATE
-    regkit_records
-    regkit_registry
-    regkit_win32
+target_link_libraries(regkit_changes
+    PUBLIC regkit_win32
+    PRIVATE regkit_records regkit_registry
 )
