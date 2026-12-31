@@ -101,35 +101,33 @@ void MainWindow::Impl::StartValueListWorker()
         };
 
         std::vector<std::wstring> subkeys;
-        const bool subkeys_readable = RegistryStore::EnumKeyStreaming(
-            task->snapshot,
-            {.subkeys = true, .ordered = false},
-            nullptr,
-            RegistryStore::ValueStreamCallback(),
-            [&](const std::wstring& name) {
+        RegistryStore::SubkeyStreamCallback collect_subkey;
+        if (task->show_keys_in_list || task->show_simulated_keys)
+        {
+            collect_subkey = [&](const std::wstring& name) {
                 subkeys.push_back(name);
                 return !cancelled();
-            }
-        );
+            };
+        }
+        RegistryStore::KeyEnumResult children;
+        const bool subkeys_readable = RegistryStore::EnumKeyStreaming(task->snapshot, {.subkeys = true, .ordered = false}, &children, {}, collect_subkey);
         if (cancelled())
         {
             return;
         }
-        std::unordered_set<std::wstring> existing_keys;
-        existing_keys.reserve(subkeys.size());
-        for (const auto& name : subkeys)
-        {
-            existing_keys.insert(win32ui::ToLower(name));
-        }
         std::vector<std::wstring> simulated_subkeys;
-        const auto& node = task->snapshot;
-        if (task->show_simulated_keys && (subkeys_readable || node.simulated) &&
-            !task->trace_data_list.empty() && !win32ui::EqualsInsensitive(node.root_name, L"REGISTRY"))
+        if (task->show_simulated_keys && (subkeys_readable || task->snapshot.simulated))
         {
+            std::unordered_set<std::wstring> existing_keys;
+            existing_keys.reserve(subkeys.size());
+            for (const auto& name : subkeys)
+            {
+                existing_keys.insert(win32ui::ToLower(name));
+            }
             frame::SourceLists::CollectTraceChildren(task->trace_data_list, task->trace_path_lower, existing_keys, &simulated_subkeys);
         }
-        payload->key_count = static_cast<int>(subkeys.size() + simulated_subkeys.size());
-        payload->rows.reserve((task->show_keys_in_list ? subkeys.size() + simulated_subkeys.size() : 0) + 16);
+        const size_t key_count = collect_subkey ? subkeys.size() + simulated_subkeys.size() : children.info.subkey_count;
+        payload->key_count = static_cast<int>(key_count);
 
         struct TraceMatch
         {
@@ -138,6 +136,7 @@ void MainWindow::Impl::StartValueListWorker()
             const trace::Selection* selection = nullptr;
         };
         std::vector<TraceMatch> trace_matches;
+        size_t largest_trace = 0;
         for (const auto& trace : task->trace_data_list)
         {
             std::shared_lock<std::shared_mutex> trace_lock(*trace.data->mutex);
@@ -154,7 +153,13 @@ void MainWindow::Impl::StartValueListWorker()
             match.label = trace.label.empty() ? util::Tr(L"Trace") : trace.label;
             match.values = it->second;
             match.selection = trace.selection.get();
+            largest_trace = std::max(largest_trace, match.values.values_display.size());
             trace_matches.push_back(std::move(match));
+        }
+        const size_t row_count = (task->show_keys_in_list ? key_count : 0) + children.info.value_count + largest_trace + 1;
+        if (row_count <= payload->rows.max_size())
+        {
+            payload->rows.reserve(row_count);
         }
 
         struct DefaultMatch
@@ -395,7 +400,6 @@ void MainWindow::Impl::StartValueListWorker()
         const size_t before_traces = payload->rows.size();
         for (const auto& match : trace_matches)
         {
-            payload->rows.reserve(payload->rows.size() + match.values.values_display.size());
             for (const auto& value_name : match.values.values_display)
             {
                 std::wstring value_lower = win32ui::ToLower(value_name);

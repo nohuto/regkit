@@ -81,32 +81,40 @@ size_t ParseQuoted(std::wstring_view text, std::wstring* output)
     return std::wstring_view::npos;
 }
 
-std::wstring Escape(std::wstring_view text)
+void AppendQuoted(std::wstring* output, std::wstring_view text)
 {
-    std::wstring output;
-    output.reserve(text.size());
+    output->push_back(L'"');
     for (wchar_t character : text)
     {
         if (character == L'\r' || character == L'\n')
         {
-            output.append(character == L'\r' ? L"\\r" : L"\\n");
+            output->append(character == L'\r' ? L"\\r" : L"\\n");
             continue;
         }
         if (character == L'\\' || character == L'"')
         {
-            output.push_back(L'\\');
+            output->push_back(L'\\');
         }
-        output.push_back(character);
+        output->push_back(character);
     }
-    return output;
+    output->push_back(L'"');
 }
 
-void AppendHexLine(std::wstring* output, std::wstring_view prefix, const std::vector<BYTE>& data)
+void AppendValueName(std::wstring* output, std::wstring_view name)
+{
+    if (name.empty())
+    {
+        output->append(L"@=");
+        return;
+    }
+    AppendQuoted(output, name);
+    output->push_back(L'=');
+}
+
+void AppendHexLine(std::wstring* output, size_t line_length, const std::vector<BYTE>& data)
 {
     constexpr size_t kHexLineLimit = 77;
     constexpr wchar_t kDigits[] = L"0123456789abcdef";
-    output->append(prefix);
-    size_t line = prefix.size();
     for (size_t index = 0; index < data.size(); ++index)
     {
         output->push_back(kDigits[data[index] >> 4]);
@@ -116,19 +124,14 @@ void AppendHexLine(std::wstring* output, std::wstring_view prefix, const std::ve
             break;
         }
         output->push_back(L',');
-        line += 3;
-        if (line >= kHexLineLimit)
+        line_length += 3;
+        if (line_length >= kHexLineLimit)
         {
             output->append(L"\\\r\n  ");
-            line = 2;
+            line_length = 2;
         }
     }
     output->append(L"\r\n");
-}
-
-std::wstring ValueNamePrefix(std::wstring_view name)
-{
-    return name.empty() ? L"@=" : L"\"" + Escape(name) + L"\"=";
 }
 
 constexpr std::wstring_view kRegFileHeader = L"Windows Registry Editor Version 5.00\r\n";
@@ -137,13 +140,17 @@ constexpr std::wstring_view kRegFileHeader = L"Windows Registry Editor Version 5
 
 void Writer::AppendValue(const Value& value)
 {
-    const std::wstring name = ValueNamePrefix(value.name);
-    std::wstring text;
-    if (value.type == REG_SZ && value_format::DecodeString(value.data, &text) && value_format::StringData(text) == value.data &&
-        text.find_first_of(L"\r\n") == std::wstring::npos)
+    const size_t line_start = output_.size();
+    AppendValueName(&output_, value.name);
+    if (value.type == REG_SZ)
     {
-        output_.append(name).append(L"\"").append(Escape(text)).append(L"\"\r\n");
-        return;
+        const std::wstring_view text = value_format::StringView(value.data);
+        if (value.data.size() == (text.size() + 1) * sizeof(wchar_t) && text.find_first_of(std::wstring_view(L"\r\n\0", 3)) == std::wstring_view::npos)
+        {
+            AppendQuoted(&output_, text);
+            output_.append(L"\r\n");
+            return;
+        }
     }
     if (value.type == REG_DWORD && value.data.size() == sizeof(DWORD))
     {
@@ -151,12 +158,16 @@ void Writer::AppendValue(const Value& value)
         std::memcpy(&number, value.data.data(), sizeof(number));
         wchar_t dword[24] = {};
         swprintf_s(dword, L"dword:%08x\r\n", number);
-        output_.append(name).append(dword);
+        output_.append(dword);
         return;
     }
-    wchar_t code[16] = {};
-    swprintf_s(code, L"hex(%x):", value.type);
-    AppendHexLine(&output_, name + (value.type == REG_BINARY ? L"hex:" : code), value.data);
+    wchar_t code[16] = L"hex:";
+    if (value.type != REG_BINARY)
+    {
+        swprintf_s(code, L"hex(%x):", value.type);
+    }
+    output_.append(code);
+    AppendHexLine(&output_, output_.size() - line_start, value.data);
 }
 
 Writer::Writer()
@@ -176,7 +187,8 @@ void Writer::AppendRemovedKey(std::wstring_view path)
 
 void Writer::AppendRemovedValue(std::wstring_view name)
 {
-    output_.append(ValueNamePrefix(name)).append(L"-\r\n");
+    AppendValueName(&output_, name);
+    output_.append(L"-\r\n");
 }
 
 void Writer::AppendKey(std::wstring_view path)

@@ -271,14 +271,22 @@ void MainWindow::Impl::UpdateValueListForNode(RegistryNode* node)
     task->snapshot = *node;
     task->hold.sessions.push_back(session_);
     RecordNavigation(registry_path::Build(task->snapshot));
-    const std::wstring lookup_path = frame::SourceLists::SourceLookupPath(task->snapshot);
-    task->trace_path_lower = trace::LookupPathLower(lookup_path, true);
-    task->default_path_lower = trace::LookupPathLower(lookup_path, false);
-    if (!ShowsRegFile())
+    const auto& traces = sources_.traces();
+    const auto& defaults = sources_.defaults();
+    if (!ShowsRegFile() && (!traces.empty() || !defaults.empty()))
     {
-        task->trace_data_list = sources_.traces();
-        task->default_data_list = sources_.defaults();
-        task->show_simulated_keys = settings_.show_simulated_keys;
+        const std::wstring lookup_path = frame::SourceLists::SourceLookupPath(task->snapshot);
+        if (!traces.empty())
+        {
+            task->trace_path_lower = trace::LookupPathLower(lookup_path, true);
+            task->trace_data_list = traces;
+            task->show_simulated_keys = sources_.AllowTraceSimulation(task->snapshot, settings_.show_simulated_keys);
+        }
+        if (!defaults.empty())
+        {
+            task->default_path_lower = trace::LookupPathLower(lookup_path, false);
+            task->default_data_list = defaults;
+        }
     }
     const auto& columns = browse_.columns();
     const auto needs_column = [&](size_t column) {

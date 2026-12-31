@@ -41,9 +41,9 @@ std::wstring BuildSearchText(const ListRow& row)
         {
             text.push_back(L'\x1f');
         }
-        text.append(win32ui::ToLowerText(field));
+        text.append(field);
     }
-    return text;
+    return win32ui::ToLowerText(text);
 }
 
 } // namespace

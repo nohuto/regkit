@@ -139,8 +139,15 @@ std::vector<std::wstring> EnumSubKeyNames(const VirtualRegistryData& data, const
 
 bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node, const RegistryStore::EnumerationOptions& options, RegistryStore::KeyEnumResult* out_info, const RegistryStore::ValueStreamCallback& value_callback, const RegistryStore::SubkeyStreamCallback& subkey_callback, DWORD max_data_size)
 {
+    struct PendingValue
+    {
+        ValueInfo info;
+        std::vector<BYTE> bytes;
+        DWORD size;
+    };
+
     // callbacks run unlocked, a full search queue waits for the ui thread, which locks exclusively to edit
-    std::vector<std::pair<RegistryValue, DWORD>> values;
+    std::vector<PendingValue> values;
     std::vector<std::wstring> children;
     {
         const auto revision = ObserveRevision(out_info);
@@ -174,7 +181,7 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
             {
                 const RegistryValue& value = entry.second;
                 const bool data_available = options.data && value.data.size() <= max_data_size;
-                values.push_back({{value.name, value.type, data_available ? value.data : std::vector<BYTE>()}, static_cast<DWORD>(value.data.size())});
+                values.push_back({{value.name, value.type}, data_available ? value.data : std::vector<BYTE>(), static_cast<DWORD>(value.data.size())});
             }
         }
         if (options.subkeys && subkey_callback)
@@ -184,14 +191,11 @@ bool EnumKeyStreaming(const VirtualRegistryData& data, const RegistryNode& node,
     }
     if (options.ordered)
     {
-        std::sort(values.begin(), values.end(), [](const auto& left, const auto& right) { return win32ui::CompareInsensitive(left.first.name, right.first.name) < 0; });
+        std::sort(values.begin(), values.end(), [](const auto& left, const auto& right) { return win32ui::CompareInsensitive(left.info.name, right.info.name) < 0; });
     }
-    for (const auto& [value, size] : values)
+    for (const auto& [info, bytes, size] : values)
     {
-        ValueInfo info;
-        info.name = value.name;
-        info.type = value.type;
-        if (!value_callback(info, value.data.empty() ? nullptr : value.data.data(), size))
+        if (!value_callback(info, bytes.empty() ? nullptr : bytes.data(), size))
         {
             return false;
         }

@@ -133,16 +133,19 @@ void AddEntry(Data* data, const Entry& entry, std::unordered_set<std::wstring>* 
     {
         data->key_paths.push_back(entry.key_path);
         const auto parts = registry_path::Split(entry.key_path);
-        std::wstring parent = parts.empty() ? std::wstring() : parts.front();
-        for (size_t index = 1; index < parts.size(); ++index)
+        std::wstring parent_lower = win32ui::ToLower(registry_path::Join(parts));
+        for (size_t count = parts.size(); count > 1; --count)
         {
-            std::wstring parent_lower = win32ui::ToLower(parent);
-            if (data->children_by_key[parent_lower].try_emplace(win32ui::ToLower(parts[index]), parts[index]).second &&
-                affected_keys)
+            const auto& child = parts[count - 1];
+            parent_lower.resize(parent_lower.rfind(L'\\'));
+            if (!data->children_by_key[parent_lower].try_emplace(win32ui::ToLower(child), child).second)
             {
-                affected_keys->insert(std::move(parent_lower));
+                break;
             }
-            parent += L"\\" + parts[index];
+            if (affected_keys)
+            {
+                affected_keys->insert(parent_lower);
+            }
         }
     }
     if (!entry.display_path.empty())

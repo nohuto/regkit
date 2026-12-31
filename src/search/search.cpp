@@ -22,6 +22,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <ranges>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -484,9 +485,14 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
     if (whole_units && base_type == REG_MULTI_SZ)
     {
         size_t display_start = 0;
-        for (const std::wstring& item : value_format::MultiStringItems({data, size}))
+        const std::wstring_view text(reinterpret_cast<const wchar_t*>(data), size / sizeof(wchar_t));
+        for (const auto item : std::views::split(text, L'\0'))
         {
-            const Match match = matcher.Find(item);
+            if (item.empty())
+            {
+                break;
+            }
+            const Match match = matcher.Find({item.begin(), item.end()});
             note(match.status);
             if (match.matched)
             {

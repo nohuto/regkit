@@ -374,6 +374,16 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
         }
         return key->link ? EntryText(&key->values.begin()->second) : util::Tr(L"Present");
     };
+
+    struct ValuePair
+    {
+        std::wstring_view name;
+        const Value* left;
+        const Value* right;
+        bool matches;
+    };
+
+    std::vector<ValuePair> values;
     std::vector<Row> results;
     for (const auto& [name, display] : keys)
     {
@@ -421,35 +431,38 @@ std::vector<Row> BuildRows(const Snapshot& first, const Snapshot& second, RowFil
             continue;
         }
 
-        std::vector<std::wstring> values;
-        values.reserve(first_key->values.size() + second_key->values.size());
-        for (const auto& value : first_key->values)
-        {
-            values.push_back(value.first);
-        }
-        for (const auto& value : second_key->values)
-        {
-            if (!first_key->values.contains(value.first))
-            {
-                values.push_back(value.first);
-            }
-        }
-        registry_path::SortNames(&values);
-
-        for (const auto& value_name : values)
+        values.clear();
+        for (const auto& [value_name, left] : first_key->values)
         {
             if (cancel.load())
             {
                 return results;
             }
-            const auto first_value = first_key->values.find(value_name);
-            const auto second_value = second_key->values.find(value_name);
-            const Value* left = first_value == first_key->values.end() ? nullptr : &first_value->second;
-            const Value* right = second_value == second_key->values.end() ? nullptr : &second_value->second;
-            const bool matches = left && right && left->type == right->type && left->data == right->data;
-            if ((matches && !include_matches) || (!matches && !include_differences))
+            const auto it = second_key->values.find(value_name);
+            const Value* right = it == second_key->values.end() ? nullptr : &it->second;
+            const bool matches = right && left.type == right->type && left.data == right->data;
+            if (matches ? include_matches : include_differences)
             {
-                continue;
+                values.push_back({value_name, &left, right, matches});
+            }
+        }
+        if (include_differences)
+        {
+            for (const auto& [value_name, right] : second_key->values)
+            {
+                if (!first_key->values.contains(value_name))
+                {
+                    values.push_back({value_name, nullptr, &right, false});
+                }
+            }
+        }
+        std::ranges::sort(values, less, &ValuePair::name);
+
+        for (const auto& [value_name, left, right, matches] : values)
+        {
+            if (cancel.load())
+            {
+                return results;
             }
 
             Row result;

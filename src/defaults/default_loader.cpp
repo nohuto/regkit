@@ -34,7 +34,7 @@ bool Load(const std::wstring& path, NormalizePath normalize, std::vector<Entry>*
         {
             return false;
         }
-        const auto& source = document.keys.at(win32ui::ToLower(source_path));
+        auto& source = document.keys.at(win32ui::ToLower(source_path));
         if (source.removed && !source.recreated)
         {
             continue;
@@ -45,19 +45,18 @@ bool Load(const std::wstring& path, NormalizePath normalize, std::vector<Entry>*
             key_path = source_path;
         }
         parsed_entries.push_back({source_path, key_path});
-        for (const auto& pair : source.values)
+        for (auto& [name, value] : source.values)
         {
             if (cancel && cancel->load())
             {
                 return false;
             }
-            const auto& value = pair.second;
             std::wstring display = value_format::DisplayData(
                 value.type,
                 value.data.empty() ? nullptr : value.data.data(),
                 static_cast<DWORD>(value.data.size())
             );
-            parsed_entries.push_back({source_path, key_path, true, value.name, value.type, std::move(display), value.data});
+            parsed_entries.push_back({source_path, key_path, true, std::move(value.name), value.type, std::move(display), std::move(value.data)});
         }
     }
 

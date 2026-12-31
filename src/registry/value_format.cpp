@@ -97,7 +97,11 @@ std::wstring Data(DWORD type, const BYTE* data, DWORD size)
     case REG_LINK:
         return StringText({data, size});
     case REG_MULTI_SZ:
-        return win32ui::JoinLines(MultiStringItems({data, size}), L" ");
+        {
+            std::wstring text = StringText({data, size});
+            std::replace(text.begin(), text.end(), L'\0', L' ');
+            return text;
+        }
     case REG_DWORD:
     case REG_DWORD_BIG_ENDIAN:
         {
@@ -341,8 +345,7 @@ bool HasTypedForm(DWORD type, std::span<const BYTE> data)
             {
                 return false;
             }
-            const std::wstring_view units(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
-            const std::wstring_view body = units.substr(0, units.find_last_not_of(L'\0') + 1);
+            const std::wstring_view body = StringView(data);
             if (type == REG_MULTI_SZ)
             {
                 return !body.starts_with(L'\0') && body.find(L"\0\0", 0, 2) == std::wstring_view::npos;
