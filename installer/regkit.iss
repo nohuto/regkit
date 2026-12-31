@@ -112,9 +112,6 @@ Source: "{#BuildDir}\assets\lang\ko.po"; DestDir: "{app}\assets\lang"; Component
 Source: "{#BuildDir}\assets\defaults\*"; DestDir: "{app}\assets\defaults"; Flags: recursesubdirs; Components: defaults
 Source: "{#BuildDir}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion; Components: main
 
-[InstallDelete]
-Type: files; Name: "{app}\is-*.tmp"
-
 [Icons]
 Name: "{autoprograms}\RegKit"; Filename: "{app}\{#AppExeName}"; Tasks: startmenu
 Name: "{autodesktop}\RegKit"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
@@ -221,35 +218,10 @@ function WaitForSingleObject(Handle: THandle; Timeout: Cardinal): Cardinal;
 function CloseHandle(Handle: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
 
-procedure RemoveEmptyUninstallLogs;
-var
-  Folder: String;
-  Find: TFindRec;
-begin
-  Folder := AddBackslash(ExpandConstant('{app}'));
-  if not FindFirst(Folder + 'unins???.dat', Find) then
-    Exit;
-  try
-    repeat
-      if (Find.SizeHigh = 0) and (Find.SizeLow = 0) and
-         (Pos(Find.Name[6], '0123456789') > 0) and (Pos(Find.Name[7], '0123456789') > 0) and
-         (Pos(Find.Name[8], '0123456789') > 0) then begin
-        Log('removing empty uninstall log ' + Find.Name);
-        DeleteFile(Folder + Find.Name);
-      end;
-    until not FindNext(Find);
-  finally
-    FindClose(Find);
-  end;
-end;
-
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssInstall then begin
-    if (SourceProcess <> 0) or SourceExited then
-      AppPath := ExpandConstant('{app}');
-    RemoveEmptyUninstallLogs;
-  end;
+  if (CurStep = ssInstall) and ((SourceProcess <> 0) or SourceExited) then
+    AppPath := ExpandConstant('{app}');
   if CurStep = ssPostInstall then begin
     InstallRegEditReplacement;
     AddToPath;
@@ -359,6 +331,5 @@ Filename: "{app}\{#AppExeName}"; Description: "Open RegKit"; Flags: nowait posti
 Filename: "{app}\{#AppExeName}"; Parameters: "--uninstall-edit-context-menu"; RunOnceId: "RemoveEditContextMenu"; Flags: runhidden
 
 [UninstallDelete]
-Type: files; Name: "{app}\is-*.tmp"
 Type: dirifempty; Name: "{app}"
 Type: dirifempty; Name: "{autopf}\Noverse"
