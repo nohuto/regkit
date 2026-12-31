@@ -6,11 +6,11 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/nohuto/regkit/releases/download/V1.4.1/RegKit-Portable-1.4.1-x64.zip",
-            "hash": "8563d2a6721ebbe09ae1ad9dd1e0bc527822cf19857dfd2898300122b71df9f6"
+            "hash": "519ee84dc2a46dc9bff4fae3b7ef75cd0649a0c905fd9bc3a07a9028fb3522ff"
         },
         "32bit": {
             "url": "https://github.com/nohuto/regkit/releases/download/V1.4.1/RegKit-Portable-1.4.1-x86.zip",
-            "hash": "39175c7e71a58d146199c14611a5b0f1baa83166ebf9e8559f43cd6c49e05b61"
+            "hash": "7f474c6acc7880ae25c4c07df2bc78673c21fffd8f850da222513d7fe4b56135"
         }
     },
     "bin": "regkit.exe",
