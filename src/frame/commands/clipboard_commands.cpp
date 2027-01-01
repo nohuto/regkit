@@ -259,6 +259,13 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
             workspace::DialogState state = LoadDialogState();
             workspace::DialogFields last(&state, false);
             SearchDialogFields(last, &options);
+            using Kind = search::Source::Kind;
+            const auto owner = std::ranges::find(tabs_, &browse_.tree(), &TabEntry::tree);
+            const Kind kind = owner == tabs_.end() ? Kind::kLocal : TabSource(*owner).kind;
+            const bool reg_files = options.preferences.reg_files;
+            options.preferences.offline_hives |= kind == Kind::kOffline;
+            options.preferences.reg_files |= kind == Kind::kRegFile;
+            options.preferences.remote_registry |= kind == Kind::kRemote;
             const auto session = session_;
             const RegistryTree* tree = &browse_.tree();
             const auto selected = browse_.current_node() ? std::optional(*browse_.current_node()) : std::nullopt;
@@ -276,6 +283,8 @@ bool MainWindow::Impl::HandleEditToolsCommand(int command_id, const ValueTarget*
             sources.extra_hives = settings_.show_extra_hives;
             if (ShowSearchDialog(hwnd_, &options, sources))
             {
+                // ticked for this tab only, other tabs keep the last choice
+                options.preferences.reg_files &= reg_files || kind != Kind::kRegFile;
                 workspace::DialogFields store(&state, true);
                 SearchDialogFields(store, &options);
                 ui::ReportSaveFailure(hwnd_, workspace::DialogStatePath(), workspace::SaveDialogState(state));

@@ -480,29 +480,44 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
         }
     };
 
+    auto accept_bytes = [&](size_t byte_start, size_t byte_length) {
+        result.matched = true;
+        result.data_text = value_format::Data(type, data, size);
+        if (byte_length > 0)
+        {
+            result.match.matched = true;
+            result.match.start = byte_start * 3;
+            result.match.length = byte_length * 3 - 1;
+        }
+    };
+
     const DWORD base_type = value_format::NormalizeType(type);
     const bool whole_units = size % sizeof(wchar_t) == 0;
     if (whole_units && base_type == REG_MULTI_SZ)
     {
-        size_t display_start = 0;
         const std::wstring_view text(reinterpret_cast<const wchar_t*>(data), size / sizeof(wchar_t));
         for (const auto item : std::views::split(text, L'\0'))
         {
             if (item.empty())
             {
-                break;
+                continue;
             }
             const Match match = matcher.Find({item.begin(), item.end()});
             note(match.status);
             if (match.matched)
             {
+                const size_t start = static_cast<size_t>(item.data() - text.data()) + match.start;
+                if (!value_format::HasTypedForm(REG_MULTI_SZ, {data, size}))
+                {
+                    accept_bytes(start * sizeof(wchar_t), match.length * sizeof(wchar_t));
+                    return result;
+                }
                 result.matched = true;
                 result.match = match;
-                result.match.start = display_start + match.start;
+                result.match.start = start;
                 result.data_text = value_format::DisplayData(type, data, size, false);
                 return result;
             }
-            display_start += item.size() + 1;
         }
         return result;
     }
@@ -539,17 +554,6 @@ DataMatch MatchValueData(const Matcher& matcher, const std::vector<BYTE>& hex_qu
 
     if (IsBinaryType(base_type))
     {
-        auto accept_bytes = [&](size_t byte_start, size_t byte_length) {
-            result.matched = true;
-            result.data_text = value_format::Data(type, data, size);
-            if (byte_length > 0)
-            {
-                result.match.matched = true;
-                result.match.start = byte_start * 3;
-                result.match.length = byte_length * 3 - 1;
-            }
-        };
-
         const size_t needle = hex_query.size();
         if (needle && needle == size && std::equal(hex_query.begin(), hex_query.end(), data))
         {

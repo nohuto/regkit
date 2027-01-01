@@ -289,11 +289,10 @@ std::vector<std::wstring> MultiStringItems(std::span<const BYTE> data)
     const std::wstring_view text(reinterpret_cast<const wchar_t*>(data.data()), data.size() / sizeof(wchar_t));
     for (const auto item : std::views::split(text, L'\0'))
     {
-        if (item.empty())
+        if (!item.empty())
         {
-            break;
+            items.emplace_back(item.begin(), item.end());
         }
-        items.emplace_back(item.begin(), item.end());
     }
     return items;
 }

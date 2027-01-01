@@ -190,7 +190,15 @@ std::wstring FormatData(DWORD type, const BYTE* data, DWORD size, const std::wst
     case REG_EXPAND_SZ:
         return value_format::StringText({data, size});
     case REG_MULTI_SZ:
-        return win32ui::JoinLines(value_format::MultiStringItems({data, size}), separator);
+        {
+            std::wstring text = win32ui::JoinLines(value_format::MultiStringItems({data, size}), separator);
+            // reg.exe drops empty items too, except for the separator of a leading one
+            if (!text.empty() && value_format::StringView({data, size}).starts_with(L'\0'))
+            {
+                text.insert(0, separator);
+            }
+            return text;
+        }
     case REG_DWORD:
     case REG_DWORD_BIG_ENDIAN:
     case REG_QWORD:

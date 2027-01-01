@@ -58,6 +58,7 @@ struct ExtendedValueDialogState
     std::wstring initial_text;
     std::vector<BYTE> data;
     bool read_only = false;
+    bool shown = false;
     int number_base = 16;
 };
 
@@ -679,8 +680,6 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
     {
     case WM_INITDIALOG:
         {
-            SetDlgItemTextW(dlg, IDC_EDIT, state->initial_text.c_str());
-            state->initial_text = win32ui::DialogItemText(dlg, IDC_EDIT);
             SetNameField(dlg, state->value_name);
 
             const bool number = state->base_type == REG_DWORD || state->base_type == REG_DWORD_BIG_ENDIAN || state->base_type == REG_QWORD;
@@ -719,6 +718,14 @@ INT_PTR CALLBACK ExtendedValueDialogProc(HWND dlg, UINT msg, WPARAM wparam, LPAR
             }
             return TRUE;
         }
+    case WM_SHOWWINDOW:
+        // the border and theme each wrap long text again, so it's set after them
+        if (!std::exchange(state->shown, true))
+        {
+            SetDlgItemTextW(dlg, IDC_EDIT, state->initial_text.c_str());
+            state->initial_text = win32ui::DialogItemText(dlg, IDC_EDIT);
+        }
+        break;
     case WM_COMMAND:
         {
             int id = LOWORD(wparam);
